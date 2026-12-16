@@ -19,6 +19,7 @@ var proctorRoles = []string{models.RoleProctor, models.RoleManager, models.RoleA
 func (a *App) proctorRoutes(g *echo.Group) {
 	proctor := auth.RequireRoles(proctorRoles...)
 	g.GET("/proctor", a.pageProctor, proctor)
+	g.GET("/proctor-archive", a.pageProctorArchive, proctor)
 
 	p := g.Group("/api/proctor", proctor)
 	p.POST("/get_proctor_candidates", a.prCandidates)
@@ -69,6 +70,21 @@ func (a *App) pageProctor(c echo.Context) error {
 		}
 	}
 	return a.render(c, http.StatusOK, "proctor", p)
+}
+
+// pageProctorArchive replays a completed schedule: recordings, chat and
+// attention charts of each finished submission.
+func (a *App) pageProctorArchive(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	id := c.QueryParam("exam_schedule")
+	if id == "" {
+		return core.Invalid("Exam schedule is required.")
+	}
+	archive, err := a.core.ProctorArchive(auth.User(c), id)
+	if err != nil {
+		return err
+	}
+	return a.render(c, http.StatusOK, "proctor_archive", archive)
 }
 
 func (a *App) prCandidates(c echo.Context) error {

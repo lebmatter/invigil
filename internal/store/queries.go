@@ -119,6 +119,7 @@ type Queries struct {
 	QueryPublicSchedules      *sqlx.Stmt `query:"query-public-schedules"`
 	QueryProctorSubmissions   *sqlx.Stmt `query:"query-proctor-submissions"`
 	QueryProctorUpcoming      *sqlx.Stmt `query:"query-proctor-upcoming"`
+	QueryArchiveSubmissions   *sqlx.Stmt `query:"query-archive-submissions"`
 	SetSubmissionProctor      *sqlx.Stmt `query:"set-submission-proctor"`
 	SetSubmissionEvaluator    *sqlx.Stmt `query:"set-submission-evaluator"`
 	GetCandidateRegistrations *sqlx.Stmt `query:"get-candidate-registrations"`

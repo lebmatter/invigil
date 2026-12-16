@@ -237,6 +237,69 @@ func TestVideosBatchAndGazeData(t *testing.T) {
 	}
 }
 
+func TestProctorArchive(t *testing.T) {
+	w := newWatched(t)
+	c := w.c
+
+	_, err := c.ProctorArchive(w.p1, w.s.ID)
+	wantCode(t, err, 400) // not completed yet
+	_, err = c.ProctorArchive(w.p1, "nope")
+	wantCode(t, err, 404)
+	_, err = c.ProctorArchive(w.a, w.s.ID)
+	wantCode(t, err, 403)
+	_, err = c.ProctorArchive(nil, w.s.ID)
+	wantCode(t, err, 403)
+
+	clock.Advance(61 * time.Minute)
+	_, err = c.StartExam(w.a, w.aID)
+	noErr(t, err)
+	noErr(t, c.PostMessage(w.a, w.aID, "Tab changed", models.MsgWarning, models.WarnTabChange))
+	_, err = c.EndExam(w.a, w.aID)
+	noErr(t, err)
+	_, err = c.StartExam(w.b, w.bID)
+	noErr(t, err)
+	clock.Advance(2 * time.Hour)
+
+	// p1 reviews their two: one submitted, one who never came. The paper
+	// b left open is closed on the way and belongs to p2.
+	a, err := c.ProctorArchive(w.p1, w.s.ID)
+	noErr(t, err)
+	if len(a.Submissions) != 2 || len(a.Messages) != 2 || a.Schedule.ExamTitle != "Watched" {
+		t.Fatalf("p1 archive: %+v", a)
+	}
+	got := map[string]core.ArchivedSubmission{}
+	for _, s := range a.Submissions {
+		got[s.Name] = s
+	}
+	if s := got[w.aID]; s.Status != models.SubSubmitted || s.WarningMessageCount != 1 || s.ExamStartedTime == nil ||
+		s.ExamSubmittedTime == nil || s.AssignedProctor != "p1@example.com" || !s.EnableVideoProctoring {
+		t.Fatalf("submitted paper: %+v", s)
+	}
+	if s := got[w.ccID]; s.Status != models.SubNotAttempted || s.ExamStartedTime != nil {
+		t.Fatalf("missed paper: %+v", s)
+	}
+	for _, m := range a.Messages {
+		want := "No messages"
+		if m.ExamSubmission == w.aID {
+			want = "Tab changed"
+		}
+		if m.Message != want {
+			t.Fatalf("message for %s: %q", m.ExamSubmission, m.Message)
+		}
+	}
+	a, err = c.ProctorArchive(w.p2, w.s.ID)
+	noErr(t, err)
+	if len(a.Submissions) != 1 || a.Submissions[0].Name != w.bID || a.Submissions[0].Status != models.SubSubmitted {
+		t.Fatalf("p2 archive: %+v", a.Submissions)
+	}
+	// Staff see everyone.
+	a, err = c.ProctorArchive(boss(t, c), w.s.ID)
+	noErr(t, err)
+	if len(a.Submissions) != 3 {
+		t.Fatalf("staff archive: %+v", a.Submissions)
+	}
+}
+
 func TestReassign(t *testing.T) {
 	w := newWatched(t)
 	c := w.c

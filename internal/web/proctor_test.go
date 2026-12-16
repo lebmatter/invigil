@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -45,8 +46,8 @@ func TestProctorPage(t *testing.T) {
 	clock.Advance(61 * time.Minute)
 	r = proctor.get("/proctor")
 	wantPage(t, "pending", r, "Proctor Dashboard", `pendingCandidates: [{`, `"name":"`+s.sub+`"`, `"name":"`+s.otherSub+`"`,
-		`submissions: []`, "/static/js/proctorutils.js", "/static/js/video_player.js", "/static/css/proctor.css")
-	wantNot(t, "pending", r, "No Exams to Proctor", "api-utils.js")
+		`submissions: []`, "/static/js/api-utils.js", "/static/js/proctorutils.js", "/static/js/video_player.js", "/static/css/proctor.css")
+	wantNot(t, "pending", r, "No Exams to Proctor")
 
 	// One starts, chats and trips a warning.
 	me := map[string]any{"exam_submission": s.sub}
@@ -124,6 +125,64 @@ func TestProctorPage(t *testing.T) {
 	if len(mine) == 2 {
 		t.Fatal("rebalancing gave every candidate to the second proctor")
 	}
+}
+
+func TestProctorArchivePage(t *testing.T) {
+	s := newSitting(t)
+	proctor := s.login("proctor@example.com", pw)
+	path := "/proctor-archive?exam_schedule=" + s.sched
+
+	if r := s.guest.get(path); r.code != 302 {
+		t.Fatalf("guest: %d", r.code)
+	}
+	if r := s.cand.get(path); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+		t.Fatalf("candidate: %d %s", r.code, r.hdr.Get("Location"))
+	}
+	if r := proctor.get("/proctor-archive"); r.code != 400 {
+		t.Fatalf("no schedule: %d", r.code)
+	}
+	if r := proctor.get("/proctor-archive?exam_schedule=nope"); r.code != 404 {
+		t.Fatalf("unknown schedule: %d", r.code)
+	}
+	// The archive opens only when the schedule is over.
+	if r := proctor.get(path); r.code != 400 || !strings.Contains(r.body, "only available for completed schedules") {
+		t.Fatalf("schedule not completed: %d", r.code)
+	}
+
+	clock.Advance(61 * time.Minute)
+	me := map[string]any{"exam_submission": s.sub}
+	must(t, s.cand.sub("start_exam", me))
+	must(t, s.cand.sub("post_exam_message", map[string]any{"exam_submission": s.sub, "message": "all good", "type_of_message": "General"}))
+	must(t, s.cand.sub("end_exam", me))
+	clock.Advance(2 * time.Hour)
+
+	// Finished and missed papers are both listed.
+	for name, b := range map[string]*browser{"proctor": proctor, "manager": s.mgr} {
+		r := b.get(path)
+		wantPage(t, "archive for "+name, r, "Proctor Archive", "Finals &middot;", "30 min",
+			`"name":"`+s.sub+`"`, `"status":"Submitted"`, `"name":"`+s.otherSub+`"`, `"status":"Not Attempted"`,
+			`"message":"all good"`, `"message":"No messages"`, `examSchedule: "`+s.sched+`"`,
+			"/static/js/proctor_archive_utils.js", "/static/js/api-utils.js", "/static/js/video_player.js")
+	}
+	flag := regexp.MustCompile(`isManager:\s*(true|false)`)
+	if m := flag.FindStringSubmatch(s.mgr.get(path).body); m == nil || m[1] != "true" {
+		t.Errorf("manager flag: %v", m)
+	}
+	if m := flag.FindStringSubmatch(proctor.get(path).body); m == nil || m[1] != "false" {
+		t.Errorf("proctor flag: %v", m)
+	}
+
+	// A proctor with no candidates on the schedule sees an empty archive.
+	s.user("idle-proctor@example.com", pw, "proctor")
+	r := s.login("idle-proctor@example.com", pw).get(path)
+	wantPage(t, "another proctor", r, "No Submissions Found")
+	wantNot(t, "another proctor", r, s.sub, s.otherSub)
+
+	// The archive's calls work for the proctor after the exam is over.
+	must(t, proctor.sub("exam_video_list", me))
+	must(t, proctor.sub("get_screenshot_list", me))
+	must(t, proctor.sub("exam_messages", me))
+	must(t, proctor.pr("get_submission_gaze_data", me))
 }
 
 func TestDashboardProctorCards(t *testing.T) {

@@ -645,6 +645,25 @@ WHERE sub.assigned_proctor_id = $1 AND sub.status <> 'Registration Cancelled'
 GROUP BY s.id, e.title, s.badge, s.start_date_time, e.duration
 ORDER BY s.start_date_time, s.id;
 
+-- name: query-archive-submissions
+-- The finished submissions of a schedule, for the proctor archive.
+-- $2: a proctor's user id, or 0 for every proctor's candidates.
+SELECT sub.id, u.full_name AS candidate_name, sub.status, sub.attention_score,
+       sub.exam_started_time, sub.exam_submitted_time,
+       COALESCE((SELECT p.email FROM users p WHERE p.id = sub.assigned_proctor_id), '') AS assigned_proctor,
+       e.enable_video_proctoring, e.enable_chat,
+       (SELECT COUNT(*) FROM messages m
+         WHERE m.submission_id = sub.id AND m.type_of_message IN ('Warning', 'Critical')) AS warning_message_count,
+       COALESCE((SELECT m.message FROM messages m WHERE m.submission_id = sub.id
+                  ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS latest_message
+FROM submissions sub
+JOIN users u ON u.id = sub.candidate_id
+JOIN exams e ON e.id = sub.exam_id
+WHERE sub.schedule_id = $1
+  AND sub.status IN ('Submitted', 'Terminated', 'Not Attempted')
+  AND ($2 = 0 OR sub.assigned_proctor_id = $2)
+ORDER BY u.full_name, sub.id;
+
 -- name: set-submission-proctor
 UPDATE submissions SET assigned_proctor_id = $2, updated_at = NOW() WHERE id = $1;
 

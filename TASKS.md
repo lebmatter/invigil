@@ -74,7 +74,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 - [x] Examiner load balancing and reassignment (`core.Reassign`; its admin screen comes with phase 5)
 - [x] API group `proctor`; page `/proctor`; proctor cards on `/dashboard`
-- [ ] Page `/proctor-archive`
+- [x] Page `/proctor-archive`
 - [ ] API group `evaluate`; page `/evaluate`
 - [ ] `/dashboard` proctor and evaluator cards
 

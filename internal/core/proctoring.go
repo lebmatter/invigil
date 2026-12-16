@@ -255,6 +255,70 @@ func (c *Core) GazeData(u *models.User, id string) (*GazeData, error) {
 	return g, nil
 }
 
+// --- archive ---------------------------------------------------------------
+
+// ArchivedSubmission is a finished submission in the proctor archive.
+type ArchivedSubmission struct {
+	Name                  string           `db:"id" json:"name"`
+	CandidateName         string           `db:"candidate_name" json:"candidate_name"`
+	Status                string           `db:"status" json:"status"`
+	AttentionScore        int              `db:"attention_score" json:"attention_score"`
+	ExamStartedTime       *models.DateTime `db:"exam_started_time" json:"exam_started_time"`
+	ExamSubmittedTime     *models.DateTime `db:"exam_submitted_time" json:"exam_submitted_time"`
+	AssignedProctor       string           `db:"assigned_proctor" json:"assigned_proctor"`
+	EnableVideoProctoring bool             `db:"enable_video_proctoring" json:"enable_video_proctoring"`
+	EnableChat            bool             `db:"enable_chat" json:"enable_chat"`
+	WarningMessageCount   int              `db:"warning_message_count" json:"warning_message_count"`
+	LatestMessage         string           `db:"latest_message" json:"-"`
+}
+
+// ProctorArchive is a completed schedule with its recordings to review.
+type ProctorArchive struct {
+	Schedule    *models.Schedule
+	Submissions []ArchivedSubmission
+	Messages    []ProctorMessage
+}
+
+// ProctorArchive returns a completed schedule's finished submissions for
+// review. Staff see all of them; a proctor sees the candidates that were
+// assigned to them.
+func (c *Core) ProctorArchive(u *models.User, schedule string) (*ProctorArchive, error) {
+	if u == nil || !u.HasRole(models.RoleProctor, models.RoleManager, models.RoleAdmin) {
+		return nil, Forbidden("You are not authorized to access this page.")
+	}
+	s, err := c.getSchedule(schedule)
+	if err != nil {
+		return nil, err
+	}
+	if s.Status != models.StatusCompleted {
+		return nil, Invalid("Archive is only available for completed schedules.")
+	}
+	// Papers whose time ran out are closed before they are listed, in case
+	// the background sweep has not reached them yet.
+	if _, err := c.Sweep(1000); err != nil {
+		return nil, err
+	}
+	only := u.ID
+	if u.IsStaff() {
+		only = 0
+	}
+	a := &ProctorArchive{Schedule: s, Submissions: []ArchivedSubmission{}, Messages: []ProctorMessage{}}
+	if err := c.q.QueryArchiveSubmissions.Select(&a.Submissions, s.ID, only); err != nil {
+		return nil, err
+	}
+	for _, sub := range a.Submissions {
+		msg := sub.LatestMessage
+		if msg == "" {
+			msg = "No messages"
+		}
+		a.Messages = append(a.Messages, ProctorMessage{
+			ExamSubmission: sub.Name, CandidateName: sub.CandidateName, Message: msg, Status: sub.Status,
+			EnableVideoProctoring: sub.EnableVideoProctoring, EnableChat: sub.EnableChat, WarningMessageCount: sub.WarningMessageCount,
+		})
+	}
+	return a, nil
+}
+
 // --- reassignment ----------------------------------------------------------
 
 // Reassign gives a submission to another proctor and/or evaluator of its
