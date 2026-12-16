@@ -135,6 +135,10 @@ func (a *App) apiSetPassword(c echo.Context) error {
 	if err != nil {
 		return err
 	}
+	// Whoever was signed in with the old password is signed out.
+	if err := a.auth.EndSessions(u.ID); err != nil {
+		return err
+	}
 	if !u.Enabled {
 		return ok(c, map[string]any{"redirect": "/login"})
 	}
@@ -177,8 +181,10 @@ func (a *App) apiChangePassword(c echo.Context) error {
 	if err := a.core.ChangePassword(u.ID, in.Current, in.New); err != nil {
 		return err
 	}
-	// Rotate this browser's session id. Sessions on other devices are not
-	// ended here; that needs a per-user session index (tracked in TASKS.md).
+	// Sign out every other device, then give this browser a fresh session.
+	if err := a.auth.EndSessions(u.ID); err != nil {
+		return err
+	}
 	if err := a.auth.Login(c, u.ID); err != nil {
 		return err
 	}

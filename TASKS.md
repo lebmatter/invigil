@@ -26,7 +26,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Pages: `/login`, `/forgot-password`, `/set-password`, `/profile`, `/logout`
 - [x] Page: `/dashboard` shell
 
-- [ ] End a user's other sessions when their password changes (needs a per-user session index)
+- [x] End a user's other sessions when their password changes or is reset (`auth.EndSessions`, index on the session's user)
 - [x] Vendor RecordRTC and MediaPipe (with phase 3)
 
 ## Phase 2: Content and Studio

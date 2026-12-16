@@ -468,9 +468,13 @@ func TestForgotAndSetPassword(t *testing.T) {
 	if r := b.post("/api/auth/set_password", map[string]string{"token": "bogus", "password": "a new password 1"}); r.code != 400 {
 		t.Fatalf("bogus token: %d", r.code)
 	}
+	stale := e.login("u@example.com", pw) // someone signed in with the old password
 	r = b.post("/api/auth/set_password", map[string]string{"token": tok, "password": "a new password 1"})
 	if r.code != 200 || r.msg.(map[string]any)["redirect"] != "/dashboard" {
 		t.Fatalf("set password: %d %s", r.code, r.body)
+	}
+	if r := stale.get("/dashboard"); r.code == 200 {
+		t.Fatal("a session from before the reset is still signed in")
 	}
 	// Signed in afterwards, the old password is dead, the token is spent.
 	if r := b.get("/dashboard"); r.code != 200 {
@@ -534,8 +538,17 @@ func TestProfileAndChangePassword(t *testing.T) {
 	if r := b.post("/api/auth/change_password", map[string]string{"current_password": "nope", "new_password": "brand new password"}); r.code != 400 {
 		t.Fatalf("wrong current password: %d", r.code)
 	}
+	other := e.login("u@example.com", pw) // a second device
+	bystander := func() *browser { e.user("v@example.com", pw); return e.login("v@example.com", pw) }()
 	if r := b.post("/api/auth/change_password", map[string]string{"current_password": pw, "new_password": "brand new password"}); r.code != 200 {
 		t.Fatalf("change password: %d %s", r.code, r.body)
+	}
+	// The other device is signed out; someone else's session is untouched.
+	if r := other.get("/dashboard"); r.code == 200 {
+		t.Fatal("another device stayed signed in after the password changed")
+	}
+	if r := bystander.get("/dashboard"); r.code != 200 {
+		t.Fatalf("another user's session was ended: %d", r.code)
 	}
 	// Still signed in on this browser, and the new password works.
 	if r := b.get("/dashboard"); r.code != 200 {

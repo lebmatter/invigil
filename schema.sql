@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_sessions ON sessions (id, created_at);
+-- Finds a user's sessions, to end them all when their password changes.
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions ((data->>'user_id'));
 
 -- Set-password / reset-password tokens. Only the SHA-256 of the token is stored.
 CREATE TABLE IF NOT EXISTS password_tokens (

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,6 +48,7 @@ type Opt struct {
 // Auth manages sessions.
 type Auth struct {
 	users Users
+	db    *sql.DB
 	mgr   *simplesessions.Manager
 	store *postgres.Store
 	oidc  *OIDC
@@ -86,7 +88,7 @@ func New(db *sql.DB, users Users, opt Opt) (*Auth, error) {
 			return nil
 		},
 	)
-	return &Auth{users: users, mgr: mgr, store: st, opt: opt}, nil
+	return &Auth{users: users, db: db, mgr: mgr, store: st, opt: opt}, nil
 }
 
 // SetOIDC attaches a configured OIDC provider.
@@ -107,6 +109,15 @@ func (a *Auth) Login(c echo.Context, userID int64) error {
 		return err
 	}
 	return sess.Set(sessUserID, userID)
+}
+
+// EndSessions signs the user out everywhere by deleting every session that
+// belongs to them, on any device. Call it when their password changes, then
+// Login again to keep the current browser signed in.
+func (a *Auth) EndSessions(userID int64) error {
+	// The session store keeps user_id as a JSON number; ->> reads it as text.
+	_, err := a.db.Exec(`DELETE FROM sessions WHERE data->>'user_id' = $1`, strconv.FormatInt(userID, 10))
+	return err
 }
 
 // Logout destroys the current session and clears its cookie.
