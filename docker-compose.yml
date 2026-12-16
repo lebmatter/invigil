@@ -1,0 +1,81 @@
+# Development stack: Invigil and its PostgreSQL, on this machine only.
+#
+#   podman compose up --build -d        (or: docker compose up --build -d)
+#   podman compose logs install         one-time link to set the admin password
+#   podman compose down                 stop; add -v to also drop the data
+#
+# The site is at http://localhost:9000. Outgoing mail is written to the app
+# log (podman compose logs -f app) because SMTP is not configured.
+#
+# This file is for development. The database password below is a throwaway
+# default and the ports are bound to 127.0.0.1. For a real deployment see
+# docs/deployment.md.
+#
+# Optional settings go in a .env file next to this one (it is git-ignored):
+#   INVIGIL_PORT=9000
+#   INVIGIL_ADMIN_EMAIL=admin@example.com
+#   INVIGIL_DB_PASSWORD=...
+#   INVIGIL_AI__API_KEY=...
+
+name: invigil
+
+x-invigil-env: &invigil-env
+  INVIGIL_APP__ROOT_URL: http://localhost:${INVIGIL_PORT:-9000}
+  INVIGIL_DB__HOST: db
+  INVIGIL_DB__PORT: "5432"
+  INVIGIL_DB__USER: invigil
+  INVIGIL_DB__PASSWORD: ${INVIGIL_DB_PASSWORD:-invigil}
+  INVIGIL_DB__DATABASE: invigil
+  INVIGIL_DB__SSL_MODE: disable
+  INVIGIL_AI__API_KEY: ${INVIGIL_AI__API_KEY:-}
+  TZ: ${TZ:-UTC}
+
+services:
+  db:
+    image: docker.io/library/postgres:16
+    environment:
+      POSTGRES_USER: invigil
+      POSTGRES_PASSWORD: ${INVIGIL_DB_PASSWORD:-invigil}
+      POSTGRES_DB: invigil
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invigil -d invigil"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Creates the tables, the default templates and the first admin, then
+  # exits. Safe to run on every start; each run prints a fresh one-time
+  # link for the admin to set a password.
+  install:
+    image: localhost/invigil:dev
+    build:
+      context: .
+      args:
+        VERSION: dev
+    command: ["--install", "--admin-email", "${INVIGIL_ADMIN_EMAIL:-admin@example.com}"]
+    environment: *invigil-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: localhost/invigil:dev
+    environment: *invigil-env
+    ports:
+      - "127.0.0.1:${INVIGIL_PORT:-9000}:9000"
+    volumes:
+      - app-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      install:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  app-data:

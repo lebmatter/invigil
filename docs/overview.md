@@ -24,6 +24,23 @@ and the first admin, and prints a one-time link where that admin sets their
 password. It is safe to run again. The site is then at
 <http://localhost:9000>.
 
+### With containers
+
+`docker-compose.yml` runs Invigil and its PostgreSQL together, with nothing
+to install but podman or docker:
+
+```sh
+podman compose up --build -d    # or: docker compose up --build -d
+podman compose logs install     # the one-time link to set the admin password
+podman compose logs -f app      # server log; outgoing mail is written here
+podman compose down             # stop; add -v to also drop the data
+```
+
+The site is at <http://localhost:9000>, bound to this machine only. The
+admin is `admin@example.com` unless `INVIGIL_ADMIN_EMAIL` is set in a `.env`
+file. After changing code, run the `up --build -d` line again. This file is
+for development; for a real deployment see [deployment.md](deployment.md).
+
 `make run` runs from source without packing (it reads `static/`,
 `templates/` and the SQL files from the working directory).
 
