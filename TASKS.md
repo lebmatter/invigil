@@ -50,7 +50,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Page: `/exam-studio` (exams, questions, users, calendar tabs; Quick Quiz tab comes with phase 7)
 - [x] Studio gaps: exam image, show_result, leaderboard, examiners, batch assignments, import/export
 - [ ] Studio: look over every tab in a real browser (not done yet; only HTTP and script syntax are tested)
-- [ ] Studio schedule menu: results CSV, send certificates, certificate PDF (endpoints arrive with phase 6)
+- [x] Studio schedule menu: results CSV, send certificates, view certificate
 
 ## Phase 3: Exam taking
 
@@ -65,10 +65,10 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] API group `submission`
 - [x] Pages: `/exam`, `/exam/:submission` (result, show-result policy); `/my-exams` redirects
 - [x] Image fields accept only uploaded files; option text and explanations sanitised
-- [ ] Certificate link on the result page (with phase 6)
+- [x] Certificate link on the result page
 - [x] Pages: `/exam/invite/:code`, `/exams/register/:id`, `/open-exams`; `schedule.accept_invitation`, `payment.register_for_free`
 - [x] `/dashboard` candidate cards and completed exams
-- [ ] Dashboard: certificate and leaderboard links need their pages (phase 6)
+- [x] Dashboard: certificate and leaderboard links
 
 ## Phase 4: Proctor and evaluate
 

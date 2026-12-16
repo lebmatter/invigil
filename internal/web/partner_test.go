@@ -169,6 +169,21 @@ func TestPartnerSchedulePage(t *testing.T) {
 	wantPage(t, "with candidates", r, "cand@example.com", "beta@example.com", "Registered")
 	wantNot(t, "with candidates", r, "No candidates registered yet.", "nobody@example.com")
 
+	// The results download: own schedule only for a partner, full export for staff.
+	exp := "/partner/export/results?schedule=" + strings.ReplaceAll(sched, " ", "%20")
+	if r := s.acme.get(exp); r.code != 200 || !strings.HasPrefix(r.body, "Candidate,Email,Status") || !strings.Contains(r.body, "cand@example.com") {
+		t.Fatalf("partner export: %d %s", r.code, r.body)
+	}
+	if r := s.beta.get(exp); r.code == 200 {
+		t.Fatal("another partner downloaded the results")
+	}
+	if r := s.mgr.get(exp); r.code != 200 || !strings.HasPrefix(r.body, "Submission,Candidate") {
+		t.Fatalf("staff export: %d", r.code)
+	}
+	if r := s.cand.get(exp); r.code == 200 {
+		t.Fatal("a candidate downloaded the results")
+	}
+
 	// No certificates for an exam that gives none.
 	if r := s.acme.pt("send_certificates", map[string]any{"schedule_name": sched}); r.code == 200 {
 		t.Fatalf("certificates for an exam without certification: %s", r.body)

@@ -967,35 +967,27 @@ function examStudioApp() {
       });
     },
 
-    async openCertificatePdf(certificateName) {
-      try {
-        const r = await frappe.call({
-          method: "certificate.download_certificate_pdf",
-          args: { certificate_name: certificateName },
-        });
-        if (r.message) {
-          const binary = atob(r.message);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-          const blob = new Blob([bytes], { type: "application/pdf" });
-          const url = URL.createObjectURL(blob);
-          window.open(url, "_blank");
-        }
-      } catch (e) {
-        // error shown by frappe
-      }
+    // A certificate is a printable page; the browser's print dialog saves it as PDF.
+    openCertificatePdf(certificateName) {
+      window.open("/certificate/" + encodeURIComponent(certificateName), "_blank", "noopener");
     },
 
     sendScheduleCertificates(sch) {
+      // The dialog shows its message as HTML, so the name is escaped.
+      const name = frappe.utils.escape_html(sch.name);
       frappe.confirm(
-        `Send certificates to all passing candidates for schedule <strong>${sch.name}</strong>? This will create certificate records for eligible submissions.`,
+        `Send certificates to all passing candidates for schedule <strong>${name}</strong>? This will create certificate records for eligible submissions.`,
         async () => {
           try {
             const r = await frappe.call({
-              method: "schedule.send_certificates",
-              args: { docname: sch.name },
+              method: "partner.send_certificates",
+              args: { schedule_name: sch.name },
             });
-            frappe.show_alert({ message: "Certificates sent successfully.", indicator: "green" });
+            const res = r.message || {};
+            frappe.show_alert({
+              message: `${res.issued || 0} certificate(s) issued, ${res.emailed || 0} emailed.`,
+              indicator: "green",
+            });
           } catch (e) {
             // error shown by frappe
           }
@@ -1003,27 +995,9 @@ function examStudioApp() {
       );
     },
 
-    async exportScheduleResultsCsv(sch) {
-      try {
-        frappe.show_alert({ message: "Preparing CSV export...", indicator: "blue" });
-        const r = await frappe.call({
-          method: "schedule.export_results_csv",
-          args: { schedule_name: sch.name },
-        });
-        if (r.message) {
-          const blob = new Blob([r.message], { type: "text/csv" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = sch.name + "_results.csv";
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-        }
-      } catch (e) {
-        // error shown by frappe
-      }
+    // The server sends the file as a download; the page stays where it is.
+    exportScheduleResultsCsv(sch) {
+      window.location.href = "/partner/export/results?schedule=" + encodeURIComponent(sch.name);
     },
 
     async duplicateExam(exam) {

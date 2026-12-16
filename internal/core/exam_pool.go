@@ -1,10 +1,35 @@
 package core
 
 import (
+	"strconv"
+
 	"github.com/jmoiron/sqlx"
 
 	"github.com/lebmatter/invigil/models"
 )
+
+// ScheduleResultRows returns the candidates of a schedule and their results
+// as rows for a CSV download, header first. It is the partner's export: it
+// holds what the partner's schedule page shows, nothing about proctoring.
+func (c *Core) ScheduleResultRows(sc Scope, schedule string) ([][]string, error) {
+	cands, err := c.ScheduleCandidates(sc, schedule)
+	if err != nil {
+		return nil, err
+	}
+	rows := [][]string{{"Candidate", "Email", "Status", "Result", "Marks", "Out of", "Certificate"}}
+	for _, cd := range cands {
+		marks, cert := "", ""
+		if cd.Status == models.SubSubmitted || cd.Status == models.SubTerminated {
+			marks = strconv.FormatFloat(cd.TotalMarks, 'f', -1, 64)
+		}
+		if cd.IssuedCertificate != nil {
+			cert = *cd.IssuedCertificate
+		}
+		rows = append(rows, []string{csvCell(cd.CandidateName), csvCell(cd.Candidate), cd.Status, cd.ResultStatus,
+			marks, strconv.Itoa(cd.ExamTotalMarks), cert})
+	}
+	return rows, nil
+}
 
 // Hand-picking an exam's questions.
 //

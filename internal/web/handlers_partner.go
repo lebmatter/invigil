@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/csv"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -19,6 +20,7 @@ func (a *App) partnerRoutes(g *echo.Group) {
 	g.GET("/partner", func(c echo.Context) error { return c.Redirect(http.StatusFound, "/exam-studio") }, who)
 	g.GET("/partner/exam/:name", a.pagePartnerExam, who)
 	g.GET("/partner/schedule/:name", a.pagePartnerSchedule, who)
+	g.GET("/partner/export/results", a.ptExportResults, who)
 
 	p := g.Group("/api/partner", who)
 	post := func(name string, h studioHandler) { p.POST("/"+name, a.studio(h)) }
@@ -147,6 +149,40 @@ func (a *App) ptAddCandidates(c echo.Context, sc core.Scope, in args) error {
 		return err
 	}
 	return ok(c, res)
+}
+
+// ptExportResults downloads a schedule's results as CSV, for the studio's
+// schedule menu. Staff get the full export; a partner gets the candidates
+// and results of a schedule of their own.
+func (a *App) ptExportResults(c echo.Context) error {
+	u := auth.User(c)
+	schedule := c.QueryParam("schedule")
+	var rows [][]string
+	if u.IsStaff() {
+		var err error
+		if rows, err = a.core.ExportResults(u, schedule); err != nil {
+			return err
+		}
+	} else {
+		sc, err := core.ScopeFor(u)
+		if err != nil {
+			return err
+		}
+		if rows, err = a.core.ScheduleResultRows(sc, schedule); err != nil {
+			return err
+		}
+	}
+	h := c.Response().Header()
+	h.Set("Content-Type", "text/csv; charset=utf-8")
+	h.Set("Content-Disposition", `attachment; filename="results-`+unsafeFilename.ReplaceAllString(schedule, "_")+`.csv"`)
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	c.Response().WriteHeader(http.StatusOK)
+	w := csv.NewWriter(c.Response())
+	if err := w.WriteAll(rows); err != nil {
+		return err
+	}
+	return w.Error()
 }
 
 func (a *App) ptSendCertificates(c echo.Context, sc core.Scope, in args) error {
