@@ -180,3 +180,57 @@ func Email(prefix string) string {
 	rand.Read(b)
 	return fmt.Sprintf("%s-%s@example.com", prefix, hex.EncodeToString(b))
 }
+
+// Uploads is an in-memory upload store for tests.
+type Uploads struct {
+	mu    sync.Mutex
+	Files map[string][]byte
+	// FailPut makes Put fail, to test error paths.
+	FailPut bool
+}
+
+// NewUploads returns an empty in-memory store.
+func NewUploads() *Uploads { return &Uploads{Files: map[string][]byte{}} }
+
+// Provider names the store.
+func (u *Uploads) Provider() string { return "memory" }
+
+// Put stores a file.
+func (u *Uploads) Put(name string, data []byte, _ string) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.FailPut {
+		return fmt.Errorf("testutil: put failed")
+	}
+	u.Files[name] = append([]byte{}, data...)
+	return nil
+}
+
+// Get returns a file.
+func (u *Uploads) Get(name string) ([]byte, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	b, ok := u.Files[name]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	return b, nil
+}
+
+// Delete removes a file.
+func (u *Uploads) Delete(name string) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	delete(u.Files, name)
+	return nil
+}
+
+// Len returns the number of stored files.
+func (u *Uploads) Len() int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return len(u.Files)
+}
+
+// PNG is a minimal byte sequence recognised as a PNG image.
+var PNG = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR-test-image")

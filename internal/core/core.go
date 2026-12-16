@@ -32,6 +32,8 @@ type Opt struct {
 	Now func() time.Time
 	// BcryptCost overrides the password hashing cost (tests lower it).
 	BcryptCost int
+	// Uploads stores uploaded images. Nil disables uploads.
+	Uploads UploadStore
 }
 
 // New returns a Core over an open database and its prepared queries.

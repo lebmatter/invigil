@@ -491,3 +491,28 @@ WHERE u.enabled
                   WHERE sub.candidate_id = u.id AND e.partner_id = $2))
 ORDER BY u.full_name, u.email
 LIMIT $3;
+
+-- ---------------------------------------------------------------------------
+-- uploads
+-- ---------------------------------------------------------------------------
+-- name: insert-upload
+INSERT INTO uploads (filename, content_type, size_bytes, provider, created_by) VALUES ($1, $2, $3, $4, $5);
+
+-- name: get-upload
+SELECT filename, content_type, size_bytes FROM uploads WHERE filename = $1;
+
+-- name: delete-upload
+DELETE FROM uploads WHERE filename = $1;
+
+-- ---------------------------------------------------------------------------
+-- studio drafts
+-- ---------------------------------------------------------------------------
+-- name: get-draft
+SELECT state FROM studio_drafts WHERE user_id = $1 AND kind = $2;
+
+-- name: set-draft
+INSERT INTO studio_drafts (user_id, kind, state) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, kind) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW();
+
+-- name: delete-draft
+DELETE FROM studio_drafts WHERE user_id = $1 AND kind = $2;

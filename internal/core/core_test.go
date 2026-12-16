@@ -15,6 +15,7 @@ import (
 var (
 	tdb   *testutil.DB
 	clock = testutil.NewClock(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
+	files *testutil.Uploads
 )
 
 // setup returns a Core over a clean database with the clock reset.
@@ -25,7 +26,9 @@ func setup(t *testing.T) *core.Core {
 	}
 	tdb.Reset(t)
 	clock.Set(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
+	files = testutil.NewUploads()
 	return core.New(tdb.DB, tdb.Queries, core.Opt{
+		Uploads:    files,
 		RootURL:    "http://invigil.test",
 		Now:        clock.Now,
 		BcryptCost: bcrypt.MinCost,

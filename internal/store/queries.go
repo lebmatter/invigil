@@ -125,6 +125,14 @@ type Queries struct {
 	SetSubmissionExaminers    *sqlx.Stmt `query:"set-submission-examiners"`
 	SearchCandidates          *sqlx.Stmt `query:"search-candidates"`
 
+	// Uploads and studio drafts.
+	InsertUpload *sqlx.Stmt `query:"insert-upload"`
+	GetUpload    *sqlx.Stmt `query:"get-upload"`
+	DeleteUpload *sqlx.Stmt `query:"delete-upload"`
+	GetDraft     *sqlx.Stmt `query:"get-draft"`
+	SetDraft     *sqlx.Stmt `query:"set-draft"`
+	DeleteDraft  *sqlx.Stmt `query:"delete-draft"`
+
 	// names of every query found in queries.sql.
 	names map[string]struct{}
 }

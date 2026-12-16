@@ -291,12 +291,35 @@ func settingsEqual(a, b []models.CategorySetting) bool {
 // exam has no questions yet, so editing other settings never reshuffles an
 // exam that candidates may already be scheduled for.
 func (c *Core) SaveExam(sc Scope, id string, in ExamInput) (*models.Exam, error) {
-	if err := sc.requireStaff(); err != nil {
+	e, isNew, settings, oldSettings, oldType, err := c.prepareExam(sc, id, in)
+	if err != nil {
 		return nil, err
 	}
+	tx, err := c.db.Beginx()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err := c.writeExam(tx, e, isNew, settings, oldSettings, oldType); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return c.getExam(e.ID)
+}
 
-	var e *models.Exam
-	isNew := id == ""
+// prepareExam loads (or starts) the exam, overlays the input and validates
+// the result, without writing anything.
+func (c *Core) prepareExam(sc Scope, id string, in ExamInput) (e *models.Exam, isNew bool, settings, oldSettings []models.CategorySetting, oldType string, err error) {
+	fail := func(err error) (*models.Exam, bool, []models.CategorySetting, []models.CategorySetting, string, error) {
+		return nil, false, nil, nil, "", err
+	}
+	if err := sc.requireStaff(); err != nil {
+		return fail(err)
+	}
+
+	isNew = id == ""
 	if isNew {
 		e = &models.Exam{
 			ExamMode: "Exam", QuestionType: models.TypeChoices, PassPercentage: 50,
@@ -307,22 +330,19 @@ func (c *Core) SaveExam(sc Scope, id string, in ExamInput) (*models.Exam, error)
 		if sc.UserID != 0 {
 			e.CreatedBy = &sc.UserID
 		}
-	} else {
-		var err error
-		if e, err = c.GetExam(sc, id); err != nil {
-			return nil, err
-		}
+	} else if e, err = c.GetExam(sc, id); err != nil {
+		return fail(err)
 	}
-	oldType, oldSettings := e.QuestionType, e.SelectQuestions
+	oldType, oldSettings = e.QuestionType, e.SelectQuestions
 
 	if err := in.apply(e); err != nil {
-		return nil, err
+		return fail(err)
 	}
 	if err := validateExam(e); err != nil {
-		return nil, err
+		return fail(err)
 	}
 
-	settings := oldSettings
+	settings = oldSettings
 	if in.SelectQuestions != nil {
 		settings = []models.CategorySetting{}
 		for _, r := range *in.SelectQuestions {
@@ -336,56 +356,53 @@ func (c *Core) SaveExam(sc Scope, id string, in ExamInput) (*models.Exam, error)
 		}
 	}
 	if err := validateSettings(settings); err != nil {
-		return nil, err
+		return fail(err)
 	}
+	return e, isNew, settings, oldSettings, oldType, nil
+}
 
-	tx, err := c.db.Beginx()
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-
+// writeExam stores a validated exam inside tx, drawing its questions when
+// it is new or its selection changed.
+func (c *Core) writeExam(tx *sqlx.Tx, e *models.Exam, isNew bool, settings, oldSettings []models.CategorySetting, oldType string) error {
+	var err error
 	if isNew {
 		if e.ID, err = c.uniqueExamID(tx, e.Title); err != nil {
-			return nil, err
+			return err
 		}
 		e.ShortUUID = NewShortUUID()
 		if _, err := tx.NamedStmt(c.q.InsertExam).Exec(e); err != nil {
-			return nil, examWriteErr(err)
+			return examWriteErr(err)
 		}
 	}
 
 	var existing []models.ExamQuestion
 	if !isNew {
 		if err := tx.Stmtx(c.q.GetExamQuestions).Select(&existing, e.ID); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	repick := isNew || len(existing) == 0 || e.QuestionType != oldType || !settingsEqual(settings, oldSettings)
 	if repick {
 		if _, err := tx.Stmtx(c.q.DeleteExamCategorySettings).Exec(e.ID); err != nil {
-			return nil, err
+			return err
 		}
 		for i, r := range settings {
 			if _, err := tx.Stmtx(c.q.InsertExamCategorySetting).Exec(e.ID, i, r.QuestionCategory, r.NoOfQuestions, r.MarkPerQuestion); err != nil {
 				if isForeignKeyViolation(err) {
-					return nil, Invalid("Category %s does not exist", r.QuestionCategory)
+					return Invalid("Category %s does not exist", r.QuestionCategory)
 				}
-				return nil, err
+				return err
 			}
 		}
 		if e.TotalQuestions, e.TotalMarks, err = c.repickQuestions(tx, e, settings); err != nil {
-			return nil, err
+			return err
 		}
 	}
 
 	if _, err := tx.NamedStmt(c.q.UpdateExam).Exec(e); err != nil {
-		return nil, examWriteErr(err)
+		return examWriteErr(err)
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return c.getExam(e.ID)
+	return nil
 }
 
 func examWriteErr(err error) error {
@@ -484,31 +501,9 @@ func (c *Core) DuplicateExam(sc Scope, id string) (*models.Exam, error) {
 	if err != nil {
 		return nil, err
 	}
+	in := examToInput(src)
 	title := src.Title + " (Copy)"
-	rows := make([]CategorySettingInput, len(src.SelectQuestions))
-	for i, r := range src.SelectQuestions {
-		rows[i] = CategorySettingInput{r.QuestionCategory, FlexInt(r.NoOfQuestions), FlexInt(r.MarkPerQuestion)}
-	}
-	b := func(v bool) *FlexBool { f := FlexBool(v); return &f }
-	n := func(v int) *FlexInt { f := FlexInt(v); return &f }
-	f := func(v float64) *FlexFloat { x := FlexFloat(v); return &x }
-	in := ExamInput{
-		Title: &title, ExamMode: &src.ExamMode, Image: &src.Image, Description: &src.Description,
-		Instructions: &src.Instructions, EnableCertification: b(src.EnableCertification), Expiry: n(src.Expiry),
-		IsPublic: b(src.IsPublic), EnablePayment: b(src.EnablePayment), Price: f(src.Price),
-		EvaluationEndsInDays: n(src.EvaluationEndsInDays), QuestionType: &src.QuestionType,
-		RandomizeQuestions: b(src.RandomizeQuestions), PassPercentage: f(src.PassPercentage),
-		ShowResult: &src.ShowResult, Duration: n(src.Duration), EnableCalculator: b(src.EnableCalculator),
-		DisableCopyPaste: b(src.DisableCopyPaste), EnableVideoProctoring: b(src.EnableVideoProctoring),
-		EnableScreenRecording: b(src.EnableScreenRecording), MaxWarningCount: n(src.MaxWarningCount),
-		CertificateTemplate: src.CertificateTemplateID, Partner: src.PartnerID,
-		PartnerManagesQuestions: b(src.PartnerManagesQuestions), EnableChat: b(src.EnableChat),
-		Leaderboard: &src.Leaderboard, LeaderboardRows: n(src.LeaderboardRows), SelectQuestions: &rows,
-	}
-	if src.ShowResultAfterDate != nil {
-		s := src.ShowResultAfterDate.Format(time.RFC3339)
-		in.ShowResultAfterDate = &s
-	}
+	in.Title = &title
 	return c.SaveExam(sc, "", in)
 }
 
