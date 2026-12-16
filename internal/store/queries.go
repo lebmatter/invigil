@@ -126,6 +126,11 @@ type Queries struct {
 	SetSubmissionScore        *sqlx.Stmt `query:"set-submission-score"`
 	QueryAdminSubmissions     *sqlx.Stmt `query:"query-admin-submissions"`
 	GetAdminOverview          *sqlx.Stmt `query:"get-admin-overview"`
+	GetAnalyticsSummary       *sqlx.Stmt `query:"get-analytics-summary"`
+	QueryAnalyticsScores      *sqlx.Stmt `query:"query-analytics-scores"`
+	QueryAnalyticsAnswers     *sqlx.Stmt `query:"query-analytics-answers"`
+	QueryAnalyticsIncidents   *sqlx.Stmt `query:"query-analytics-incidents"`
+	QueryAnalyticsSchedules   *sqlx.Stmt `query:"query-analytics-schedule-comparison"`
 	QueryLeaderboard          *sqlx.Stmt `query:"query-leaderboard"`
 	GetLeaderboardStats       *sqlx.Stmt `query:"get-leaderboard-stats"`
 	SetSubmissionExtraTime    *sqlx.Stmt `query:"set-submission-extra-time"`

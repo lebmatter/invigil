@@ -74,7 +74,7 @@ function examAnalyticsApp() {
     loadQuestionStats() {
       this.questionStatsLoaded = false;
       frappe.call({
-        method: 'exampro.exam_pro.api.analytics.get_question_stats',
+        method: 'analytics.get_question_stats',
         args: { exam_name: this.examName, schedule_name: this.scopeSchedule || null },
         callback: (r) => {
           this.questionStats = (!r.exc && r.message) ? r.message : [];
@@ -87,7 +87,7 @@ function examAnalyticsApp() {
     loadSummary() {
       if (this.summaryLoaded) return;
       frappe.call({
-        method: 'exampro.exam_pro.api.analytics.get_exam_summary',
+        method: 'analytics.get_exam_summary',
         args: { exam_name: this.examName, schedule_name: this.scopeSchedule || null },
         callback: (r) => {
           if (!r.exc && r.message) {
@@ -105,7 +105,7 @@ function examAnalyticsApp() {
     loadScheduleComparison() {
       if (this.scheduleComparisonLoaded) return;
       frappe.call({
-        method: 'exampro.exam_pro.api.analytics.get_schedule_comparison',
+        method: 'analytics.get_schedule_comparison',
         args: { exam_name: this.examName },
         callback: (r) => {
           if (!r.exc && r.message) {
@@ -185,7 +185,7 @@ function examAnalyticsApp() {
     loadIncidents() {
       if (this.incidentsLoaded) return;
       frappe.call({
-        method: 'exampro.exam_pro.api.analytics.get_incident_stats',
+        method: 'analytics.get_incident_stats',
         args: { exam_name: this.examName, schedule_name: this.scopeSchedule || null },
         callback: (r) => {
           if (!r.exc && r.message) {
@@ -237,7 +237,7 @@ function examAnalyticsApp() {
     exportIncidentsCsv() {
       const params = new URLSearchParams({ exam_name: this.examName });
       if (this.scopeSchedule) params.set('schedule_name', this.scopeSchedule);
-      window.location.href = `/api/method/exampro.exam_pro.api.analytics.export_incidents_csv?${params}`;
+      window.location.href = `/api/analytics/export_incidents_csv?${params}`;
     },
 
     incidentTypeLabel(type) {

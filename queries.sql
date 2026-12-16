@@ -746,6 +746,58 @@ SELECT COUNT(*) AS participants, COALESCE(AVG(total_marks), 0) AS average,
 FROM submissions
 WHERE exam_id = $1 AND ($2 = '' OR schedule_id = $2) AND status = 'Submitted';
 
+-- ---------------------------------------------------------------------------
+-- analytics: $1 exam, $2 schedule ('' = every schedule of the exam)
+-- ---------------------------------------------------------------------------
+-- name: get-analytics-summary
+SELECT COUNT(*) AS total_submissions,
+       COUNT(*) FILTER (WHERE result_status = 'Passed') AS passed,
+       COUNT(*) FILTER (WHERE result_status = 'Failed') AS failed,
+       COUNT(*) FILTER (WHERE evaluation_status = 'Pending') AS pending_eval,
+       COALESCE(AVG(total_marks), 0) AS avg_score,
+       COALESCE(MAX(total_marks), 0) AS max_score,
+       COALESCE(MIN(total_marks), 0) AS min_score,
+       COALESCE(AVG(EXTRACT(EPOCH FROM (exam_submitted_time - exam_started_time))), 0) AS avg_completion_seconds
+FROM submissions
+WHERE exam_id = $1 AND ($2 = '' OR schedule_id = $2) AND status = 'Submitted';
+
+-- name: query-analytics-scores
+SELECT total_marks FROM submissions
+WHERE exam_id = $1 AND ($2 = '' OR schedule_id = $2) AND status = 'Submitted';
+
+-- name: query-analytics-answers
+-- One row per answer of every finished paper, with its question.
+SELECT a.question_id, a.is_correct, a.evaluation_status, a.mark,
+       sub.id AS submission, sub.total_marks AS submission_score,
+       q.question, q.mark AS max_mark, q.category_id, q.difficulty, q.type AS question_type
+FROM answers a
+JOIN submissions sub ON sub.id = a.submission_id
+JOIN questions q ON q.id = a.question_id
+WHERE sub.exam_id = $1 AND ($2 = '' OR sub.schedule_id = $2) AND sub.status IN ('Submitted', 'Terminated')
+ORDER BY a.question_id, sub.id;
+
+-- name: query-analytics-incidents
+SELECT sub.id AS submission, u.email AS candidate, u.full_name AS candidate_name, sub.schedule_id, s.badge,
+       sub.attention_score, sub.warning_count, m.warning_type, COUNT(*) AS cnt
+FROM messages m
+JOIN submissions sub ON sub.id = m.submission_id
+JOIN users u ON u.id = sub.candidate_id
+JOIN schedules s ON s.id = sub.schedule_id
+WHERE sub.exam_id = $1 AND ($2 = '' OR sub.schedule_id = $2) AND m.type_of_message IN ('Warning', 'Critical')
+GROUP BY sub.id, u.email, u.full_name, sub.schedule_id, s.badge, sub.attention_score, sub.warning_count, m.warning_type
+ORDER BY u.full_name, sub.id, m.warning_type;
+
+-- name: query-analytics-schedule-comparison
+-- $1 exam. One row per schedule that has submitted papers, oldest first.
+SELECT sub.schedule_id, s.start_date_time, s.badge, COUNT(*) AS candidate_count,
+       COUNT(*) FILTER (WHERE sub.result_status = 'Passed') AS passed,
+       COALESCE(AVG(sub.total_marks), 0) AS avg_score,
+       COALESCE(AVG(EXTRACT(EPOCH FROM (sub.exam_submitted_time - sub.exam_started_time))), 0) AS avg_completion_seconds
+FROM submissions sub JOIN schedules s ON s.id = sub.schedule_id
+WHERE sub.exam_id = $1 AND sub.status = 'Submitted'
+GROUP BY sub.schedule_id, s.start_date_time, s.badge
+ORDER BY s.start_date_time, sub.schedule_id;
+
 -- name: get-admin-overview
 -- $1 now. One row of site-wide counts for the admin overview.
 SELECT
