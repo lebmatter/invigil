@@ -706,6 +706,42 @@ SET total_marks = $2, evaluation_status = $3, result_status = $4, updated_at = N
 WHERE id = $1 AND status = 'Submitted';
 
 -- ---------------------------------------------------------------------------
+-- admin: submission review and schedule operations
+-- ---------------------------------------------------------------------------
+-- name: query-admin-submissions
+-- $1 search (candidate email or name, or a submission id), $2 status
+-- ('' = any), $3 schedule ('' = any), $4 offset, $5 limit. Newest first.
+SELECT sub.id, sub.status, sub.result_status, sub.evaluation_status, sub.total_marks, sub.warning_count,
+       sub.attention_score, sub.additional_time_given, sub.exam_started_time, sub.exam_submitted_time,
+       u.email AS candidate, u.full_name AS candidate_name,
+       sub.schedule_id, e.title AS exam_title, e.total_marks AS exam_total_marks,
+       (SELECT p.email FROM users p WHERE p.id = sub.assigned_proctor_id) AS assigned_proctor,
+       (SELECT v.email FROM users v WHERE v.id = sub.assigned_evaluator_id) AS assigned_evaluator,
+       COUNT(*) OVER () AS total
+FROM submissions sub
+JOIN users u ON u.id = sub.candidate_id
+JOIN exams e ON e.id = sub.exam_id
+WHERE ($1 = '' OR sub.id = $1 OR u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%')
+  AND ($2 = '' OR sub.status = $2)
+  AND ($3 = '' OR sub.schedule_id = $3)
+ORDER BY sub.created_at DESC, sub.id
+OFFSET $4 LIMIT $5;
+
+-- name: set-submission-extra-time
+-- Only an attempt that can still change takes extra time.
+UPDATE submissions SET additional_time_given = $2, updated_at = NOW()
+WHERE id = $1 AND status IN ('Registered', 'Started');
+
+-- name: query-open-submission-ids
+SELECT id FROM submissions WHERE schedule_id = $1 AND status IN ('Registered', 'Started') ORDER BY id;
+
+-- name: count-schedule-statuses
+SELECT status, COUNT(*) AS count FROM submissions WHERE schedule_id = $1 GROUP BY status;
+
+-- name: query-submitted-submission-ids
+SELECT id FROM submissions WHERE schedule_id = $1 AND status = 'Submitted' ORDER BY id;
+
+-- ---------------------------------------------------------------------------
 -- uploads
 -- ---------------------------------------------------------------------------
 -- name: insert-upload

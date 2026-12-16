@@ -59,6 +59,46 @@ function adminApp() {
     emailTemplates: [],
     emailForm: { id: "", subject: "", body: "" },
 
+    // schedules
+    schedules: [],
+    schedulesLoaded: false,
+    scheduleStatus: "",
+    board: null,
+    terminating: false,
+    terminateConfirm: "",
+    bulkEmails: "",
+
+    // submissions
+    submissions: [],
+    subTotal: 0,
+    subPage: 1,
+    subPageSize: 50,
+    subSearch: "",
+    subStatus: "",
+    subSchedule: "",
+    subStatuses: ["Registered", "Started", "Submitted", "Terminated", "Not Attempted", "Registration Cancelled"],
+    detail: null,
+    detailMessages: [],
+    detailVideos: [],
+    detailScreenshots: [],
+    detailMediaNote: "",
+    currentVideo: "",
+    extraMinutes: 0,
+    reassignProctor: "",
+    reassignEvaluator: "",
+
+    get filteredSchedules() {
+      var want = this.scheduleStatus;
+      return this.schedules.filter(function (s) {
+        return !want || s.status === want;
+      });
+    },
+
+    get detailOpen() {
+      var st = this.detail && this.detail.submission.status;
+      return st === "Registered" || st === "Started";
+    },
+
     init: function () {
       this.show(this.tab, true);
     },
@@ -85,10 +125,181 @@ function adminApp() {
       if (!initial) history.replaceState(null, "", "/admin/" + tab);
       if (this.loaded[tab]) return;
       this.loaded[tab] = true;
+      if (tab === "schedules") this.loadSchedules();
+      if (tab === "submissions") {
+        this.loadSchedules();
+        this.loadSubmissions(1);
+      }
       if (tab === "partners") this.loadPartners();
       if (tab === "users") this.loadUsers(1);
       if (tab === "settings") this.loadSettings();
       if (tab === "email") this.loadEmailTemplates();
+    },
+
+    // ---- schedules ---------------------------------------------------------
+
+    loadSchedules: function () {
+      var self = this;
+      if (self.schedulesLoaded) return Promise.resolve();
+      self.schedulesLoaded = true;
+      return self.run(call("get_schedules")).then(function (list) {
+        // Running exams first, then what is coming, then the past.
+        var order = { Ongoing: 0, Upcoming: 1, Completed: 2 };
+        self.schedules = list.sort(function (a, b) {
+          return order[a.status] - order[b.status] || (a.start_date_time < b.start_date_time ? 1 : -1);
+        });
+      });
+    },
+
+    openBoard: function (name) {
+      var self = this;
+      self.terminating = false;
+      return self.run(call("get_schedule_board", { schedule: name })).then(function (b) {
+        self.board = b;
+      });
+    },
+
+    recomputeSchedule: function () {
+      var self = this;
+      self.run(call("recompute_schedule", { schedule: self.board.schedule.name })).then(function (r) {
+        alertOK(r.updated + " result(s) updated");
+        self.openBoard(self.board.schedule.name);
+      });
+    },
+
+    terminateSchedule: function () {
+      var self = this;
+      var name = self.board.schedule.name;
+      self.run(call("terminate_schedule", { schedule: name, confirm: self.terminateConfirm })).then(function (r) {
+        alertOK(r.terminated + " exam(s) terminated");
+        self.terminateConfirm = "";
+        self.openBoard(name);
+      });
+    },
+
+    addCandidates: function () {
+      var self = this;
+      var emails = self.bulkEmails.split(/[\s,;]+/).filter(Boolean);
+      self.run(call("add_candidates", { schedule: self.board.schedule.name, emails: emails })).then(function (r) {
+        var note = r.added + " added";
+        if (r.duplicates) note += ", " + r.duplicates + " already registered";
+        if (r.invalid_users && r.invalid_users.length) note += ", " + r.invalid_users.length + " not accepted";
+        alertOK(note);
+        // Addresses that were refused stay in the box to be corrected.
+        self.bulkEmails = (r.invalid_users || []).join("\n");
+        self.openBoard(self.board.schedule.name);
+      });
+    },
+
+    copyInvite: function () {
+      var link = this.board.invite_link;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(link).then(function () {
+          alertOK("Invite link copied");
+        });
+      } else {
+        frappe.msgprint({ title: "Invite link", message: frappe.utils.escape_html(link) });
+      }
+    },
+
+    // ---- submissions -------------------------------------------------------
+
+    loadSubmissions: function (page) {
+      var self = this;
+      var args = { search: self.subSearch, status: self.subStatus, schedule: self.subSchedule, page: page };
+      return self.run(call("get_submissions", args)).then(function (r) {
+        self.submissions = r.submissions;
+        self.subTotal = r.total;
+        self.subPage = r.page;
+        self.subPageSize = r.page_size;
+      });
+    },
+
+    setDetail: function (d) {
+      this.detail = d;
+      this.extraMinutes = d.submission.additional_time_given;
+      this.reassignProctor = d.submission.assigned_proctor || "";
+      this.reassignEvaluator = d.submission.assigned_evaluator || "";
+    },
+
+    openSubmission: function (id) {
+      var self = this;
+      self.detail = null;
+      self.detailMessages = [];
+      self.detailVideos = [];
+      self.detailScreenshots = [];
+      self.detailMediaNote = "";
+      self.currentVideo = "";
+      self.run(call("get_submission", { submission: id })).then(function (d) {
+        self.setDetail(d);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("adminSubmissionModal")).show();
+        self.loadDetailExtras(id);
+      });
+    },
+
+    // Messages and recordings come from the submission API. A missing
+    // recordings bucket is a note on the page, not an error dialog.
+    loadDetailExtras: function (id) {
+      var self = this;
+      var sub = function (fn) {
+        return apiCall({ method: "submission." + fn, args: { exam_submission: id } }).then(function (r) {
+          return r.message;
+        });
+      };
+      sub("exam_messages").then(function (r) {
+        self.detailMessages = r.messages || [];
+      }).catch(function () {});
+      Promise.all([sub("exam_video_list"), sub("get_screenshot_list")]).then(function (res) {
+        var vids = res[0].videos || {};
+        self.detailVideos = Object.keys(vids).sort().map(function (name) {
+          return { name: name, url: vids[name] };
+        });
+        self.currentVideo = self.detailVideos.length ? self.detailVideos[0].url : "";
+        self.detailScreenshots = res[1].screenshots || [];
+        if (!self.detailVideos.length && !self.detailScreenshots.length) self.detailMediaNote = "No recordings or screenshots.";
+      }).catch(function (err) {
+        self.detailMediaNote = "Recordings are not available: " + err.message;
+      });
+    },
+
+    refreshLists: function () {
+      if (this.loaded.submissions) this.loadSubmissions(this.subPage);
+      if (this.board) this.openBoard(this.board.schedule.name);
+    },
+
+    saveExtraTime: function () {
+      var self = this;
+      var args = { submission: self.detail.submission.name, minutes: self.extraMinutes || 0 };
+      self.run(call("set_extra_time", args)).then(function (s) {
+        self.detail.submission = s;
+        alertOK("Extra time set to " + s.additional_time_given + " minutes");
+      });
+    },
+
+    reassign: function () {
+      var self = this;
+      var args = { submission: self.detail.submission.name, proctor: self.reassignProctor, evaluator: self.reassignEvaluator };
+      self.run(call("reassign_submission", args)).then(function (s) {
+        self.detail.submission = s;
+        alertOK("Examiners updated");
+        self.refreshLists();
+      }).catch(function () {
+        self.setDetail(self.detail);
+      });
+    },
+
+    terminateSubmission: function () {
+      var self = this;
+      var id = self.detail.submission.name;
+      frappe.confirm("Terminate this candidate's exam? This cannot be undone.", function () {
+        var work = apiCall({ method: "submission.terminate_exam", args: { exam_submission: id } }).then(function () {
+          return call("get_submission", { submission: id });
+        });
+        self.run(work).then(function (d) {
+          self.setDetail(d);
+          self.refreshLists();
+        });
+      });
     },
 
     // ---- partners ----------------------------------------------------------

@@ -1,0 +1,165 @@
+<!-- Submissions tab -->
+<div x-show="tab === 'submissions'" x-cloak>
+  <div class="question-list-card">
+    <div class="question-list-header">
+      <h6>
+        <i data-feather="clipboard" style="width:14px;height:14px;"></i>
+        Submissions
+        <span class="tab-count" x-text="subTotal" x-show="subTotal > 0"></span>
+      </h6>
+    </div>
+    <div class="exam-search-box d-flex gap-2">
+      <div class="exam-search-wrap flex-grow-1">
+        <i data-feather="search" class="exam-search-icon" style="width:13px;height:13px;"></i>
+        <input type="text" class="form-control form-control-sm exam-search-input" placeholder="Candidate name, email or submission id..."
+               aria-label="Search submissions" x-model="subSearch" @input.debounce.300ms="loadSubmissions(1)">
+      </div>
+      <select class="form-select form-select-sm" style="max-width:190px" aria-label="Filter by status" x-model="subStatus" @change="loadSubmissions(1)">
+        <option value="">All statuses</option>
+        <template x-for="s in subStatuses" :key="s"><option :value="s" x-text="s"></option></template>
+      </select>
+      <select class="form-select form-select-sm" style="max-width:220px" aria-label="Filter by schedule" x-model="subSchedule" @change="loadSubmissions(1)">
+        <option value="">All schedules</option>
+        <template x-for="s in schedules" :key="s.name"><option :value="s.name" x-text="s.name"></option></template>
+      </select>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;">
+        <thead>
+          <tr><th>Candidate</th><th>Exam</th><th>Schedule</th><th>Status</th><th>Marks</th><th>Result</th><th></th></tr>
+        </thead>
+        <tbody>
+          <template x-if="submissions.length === 0">
+            <tr><td colspan="7" class="text-center text-muted py-4">No submissions found.</td></tr>
+          </template>
+          <template x-for="r in submissions" :key="r.name">
+            <tr>
+              <td>
+                <div x-text="r.candidate_name"></div>
+                <div class="text-muted" style="font-size:0.75rem;" x-text="r.candidate"></div>
+              </td>
+              <td x-text="r.exam_title"></td>
+              <td x-text="r.exam_schedule"></td>
+              <td><span class="badge-type" x-text="r.status"></span></td>
+              <td x-text="r.total_marks + ' / ' + r.exam_total_marks"></td>
+              <td x-text="r.result_status"></td>
+              <td class="text-end"><button class="btn btn-sm btn-outline-secondary" @click="openSubmission(r.name)">Open</button></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="d-flex align-items-center gap-2 p-2" x-show="subTotal > subPageSize">
+      <button class="btn btn-sm btn-outline-secondary" :disabled="subPage <= 1" @click="loadSubmissions(subPage - 1)">Previous</button>
+      <span class="text-muted" style="font-size:0.8rem;" x-text="'Page ' + subPage + ' of ' + Math.ceil(subTotal / subPageSize)"></span>
+      <button class="btn btn-sm btn-outline-secondary" :disabled="subPage * subPageSize >= subTotal" @click="loadSubmissions(subPage + 1)">Next</button>
+    </div>
+  </div>
+</div>
+
+<!-- Submission detail: opened from either tab -->
+<div class="modal fade" id="adminSubmissionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title" x-text="detail ? detail.submission.candidate_name : 'Submission'"></span>
+        <button type="button" class="modal-close-btn ms-auto" data-bs-dismiss="modal" aria-label="Close">
+          <i data-feather="x" style="width:18px;height:18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <template x-if="detail">
+          <div style="font-size:0.85rem;">
+            <div class="text-muted mb-2">
+              <span x-text="detail.submission.candidate"></span> ·
+              <span x-text="detail.exam_title"></span> ·
+              <span x-text="detail.submission.exam_schedule"></span>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <span class="badge-type" x-text="detail.submission.status"></span>
+              <span class="badge-meta">Marks:&nbsp;<strong x-text="detail.submission.total_marks + ' / ' + detail.exam_total_marks"></strong></span>
+              <span class="badge-meta">Result:&nbsp;<strong x-text="detail.submission.result_status"></strong></span>
+              <span class="badge-meta">Evaluation:&nbsp;<strong x-text="detail.submission.evaluation_status"></strong></span>
+              <span class="badge-meta">Warnings:&nbsp;<strong x-text="detail.submission.warning_count"></strong></span>
+              <span class="badge-meta">Attention:&nbsp;<strong x-text="detail.submission.attention_score"></strong></span>
+            </div>
+            <div class="text-muted mb-3">
+              Started: <span x-text="detail.submission.exam_started_time ? frappe.datetime.str_to_user(detail.submission.exam_started_time) : 'not yet'"></span> ·
+              Submitted: <span x-text="detail.submission.exam_submitted_time ? frappe.datetime.str_to_user(detail.submission.exam_submitted_time) : 'not yet'"></span> ·
+              Schedule ends: <span x-text="frappe.datetime.str_to_user(detail.schedule_end)"></span>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-md-4 control-group">
+                <label class="control-label" for="sub-extra">Extra time (minutes)</label>
+                <div class="d-flex gap-2">
+                  <input id="sub-extra" type="number" min="0" max="600" class="form-control form-control-sm" x-model.number="extraMinutes" :disabled="!detailOpen">
+                  <button class="btn btn-sm btn-generate-sm" @click="saveExtraTime()" :disabled="busy || !detailOpen">Set</button>
+                </div>
+              </div>
+              <div class="col-md-4 control-group">
+                <label class="control-label" for="sub-proctor">Proctor</label>
+                <select id="sub-proctor" class="form-select form-select-sm" x-model="reassignProctor" @change="reassign()" :disabled="busy">
+                  <option value="" disabled>Unassigned</option>
+                  <template x-for="e in detail.examiners.filter(function (e) { return e.can_proctor; })" :key="e.examiner">
+                    <option :value="e.examiner" x-text="e.full_name || e.examiner" :selected="e.examiner === reassignProctor"></option>
+                  </template>
+                </select>
+              </div>
+              <div class="col-md-4 control-group">
+                <label class="control-label" for="sub-evaluator">Evaluator</label>
+                <select id="sub-evaluator" class="form-select form-select-sm" x-model="reassignEvaluator" @change="reassign()" :disabled="busy">
+                  <option value="" disabled>Unassigned</option>
+                  <template x-for="e in detail.examiners.filter(function (e) { return e.can_evaluate; })" :key="e.examiner">
+                    <option :value="e.examiner" x-text="e.full_name || e.examiner" :selected="e.examiner === reassignEvaluator"></option>
+                  </template>
+                </select>
+              </div>
+            </div>
+
+            <div class="d-flex gap-2 mb-3">
+              <a class="btn btn-sm btn-outline-secondary" :href="'/exam/' + encodeURIComponent(detail.submission.name)">Result page</a>
+              <button class="btn btn-sm btn-outline-danger ms-auto" x-show="detailOpen" @click="terminateSubmission()" :disabled="busy">Terminate exam</button>
+            </div>
+
+            <h6 style="font-size:0.85rem;">Messages and warnings</h6>
+            <template x-if="detailMessages.length === 0">
+              <p class="text-muted">None.</p>
+            </template>
+            <div class="mb-3" style="max-height:220px;overflow:auto;">
+              <template x-for="m in detailMessages" :key="m.id">
+                <div class="py-1" style="border-bottom:1px solid #f1f3f5;">
+                  <span class="badge-type" x-text="m.type_of_message"></span>
+                  <strong x-text="m.from"></strong>
+                  <span class="text-muted" x-text="frappe.datetime.str_to_user(m.creation)"></span>
+                  <div x-text="m.message"></div>
+                </div>
+              </template>
+            </div>
+
+            <h6 style="font-size:0.85rem;">Recordings</h6>
+            <p class="text-muted" x-show="detailMediaNote" x-text="detailMediaNote"></p>
+            <div class="mb-3" x-show="detailVideos.length > 0">
+              <video controls preload="none" style="width:100%;max-height:360px;background:#000;" :src="currentVideo"></video>
+              <div class="d-flex flex-wrap gap-1 mt-2">
+                <template x-for="(v, i) in detailVideos" :key="v.name">
+                  <button class="btn btn-sm" :class="currentVideo === v.url ? 'btn-generate-sm' : 'btn-outline-secondary'"
+                          @click="currentVideo = v.url" x-text="'Part ' + (i + 1)" :title="v.name"></button>
+                </template>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2" x-show="detailScreenshots.length > 0">
+              <template x-for="s in detailScreenshots" :key="s.key">
+                <a :href="s.url" target="_blank" rel="noopener noreferrer" :title="s.filename">
+                  <img :src="s.url" :alt="'Screenshot ' + s.filename" loading="lazy" style="width:140px;height:auto;border:1px solid #dee2e6;border-radius:4px;">
+                </a>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+</div>

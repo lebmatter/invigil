@@ -1,0 +1,194 @@
+package web
+
+import (
+	"encoding/csv"
+	"net/http"
+	"regexp"
+
+	"github.com/labstack/echo/v4"
+
+	"github.com/lebmatter/invigil/internal/auth"
+	"github.com/lebmatter/invigil/internal/core"
+)
+
+// Schedules and submissions tabs of the admin page: for admins and
+// managers. Messages, recordings and screenshots of a submission come from
+// the submission API, which already lets staff read them.
+func (a *App) adminOpsRoutes(staff *echo.Group, pages *echo.Group, guard echo.MiddlewareFunc) {
+	staff.POST("/get_submissions", a.adSubmissions)
+	staff.POST("/get_submission", a.adSubmission)
+	staff.POST("/set_extra_time", a.adExtraTime)
+	staff.POST("/reassign_submission", a.adReassign)
+	staff.POST("/get_schedules", a.adSchedules)
+	staff.POST("/get_schedule_board", a.adScheduleBoard)
+	staff.POST("/terminate_schedule", a.adTerminateSchedule)
+	staff.POST("/recompute_schedule", a.adRecomputeSchedule)
+	staff.POST("/add_candidates", a.adAddCandidates)
+	pages.GET("/admin/export/results", a.adExportResults, guard)
+}
+
+func (a *App) adSubmissions(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	page, err := in.int("page", 1)
+	if err != nil {
+		return err
+	}
+	page = max(page, 1)
+	list, total, err := a.core.QuerySubmissions(auth.User(c), core.SubmissionFilter{
+		Search: in.str("search"), Status: in.str("status"), Schedule: in.str("schedule"),
+		Offset: (page - 1) * adminPageSize, Limit: adminPageSize,
+	})
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"submissions": list, "total": total, "page": page, "page_size": adminPageSize})
+}
+
+func (a *App) adSubmission(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	d, err := a.core.SubmissionDetail(auth.User(c), in.str("submission"))
+	if err != nil {
+		return err
+	}
+	return ok(c, d)
+}
+
+func (a *App) adExtraTime(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	if !in.has("minutes") {
+		return core.Invalid("minutes is required")
+	}
+	minutes, err := in.int("minutes", 0)
+	if err != nil {
+		return err
+	}
+	sub, err := a.core.GrantExtraTime(auth.User(c), in.str("submission"), minutes)
+	if err != nil {
+		return err
+	}
+	return ok(c, sub)
+}
+
+func (a *App) adReassign(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	proctor, evaluator := in.str("proctor"), in.str("evaluator")
+	if proctor == "" && evaluator == "" {
+		return core.Invalid("Choose a proctor or an evaluator")
+	}
+	sub, err := a.core.Reassign(sc, in.str("submission"), proctor, evaluator)
+	if err != nil {
+		return err
+	}
+	return ok(c, sub)
+}
+
+func (a *App) adSchedules(c echo.Context) error {
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	list, err := a.core.QuerySchedules(sc, "")
+	if err != nil {
+		return err
+	}
+	return ok(c, list)
+}
+
+func (a *App) adScheduleBoard(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	b, err := a.core.ScheduleBoard(auth.User(c), in.str("schedule"))
+	if err != nil {
+		return err
+	}
+	return ok(c, b)
+}
+
+func (a *App) adTerminateSchedule(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	n, err := a.core.TerminateSchedule(auth.User(c), in.str("schedule"), in.str("confirm"))
+	if err != nil {
+		return err
+	}
+	a.lo.Printf("admin: user %d terminated %d open submissions of schedule %q", auth.User(c).ID, n, in.str("schedule"))
+	return ok(c, map[string]any{"terminated": n})
+}
+
+func (a *App) adRecomputeSchedule(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	n, err := a.core.RecomputeSchedule(auth.User(c), in.str("schedule"))
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"updated": n})
+}
+
+func (a *App) adAddCandidates(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	emails := in.list("emails")
+	if len(emails) == 0 {
+		return core.Invalid("Enter at least one email address")
+	}
+	if len(emails) > 1000 {
+		return core.Invalid("Add at most 1000 candidates at a time")
+	}
+	res, err := a.core.AddCandidates(sc, in.str("schedule"), emails, "")
+	if err != nil {
+		return err
+	}
+	return ok(c, res)
+}
+
+var unsafeFilename = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// adExportResults downloads a schedule's results as CSV.
+func (a *App) adExportResults(c echo.Context) error {
+	schedule := c.QueryParam("schedule")
+	rows, err := a.core.ExportResults(auth.User(c), schedule)
+	if err != nil {
+		return err
+	}
+	name := unsafeFilename.ReplaceAllString(schedule, "_")
+	h := c.Response().Header()
+	h.Set("Content-Type", "text/csv; charset=utf-8")
+	h.Set("Content-Disposition", `attachment; filename="results-`+name+`.csv"`)
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	c.Response().WriteHeader(http.StatusOK)
+	w := csv.NewWriter(c.Response())
+	if err := w.WriteAll(rows); err != nil {
+		return err
+	}
+	return w.Error()
+}

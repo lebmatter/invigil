@@ -124,6 +124,11 @@ type Queries struct {
 	QueryEvaluationAnswers    *sqlx.Stmt `query:"query-evaluation-answers"`
 	SetAnswerMark             *sqlx.Stmt `query:"set-answer-mark"`
 	SetSubmissionScore        *sqlx.Stmt `query:"set-submission-score"`
+	QueryAdminSubmissions     *sqlx.Stmt `query:"query-admin-submissions"`
+	SetSubmissionExtraTime    *sqlx.Stmt `query:"set-submission-extra-time"`
+	QueryOpenSubmissionIDs    *sqlx.Stmt `query:"query-open-submission-ids"`
+	QuerySubmittedSubIDs      *sqlx.Stmt `query:"query-submitted-submission-ids"`
+	CountScheduleStatuses     *sqlx.Stmt `query:"count-schedule-statuses"`
 	SetSubmissionProctor      *sqlx.Stmt `query:"set-submission-proctor"`
 	SetSubmissionEvaluator    *sqlx.Stmt `query:"set-submission-evaluator"`
 	GetCandidateRegistrations *sqlx.Stmt `query:"get-candidate-registrations"`

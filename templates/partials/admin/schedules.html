@@ -1,0 +1,127 @@
+<!-- Schedules tab -->
+<div x-show="tab === 'schedules'" x-cloak>
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="question-list-card">
+        <div class="question-list-header">
+          <h6>
+            <i data-feather="calendar" style="width:14px;height:14px;"></i>
+            Schedules
+            <span class="tab-count" x-text="filteredSchedules.length" x-show="schedules.length > 0"></span>
+          </h6>
+          <select class="form-select form-select-sm" style="max-width:140px" aria-label="Filter by status" x-model="scheduleStatus">
+            <option value="">All</option>
+            <option>Ongoing</option>
+            <option>Upcoming</option>
+            <option>Completed</option>
+          </select>
+        </div>
+        <div class="question-list-body">
+          <template x-if="filteredSchedules.length === 0">
+            <div class="empty-state">
+              <i data-feather="calendar" style="width:2rem;height:2rem;"></i>
+              <h6>No schedules</h6>
+              <p class="text-muted mb-0">Schedules are created in the Studio.</p>
+            </div>
+          </template>
+          <template x-for="s in filteredSchedules" :key="s.name">
+            <div class="question-item" :class="{ 'exam-item-active': board && board.schedule.name === s.name }" @click="openBoard(s.name)">
+              <div class="question-item-body">
+                <div class="question-preview" x-text="s.name"></div>
+                <div class="text-muted" style="font-size:0.75rem;" x-text="s.exam_title + ' · ' + frappe.datetime.str_to_user(s.start_date_time)"></div>
+                <div class="question-badges">
+                  <span class="badge-type" x-text="s.status"></span>
+                  <span class="badge-meta"><span x-text="s.candidate_count"></span>&nbsp;candidates</span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <template x-if="board">
+        <div class="question-list-card">
+          <div class="question-list-header">
+            <h6>
+              <span x-text="board.schedule.name"></span>
+              <span class="badge-type ms-1" x-text="board.schedule.status"></span>
+            </h6>
+            <button class="btn btn-sm btn-outline-secondary" @click="openBoard(board.schedule.name)" :disabled="busy">Refresh</button>
+          </div>
+          <div class="p-3">
+            <div class="text-muted mb-2" style="font-size:0.8rem;">
+              <span x-text="board.schedule.exam_title"></span> ·
+              <span x-text="frappe.datetime.str_to_user(board.schedule.start_date_time)"></span> to
+              <span x-text="frappe.datetime.str_to_user(board.schedule.end_date_time)"></span>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <template x-for="st in Object.keys(board.counts).sort()" :key="st">
+                <span class="badge-meta"><span x-text="st"></span>:&nbsp;<strong x-text="board.counts[st]"></strong></span>
+              </template>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <a class="btn btn-sm btn-outline-secondary" :href="'/admin/export/results?schedule=' + encodeURIComponent(board.schedule.name)">Export results (CSV)</a>
+              <button class="btn btn-sm btn-outline-secondary" @click="recomputeSchedule()" :disabled="busy">Recompute results</button>
+              <a class="btn btn-sm btn-outline-secondary" x-show="board.schedule.status === 'Completed'"
+                 :href="'/proctor-archive?exam_schedule=' + encodeURIComponent(board.schedule.name)">Proctor archive</a>
+              <button class="btn btn-sm btn-outline-secondary" @click="copyInvite()">Copy invite link</button>
+              <button class="btn btn-sm btn-outline-danger ms-auto" @click="terminateConfirm = ''; terminating = !terminating">Force terminate…</button>
+            </div>
+
+            <div class="alert-banner mb-3" x-show="terminating" style="display:block;">
+              <p class="mb-2" style="font-size:0.85rem;">
+                This ends every exam of this schedule that is registered or under way. It cannot be undone.
+                Type the schedule name <strong x-text="board.schedule.name"></strong> to confirm.
+              </p>
+              <div class="d-flex gap-2">
+                <input type="text" class="form-control form-control-sm" aria-label="Schedule name to confirm" x-model="terminateConfirm" autocomplete="off">
+                <button class="btn btn-sm btn-danger" @click="terminateSchedule()"
+                        :disabled="busy || terminateConfirm.trim() !== board.schedule.name">Terminate all</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="bulk-emails">Add candidates</label>
+              <textarea id="bulk-emails" class="form-control form-control-sm" rows="2" x-model="bulkEmails"
+                        placeholder="One email per line, or separated by commas"></textarea>
+              <button class="btn btn-sm btn-generate-sm mt-2" @click="addCandidates()" :disabled="busy || !bulkEmails.trim()">Add</button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;">
+              <thead>
+                <tr><th>Candidate</th><th>Status</th><th>Marks</th><th>Result</th><th>Warnings</th><th>Attention</th><th></th></tr>
+              </thead>
+              <tbody>
+                <template x-if="board.submissions.length === 0">
+                  <tr><td colspan="7" class="text-center text-muted py-4">No candidates yet.</td></tr>
+                </template>
+                <template x-for="r in board.submissions" :key="r.name">
+                  <tr>
+                    <td>
+                      <div x-text="r.candidate_name"></div>
+                      <div class="text-muted" style="font-size:0.75rem;" x-text="r.candidate"></div>
+                    </td>
+                    <td><span class="badge-type" x-text="r.status"></span></td>
+                    <td x-text="r.total_marks + ' / ' + r.exam_total_marks"></td>
+                    <td x-text="r.result_status"></td>
+                    <td x-text="r.warning_count"></td>
+                    <td x-text="r.status === 'Registered' ? '' : r.attention_score"></td>
+                    <td class="text-end"><button class="btn btn-sm btn-outline-secondary" @click="openSubmission(r.name)">Open</button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-muted p-2 mb-0" style="font-size:0.8rem;" x-show="board.truncated">
+            Showing the first 200. Use the Submissions tab to see the rest.
+          </p>
+        </div>
+      </template>
+    </div>
+  </div>
+</div>

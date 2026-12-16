@@ -28,6 +28,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	s.POST("/get_partner_users", a.adPartnerUsers)
 	s.POST("/add_partner_user", a.adAddPartnerUser)
 	s.POST("/remove_partner_user", a.adRemovePartnerUser)
+	a.adminOpsRoutes(s, g, staff)
 
 	o := g.Group("/api/admin", admin)
 	o.POST("/get_users", a.adUsers)
@@ -47,6 +48,8 @@ var adminTabs = []struct {
 	ID, Label, Icon string
 	AdminOnly       bool
 }{
+	{"schedules", "Schedules", "calendar", false},
+	{"submissions", "Submissions", "clipboard", false},
 	{"partners", "Partners", "briefcase", false},
 	{"users", "Users", "users", true},
 	{"settings", "Settings", "settings", true},
