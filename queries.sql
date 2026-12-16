@@ -615,6 +615,43 @@ INSERT INTO gaze_samples (submission_id, samples) VALUES ($1, $2);
 SELECT samples FROM gaze_samples WHERE submission_id = $1 ORDER BY id;
 
 -- ---------------------------------------------------------------------------
+-- proctoring
+-- ---------------------------------------------------------------------------
+-- name: query-proctor-submissions
+-- A proctor's candidates in the given statuses, with what the live board
+-- shows for each.
+SELECT sub.id, u.full_name AS candidate_name, sub.status, sub.additional_time_given, sub.attention_score,
+       sub.schedule_id, s.start_date_time, s.schedule_type, s.schedule_expire_in_days, s.badge,
+       e.duration, e.title AS exam_title, e.enable_video_proctoring, e.enable_chat,
+       (SELECT COUNT(*) FROM messages m
+         WHERE m.submission_id = sub.id AND m.type_of_message IN ('Warning', 'Critical')) AS warning_message_count,
+       COALESCE((SELECT m.message FROM messages m WHERE m.submission_id = sub.id
+                  ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS latest_message
+FROM submissions sub
+JOIN users u ON u.id = sub.candidate_id
+JOIN schedules s ON s.id = sub.schedule_id
+JOIN exams e ON e.id = sub.exam_id
+WHERE sub.assigned_proctor_id = $1 AND sub.status = ANY($2::text[])
+ORDER BY u.full_name, sub.id;
+
+-- name: query-proctor-upcoming
+-- Schedules starting in ($2, $3] where the proctor has candidates.
+SELECT s.id AS schedule_id, e.title AS exam_title, s.badge, s.start_date_time, e.duration, COUNT(*) AS candidate_count
+FROM submissions sub
+JOIN schedules s ON s.id = sub.schedule_id
+JOIN exams e ON e.id = s.exam_id
+WHERE sub.assigned_proctor_id = $1 AND sub.status <> 'Registration Cancelled'
+  AND s.start_date_time > $2 AND s.start_date_time <= $3
+GROUP BY s.id, e.title, s.badge, s.start_date_time, e.duration
+ORDER BY s.start_date_time, s.id;
+
+-- name: set-submission-proctor
+UPDATE submissions SET assigned_proctor_id = $2, updated_at = NOW() WHERE id = $1;
+
+-- name: set-submission-evaluator
+UPDATE submissions SET assigned_evaluator_id = $2, updated_at = NOW() WHERE id = $1;
+
+-- ---------------------------------------------------------------------------
 -- uploads
 -- ---------------------------------------------------------------------------
 -- name: insert-upload
