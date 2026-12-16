@@ -96,7 +96,7 @@ function proctorApp() {
 
       try {
         const data = await this.apiCall({
-          method: "exampro.exam_pro.doctype.exam_submission.exam_submission.proctor_video_list_batch",
+          method: "proctor.proctor_video_list_batch",
           args: { exam_submissions: JSON.stringify(names) }
         });
 
@@ -208,7 +208,7 @@ function proctorApp() {
     async updateSidebarMessages() {
       try {
         const data = await this.apiCall({
-          method: "exampro.www.proctor.get_latest_messages"
+          method: "proctor.get_latest_messages"
         });
         
         if (data.message) {
@@ -222,7 +222,7 @@ function proctorApp() {
     async updateCandidateLists() {
       try {
         const data = await this.apiCall({
-          method: "exampro.www.proctor.get_proctor_candidates",
+          method: "proctor.get_proctor_candidates",
         });
         if (!data.message) return;
 
@@ -254,7 +254,7 @@ function proctorApp() {
         if (newVideoNames.length > 0) {
           try {
             const vdata = await this.apiCall({
-              method: "exampro.exam_pro.doctype.exam_submission.exam_submission.proctor_video_list_batch",
+              method: "proctor.proctor_video_list_batch",
               args: { exam_submissions: JSON.stringify(newVideoNames) }
             });
             if (vdata.message && vdata.message.results) {
@@ -548,7 +548,7 @@ function proctorApp() {
 
       try {
         const data = await this.apiCall({
-          method: 'exampro.exam_pro.doctype.exam_submission.exam_submission.get_screenshot_list',
+          method: 'submission.get_screenshot_list',
           args: { exam_submission: examSubmission },
         });
         const screenshots = (data.message && data.message.screenshots) || [];
@@ -610,7 +610,7 @@ function proctorApp() {
     async loadGazeData(examSubmission) {
       try {
         var data = await this.apiCall({
-          method: "exampro.exam_pro.doctype.exam_submission.exam_submission.get_submission_gaze_data",
+          method: "proctor.get_submission_gaze_data",
           args: { exam_submission: examSubmission }
         });
         this._gazeData = data.message || null;
@@ -666,7 +666,7 @@ function proctorApp() {
     async updateChatMessages(examSubmission) {
       try {
         const data = await this.apiCall({
-          method: "exampro.exam_pro.doctype.exam_submission.exam_submission.exam_messages",
+          method: "submission.exam_messages",
           args: { exam_submission: examSubmission }
         });
         
@@ -698,7 +698,7 @@ function proctorApp() {
       
       try {
         await this.apiCall({
-          method: "exampro.exam_pro.doctype.exam_submission.exam_submission.post_exam_message",
+          method: "submission.post_exam_message",
           type: "POST",
           args: {
             exam_submission: this.currentChatSubmission,
@@ -723,7 +723,7 @@ function proctorApp() {
       if (result === "Terminate Exam") {
         try {
           await this.apiCall({
-            method: "exampro.exam_pro.doctype.exam_submission.exam_submission.terminate_exam",
+            method: "submission.terminate_exam",
             type: "POST",
             args: { exam_submission: this.currentChatSubmission }
           });

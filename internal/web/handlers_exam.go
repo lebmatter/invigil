@@ -3,12 +3,14 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 
 	"github.com/labstack/echo/v4"
 
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/models"
 )
 
 // pageAlert is a full-page notice with links onward, shown in place of an
@@ -70,9 +72,22 @@ type dashboardPage struct {
 func (a *App) pageDashboard(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	page, _ := strconv.Atoi(c.QueryParam("completed_page"))
-	dash, err := a.core.CandidateDashboard(auth.User(c), page)
+	u := auth.User(c)
+	dash, err := a.core.CandidateDashboard(u, page)
 	if err != nil {
 		return err
+	}
+	// Examiners see their sessions next to their own exams.
+	scope := "exams"
+	if u.HasRole(models.RoleProctor) {
+		live, upcoming, err := a.core.ProctorCards(u)
+		if err != nil {
+			return err
+		}
+		dash.Live = append(dash.Live, live...)
+		dash.Upcoming = append(dash.Upcoming, upcoming...)
+		sort.SliceStable(dash.Upcoming, func(i, j int) bool { return dash.Upcoming[i].StartTime.Before(dash.Upcoming[j].StartTime) })
+		scope = "exams and proctoring"
 	}
 	open, err := a.core.OpenExams()
 	if err != nil {
@@ -83,7 +98,7 @@ func (a *App) pageDashboard(c echo.Context) error {
 		tab = "live"
 	}
 	return a.render(c, http.StatusOK, "dashboard", dashboardPage{
-		Dash: dash, Open: open, Tab: tab, Subheading: "Your live and upcoming exams.",
+		Dash: dash, Open: open, Tab: tab, Subheading: "Your live and upcoming " + scope + ".",
 	})
 }
 

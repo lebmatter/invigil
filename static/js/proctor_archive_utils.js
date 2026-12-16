@@ -77,7 +77,7 @@ function proctorArchiveApp() {
 
         try {
           var data = await this.apiCall({
-            method: "exampro.exam_pro.doctype.exam_submission.exam_submission.proctor_video_list",
+            method: "submission.exam_video_list",
             args: { exam_submission: submission.name }
           });
 
@@ -185,7 +185,7 @@ function proctorArchiveApp() {
       if (submission.enable_video_proctoring && !this.videoStore[submission.name]) {
         try {
           var data = await this.apiCall({
-            method: "exampro.exam_pro.doctype.exam_submission.exam_submission.proctor_video_list",
+            method: "submission.exam_video_list",
             args: { exam_submission: submission.name }
           });
           if (data.message && data.message.videos) {
@@ -271,7 +271,7 @@ function proctorArchiveApp() {
 
       try {
         var data = await this.apiCall({
-          method: 'exampro.exam_pro.doctype.exam_submission.exam_submission.get_screenshot_list',
+          method: 'submission.get_screenshot_list',
           args: { exam_submission: examSubmission },
         });
         var screenshots = (data.message && data.message.screenshots) || [];
@@ -333,7 +333,7 @@ function proctorArchiveApp() {
     async loadChatMessages(examSubmission) {
       try {
         var data = await this.apiCall({
-          method: "exampro.exam_pro.doctype.exam_submission.exam_submission.exam_messages",
+          method: "submission.exam_messages",
           args: { exam_submission: examSubmission }
         });
 
@@ -359,7 +359,7 @@ function proctorArchiveApp() {
     async loadGazeData(examSubmission) {
       try {
         var data = await this.apiCall({
-          method: "exampro.exam_pro.doctype.exam_submission.exam_submission.get_submission_gaze_data",
+          method: "proctor.get_submission_gaze_data",
           args: { exam_submission: examSubmission }
         });
         this._gazeData = data.message || null;

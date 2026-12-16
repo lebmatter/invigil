@@ -1,0 +1,535 @@
+{{ define "title" }}Proctor - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/proctor.css" />
+{{ end }}
+
+{{ define "content" }}
+{{ $b := .Data.Board }}
+<div x-data="window.proctorApp()" x-init="init()">
+  {{ if .Data.Alert }}
+  <div class="container mt-4 mb-4">
+    <div class="alert-card">
+      <div class="alert-card-header">
+        <h4 class="mb-0">
+          <i data-feather="clock"></i> Upcoming Proctoring Sessions
+        </h4>
+      </div>
+      <div class="alert-card-body">
+        <div class="alert-icon-section">
+          <i data-feather="eye"></i>
+        </div>
+        <div class="alert-status">{{ .Data.Alert.Title }}</div>
+        <div class="alert-message-box">
+          <p>{{ .Data.Alert.Text }}</p>
+        </div>
+        <div class="alert-actions">
+          <a href="/dashboard?tab=completed" class="alert-button alert-button-primary">
+            <i data-feather="arrow-left"></i>My Exams
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+  {{ else }}
+  <div class="proctor-page {{ if $b.Empty }}container{{ else }}container-fluid{{ end }}" :style="fullWidth ? '' : 'max-width:1400px'">
+
+    <!-- Page Header -->
+    <div class="row mb-4">
+      <div class="col">
+        <h4 class="bold-heading">
+          <i data-feather="eye" style="width:20px;height:20px;"></i>
+          Proctor Dashboard
+        </h4>
+        <p class="text-muted mb-0">Monitor live exam candidates and manage proctoring sessions</p>
+      </div>
+    </div>
+
+    {{ if not $b.Empty }}
+    <!-- Tabs: Live / Pending / Terminated + View Toggle -->
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <ul class="nav nav-tabs proctor-tabs" style="flex:1">
+        <li class="nav-item">
+          <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-live">
+            <i data-feather="radio" style="width:14px;height:14px;"></i>
+            Live
+            <span class="tab-count" x-text="liveCandidatesCount">{{ len $b.Live }}</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-pending">
+            <i data-feather="clock" style="width:14px;height:14px;"></i>
+            Pending
+            <span class="tab-count" x-text="pendingCandidatesCount">{{ len $b.Pending }}</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-terminated">
+            <i data-feather="x-circle" style="width:14px;height:14px;"></i>
+            Terminated
+            <span class="tab-count" x-text="terminatedCandidatesCount">{{ len $b.Terminated }}</span>
+          </button>
+        </li>
+      </ul>
+      <button
+        class="btn btn-sm view-toggle-btn"
+        :class="fullWidth ? 'active' : ''"
+        @click="fullWidth = !fullWidth"
+        :title="fullWidth ? 'Switch to normal view' : 'Switch to full width'"
+      >
+        <i x-show="!fullWidth" data-feather="maximize-2" style="width:14px;height:14px;"></i>
+        <i x-show="fullWidth" data-feather="minimize-2" style="width:14px;height:14px;"></i>
+      </button>
+    </div>
+
+    <div class="tab-content">
+      <!-- Live Tab -->
+      <div class="tab-pane fade show active" id="tab-live">
+        <div class="row">
+          <!-- Message Sidebar -->
+          <div class="col-md-3">
+            <div class="messages-card">
+              <div class="messages-card-header">
+                <h6><i data-feather="message-square" style="width:14px;height:14px;"></i> Messages</h6>
+              </div>
+              <div class="messages-sidebar">
+                <template x-for="msg in latestMessages" :key="msg.exam_submission">
+                  <div
+                    class="message-card"
+                    :data-submission="msg.exam_submission"
+                    @click="msg.enable_chat ? openChatModal({name: msg.exam_submission, candidate_name: msg.candidate_name, enable_video_proctoring: msg.enable_video_proctoring, enable_chat: msg.enable_chat}) : null"
+                    :style="msg.enable_chat ? '' : 'cursor: not-allowed; opacity: 0.5'"
+                  >
+                    <div class="card-body">
+                      <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="card-subtitle" x-text="msg.candidate_name"></span>
+                        <div class="d-flex align-items-center" style="gap:0.3rem">
+                          <span
+                            class="warning-count-badge"
+                            x-show="msg.warning_message_count > 0"
+                            :title="msg.warning_message_count + ' warning(s)'"
+                          >
+                            <i data-feather="alert-triangle" style="width:10px;height:10px;"></i>
+                            <span x-text="msg.warning_message_count"></span>
+                          </span>
+                          <span
+                            class="status-pill"
+                            :class="`status-${msg.status.toLowerCase()}`"
+                            x-text="msg.status"
+                          ></span>
+                        </div>
+                      </div>
+                      <p class="message-text mb-0" x-text="msg.enable_chat ? msg.message : 'Chat disabled'"></p>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <!-- Video Grid -->
+          <div class="col-md-9">
+            <div class="row">
+              <template x-for="submission in submissions" :key="submission.name">
+                <div class="col-lg-3 col-md-4 col-sm-6 mb-3">
+                  <div class="video-card">
+                    <div class="video-card-header">
+                      <span class="candidate-name" x-text="submission.candidate_name"></span>
+                      <span
+                        class="warning-count-badge"
+                        x-show="submission.warning_message_count > 0"
+                        :title="submission.warning_message_count + ' warning(s)'"
+                      >
+                        <i data-feather="alert-triangle" style="width:10px;height:10px;"></i>
+                        <span x-text="submission.warning_message_count"></span>
+                      </span>
+                      <span
+                        class="attention-score-badge"
+                        x-show="submission.attention_score != null"
+                        x-text="Math.round(submission.attention_score)"
+                        :style="`background:${(submission.attention_score || 0) >= 70 ? '#198754' : (submission.attention_score || 0) >= 40 ? '#fd7e14' : '#dc3545'}`"
+                      ></span>
+                    </div>
+                    <div class="card-body p-0" style="position:relative">
+                      <!-- Video proctoring disabled overlay -->
+                      <div x-show="!submission.enable_video_proctoring" class="video-disabled-overlay">
+                        <div class="text-center">
+                          <i data-feather="video-off" style="width:24px;height:24px;"></i>
+                          <div style="font-size:0.75rem;margin-top:0.4rem">Video proctoring disabled</div>
+                        </div>
+                      </div>
+                      <div
+                        class="video-container"
+                        :data-videoid="submission.name"
+                        :data-candidatename="submission.candidate_name"
+                        data-islive="0"
+                      >
+                        <video
+                          class="video"
+                          :id="submission.name"
+                          :data-videoid="submission.name"
+                          preload="metadata"
+                        >
+                          <p>Your browser doesn't support HTML5 video.</p>
+                        </video>
+                      </div>
+                      <!-- Offline Overlay -->
+                      <div class="offline-overlay" :id="`offline-overlay-${submission.name}`">
+                        <div class="offline-button" @click="toggleOfflineStatus(submission.name)">
+                          <i data-feather="wifi-off" style="width:14px;height:14px;"></i>
+                          <span>Offline</span>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Controls -->
+                    <div class="video-controls">
+                      <small class="file-timestamp" :id="`fileTimeStamp-${submission.name}`"></small>
+                      <button
+                        class="controls__button"
+                        title="Play / Pause"
+                        @click="togglePlay(submission.name)"
+                        :disabled="!submission.enable_video_proctoring"
+                      >
+                        <i data-feather="play" style="width:12px;height:12px;"></i>
+                      </button>
+                      <button
+                        class="controls__button"
+                        :id="`skipBack-${submission.name}`"
+                        title="Previous"
+                        @click="playPreviousVideo(submission.name)"
+                        :disabled="!submission.enable_video_proctoring"
+                      >
+                        <i data-feather="rewind" style="width:12px;height:12px;"></i>
+                      </button>
+                      <button
+                        class="controls__button"
+                        :id="`skipFwd-${submission.name}`"
+                        title="Next"
+                        @click="playNextVideo(submission.name)"
+                        :disabled="!submission.enable_video_proctoring"
+                      >
+                        <i data-feather="fast-forward" style="width:12px;height:12px;"></i>
+                      </button>
+                      <button
+                        class="controls__button"
+                        title="Go Live"
+                        @click="playLastVideo(submission.name)"
+                        :disabled="!submission.enable_video_proctoring"
+                      >
+                        <i data-feather="radio" style="width:12px;height:12px;"></i>
+                      </button>
+                      <button
+                        class="controls__button chat-btn"
+                        title="Chat"
+                        @click="openChatModal(submission)"
+                        :disabled="!submission.enable_chat"
+                      >
+                        <i data-feather="message-square" style="width:12px;height:12px;"></i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pending Tab -->
+      <div class="tab-pane fade" id="tab-pending">
+        <template x-if="pendingCandidates.length === 0">
+          <div class="proctor-empty-state">
+            <i data-feather="clock" style="width:2.5rem;height:2.5rem;"></i>
+            <h5>No Pending Candidates</h5>
+            <p>All registered candidates have started their exams.</p>
+          </div>
+        </template>
+        <template x-if="pendingCandidates.length > 0">
+          <div class="messages-card">
+            <div class="messages-card-header">
+              <h6><i data-feather="users" style="width:14px;height:14px;"></i> Waiting to Start</h6>
+            </div>
+            <div style="padding:0.75rem">
+              <template x-for="candidate in pendingCandidates" :key="candidate.name">
+                <div class="message-card" style="cursor:default">
+                  <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                      <span class="card-subtitle" x-text="candidate.candidate_name"></span>
+                      <span class="status-pill status-registered">Registered</span>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Terminated Tab -->
+      <div class="tab-pane fade" id="tab-terminated">
+        <template x-if="terminatedCandidates.length === 0">
+          <div class="proctor-empty-state">
+            <i data-feather="x-circle" style="width:2.5rem;height:2.5rem;"></i>
+            <h5>No Terminated Candidates</h5>
+            <p>No candidates have been terminated in this session.</p>
+          </div>
+        </template>
+        <template x-if="terminatedCandidates.length > 0">
+          <div class="messages-card">
+            <div class="messages-card-header">
+              <h6><i data-feather="x-circle" style="width:14px;height:14px;"></i> Terminated</h6>
+            </div>
+            <div style="padding:0.75rem">
+              <template x-for="candidate in terminatedCandidates" :key="candidate.name">
+                <div class="message-card" style="cursor:default">
+                  <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                      <span class="card-subtitle" x-text="candidate.candidate_name"></span>
+                      <span class="status-pill status-terminated">Terminated</span>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    {{ else }}
+    <!-- Empty State -->
+    <div class="row">
+      <div class="col-12">
+        <div class="proctor-empty-state">
+          <i data-feather="eye-off" style="width:2.5rem;height:2.5rem;"></i>
+          <h5>No Exams to Proctor</h5>
+          <p>There are currently no exam submissions assigned to you for proctoring. New submissions will appear here when they become available.</p>
+        </div>
+      </div>
+    </div>
+    {{ end }}
+  </div>
+
+  <!-- Chat Modal -->
+  <div
+    class="modal fade"
+    id="chatModal"
+    tabindex="-1"
+    aria-labelledby="chatVideoModalLabel"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-xl">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="chatVideoModalLabel">
+            <i data-feather="message-square" style="width:16px;height:16px;margin-right:0.4rem;"></i>
+            Chat with: <span x-text="currentChatCandidate"></span>
+            <span
+              class="attention-score-badge ms-2"
+              x-show="currentChatAttentionScore != null"
+              x-text="'Attention: ' + Math.round(currentChatAttentionScore || 0)"
+              :style="`background:${(currentChatAttentionScore || 0) >= 70 ? '#198754' : (currentChatAttentionScore || 0) >= 40 ? '#fd7e14' : '#dc3545'}`"
+            ></span>
+          </h5>
+          <button
+            type="button"
+            class="btn-close"
+            @click="closeChatModal()"
+            aria-label="Close"
+          >
+            <i data-feather="x" style="width:16px;height:16px;"></i>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="row">
+            <!-- Video / Screenshots Column (Left) -->
+            <div class="col-md-5">
+              <ul class="nav nav-tabs modal-media-tabs mb-3">
+                <li class="nav-item">
+                  <a class="nav-link active" data-bs-toggle="tab" href="#modal-tab-video">
+                    <i data-feather="video" style="width:14px;height:14px;"></i> Video
+                  </a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" data-bs-toggle="tab" href="#modal-tab-screenshots">
+                    <i data-feather="image" style="width:14px;height:14px;"></i> Screenshots
+                  </a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" data-bs-toggle="tab" href="#modal-tab-gaze" @click="renderGazeCharts()">
+                    <i data-feather="activity" style="width:14px;height:14px;"></i> Gaze Metrics
+                  </a>
+                </li>
+              </ul>
+              <div class="tab-content">
+                <!-- Video Tab -->
+                <div class="tab-pane fade show active" id="modal-tab-video">
+                  <div id="modal-player-wrap">
+                    <video id="modal-player-video" style="width:100%;border-radius:4px;background:#000" preload="metadata"></video>
+                    <div class="d-flex align-items-center justify-content-center mt-2" style="gap:6px">
+                      <button class="btn btn-sm btn-light" id="modal-player-skip-back" title="Skip back 10s"><i data-feather="skip-back" style="width:14px;height:14px;"></i></button>
+                      <button class="btn btn-sm btn-light" id="modal-player-prev" title="Previous chunk"><i data-feather="rewind" style="width:14px;height:14px;"></i></button>
+                      <button class="btn btn-sm btn-light" id="modal-player-play" title="Play / Pause"><i data-feather="play" style="width:14px;height:14px;"></i></button>
+                      <button class="btn btn-sm btn-light" id="modal-player-next" title="Next chunk"><i data-feather="fast-forward" style="width:14px;height:14px;"></i></button>
+                      <button class="btn btn-sm btn-light" id="modal-player-skip-fwd" title="Skip forward 10s"><i data-feather="skip-forward" style="width:14px;height:14px;"></i></button>
+                      <button class="btn btn-sm btn-light" id="modal-player-live" title="Jump to latest"><i data-feather="radio" style="width:14px;height:14px;"></i></button>
+                      <span id="modal-player-index" class="text-muted" style="min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:0.78rem">0/0</span>
+                    </div>
+                  </div>
+                </div>
+                <!-- Screenshots Tab -->
+                <div class="tab-pane fade" id="modal-tab-screenshots">
+                  <div id="modal-screenshot-wrap">
+                    <div id="modal-screenshot-gallery" style="display:flex;gap:8px;overflow-x:auto;padding:8px 0"></div>
+                    <div id="modal-screenshot-viewer" class="hidden" style="margin-top:8px;text-align:center">
+                      <img id="modal-screenshot-full" style="max-width:100%;border-radius:4px;border:1px solid rgba(0,0,0,0.08)" />
+                      <div class="d-flex align-items-center justify-content-center mt-2" style="gap:8px">
+                        <button class="btn btn-sm btn-light" id="modal-ss-prev"><i data-feather="chevron-left" style="width:14px;height:14px;"></i></button>
+                        <span id="modal-ss-index" class="text-muted" style="min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:0.78rem">0/0</span>
+                        <button class="btn btn-sm btn-light" id="modal-ss-next"><i data-feather="chevron-right" style="width:14px;height:14px;"></i></button>
+                      </div>
+                      <div id="modal-ss-caption" class="text-muted" style="font-size:0.68rem;margin-top:4px"></div>
+                    </div>
+                    <div id="modal-screenshot-empty" class="text-center text-muted py-4" style="font-size:0.85rem">
+                      <i data-feather="image" style="width:24px;height:24px;color:#adb5bd;display:block;margin:0 auto 0.5rem"></i>
+                      No screenshots available
+                    </div>
+                  </div>
+                </div>
+                <!-- Gaze Metrics Tab -->
+                <div class="tab-pane fade" id="modal-tab-gaze">
+                  <div id="modal-gaze-wrap">
+                    <canvas id="modal-gaze-timeline" width="600" height="420" style="border:1px solid #ddd;border-radius:4px;max-width:100%;display:block;"></canvas>
+                    <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:20px;font-size:12px;">
+                      <div style="display:flex;align-items:center;gap:5px;">
+                        <div style="width:12px;height:12px;border-radius:2px;background-color:#27ae60;"></div>
+                        <span>Screen Gaze</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:5px;">
+                        <div style="width:12px;height:12px;border-radius:2px;background-color:#f1c40f;"></div>
+                        <span>Distracted Gaze</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:5px;">
+                        <div style="width:12px;height:12px;border-radius:2px;background-color:#e74c3c;"></div>
+                        <span>Away Gaze</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:5px;">
+                        <div style="width:12px;height:12px;border-radius:2px;background-color:#000000;"></div>
+                        <span>No Face</span>
+                      </div>
+                    </div>
+                    <div id="modal-gaze-caption" class="text-muted" style="margin-top:6px;font-size:11px;"></div>
+                    <div style="margin-top:20px;display:flex;align-items:center;gap:30px;flex-wrap:wrap;">
+                      <canvas id="modal-gaze-pie" width="240" height="240" style="flex:0 0 auto;"></canvas>
+                      <div style="flex:1 1 auto;min-width:220px;">
+                        <div id="modal-gaze-score"></div>
+                        <div id="modal-gaze-breakdown" style="font-size:13px;line-height:1.8;"></div>
+                      </div>
+                    </div>
+                    <div id="modal-gaze-empty" class="text-center text-muted py-4 hidden" style="font-size:0.85rem">
+                      <i data-feather="activity" style="width:24px;height:24px;color:#adb5bd;display:block;margin:0 auto 0.5rem"></i>
+                      No gaze data available
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="mt-3 text-center">
+                <button
+                  type="button"
+                  class="btn btn-danger btn-sm btn-terminate"
+                  @click="terminateExam()"
+                >
+                  <i data-feather="x-circle" style="width:14px;height:14px;"></i>
+                  Terminate Exam
+                </button>
+              </div>
+            </div>
+
+            <!-- Chat Column (Right) -->
+            <div class="col-md-7">
+              <div id="messages">
+                <div class="chat-container">
+                  <div id="chat-messages" class="d-flex flex-column"></div>
+                </div>
+                <div class="chat-input-container">
+                  <div class="input-group">
+                    <input
+                      type="text"
+                      id="chat-input"
+                      class="form-control"
+                      placeholder="Type your message..."
+                      x-model="chatMessage"
+                      @keydown.enter="sendMessage()"
+                    />
+                    <div class="input-group-append">
+                      <button
+                        class="btn btn-primary btn-sm"
+                        type="button"
+                        @click="sendMessage()"
+                        style="border-radius:0 4px 4px 0;padding:0.4rem 0.75rem"
+                      >
+                        <span class="d-flex align-items-center" style="gap:0.35rem">
+                          Send
+                          <i data-feather="send" style="width:13px;height:13px;"></i>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {{ end }}
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script type="text/javascript" src="/static/js/examutils.js"></script>
+<script type="text/javascript" src="/static/js/chatbox.js"></script>
+<script type="text/javascript" src="/static/js/gaze_charts.js"></script>
+
+<script>
+  // Server data for the Alpine app.
+  window.proctorData = {
+    submissions: {{ json .Data.Board.Live }},
+    latestMessages: {{ json .Data.Messages }},
+    pendingCandidates: {{ json .Data.Board.Pending }},
+    terminatedCandidates: {{ json .Data.Board.Terminated }}
+  };
+</script>
+
+<script type="text/javascript" src="/static/js/video_player.js"></script>
+<script type="text/javascript" src="/static/js/proctorutils.js"></script>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    // Message card hover → highlight associated video card
+    document.addEventListener("mouseenter", function (e) {
+      const card = e.target.closest(".message-card[data-submission]");
+      if (!card) return;
+      const id = card.getAttribute("data-submission");
+      const vc = document.querySelector(`[data-videoid="${id}"]`);
+      if (vc) {
+        const vCard = vc.closest(".video-card");
+        if (vCard) vCard.classList.add("highlighted");
+      }
+    }, true);
+
+    document.addEventListener("mouseleave", function (e) {
+      const card = e.target.closest(".message-card[data-submission]");
+      if (!card) return;
+      const id = card.getAttribute("data-submission");
+      const vc = document.querySelector(`[data-videoid="${id}"]`);
+      if (vc) {
+        const vCard = vc.closest(".video-card");
+        if (vCard) vCard.classList.remove("highlighted");
+      }
+    }, true);
+  });
+</script>
+
+{{ end }}
