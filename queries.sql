@@ -343,6 +343,34 @@ INSERT INTO exam_questions (exam_id, question_id, idx) VALUES ($1, $2, $3);
 -- name: delete-exam-question
 DELETE FROM exam_questions WHERE exam_id = $1 AND question_id = $2;
 
+-- name: add-exam-question
+-- Appends a question to an exam's set; adding one already there does nothing.
+INSERT INTO exam_questions (exam_id, question_id, idx)
+VALUES ($1, $2, COALESCE((SELECT MAX(idx) + 1 FROM exam_questions WHERE exam_id = $1), 0))
+ON CONFLICT (exam_id, question_id) DO NOTHING;
+
+-- name: query-exam-question-candidates
+-- Questions of a category that are not in the exam yet: $1 exam, $2 category, $3 type ('' = any).
+SELECT q.id AS question_id, q.question, q.mark, q.type, q.category_id, 0 AS idx
+FROM questions q
+WHERE q.category_id = $2 AND ($3 = '' OR q.type = $3)
+  AND NOT EXISTS (SELECT 1 FROM exam_questions eq WHERE eq.exam_id = $1 AND eq.question_id = q.id)
+ORDER BY q.updated_at DESC, q.id
+LIMIT 500;
+
+-- name: refresh-exam-totals
+-- Recounts an exam's questions and marks from its question set.
+UPDATE exams
+SET total_questions = t.n, total_marks = t.marks, updated_at = $2
+FROM (SELECT COUNT(*) AS n, COALESCE(SUM(q.mark), 0) AS marks
+      FROM exam_questions eq JOIN questions q ON q.id = eq.question_id
+      WHERE eq.exam_id = $1) t
+WHERE id = $1
+RETURNING total_questions;
+
+-- name: exam-has-open-papers
+SELECT EXISTS (SELECT 1 FROM submissions WHERE exam_id = $1 AND status = 'Started');
+
 -- ---------------------------------------------------------------------------
 -- schedules
 -- ---------------------------------------------------------------------------

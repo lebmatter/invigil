@@ -9,8 +9,6 @@ import (
 	"github.com/lebmatter/invigil/internal/core"
 )
 
-func qb(b bool) *core.FlexBool { v := core.FlexBool(b); return &v }
-
 // quizQ is a question whose right answer is option right.
 func quizQ(text string, right int) core.QuizQuestion {
 	q := core.QuizQuestion{Question: text, Option1: "one", Option2: "two", Option3: "three"}
@@ -32,7 +30,7 @@ func mkQuiz(t *testing.T, c *core.Core, sc core.Scope, title string, tweak func(
 }
 
 func kahoot(in *core.QuizInput) {
-	in.QuizMode, in.TimerEnabled, in.TimerSeconds, in.MarksPerQuestion = sp(core.QuizKahoot), qb(true), fi(20), fi(100)
+	in.QuizMode, in.TimerEnabled, in.TimerSeconds, in.MarksPerQuestion = sp(core.QuizKahoot), fb(true), fi(20), fi(100)
 }
 
 func TestSaveQuiz(t *testing.T) {
@@ -195,7 +193,7 @@ func TestImportQuizQuestions(t *testing.T) {
 
 func TestSimpleQuiz(t *testing.T) {
 	c := setup(t)
-	q := mkQuiz(t, c, staff, "Solo", func(in *core.QuizInput) { in.MarksPerQuestion, in.ShowLeaderboard = fi(5), qb(true) })
+	q := mkQuiz(t, c, staff, "Solo", func(in *core.QuizInput) { in.MarksPerQuestion, in.ShowLeaderboard = fi(5), fb(true) })
 	uuid := q.ShortUUID
 	u := mkUser(t, c, "player@example.com")
 
@@ -337,7 +335,7 @@ func TestSimpleQuiz(t *testing.T) {
 	_, err = c.QuizLeaderboard(hidden.ShortUUID)
 	wantCode(t, err, 403)
 	// With several attempts allowed, the latest one counts.
-	multi := mkQuiz(t, c, staff, "Again", func(in *core.QuizInput) { in.AllowMultipleAttempts, in.ShowLeaderboard = qb(true), qb(true) })
+	multi := mkQuiz(t, c, staff, "Again", func(in *core.QuizInput) { in.AllowMultipleAttempts, in.ShowLeaderboard = fb(true), fb(true) })
 	for _, right := range []int{1, 3} {
 		j, err := c.JoinQuiz(u, multi.ShortUUID, "", "4321", "10.0.0.2")
 		noErr(t, err)

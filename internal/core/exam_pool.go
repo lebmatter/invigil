@@ -1,0 +1,132 @@
+package core
+
+import (
+	"github.com/jmoiron/sqlx"
+
+	"github.com/lebmatter/invigil/models"
+)
+
+// Hand-picking an exam's questions.
+//
+// An exam's questions are normally drawn from its category table when it is
+// saved. Where an exam says its partner manages the questions, the partner
+// may instead add and remove them one by one (the /partner/exam page). Staff
+// may do the same for any exam.
+
+// poolExam returns an exam whose question set the caller may edit.
+func (c *Core) poolExam(sc Scope, id string) (*models.Exam, error) {
+	e, err := c.GetExam(sc, id)
+	if err != nil {
+		return nil, err
+	}
+	if !sc.All && !e.PartnerManagesQuestions {
+		return nil, Forbidden("Question management for this exam is handled by the exam administrator.")
+	}
+	return e, nil
+}
+
+// poolType is the question type an exam's set is limited to ("" = any).
+func poolType(e *models.Exam) string {
+	if e.QuestionType == models.TypeMixed {
+		return ""
+	}
+	return e.QuestionType
+}
+
+func plainQuestions(qs []models.ExamQuestion) []models.ExamQuestion {
+	for i := range qs {
+		// Listed as plain text; the bank holds rich text.
+		qs[i].Question = shortText(qs[i].Question, 200)
+	}
+	return qs
+}
+
+// ExamPool returns an exam and its question set, for editing.
+func (c *Core) ExamPool(sc Scope, id string) (*models.Exam, []models.ExamQuestion, error) {
+	e, err := c.poolExam(sc, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	qs := []models.ExamQuestion{}
+	if err := c.q.GetExamQuestions.Select(&qs, e.ID); err != nil {
+		return nil, nil, err
+	}
+	return e, plainQuestions(qs), nil
+}
+
+// ExamPoolOptions lists the questions of a category that could be added to
+// the exam: those of a fitting type that are not in it yet. The category
+// must be one the caller may use.
+func (c *Core) ExamPoolOptions(sc Scope, id, category string) ([]models.ExamQuestion, error) {
+	e, err := c.poolExam(sc, id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := c.GetCategory(sc, category); err != nil {
+		return nil, err
+	}
+	qs := []models.ExamQuestion{}
+	if err := c.q.QueryExamQuestionOptions.Select(&qs, e.ID, category, poolType(e)); err != nil {
+		return nil, err
+	}
+	return plainQuestions(qs), nil
+}
+
+// changePool makes one change to an exam's question set and brings the
+// exam's totals back in line. change reports whether it changed a row;
+// when it did not, missed is returned. The result is the size of the set.
+// The set is left alone while candidates are sitting the exam.
+func (c *Core) changePool(e *models.Exam, stmt *sqlx.Stmt, question string, missed error) (int, error) {
+	var busy bool
+	if err := c.q.ExamHasOpenPapers.Get(&busy, e.ID); err != nil {
+		return 0, err
+	}
+	if busy {
+		return 0, Conflict("Candidates are taking this exam right now. Try again when they have finished.")
+	}
+	tx, err := c.db.Beginx()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Stmtx(stmt).Exec(e.ID, question)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, missed
+	}
+	var total int
+	if err := tx.Stmtx(c.q.RefreshExamTotals).Get(&total, e.ID, c.now()); err != nil {
+		return 0, err
+	}
+	return total, tx.Commit()
+}
+
+// AddExamQuestion adds a question to an exam's set and returns the size of
+// the set. The question must be in a category the caller may use and of a
+// type the exam takes.
+func (c *Core) AddExamQuestion(sc Scope, id, question string) (int, error) {
+	e, err := c.poolExam(sc, id)
+	if err != nil {
+		return 0, err
+	}
+	q, err := c.GetQuestion(sc, question)
+	if err != nil {
+		return 0, err
+	}
+	if t := poolType(e); t != "" && q.Type != t {
+		return 0, Invalid("This exam only takes %s questions", t)
+	}
+	return c.changePool(e, c.q.AddExamQuestion, q.ID, Conflict("Question already added to this exam."))
+}
+
+// RemoveExamQuestion takes a question out of an exam's set and returns the
+// size of the set.
+func (c *Core) RemoveExamQuestion(sc Scope, id, question string) (int, error) {
+	e, err := c.poolExam(sc, id)
+	if err != nil {
+		return 0, err
+	}
+	return c.changePool(e, c.q.DeleteExamQuestion, question, NotFound("Question"))
+}

@@ -1,0 +1,96 @@
+{{ define "title" }}Questions — {{ .Data.Exam.Title }} - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/dashboard.css" />
+{{ end }}
+
+{{ define "content" }}
+{{ $e := .Data.Exam }}
+<div class="container mt-4 mb-5" id="partner-exam" data-exam="{{ $e.ID }}">
+
+  <nav class="mb-3">
+    <a href="/exam-studio" class="text-muted">
+      <i data-feather="arrow-left"></i> Exam Studio
+    </a>
+  </nav>
+
+  <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+    <div>
+      <h2 class="mb-1">{{ $e.Title }}</h2>
+      <p class="text-muted mb-0">
+        Manage questions for this exam. Total: <strong id="question-total">{{ len .Data.Questions }}</strong>
+        &nbsp;·&nbsp; Pass: {{ $e.PassPercentage }}%
+        &nbsp;·&nbsp; Duration: {{ $e.Duration }} min
+        &nbsp;·&nbsp; Type: {{ $e.QuestionType }}
+      </p>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-body">
+      <h5 class="card-title mb-3"><i data-feather="plus-circle"></i> Add Question</h5>
+      <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-5">
+          <label class="form-label" for="question-category">Category</label>
+          <select id="question-category" class="form-control">
+            <option value="">— Select category —</option>
+            {{ range .Data.Categories }}
+            <option value="{{ .ID }}">{{ .ID }}</option>
+            {{ end }}
+          </select>
+        </div>
+        <div class="col-12 col-md-5">
+          <label class="form-label" for="question-select">Question</label>
+          <select id="question-select" class="form-control" disabled>
+            <option value="">— Select question —</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-2">
+          <button id="btn-add-question" class="btn btn-primary w-100" disabled>
+            <i data-feather="plus"></i> Add
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h4 class="mb-3"><i data-feather="list"></i> Current Questions</h4>
+  {{ if .Data.Questions }}
+  <div class="table-responsive">
+    <table class="table" id="questions-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Question</th>
+          <th>Category</th>
+          <th>Marks</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{ range $i, $q := .Data.Questions }}
+        <tr>
+          <td>{{ add $i 1 }}</td>
+          <td>{{ $q.Question }}</td>
+          <td>{{ $q.CategoryID }}</td>
+          <td>{{ $q.Mark }}</td>
+          <td>
+            <button class="btn btn-sm btn-outline-danger btn-remove-question" data-name="{{ $q.QuestionID }}" aria-label="Remove question">
+              <i data-feather="trash-2"></i>
+            </button>
+          </td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+  </div>
+  {{ else }}
+  <p class="text-muted" id="no-questions-msg">No questions added yet.</p>
+  {{ end }}
+
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script src="/static/js/partner.js"></script>
+{{ end }}

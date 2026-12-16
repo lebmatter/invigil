@@ -1,0 +1,128 @@
+{{ define "title" }}{{ .Data.Exam.Title }} — Schedule - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/dashboard.css" />
+<link rel="stylesheet" href="/static/css/exam-result.css" />
+{{ end }}
+
+{{ define "content" }}
+{{ $s := .Data.Schedule }}
+{{ $e := .Data.Exam }}
+<div class="container mt-4 mb-5" id="partner-schedule" data-schedule="{{ $s.ID }}">
+
+  <nav class="mb-3">
+    <a href="/exam-studio" class="text-muted">
+      <i data-feather="arrow-left"></i> Exam Studio
+    </a>
+  </nav>
+
+  <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+    <div>
+      <h2 class="mb-1">{{ $e.Title }}</h2>
+      <div class="d-flex gap-2 align-items-center flex-wrap">
+        <span class="badge badge-{{ if eq $s.Status "Ongoing" }}warning{{ else if eq $s.Status "Completed" }}success{{ else }}secondary{{ end }}">
+          {{ $s.Status }}
+        </span>
+        <span class="text-muted">{{ $s.ID }}</span>
+        <span class="text-muted">·</span>
+        <span class="text-muted">{{ .Data.Start }}</span>
+        <span class="text-muted">·</span>
+        <span class="text-muted">{{ $s.Duration }} min</span>
+      </div>
+    </div>
+    {{ if .Data.CanCertify }}
+    <button class="btn btn-primary" id="btn-send-certs">
+      <i data-feather="award"></i> Send Certificates
+    </button>
+    {{ end }}
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="score-card">
+        <div class="score-card-value">{{ len .Data.Candidates }}</div>
+        <div class="score-card-label">Total</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="score-card">
+        <div class="score-card-value">{{ .Data.Passed }}</div>
+        <div class="score-card-label">Passed</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="score-card">
+        <div class="score-card-value">{{ .Data.Failed }}</div>
+        <div class="score-card-label">Failed</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="score-card">
+        <div class="score-card-value">{{ .Data.Pending }}</div>
+        <div class="score-card-label">Pending</div>
+      </div>
+    </div>
+  </div>
+
+  {{ if .Data.CanAdd }}
+  <div class="card mb-4">
+    <div class="card-body">
+      <h5 class="card-title mb-3">
+        <i data-feather="user-plus"></i> Add Candidates
+      </h5>
+      <p class="text-muted mb-2">Enter email addresses, one per line or comma-separated. People without an account are skipped.</p>
+      <textarea id="email-list" class="form-control mb-2" rows="4" aria-label="Email addresses" placeholder="user@example.com&#10;another@example.com"></textarea>
+      <button class="btn btn-primary" id="btn-add-candidates">
+        <i data-feather="plus"></i> Add Candidates
+      </button>
+      <div id="add-result" class="mt-2"></div>
+    </div>
+  </div>
+  {{ end }}
+
+  <h4 class="mb-3"><i data-feather="users"></i> Candidates</h4>
+  {{ if .Data.Candidates }}
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Email</th>
+          <th>Status</th>
+          <th>Result</th>
+          <th>Score</th>
+          <th>Certificate</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{ range .Data.Candidates }}
+        <tr>
+          <td>{{ if .CandidateName }}{{ .CandidateName }}{{ else }}—{{ end }}</td>
+          <td>{{ .Candidate }}</td>
+          <td>{{ .Status }}</td>
+          <td>
+            {{ if or (eq .ResultStatus "Passed") (eq .ResultStatus "Failed") }}
+            <span class="badge badge-{{ if eq .ResultStatus "Passed" }}success{{ else }}danger{{ end }}">{{ .ResultStatus }}</span>
+            {{ else }}—{{ end }}
+          </td>
+          <td>{{ if or (eq .Status "Submitted") (eq .Status "Terminated") }}{{ .TotalMarks }} / {{ .ExamTotalMarks }}{{ else }}—{{ end }}</td>
+          <td>
+            {{ if .IssuedCertificate }}
+            <a class="badge badge-success" href="/certificate/{{ .IssuedCertificate }}" target="_blank" rel="noopener">Issued</a>
+            {{ else }}—{{ end }}
+          </td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+  </div>
+  {{ else }}
+  <p class="text-muted">No candidates registered yet.</p>
+  {{ end }}
+
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script src="/static/js/partner.js"></script>
+{{ end }}

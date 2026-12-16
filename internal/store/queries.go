@@ -88,6 +88,10 @@ type Queries struct {
 	DeleteExamQuestions        *sqlx.Stmt      `query:"delete-exam-questions"`
 	InsertExamQuestion         *sqlx.Stmt      `query:"insert-exam-question"`
 	DeleteExamQuestion         *sqlx.Stmt      `query:"delete-exam-question"`
+	AddExamQuestion            *sqlx.Stmt      `query:"add-exam-question"`
+	QueryExamQuestionOptions   *sqlx.Stmt      `query:"query-exam-question-candidates"`
+	RefreshExamTotals          *sqlx.Stmt      `query:"refresh-exam-totals"`
+	ExamHasOpenPapers          *sqlx.Stmt      `query:"exam-has-open-papers"`
 
 	// Schedules.
 	InsertSchedule                   *sqlx.Stmt `query:"insert-schedule"`

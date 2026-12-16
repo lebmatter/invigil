@@ -114,7 +114,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] API groups `quiz`, `quizstudio`; room stream `GET /api/events/quiz/:uuid`; `quiz.get_live_state` polling fallback
 - [x] Page `/quiz/:uuid`, `/quiz/:uuid/host` and `/quiz/:uuid/leaderboard`
 - [x] Studio Quick Quiz tab (incl. AI drafts and import from the question bank)
-- [ ] Pages `/partner/exam/:name`, `/partner/schedule/:name`
+- [x] Pages `/partner/exam/:name`, `/partner/schedule/:name`; API group `partner` (scoped; `/partner` redirects to the studio)
 
 ## Phase 8: Hardening and release
 
