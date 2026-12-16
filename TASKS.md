@@ -124,5 +124,5 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] `docker-compose.yml` for development (app, one-shot install, PostgreSQL; started locally with podman)
 - [x] Deployment notes (`docs/deployment.md`) and overview (`docs/overview.md`)
 - [x] Login limit counts failed attempts only; `X-Forwarded-For` believed only from `app.trusted_proxies`
-- [ ] Root `README.md` (the empty file there is not mine; `docs/overview.md` is written to go in it)
+- [x] Root `README.md` (a copy of `docs/overview.md` with links adjusted for the root)
 - [ ] `--upgrade` with versioned migrations (planned; not needed until a release changes existing tables)
