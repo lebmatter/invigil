@@ -89,6 +89,18 @@ func (a *App) pageDashboard(c echo.Context) error {
 		sort.SliceStable(dash.Upcoming, func(i, j int) bool { return dash.Upcoming[i].StartTime.Before(dash.Upcoming[j].StartTime) })
 		scope = "exams and proctoring"
 	}
+	if u.HasRole(models.RoleEvaluator) {
+		cards, err := a.core.EvaluatorCards(u)
+		if err != nil {
+			return err
+		}
+		dash.Live = append(dash.Live, cards...)
+		if scope == "exams" {
+			scope = "exams and evaluation"
+		} else {
+			scope = "exams, proctoring and evaluation"
+		}
+	}
 	open, err := a.core.OpenExams()
 	if err != nil {
 		return err

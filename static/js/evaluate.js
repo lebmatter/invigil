@@ -1,6 +1,18 @@
 /**
- * ExamPro Evaluation Dashboard - Alpine.js App
+ * Evaluation page - Alpine.js app
  */
+
+// A candidate's answer and an evaluator's note are text: they are escaped
+// before going into the page. Question text is HTML the server has already
+// sanitised.
+function evalEscape(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function evaluationApp() {
   return {
@@ -71,7 +83,7 @@ function evaluationApp() {
 
       try {
         const data = await this.apiCall({
-          method: 'exampro.www.evaluate.get_submission_details',
+          method: 'evaluate.get_submission_details',
           args: { exam_id: examId, submission_id: submissionId }
         });
 
@@ -131,7 +143,7 @@ function evaluationApp() {
       const questionBody = `
         <div class="eval-question-text">${answer.question}</div>
         <div class="eval-answer-label">Candidate's Answer</div>
-        <div class="eval-answer-block">${answer.answer || '<span style="color:#adb5bd;font-style:italic">No answer provided</span>'}</div>`;
+        <div class="eval-answer-block">${answer.answer ? evalEscape(answer.answer) : '<span style="color:#adb5bd;font-style:italic">No answer provided</span>'}</div>`;
 
       if (isChoicesType) {
         this.evaluationAreaContent = `
@@ -159,7 +171,7 @@ function evaluationApp() {
               <div class="eval-form-group">
                 <label class="eval-form-label">Mark (max: ${answer.max_marks})</label>
                 <select class="form-select form-select-sm mark-select"
-                        data-question-id="${answer.exam_question}"
+                        data-question-id="${evalEscape(answer.exam_question)}"
                         style="max-width:120px">
                   ${markOptions}
                 </select>
@@ -167,11 +179,11 @@ function evaluationApp() {
               <div class="eval-form-group">
                 <label class="eval-form-label">Feedback (optional)</label>
                 <textarea class="form-control form-control-sm feedback-input"
-                          data-question-id="${answer.exam_question}"
-                          rows="3">${answer.evaluator_response || ''}</textarea>
+                          data-question-id="${evalEscape(answer.exam_question)}"
+                          rows="3">${evalEscape(answer.evaluator_response || '')}</textarea>
               </div>
               <button class="btn btn-primary btn-sm eval-save-btn"
-                      onclick="window.evaluationAppInstance.saveMark('${answer.exam_question}')">
+                      onclick="window.evaluationAppInstance.saveMark('${evalEscape(answer.exam_question)}')">
                 <i data-feather="save" style="width:13px;height:13px;"></i>
                 Update Score
               </button>
@@ -187,7 +199,7 @@ function evaluationApp() {
               <div class="eval-form-group">
                 <label class="eval-form-label">Mark (max: ${answer.max_marks})</label>
                 <select class="form-select form-select-sm mark-select"
-                        data-question-id="${answer.exam_question}"
+                        data-question-id="${evalEscape(answer.exam_question)}"
                         style="max-width:120px">
                   ${markOptions}
                 </select>
@@ -195,11 +207,11 @@ function evaluationApp() {
               <div class="eval-form-group">
                 <label class="eval-form-label">Feedback (optional)</label>
                 <textarea class="form-control form-control-sm feedback-input"
-                          data-question-id="${answer.exam_question}"
-                          rows="3">${answer.evaluator_response || ''}</textarea>
+                          data-question-id="${evalEscape(answer.exam_question)}"
+                          rows="3">${evalEscape(answer.evaluator_response || '')}</textarea>
               </div>
               <button class="btn btn-primary btn-sm eval-save-btn"
-                      onclick="window.evaluationAppInstance.saveMark('${answer.exam_question}')">
+                      onclick="window.evaluationAppInstance.saveMark('${evalEscape(answer.exam_question)}')">
                 <i data-feather="save" style="width:13px;height:13px;"></i>
                 Save Score
               </button>
@@ -221,7 +233,7 @@ function evaluationApp() {
 
       try {
         const data = await this.apiCall({
-          method: 'exampro.www.evaluate.save_marks',
+          method: 'evaluate.save_marks',
           args: {
             question_id: questionId,
             marks: mark,
@@ -275,7 +287,7 @@ function evaluationApp() {
 
       try {
         const data = await this.apiCall({
-          method: 'exampro.www.evaluate.finish_evaluation',
+          method: 'evaluate.finish_evaluation',
           args: { submission_id: this.currentSubmissionId }
         });
 

@@ -1,0 +1,155 @@
+{{ define "title" }}Exam Evaluation - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/dashboard.css" />
+<link rel="stylesheet" href="/static/css/evaluate-page.css" />
+{{ end }}
+
+{{ define "content" }}
+<div x-data="window.evaluationApp()" x-init="init()">
+  {{ if .Data.Alert }}
+  <div class="container mt-4 mb-4">
+    <div class="alert-card">
+      <div class="alert-card-header">
+        <h4 class="mb-0">
+          <i data-feather="alert-triangle"></i>Upcoming Evaluation
+        </h4>
+      </div>
+      <div class="alert-card-body">
+        <div class="alert-icon-section">
+          <i data-feather="clock"></i>
+        </div>
+        <div class="alert-status">{{ .Data.Alert.Title }}</div>
+        <div class="alert-message-box">
+          <p>{{ .Data.Alert.Text }}</p>
+        </div>
+        <div class="alert-actions">
+          <a href="/dashboard?tab=completed" class="alert-button alert-button-primary">
+            <i data-feather="arrow-left"></i>My Exams
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+  {{ else }}
+  <div class="container dashboard-page">
+    <!-- Page Header -->
+    <div class="row mb-4">
+      <div class="col">
+        <h4 class="bold-heading">
+          <i data-feather="check-square" style="width:20px;height:20px;margin-right:6px;"></i>
+          Evaluate Exams
+        </h4>
+        <p class="text-muted mb-0">Review and score candidate submissions</p>
+      </div>
+    </div>
+
+    <div class="row">
+      {{ if .Data.Pending }}
+      <!-- Sidebar: Assigned Exams -->
+      <div class="col-md-3">
+        <div class="eval-sidebar">
+          <div class="eval-sidebar-header">
+            <h6><i data-feather="clipboard" style="width:14px;height:14px;"></i> Assigned Exams</h6>
+          </div>
+          <div class="eval-sidebar-list">
+            <template x-for="submission in assignedExams" :key="submission.submission_id">
+              <a
+                href="#"
+                class="eval-exam-item"
+                :class="{ 'active': currentSubmissionId === submission.submission_id }"
+                @click.prevent="loadExamSubmission(submission.name, submission.submission_id)"
+              >
+                <div class="d-flex justify-content-between align-items-center">
+                  <div>
+                    <div class="exam-title" x-text="submission.title"></div>
+                    <div class="exam-candidate" x-text="submission.candidate_name"></div>
+                  </div>
+                  <span
+                    class="eval-status-pill"
+                    :class="submission.status === 'Submitted' ? 'eval-status-submitted' : 'eval-status-finished'"
+                    x-text="submission.status"
+                  ></span>
+                </div>
+              </a>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Content -->
+      <div class="col-md-9">
+        <!-- Question Navigation -->
+        <div class="eval-question-nav mb-3" id="question-nav-panel" x-show="showQuestionNavPanel">
+          <div class="eval-question-nav-header">
+            <h6><i data-feather="grid" style="width:14px;height:14px;"></i> Questions</h6>
+            <button
+              id="finish-evaluation-btn"
+              class="btn btn-primary btn-sm eval-finish-btn"
+              x-show="showFinishButton"
+              @click="finishEvaluation()"
+            >
+              <i data-feather="check-circle" style="width:14px;height:14px;"></i>
+              Finish Evaluation
+            </button>
+          </div>
+          <div class="eval-question-nav-body">
+            <div class="question-nav-grid" id="question-nav-buttons">
+              <template x-for="(answer, index) in answers" :key="answer.exam_question">
+                <button
+                  class="question-nav-btn"
+                  :class="{
+                    'q-done': answer.evaluation_status === 'Done',
+                    'q-auto': answer.evaluation_status === 'Auto',
+                    'q-pending': answer.evaluation_status === 'Pending',
+                    'q-choices': answer.question_type === 'Choices',
+                    'active': currentQuestionSeqNo === answer.seq_no
+                  }"
+                  :disabled="answer.question_type === 'Choices'"
+                  @click="showQuestion(answer.seq_no)"
+                  x-text="answer.seq_no"
+                ></button>
+              </template>
+            </div>
+            <div class="nav-legend">
+              <span class="nav-legend-item"><span class="nav-legend-dot" style="background:#e8f5e9;border:1px solid rgba(27,94,32,0.15)"></span> Evaluated</span>
+              <span class="nav-legend-item"><span class="nav-legend-dot" style="background:#e7f1ff;border:1px solid rgba(13,110,253,0.15)"></span> Auto</span>
+              <span class="nav-legend-item"><span class="nav-legend-dot" style="background:#fff3cd;border:1px solid rgba(138,97,0,0.15)"></span> Pending</span>
+              <span class="nav-legend-item"><span class="nav-legend-dot" style="background:#f1f3f5;border:1px solid rgba(0,0,0,0.06)"></span> Choices</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Evaluation Area -->
+        <div id="evaluation-area" x-html="evaluationAreaContent"></div>
+      </div>
+      {{ else }}
+      <!-- Empty State -->
+      <div class="col-12">
+        <div class="eval-empty-state">
+          <i data-feather="clipboard" style="width:2.5rem;height:2.5rem;"></i>
+          <h5>No Exams to Evaluate</h5>
+          <p>There are currently no exam submissions assigned to you for evaluation. New submissions will appear here when they become available.</p>
+        </div>
+      </div>
+      {{ end }}
+    </div>
+  </div>
+
+  {{ end }}
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script type="text/javascript" src="/static/js/api-utils.js"></script>
+<script type="text/javascript" src="/static/js/examutils.js"></script>
+
+<script>
+  // Server data for the Alpine app.
+  window.evaluationData = {
+    assignedExams: {{ json .Data.Pending }}
+  };
+</script>
+
+<script type="text/javascript" src="/static/js/evaluate.js"></script>
+{{ end }}
