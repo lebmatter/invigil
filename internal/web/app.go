@@ -142,6 +142,7 @@ func (a *App) routes(g *echo.Group) {
 	a.adminRoutes(g)
 	a.certificateRoutes(g)
 	a.analyticsRoutes(g)
+	a.quizRoutes(g)
 }
 
 // ok writes a successful API response in the `{message: ...}` envelope the

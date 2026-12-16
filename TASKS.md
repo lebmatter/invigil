@@ -110,10 +110,10 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 ## Phase 7: Quick Quiz and partner pages
 
-- [ ] Quiz core (join, answer, finish, results, leaderboard, host controls)
-- [ ] API groups `quiz`, `quizstudio`
-- [ ] Page `/quiz/:uuid` and `/quiz/:uuid/host`
-- [ ] Studio Quick Quiz tab
+- [x] Quiz core (join, answer, finish, results, leaderboard, host controls); participant token, server-side timing, PIN guess limit, restart archives
+- [x] API groups `quiz`, `quizstudio`; room stream `GET /api/events/quiz/:uuid`; `quiz.get_live_state` polling fallback
+- [x] Page `/quiz/:uuid`, `/quiz/:uuid/host` and `/quiz/:uuid/leaderboard`
+- [x] Studio Quick Quiz tab (incl. AI drafts and import from the question bank)
 - [ ] Pages `/partner/exam/:name`, `/partner/schedule/:name`
 
 ## Phase 8: Hardening and release

@@ -188,7 +188,7 @@ function quizStudioApp() {
     loadQuizzes() {
       var self = this;
       frappe.call({
-        method: "exampro.exam_pro.api.quick_quiz_studio.get_quiz_list",
+        method: "quizstudio.get_quiz_list",
         callback: function (r) {
           self.quizzes = (r.message && r.message.quizzes) || [];
           self.replaceIcons();
@@ -199,7 +199,7 @@ function quizStudioApp() {
     selectQuiz(quiz) {
       var self = this;
       frappe.call({
-        method: "exampro.exam_pro.api.quick_quiz_studio.get_quiz_detail",
+        method: "quizstudio.get_quiz_detail",
         args: { name: quiz.name },
         callback: function (r) {
           self.selectedQuiz = quiz;
@@ -219,7 +219,7 @@ function quizStudioApp() {
       var self = this;
       self.saving = true;
       frappe.call({
-        method: "exampro.exam_pro.api.quick_quiz_studio.save_quiz",
+        method: "quizstudio.save_quiz",
         args: { data: JSON.stringify(self.editData) },
         callback: function (r) {
           self.saving = false;
@@ -240,7 +240,7 @@ function quizStudioApp() {
       if (!confirm("Archive this quiz?")) return;
       var self = this;
       frappe.call({
-        method: "exampro.exam_pro.api.quick_quiz_studio.delete_quiz",
+        method: "quizstudio.delete_quiz",
         args: { name: self.editData.name },
         callback: function () {
           self.selectedQuiz = null;
@@ -256,7 +256,7 @@ function quizStudioApp() {
     duplicateQuiz() {
       var self = this;
       frappe.call({
-        method: "exampro.exam_pro.api.quick_quiz_studio.duplicate_quiz",
+        method: "quizstudio.duplicate_quiz",
         args: { name: self.editData.name },
         callback: function () {
           self.loadQuizzes();
@@ -379,7 +379,7 @@ function quizStudioApp() {
       self.aiGenerating = true;
       frappe.call({
         method:
-          "exampro.exam_pro.api.quick_quiz_studio.generate_quiz_questions",
+          "quizstudio.generate_quiz_questions",
         args: {
           topic: self.aiTopic,
           count: self.aiCount,
@@ -410,7 +410,7 @@ function quizStudioApp() {
       var self = this;
       frappe.call({
         method:
-          "exampro.exam_pro.api.quick_quiz_studio.get_question_categories",
+          "quizstudio.get_question_categories",
         callback: function (r) {
           self.importCategories =
             (r.message && r.message.categories) || [];
@@ -422,7 +422,7 @@ function quizStudioApp() {
       var self = this;
       frappe.call({
         method:
-          "exampro.exam_pro.api.quick_quiz_studio.import_from_question_bank",
+          "quizstudio.import_from_question_bank",
         args: {
           category: self.importCategory,
           count: self.importCount,
@@ -449,7 +449,7 @@ function quizStudioApp() {
       var self = this;
       frappe.call({
         method:
-          "exampro.exam_pro.api.quick_quiz_studio.get_quiz_submissions",
+          "quizstudio.get_quiz_submissions",
         args: { quiz_name: self.editData.name },
         callback: function (r) {
           self.submissions =
@@ -463,7 +463,7 @@ function quizStudioApp() {
       var self = this;
       self.analyticsLoading = true;
       frappe.call({
-        method: "exampro.exam_pro.api.quick_quiz_studio.get_quiz_analytics",
+        method: "quizstudio.get_quiz_analytics",
         args: { quiz_name: self.editData.name },
         callback: function (r) {
           self.analyticsLoading = false;

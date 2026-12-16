@@ -341,7 +341,13 @@ func TestTabChangeTerminationOverHTTP(t *testing.T) {
 // stream's lines.
 func (b *browser) openStream(t *testing.T) (*http.Response, <-chan string) {
 	t.Helper()
-	req, _ := http.NewRequest("GET", b.e.srv.URL+"/api/events", nil)
+	return b.openStreamAt(t, "/api/events")
+}
+
+// openStreamAt connects a browser to an event stream.
+func (b *browser) openStreamAt(t *testing.T, path string) (*http.Response, <-chan string) {
+	t.Helper()
+	req, _ := http.NewRequest("GET", b.e.srv.URL+path, nil)
 	res, err := b.cl.Do(req)
 	if err != nil {
 		t.Fatal(err)

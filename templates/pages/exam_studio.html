@@ -48,6 +48,12 @@
         </button>
       </li>
       <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-quick-quiz">
+          <i data-feather="zap" style="width:14px;height:14px;"></i>
+          Quick Quiz
+        </button>
+      </li>
+      <li class="nav-item">
         <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-users">
           <i data-feather="users" style="width:14px;height:14px;"></i>
           Users
@@ -65,6 +71,7 @@
     <div class="tab-content pt-4">
       {{ template "/templates/partials/exam_studio/exams.html" . }}
       {{ template "/templates/partials/exam_studio/questions.html" . }}
+      {{ template "/templates/partials/exam_studio/quick_quiz.html" . }}
       {{ template "/templates/partials/exam_studio/users.html" . }}
       {{ template "/templates/partials/exam_studio/calendar.html" . }}
     </div>
@@ -78,5 +85,6 @@
 </script>
 <script src="/static/js/exam-studio.js"></script>
 <script src="/static/js/exam-studio-extra.js"></script>
+<script src="/static/js/quiz-studio.js"></script>
 <script src="/static/js/users-studio.js"></script>
 {{ end }}

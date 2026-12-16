@@ -62,8 +62,9 @@ function quizApp() {
 
     loadQuizInfo() {
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.get_quiz_info',
+        method: 'quiz.get_quiz_info',
         args: { short_uuid: this.shortUuid },
+        silent: true,
         callback: (r) => {
           this.quizInfo = r.message;
           this.theme = (this.quizInfo.theme || 'default').toLowerCase().replace(/ /g, '-');
@@ -120,12 +121,10 @@ function quizApp() {
       if (this._realtimeAttached) return;
       this._realtimeAttached = true;
 
-      // Quiz events are published to a task room (see _quiz_room in
-      // quick_quiz.py). Rooms are dropped on disconnect, so join on every
-      // (re)connect.
-      const room = 'quiz:' + this.shortUuid;
+      // Quiz events arrive on the quiz's own stream, which guests may open
+      // too. The browser reconnects it by itself.
+      frappe.realtime.socket.emit('task_subscribe', 'quiz:' + this.shortUuid);
       frappe.realtime.socket.on('connect', () => {
-        frappe.realtime.socket.emit('task_subscribe', room);
         if (this.isHost && this.screen === 'host-lobby') this.pollParticipants();
       });
 
@@ -177,8 +176,9 @@ function quizApp() {
       }
 
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.join_quiz',
+        method: 'quiz.join_quiz',
         args: args,
+        silent: true,
         callback: (r) => {
           this.joining = false;
           const data = r.message;
@@ -187,6 +187,9 @@ function quizApp() {
 
           if (this.quizInfo.quiz_mode === 'Kahoot') {
             this.screen = 'waiting';
+            // Joined after the start: the question on screen comes along.
+            if (data.live_question) this.showQuestion(data.live_question);
+            this.startStatePolling();
           } else {
             // Simple mode: start immediately
             this.currentQuestionIdx = 0;
@@ -196,11 +199,43 @@ function quizApp() {
             if (typeof feather !== 'undefined') feather.replace();
           });
         },
-        error: (err) => {
+        error: (xhr) => {
           this.joining = false;
-          this.joinError = (err && err.message) || 'Failed to join quiz.';
+          this.joinError = (xhr && xhr.responseJSON && xhr.responseJSON.message) || 'Failed to join quiz.';
         }
       });
+    },
+
+    // A hosted quiz is driven by pushed events. This poll is the fallback
+    // for a participant whose stream is down or who missed an event: every
+    // 3s while the stream is down, every 15s while it is up.
+    startStatePolling() {
+      if (this.statePollInterval) clearInterval(this.statePollInterval);
+      let lastPoll = Date.now();
+      this.statePollInterval = setInterval(() => {
+        if (!this.submissionId || this.screen === 'complete') {
+          clearInterval(this.statePollInterval);
+          return;
+        }
+        const interval = this.realtimeConnected() ? 15000 : 3000;
+        if (Date.now() - lastPoll < interval - 200) return;
+        lastPoll = Date.now();
+        frappe.call({
+          method: 'quiz.get_live_state',
+          args: { submission_id: this.submissionId },
+          silent: true,
+          callback: (r) => {
+            const state = r.message || {};
+            if (state.status === 'Completed') {
+              if (this.screen !== 'complete') this.finishQuiz();
+              return;
+            }
+            const q = state.question;
+            const fresh = q && (q.question_idx !== this.currentQuestionIdx || this.screen === 'waiting');
+            if (fresh && !state.answered) this.showQuestion(q);
+          }
+        });
+      }, 3000);
     },
 
     _normalizeOptions(q) {
@@ -291,12 +326,20 @@ function quizApp() {
       const timeTaken = Date.now() - (this.questionStartTime || Date.now());
 
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.submit_answer',
+        method: 'quiz.submit_answer',
         args: {
           submission_id: this.submissionId,
-          question_idx: this.currentQuestionIdx,
+          // With shuffled questions the place in the list is not the
+          // question's own number.
+          question_idx: this.currentQuestion.index !== undefined ? this.currentQuestion.index : this.currentQuestionIdx,
           selected_option: optionNum,
           time_taken_ms: timeTaken,
+        },
+        silent: true,
+        error: () => {
+          // Nothing was recorded (the question closed, say). Played alone,
+          // move on; in a hosted quiz the host moves everyone on.
+          if (this.quizInfo.quiz_mode === 'Simple') this.advanceQuestion();
         },
         callback: (r) => {
           const data = r.message;
@@ -351,11 +394,11 @@ function quizApp() {
       this.clearTimer();
 
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.finish_quiz',
+        method: 'quiz.finish_quiz',
         args: { submission_id: this.submissionId },
         callback: () => {
           frappe.call({
-            method: 'exampro.exam_pro.api.quick_quiz.get_quiz_results',
+            method: 'quiz.get_quiz_results',
             args: { submission_id: this.submissionId },
             callback: (r) => {
               this.results = r.message;
@@ -377,8 +420,9 @@ function quizApp() {
 
     viewLeaderboard() {
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.get_leaderboard',
+        method: 'quiz.get_leaderboard',
         args: { short_uuid: this.shortUuid },
+        silent: true,
         callback: (r) => {
           this.leaderboard = (r.message && r.message.leaderboard) || [];
           this.screen = 'public-leaderboard';
@@ -412,7 +456,7 @@ function quizApp() {
 
     pollParticipants() {
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.get_live_participants',
+        method: 'quiz.get_live_participants',
         args: { short_uuid: this.shortUuid },
         callback: (r) => {
           this.participants = (r.message && r.message.participants) || [];
@@ -422,7 +466,7 @@ function quizApp() {
 
     hostStartQuiz() {
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.host_start_quiz',
+        method: 'quiz.host_start_quiz',
         args: { short_uuid: this.shortUuid },
         callback: (r) => {
           const data = r.message;
@@ -447,7 +491,7 @@ function quizApp() {
       this.hostAnswerCount = 0;
 
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.host_next_question',
+        method: 'quiz.host_next_question',
         args: { short_uuid: this.shortUuid, question_idx: this.currentQuestionIdx },
         callback: () => {
           this.screen = 'host-question';
@@ -461,7 +505,7 @@ function quizApp() {
 
     hostShowLeaderboard() {
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.host_show_leaderboard',
+        method: 'quiz.host_show_leaderboard',
         args: { short_uuid: this.shortUuid },
         callback: (r) => {
           this.leaderboard = (r.message && r.message.leaderboard) || [];
@@ -480,7 +524,7 @@ function quizApp() {
       }
 
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.host_end_quiz',
+        method: 'quiz.host_end_quiz',
         args: { short_uuid: this.shortUuid },
         callback: (r) => {
           this.leaderboard = (r.message && r.message.leaderboard) || [];
@@ -495,7 +539,7 @@ function quizApp() {
 
     hostRestartQuiz() {
       frappe.call({
-        method: 'exampro.exam_pro.api.quick_quiz.host_restart_quiz',
+        method: 'quiz.host_restart_quiz',
         args: { short_uuid: this.shortUuid },
         callback: () => {
           this.quizEnded = false;

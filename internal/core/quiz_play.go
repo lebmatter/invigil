@@ -129,6 +129,15 @@ func (c *Core) QuizInfo(u *models.User, uuid string) (*QuizInfo, error) {
 	return info, nil
 }
 
+// CanHostQuiz reports whether the user may run a published quiz.
+func (c *Core) CanHostQuiz(u *models.User, uuid string) (bool, error) {
+	q, err := c.publishedQuiz(uuid)
+	if err != nil {
+		return false, err
+	}
+	return u != nil && canHost(u, q), nil
+}
+
 // QuizAccess reports how a published quiz is entered ("PIN" or "Auth").
 func (c *Core) QuizAccess(uuid string) (string, error) {
 	q, err := c.publishedQuiz(uuid)
