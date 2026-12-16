@@ -1,0 +1,160 @@
+{{ define "title" }}Leaderboard - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/dashboard.css" />
+<link rel="stylesheet" href="/static/css/leaderboard.css" />
+{{ end }}
+
+{{ define "content" }}
+{{ $lb := .Data }}
+<div class="confetti-bg" id="confetti-bg"></div>
+<div class="container dashboard-page">
+
+  {{ if $lb.Unavailable }}
+  <div class="row mb-4">
+    <div class="col">
+      <h4 class="bold-heading"><i data-feather="alert-triangle" style="width:20px;height:20px;margin-right:6px;"></i> Leaderboard</h4>
+      <p class="text-muted mb-0">{{ $lb.ExamTitle }}</p>
+    </div>
+  </div>
+  <div class="empty-state">
+    <i data-feather="lock"></i>
+    <h5>Not Available</h5>
+    <p class="text-muted mb-0">{{ $lb.Unavailable }}</p>
+  </div>
+
+  {{ else }}
+  <div class="row mb-4 align-items-end">
+    <div class="col">
+      <h4 class="bold-heading"><i data-feather="award" style="width:20px;height:20px;margin-right:6px;"></i> Leaderboard</h4>
+      <p class="text-muted mb-0">{{ $lb.ExamTitle }}</p>
+    </div>
+  </div>
+
+  {{ if $lb.ExamDescription }}
+  <p class="leaderboard-desc">{{ $lb.ExamDescription }}</p>
+  {{ end }}
+
+  <div class="leaderboard-section user-stats">
+    <div class="section-header">
+      <i data-feather="user"></i>Your Performance
+    </div>
+    <div class="stat-grid">
+      <div class="stat-cell">
+        <div class="stat-value">{{ $lb.TotalMarks }}<span class="stat-suffix">/{{ $lb.ExamTotalMarks }}</span></div>
+        <div class="stat-label">Score</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value">{{ printf "%.1f" $lb.Percentage }}<span class="stat-suffix">%</span></div>
+        <div class="stat-label">Percentage</div>
+      </div>
+      <div class="stat-cell">
+        <span class="status-pill {{ if eq $lb.ResultStatus "Passed" }}status-passed{{ else }}status-failed{{ end }}">
+          {{ $lb.ResultStatus }}
+        </span>
+        <div class="stat-label mt-2">Result</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value">{{ if $lb.MyRank }}#{{ $lb.MyRank }}{{ else }}—{{ end }}</div>
+        <div class="stat-label">Your Rank</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="kpi-card">
+        <i data-feather="users"></i>
+        <div class="kpi-value">{{ $lb.Stats.Participants }}</div>
+        <div class="kpi-label">Participants</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-card">
+        <i data-feather="trending-up"></i>
+        <div class="kpi-value">{{ printf "%.1f" $lb.Stats.Average }}%</div>
+        <div class="kpi-label">Average</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-card">
+        <i data-feather="award"></i>
+        <div class="kpi-value">{{ printf "%.1f" $lb.Stats.Highest }}%</div>
+        <div class="kpi-label">Highest</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-card">
+        <i data-feather="check-circle"></i>
+        <div class="kpi-value">{{ printf "%.1f" $lb.Stats.PassRate }}%</div>
+        <div class="kpi-label">Pass Rate</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="leaderboard-section">
+    <div class="section-header">
+      <i data-feather="award"></i>Rankings
+    </div>
+    {{ if $lb.Rows }}
+    <div class="table-responsive">
+      <table class="table leaderboard-table mb-0">
+        <thead>
+          <tr>
+            <th width="80">Rank</th>
+            <th>Candidate</th>
+            <th width="120">Score</th>
+            <th width="120">Percentage</th>
+            <th width="150">Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{ range $lb.Rows }}
+          <tr {{ if .Me }}class="user-rank-highlight"{{ end }}>
+            <td>
+              {{ if eq .Rank 1 }}
+              <span class="rank-medal rank-gold">1</span>
+              {{ else if eq .Rank 2 }}
+              <span class="rank-medal rank-silver">2</span>
+              {{ else if eq .Rank 3 }}
+              <span class="rank-medal rank-bronze">3</span>
+              {{ else }}
+              <span class="rank-plain">{{ .Rank }}</span>
+              {{ end }}
+            </td>
+            <td>
+              <div class="candidate-info">
+                <div class="candidate-avatar">{{ initials .CandidateName }}</div>
+                <span class="candidate-name">
+                  {{ .CandidateName }}
+                  {{ if .Me }}
+                  <i data-feather="star" title="You"></i>
+                  {{ end }}
+                </span>
+              </div>
+            </td>
+            <td class="text-muted">{{ .TotalMarks }}/{{ $lb.ExamTotalMarks }}</td>
+            <td>
+              <span class="status-pill {{ .Pill }}">{{ printf "%.1f" .Percentage }}%</span>
+            </td>
+            <td class="text-muted">{{ .Time }}</td>
+          </tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
+    {{ else }}
+    <div class="empty-state border-0">
+      <i data-feather="bar-chart-2"></i>
+      <h5>No Leaderboard Data</h5>
+      <p class="text-muted mb-0">No valid submissions found for this exam leaderboard.</p>
+    </div>
+    {{ end }}
+  </div>
+  {{ end }}
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script type="text/javascript" src="/static/js/leaderboard.js"></script>
+{{ end }}

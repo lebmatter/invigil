@@ -104,7 +104,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Certificate issue (per schedule), email with link, resend; links on result page and dashboard
 - [x] `/verify-certificate` (signed-in, logged, rate limited)
 - [x] Notification emails (exam assignment, certificate)
-- [ ] Leaderboard
+- [x] Leaderboard (`/leaderboard/:submission`; names only, own submission or staff)
 - [ ] API group `analytics`; page `/exam-analytics`
 - [ ] Razorpay: order, verify (free registration done in phase 3; the register page hides Pay until `PayEnabled`)
 

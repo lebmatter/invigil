@@ -48,6 +48,7 @@ func (a *App) examRoutes(g *echo.Group) {
 	g.GET("/dashboard", a.pageDashboard, login)
 	g.GET("/exam", a.pageExam, login)
 	g.GET("/exam/:submission", a.pageExamResult, login)
+	g.GET("/leaderboard/:submission", a.pageLeaderboard, login)
 	g.GET("/exam/invite/:code", a.pageInvite, login)
 	g.GET("/exams/register/:code", a.pageRegister, login)
 	g.GET("/open-exams", a.pageOpenExams)
@@ -235,6 +236,17 @@ func (a *App) pageExam(c echo.Context) error {
 		}})
 	}
 	return a.render(c, http.StatusOK, "exam", examPage{Exam: exam})
+}
+
+// pageLeaderboard shows the ranking for one of the candidate's own
+// submissions, when the exam has a leaderboard and the score is published.
+func (a *App) pageLeaderboard(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	lb, err := a.core.Leaderboard(auth.User(c), c.Param("submission"))
+	if err != nil {
+		return err
+	}
+	return a.render(c, http.StatusOK, "leaderboard", lb)
 }
 
 // pageExamResult shows a finished exam to its candidate (or staff): the

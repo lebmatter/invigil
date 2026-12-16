@@ -727,6 +727,25 @@ WHERE ($1 = '' OR sub.id = $1 OR u.email ILIKE '%' || $1 || '%' OR u.full_name I
 ORDER BY sub.created_at DESC, sub.id
 OFFSET $4 LIMIT $5;
 
+-- name: query-leaderboard
+-- $1 exam, $2 schedule ('' = the whole exam), $3 rows. Passed papers, best first;
+-- the earlier submission wins a tie.
+SELECT sub.candidate_id, u.full_name AS candidate_name, sub.total_marks,
+       sub.exam_started_time, sub.exam_submitted_time
+FROM submissions sub JOIN users u ON u.id = sub.candidate_id
+WHERE sub.exam_id = $1 AND ($2 = '' OR sub.schedule_id = $2)
+  AND sub.status = 'Submitted' AND sub.result_status = 'Passed'
+ORDER BY sub.total_marks DESC, sub.exam_submitted_time ASC, sub.id
+LIMIT $3;
+
+-- name: get-leaderboard-stats
+-- Over every submitted paper in the same scope, passed or not.
+SELECT COUNT(*) AS participants, COALESCE(AVG(total_marks), 0) AS average,
+       COALESCE(MAX(total_marks), 0) AS highest,
+       COUNT(*) FILTER (WHERE result_status = 'Passed') AS passed
+FROM submissions
+WHERE exam_id = $1 AND ($2 = '' OR schedule_id = $2) AND status = 'Submitted';
+
 -- name: get-admin-overview
 -- $1 now. One row of site-wide counts for the admin overview.
 SELECT
