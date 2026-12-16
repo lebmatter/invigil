@@ -44,7 +44,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Uploads core (images only, by content) and filesystem provider
 - [ ] Uploads: `/api/upload` and `/uploads/:name` endpoints
 - [ ] Uploads: s3 provider (with the phase 3 media presigner, same SDK)
-- [ ] AI: OpenRouter client, question / help text / image generation
+- [x] AI: OpenRouter client, question / help text / image generation
 - [x] Studio drafts
 - [ ] API group `studio`
 - [ ] Page: `/exam-studio` (questions, exams, users, calendar tabs)
