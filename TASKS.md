@@ -122,7 +122,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Load test retargeted: `loadtest/` rewritten as a Go tool (`seed`, `run`), tried locally with 40 candidates
 - [x] Dockerfile (scratch image, unprivileged user; built and started locally)
 - [x] `docker-compose.yml` for development (app, one-shot install, PostgreSQL; started locally with podman)
-- [x] Deployment notes (`docs/deployment.md`) and overview (`docs/overview.md`)
+- [x] Deployment notes (`docs/deployment.md`) and overview (root `README.md`)
 - [x] Login limit counts failed attempts only; `X-Forwarded-For` believed only from `app.trusted_proxies`
-- [x] Root `README.md` (a copy of `docs/overview.md` with links adjusted for the root)
+- [x] Root `README.md` (the overview; `docs/overview.md` was folded into it)
 - [ ] `--upgrade` with versioned migrations (planned; not needed until a release changes existing tables)
