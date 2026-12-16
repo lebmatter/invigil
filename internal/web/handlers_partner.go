@@ -2,8 +2,6 @@ package web
 
 import (
 	"net/http"
-	"regexp"
-	"strings"
 
 	"github.com/labstack/echo/v4"
 
@@ -134,17 +132,10 @@ func (a *App) ptRemoveQuestion(c echo.Context, sc core.Scope, in args) error {
 	return ok(c, map[string]any{"success": true, "total": total})
 }
 
-var emailSplitRe = regexp.MustCompile(`[\s,;]+`)
-
 // ptAddCandidates registers the listed people on a schedule. The list is
 // free text: addresses separated by commas, spaces or new lines.
 func (a *App) ptAddCandidates(c echo.Context, sc core.Scope, in args) error {
-	var emails []string
-	for _, e := range emailSplitRe.Split(in.str("email_list"), -1) {
-		if e = strings.TrimSpace(e); e != "" {
-			emails = append(emails, e)
-		}
-	}
+	emails := core.SplitEmails(in.str("email_list"))
 	if len(emails) == 0 {
 		return core.Invalid("Enter at least one email address")
 	}

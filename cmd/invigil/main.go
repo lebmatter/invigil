@@ -156,12 +156,17 @@ func main() {
 	if err != nil {
 		lo.Fatal(err)
 	}
+	proxies, err := cfg.ProxyNets()
+	if err != nil {
+		lo.Fatal(err)
+	}
 	app, err := web.New(co, au, fs, web.Config{
-		SiteName:      cfg.App.SiteName,
-		RootURL:       cfg.App.RootURL,
-		SecureCookies: cfg.Session.SecureCookies,
-		AI:            aiClient,
-		Hub:           hub,
+		SiteName:       cfg.App.SiteName,
+		RootURL:        cfg.App.RootURL,
+		SecureCookies:  cfg.Session.SecureCookies,
+		TrustedProxies: proxies,
+		AI:             aiClient,
+		Hub:            hub,
 		Configured: map[string]bool{
 			"smtp":     cfg.SMTP.Enabled(),
 			"storage":  cfg.Storage.Enabled(),

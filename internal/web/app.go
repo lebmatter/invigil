@@ -4,6 +4,7 @@ package web
 import (
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"path"
 	"strings"
@@ -28,6 +29,9 @@ type Config struct {
 	RootURL  string
 	// SecureCookies marks cookies HTTPS-only.
 	SecureCookies bool
+	// TrustedProxies are the reverse proxies, besides ones on this machine,
+	// whose X-Forwarded-For header is believed.
+	TrustedProxies []*net.IPNet
 	// AI generates content in the studio. Nil or keyless disables it.
 	AI *ai.Client
 	// Hub carries realtime events to open pages. Nil turns /api/events off;
@@ -69,6 +73,7 @@ func (a *App) Echo() *echo.Echo {
 	e.HideBanner = true
 	e.HidePort = true
 	e.HTTPErrorHandler = a.handleError
+	e.IPExtractor = IPExtractor(a.cfg.TrustedProxies)
 
 	e.Use(middleware.Recover())
 	e.Use(middleware.BodyLimit("25M"))
@@ -230,3 +235,15 @@ func (a *App) render(c echo.Context, code int, page string, data any) error {
 
 // clientIP is the address used for rate limiting.
 func clientIP(c echo.Context) string { return c.RealIP() }
+
+// IPExtractor works out a visitor's address. X-Forwarded-For is believed
+// only when the request comes from a proxy on this machine or in one of
+// the trusted networks; otherwise anyone could fake their address and slip
+// past the per-address rate limits.
+func IPExtractor(trusted []*net.IPNet) echo.IPExtractor {
+	opts := []echo.TrustOption{echo.TrustLoopback(true), echo.TrustLinkLocal(false), echo.TrustPrivateNet(false)}
+	for _, n := range trusted {
+		opts = append(opts, echo.TrustIPRange(n))
+	}
+	return echo.ExtractIPFromXFFHeader(opts...)
+}

@@ -15,6 +15,13 @@ root_url = "http://localhost:9000"
 
 site_name = "Invigil"
 
+# Reverse proxies whose X-Forwarded-For header is believed when working out
+# a visitor's address (used for rate limits). A proxy on this machine is
+# always trusted. List the address or network of a proxy that runs elsewhere,
+# e.g. ["10.0.3.7"] or ["172.18.0.0/16"]; anything else is ignored, so a
+# visitor cannot fake their address.
+trusted_proxies = []
+
 [db]
 host = "127.0.0.1"
 port = 5432

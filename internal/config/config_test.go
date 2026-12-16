@@ -61,6 +61,42 @@ database = "d"
 	}
 }
 
+func TestTrustedProxies(t *testing.T) {
+	base := "[db]\nuser = \"u\"\ndatabase = \"d\"\n[app]\n"
+	c, err := Load(write(t, base+`trusted_proxies = ["10.0.3.7", "172.18.0.0/16", "fd00::1"]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nets, err := c.ProxyNets()
+	if err != nil || len(nets) != 3 {
+		t.Fatalf("nets: %v %v", nets, err)
+	}
+	if nets[0].String() != "10.0.3.7/32" || nets[1].String() != "172.18.0.0/16" || nets[2].String() != "fd00::1/128" {
+		t.Fatalf("parsed as %v", nets)
+	}
+	// Nothing listed, nothing extra trusted.
+	if c, err = Load(write(t, base)); err != nil {
+		t.Fatal(err)
+	}
+	if nets, _ := c.ProxyNets(); len(nets) != 0 {
+		t.Fatalf("default: %v", nets)
+	}
+	// From the environment, comma separated.
+	t.Setenv("INVIGIL_APP__TRUSTED_PROXIES", "10.0.3.7,10.0.3.8")
+	if c, err = Load(write(t, base)); err != nil {
+		t.Fatal(err)
+	}
+	if nets, _ := c.ProxyNets(); len(nets) != 2 {
+		t.Fatalf("from env: %v", nets)
+	}
+	os.Unsetenv("INVIGIL_APP__TRUSTED_PROXIES")
+	for _, bad := range []string{`["proxy.internal"]`, `["0.0.0.0/0"]`, `["::/0"]`, `["10.0.0.0/33"]`} {
+		if _, err := Load(write(t, base+"trusted_proxies = "+bad)); err == nil || !strings.Contains(err.Error(), "trusted_proxies") {
+			t.Errorf("%s accepted: %v", bad, err)
+		}
+	}
+}
+
 func TestDSNEscapesPassword(t *testing.T) {
 	t.Setenv("INVIGIL_DB__USER", "u")
 	t.Setenv("INVIGIL_DB__DATABASE", "d")

@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -27,6 +28,9 @@ type Config struct {
 		Address  string `koanf:"address"`
 		RootURL  string `koanf:"root_url"`
 		SiteName string `koanf:"site_name"`
+		// TrustedProxies are the addresses or networks of reverse proxies
+		// whose X-Forwarded-For header is believed.
+		TrustedProxies []string `koanf:"trusted_proxies"`
 	} `koanf:"app"`
 
 	DB struct {
@@ -161,7 +165,40 @@ func (c *Config) validate() error {
 	if u.Scheme == "https" && !c.Session.SecureCookies {
 		return fmt.Errorf("session.secure_cookies must be true when app.root_url is https")
 	}
+	if _, err := c.ProxyNets(); err != nil {
+		return err
+	}
 	return nil
+}
+
+// ProxyNets returns app.trusted_proxies as networks. A bare address means
+// that one host.
+func (c *Config) ProxyNets() ([]*net.IPNet, error) {
+	var out []*net.IPNet
+	// From the environment the list arrives as one comma-separated value.
+	for _, s := range strings.Split(strings.Join(c.App.TrustedProxies, ","), ",") {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if ip := net.ParseIP(s); ip != nil {
+			bits := 128
+			if ip.To4() != nil {
+				ip, bits = ip.To4(), 32
+			}
+			out = append(out, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+			continue
+		}
+		_, n, err := net.ParseCIDR(s)
+		if err != nil {
+			return nil, fmt.Errorf("app.trusted_proxies: %q is not an IP address or CIDR network", s)
+		}
+		if ones, _ := n.Mask.Size(); ones == 0 {
+			return nil, fmt.Errorf("app.trusted_proxies: %q would trust every address", s)
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }
 
 // DSN returns the PostgreSQL connection string.
