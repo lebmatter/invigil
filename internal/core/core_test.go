@@ -48,14 +48,42 @@ func setup(t *testing.T) *core.Core {
 
 // recorder is a core.Notifier that keeps what it was sent.
 type recorder struct {
-	mu   sync.Mutex
-	sent []string
+	mu    sync.Mutex
+	sent  []string
+	rooms []roomEvent
+}
+
+// roomEvent is one event sent to a topic.
+type roomEvent struct {
+	topic, event string
+	data         any
 }
 
 var (
 	events *recorder
 	bucket *testutil.Media
 )
+
+func (r *recorder) Send(topic, event string, data any) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sent = append(r.sent, fmt.Sprintf("%s %s", topic, event))
+	r.rooms = append(r.rooms, roomEvent{topic, event, data})
+	return 1
+}
+
+// room returns the events sent to a topic, in order.
+func (r *recorder) room(topic string) []roomEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []roomEvent
+	for _, e := range r.rooms {
+		if e.topic == topic {
+			out = append(out, e)
+		}
+	}
+	return out
+}
 
 func (r *recorder) Publish(userID int64, event string, data any) {
 	r.mu.Lock()

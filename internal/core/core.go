@@ -51,6 +51,9 @@ type Opt struct {
 // Notifier delivers a realtime event to one user.
 type Notifier interface {
 	Publish(userID int64, event string, data any)
+	// Send delivers an event to everyone listening on a topic (a live
+	// quiz's room) and reports how many that was.
+	Send(topic, event string, data any) int
 }
 
 // notify sends an event to a user, if there is one and a Notifier is set.

@@ -203,6 +203,36 @@ type Queries struct {
 	InsertCertificateVerification *sqlx.Stmt `query:"insert-certificate-verification"`
 	QueryCertificateVerifications *sqlx.Stmt `query:"query-certificate-verifications"`
 
+	QuizIDExists             *sqlx.Stmt `query:"quiz-id-exists"`
+	InsertQuiz               *sqlx.Stmt `query:"insert-quiz"`
+	UpdateQuiz               *sqlx.Stmt `query:"update-quiz"`
+	SetQuizStatus            *sqlx.Stmt `query:"set-quiz-status"`
+	SetQuizLive              *sqlx.Stmt `query:"set-quiz-live"`
+	GetQuiz                  *sqlx.Stmt `query:"get-quiz"`
+	GetQuizByUUID            *sqlx.Stmt `query:"get-quiz-by-uuid"`
+	QueryQuizzes             *sqlx.Stmt `query:"query-quizzes"`
+	GetQuizQuestions         *sqlx.Stmt `query:"get-quiz-questions"`
+	DeleteQuizQuestions      *sqlx.Stmt `query:"delete-quiz-questions"`
+	InsertQuizQuestion       *sqlx.Stmt `query:"insert-quiz-question"`
+	PickQuizImport           *sqlx.Stmt `query:"pick-quiz-import"`
+	InsertQuizSubmission     *sqlx.Stmt `query:"insert-quiz-submission"`
+	GetQuizSubmissionByToken *sqlx.Stmt `query:"get-quiz-submission-by-token"`
+	QuizUserAttempted        *sqlx.Stmt `query:"quiz-user-attempted"`
+	CountQuizParticipants    *sqlx.Stmt `query:"count-quiz-participants"`
+	InsertQuizAnswer         *sqlx.Stmt `query:"insert-quiz-answer"`
+	GetQuizAnswer            *sqlx.Stmt `query:"get-quiz-answer"`
+	AddQuizScore             *sqlx.Stmt `query:"add-quiz-score"`
+	StartQuizSubmission      *sqlx.Stmt `query:"start-quiz-submission"`
+	StartQuizSubmissions     *sqlx.Stmt `query:"start-quiz-submissions"`
+	CompleteQuizSubmission   *sqlx.Stmt `query:"complete-quiz-submission"`
+	CompleteQuizSubmissions  *sqlx.Stmt `query:"complete-quiz-submissions"`
+	ArchiveQuizSubmissions   *sqlx.Stmt `query:"archive-quiz-submissions"`
+	QueryQuizStandings       *sqlx.Stmt `query:"query-quiz-standings"`
+	QueryQuizParticipants    *sqlx.Stmt `query:"query-quiz-participants"`
+	CountQuizAnswers         *sqlx.Stmt `query:"count-quiz-answers"`
+	CountQuizCompleted       *sqlx.Stmt `query:"count-quiz-completed"`
+	QueryQuizAnswerStats     *sqlx.Stmt `query:"query-quiz-answer-stats"`
+
 	// names of every query found in queries.sql.
 	names map[string]struct{}
 }

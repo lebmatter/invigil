@@ -979,3 +979,164 @@ SELECT v.id, v.certificate_id, v.result, v.ip_address, v.candidate_name, v.exam_
 FROM certificate_verifications v
 ORDER BY v.created_at DESC, v.id DESC
 OFFSET $1 LIMIT $2;
+
+-- ---------------------------------------------------------------------------
+-- quick quiz
+-- ---------------------------------------------------------------------------
+-- name: quiz-id-exists
+SELECT EXISTS (SELECT 1 FROM quizzes WHERE id = $1);
+
+-- name: insert-quiz
+INSERT INTO quizzes (id, title, partner_id, short_uuid, quiz_mode, status, access_type, pin_code, image,
+                     timer_enabled, timer_seconds, theme, marks_per_question, randomize_questions,
+                     show_correct_after_answer, allow_multiple_attempts, show_leaderboard, description,
+                     total_questions, created_by, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $21);
+
+-- name: update-quiz
+UPDATE quizzes
+SET title = $2, quiz_mode = $3, status = $4, access_type = $5, pin_code = $6, image = $7, timer_enabled = $8,
+    timer_seconds = $9, theme = $10, marks_per_question = $11, randomize_questions = $12,
+    show_correct_after_answer = $13, allow_multiple_attempts = $14, show_leaderboard = $15, description = $16,
+    total_questions = $17, updated_at = $18
+WHERE id = $1;
+
+-- name: set-quiz-status
+UPDATE quizzes SET status = $2, updated_at = $3 WHERE id = $1;
+
+-- name: set-quiz-live
+-- $2 the question on screen (-1 = none), $3 when it was put up.
+UPDATE quizzes SET live_question_idx = $2, live_question_at = $3 WHERE id = $1;
+
+-- name: get-quiz
+SELECT * FROM quizzes WHERE id = $1;
+
+-- name: get-quiz-by-uuid
+SELECT * FROM quizzes WHERE short_uuid = $1;
+
+-- name: query-quizzes
+-- $1 partner ('' = all). Recently changed first.
+SELECT q.id, q.title, q.quiz_mode, q.status, q.access_type, q.total_questions, q.short_uuid, q.theme, q.updated_at,
+       (SELECT COUNT(*) FROM quiz_submissions s WHERE s.quiz_id = q.id AND NOT s.archived) AS submission_count
+FROM quizzes q
+WHERE ($1 = '' OR q.partner_id = $1)
+ORDER BY q.updated_at DESC, q.id;
+
+-- name: get-quiz-questions
+SELECT idx, question, question_image, option_1, option_2, option_3, option_4,
+       is_correct_1, is_correct_2, is_correct_3, is_correct_4
+FROM quiz_questions WHERE quiz_id = $1 ORDER BY idx;
+
+-- name: delete-quiz-questions
+DELETE FROM quiz_questions WHERE quiz_id = $1;
+
+-- name: insert-quiz-question
+INSERT INTO quiz_questions (quiz_id, idx, question, question_image, option_1, option_2, option_3, option_4,
+                            is_correct_1, is_correct_2, is_correct_3, is_correct_4)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+
+-- name: pick-quiz-import
+-- Random single-answer choice questions of a category, for copying into a quiz.
+SELECT question, option_1, option_2, option_3, option_4, is_correct_1, is_correct_2, is_correct_3, is_correct_4
+FROM questions
+WHERE category_id = $1 AND type = 'Choices' AND option_1 <> '' AND option_2 <> ''
+  AND (is_correct_1::int + is_correct_2::int + is_correct_3::int + is_correct_4::int) = 1
+ORDER BY random()
+LIMIT $2;
+
+-- name: insert-quiz-submission
+INSERT INTO quiz_submissions (quiz_id, short_uuid, token_hash, quiz_mode, status, participant_name,
+                              participant_email, user_id, total_questions, started_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id;
+
+-- name: get-quiz-submission-by-token
+-- A place given up by a restart is gone for its holder too.
+SELECT * FROM quiz_submissions WHERE token_hash = $1 AND NOT archived;
+
+-- name: quiz-user-attempted
+SELECT EXISTS (SELECT 1 FROM quiz_submissions WHERE quiz_id = $1 AND user_id = $2 AND NOT archived);
+
+-- name: count-quiz-participants
+SELECT COUNT(*) FROM quiz_submissions WHERE quiz_id = $1 AND NOT archived;
+
+-- name: insert-quiz-answer
+-- The first answer to a question stands.
+INSERT INTO quiz_answers (submission_id, question_idx, selected_option, is_correct, points_earned, time_taken_ms, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (submission_id, question_idx) DO NOTHING;
+
+-- name: get-quiz-answer
+SELECT selected_option, is_correct, points_earned FROM quiz_answers WHERE submission_id = $1 AND question_idx = $2;
+
+-- name: add-quiz-score
+-- $2 points, $3 correct answers (0 or 1).
+UPDATE quiz_submissions SET score = score + $2, correct_count = correct_count + $3 WHERE id = $1;
+
+-- name: start-quiz-submission
+UPDATE quiz_submissions SET status = 'In Progress', started_at = $2 WHERE id = $1 AND status = 'Waiting';
+
+-- name: start-quiz-submissions
+UPDATE quiz_submissions SET status = 'In Progress', started_at = $2
+WHERE quiz_id = $1 AND NOT archived AND status = 'Waiting';
+
+-- name: complete-quiz-submission
+-- $2 now, $3 questions in the quiz, $4 points on offer.
+UPDATE quiz_submissions
+SET status = 'Completed', completed_at = $2::timestamptz,
+    time_taken_seconds = COALESCE(EXTRACT(EPOCH FROM ($2::timestamptz - started_at)), 0),
+    total_questions = $3, total_points = $4
+WHERE id = $1 AND status IN ('Waiting', 'In Progress');
+
+-- name: complete-quiz-submissions
+-- Everyone still playing, when the host ends the quiz.
+UPDATE quiz_submissions
+SET status = 'Completed', completed_at = $2::timestamptz,
+    time_taken_seconds = COALESCE(EXTRACT(EPOCH FROM ($2::timestamptz - started_at)), 0),
+    total_questions = $3, total_points = $4
+WHERE quiz_id = $1 AND NOT archived AND status IN ('Waiting', 'In Progress');
+
+-- name: archive-quiz-submissions
+-- A restart keeps the old round's papers but takes them out of play.
+UPDATE quiz_submissions
+SET archived = TRUE, status = CASE WHEN status IN ('Waiting', 'In Progress') THEN 'Abandoned' ELSE status END
+WHERE quiz_id = $1 AND NOT archived;
+
+-- name: query-quiz-standings
+-- $2 the statuses to include. The latest attempt of each signed-in user;
+-- every guest entry counts on its own. Best score first, then quickest.
+SELECT * FROM (
+    SELECT DISTINCT ON (COALESCE(user_id::text, 's' || id::text))
+           id, participant_name, participant_email, score, total_points, correct_count, total_questions,
+           time_taken_seconds, status, started_at, completed_at
+    FROM quiz_submissions
+    WHERE quiz_id = $1 AND NOT archived AND status = ANY($2)
+    ORDER BY COALESCE(user_id::text, 's' || id::text), created_at DESC, id DESC
+) t
+ORDER BY score DESC, time_taken_seconds, id;
+
+-- name: query-quiz-participants
+SELECT participant_name, status, score
+FROM quiz_submissions
+WHERE quiz_id = $1 AND NOT archived AND status IN ('Waiting', 'In Progress', 'Completed')
+ORDER BY created_at, id
+LIMIT 1000;
+
+-- name: count-quiz-answers
+-- Answers per question from those still playing.
+SELECT a.question_idx, COUNT(*) AS cnt
+FROM quiz_answers a
+JOIN quiz_submissions s ON s.id = a.submission_id
+WHERE s.quiz_id = $1 AND NOT s.archived AND s.status IN ('Waiting', 'In Progress')
+GROUP BY a.question_idx;
+
+-- name: count-quiz-completed
+SELECT COUNT(*) FROM quiz_submissions WHERE quiz_id = $1 AND NOT archived AND status = 'Completed';
+
+-- name: query-quiz-answer-stats
+SELECT a.question_idx, a.selected_option, COUNT(*) AS cnt
+FROM quiz_answers a
+JOIN quiz_submissions s ON s.id = a.submission_id
+WHERE s.quiz_id = $1 AND NOT s.archived AND s.status = 'Completed' AND a.selected_option > 0
+GROUP BY a.question_idx, a.selected_option
+ORDER BY a.question_idx, a.selected_option;

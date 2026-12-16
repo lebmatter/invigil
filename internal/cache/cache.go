@@ -116,6 +116,16 @@ func (l *Limiter) Allow(key string, max int, period time.Duration) bool {
 	return true
 }
 
+// Full reports whether key has used up max events in the current period,
+// without counting one. It lets a caller count only some outcomes (failed
+// attempts) with Allow and still refuse everything once the limit is hit.
+func (l *Limiter) Full(key string, max int, period time.Duration) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w, ok := l.windows[key]
+	return ok && l.now().Sub(w.start) < period && w.count >= max
+}
+
 // Reset forgets the window for key.
 func (l *Limiter) Reset(key string) {
 	l.mu.Lock()

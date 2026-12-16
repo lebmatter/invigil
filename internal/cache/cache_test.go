@@ -89,6 +89,23 @@ func TestLimiter(t *testing.T) {
 	if l.Allow("zero", 0, time.Minute) {
 		t.Fatal("a limit of zero allowed an event")
 	}
+
+	// Full looks without counting.
+	if l.Full("f", 2, time.Minute) {
+		t.Fatal("an unused key is full")
+	}
+	l.Allow("f", 2, time.Minute)
+	if l.Full("f", 2, time.Minute) || l.Full("f", 2, time.Minute) {
+		t.Fatal("full after one event of two, or looking counted")
+	}
+	l.Allow("f", 2, time.Minute)
+	if !l.Full("f", 2, time.Minute) {
+		t.Fatal("not full after two events of two")
+	}
+	ck.advance(time.Minute)
+	if l.Full("f", 2, time.Minute) {
+		t.Fatal("still full after the period")
+	}
 }
 
 func TestLimiterPrune(t *testing.T) {

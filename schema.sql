@@ -403,6 +403,10 @@ CREATE TABLE IF NOT EXISTS quizzes (
     show_leaderboard          BOOLEAN NOT NULL DEFAULT FALSE,
     description               TEXT NOT NULL DEFAULT '',
     total_questions           INT NOT NULL DEFAULT 0,
+    -- A hosted (Kahoot) quiz in play: the question on screen (-1 = none)
+    -- and when it was put up. Answer times are measured from here.
+    live_question_idx         INT NOT NULL DEFAULT -1,
+    live_question_at          TIMESTAMPTZ,
     created_by                BIGINT REFERENCES users(id) ON DELETE SET NULL,
     created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
