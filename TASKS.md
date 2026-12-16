@@ -43,7 +43,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Submission registration (add candidates, auto-assign from batches)
 - [x] Uploads core (images only, by content) and filesystem provider
 - [x] Uploads: `/api/upload` and `/uploads/:name` endpoints
-- [ ] Uploads: s3 provider (with the phase 3 media presigner, same SDK)
+- [x] Uploads: s3 provider (with the phase 3 media presigner, same SDK)
 - [x] AI: OpenRouter client, question / help text / image generation
 - [x] Studio drafts
 - [x] API group `studio`
@@ -58,7 +58,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Answers: prepare, get question, submit response, auto-grading
 - [x] Scoring (`evaluation_values`)
 - [x] Messages and warnings (auto-termination rules)
-- [ ] Media: presigned video / screenshot upload, list, delete
+- [x] Media: presigned video / screenshot upload, list, delete
 - [x] Tracking info and attention score
 - [ ] Realtime SSE hub (`/api/events`)
 - [ ] Sweeper job (auto-submit expired, Not Attempted)

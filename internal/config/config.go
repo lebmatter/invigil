@@ -17,6 +17,7 @@ import (
 	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/mailer"
+	"github.com/lebmatter/invigil/internal/media"
 )
 
 // Config is the full application configuration.
@@ -47,11 +48,14 @@ type Config struct {
 	OIDC auth.OIDCConfig `koanf:"oidc"`
 
 	Uploads struct {
-		// Provider is "filesystem" (the only one so far).
+		// Provider is "filesystem" or "s3" (the [storage] bucket).
 		Provider string `koanf:"provider"`
 		// Path is the directory uploaded images are kept in.
 		Path string `koanf:"path"`
 	} `koanf:"uploads"`
+
+	// Storage is the S3-compatible bucket for proctoring recordings.
+	Storage media.S3Config `koanf:"storage"`
 
 	AI ai.Config `koanf:"ai"`
 }
@@ -133,8 +137,17 @@ func (c *Config) validate() error {
 	if c.DB.User == "" || c.DB.Database == "" {
 		return fmt.Errorf("db.user and db.database are required")
 	}
-	if c.Uploads.Provider != "filesystem" {
-		return fmt.Errorf("uploads.provider %q is not supported (use \"filesystem\")", c.Uploads.Provider)
+	switch c.Uploads.Provider {
+	case "filesystem":
+	case "s3":
+		if !c.Storage.Enabled() {
+			return fmt.Errorf("uploads.provider \"s3\" needs the [storage] bucket to be configured")
+		}
+	default:
+		return fmt.Errorf("uploads.provider %q is not supported (use \"filesystem\" or \"s3\")", c.Uploads.Provider)
+	}
+	if err := c.Storage.Validate(); err != nil {
+		return err
 	}
 	switch c.DB.SSLMode {
 	case "disable", "require", "verify-ca", "verify-full":

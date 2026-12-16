@@ -96,6 +96,13 @@ type Answer struct {
 	UpdatedAt         time.Time `db:"updated_at" json:"-"`
 }
 
+// StoredObject is a file in the recordings bucket.
+type StoredObject struct {
+	Key      string
+	Size     int64
+	Modified time.Time
+}
+
 // Message is a chat line or warning on a submission. The JSON names are
 // the ones the chat scripts read.
 type Message struct {

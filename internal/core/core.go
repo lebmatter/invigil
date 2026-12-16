@@ -34,6 +34,9 @@ type Opt struct {
 	BcryptCost int
 	// Uploads stores uploaded images. Nil disables uploads.
 	Uploads UploadStore
+	// Media is the recordings bucket. Nil disables video proctoring and
+	// screen recording uploads.
+	Media MediaStore
 	// Notify pushes realtime events to users' open pages. Nil drops them;
 	// every page also polls, so events are only ever a speed-up.
 	Notify Notifier

@@ -83,11 +83,27 @@ func main() {
 	if err != nil {
 		lo.Fatalf("%v (has the schema been installed? run with --install)", err)
 	}
-	uploads, err := media.NewFS(cfg.Uploads.Path)
-	if err != nil {
-		lo.Fatal(err)
+	opt := core.Opt{RootURL: cfg.App.RootURL}
+	if cfg.Storage.Enabled() {
+		bucket, err := media.NewS3(cfg.Storage)
+		if err != nil {
+			lo.Fatal(err)
+		}
+		opt.Media = bucket
+		if cfg.Uploads.Provider == "s3" {
+			opt.Uploads = bucket.Uploads()
+		}
+	} else {
+		lo.Println("storage: no bucket configured; video proctoring and screen recording uploads are off")
 	}
-	co := core.New(db, q, core.Opt{RootURL: cfg.App.RootURL, Uploads: uploads})
+	if opt.Uploads == nil {
+		files, err := media.NewFS(cfg.Uploads.Path)
+		if err != nil {
+			lo.Fatal(err)
+		}
+		opt.Uploads = files
+	}
+	co := core.New(db, q, opt)
 
 	if *install {
 		if err := runInstall(co, cfg, *adminEmail, lo); err != nil {

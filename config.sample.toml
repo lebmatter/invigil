@@ -43,10 +43,31 @@ from = "Invigil <noreply@example.com>"
 tls = "starttls"
 
 [uploads]
-# Where images uploaded in the studio (question and exam images) are kept.
+# Where images uploaded in the studio (question and exam images) are kept:
+# "filesystem", or "s3" to keep them in the [storage] bucket under uploads/.
 provider = "filesystem"
 # Directory for the filesystem provider. Back it up with the database.
 path = "uploads"
+
+[storage]
+# S3-compatible bucket (AWS S3, Cloudflare R2, MinIO) for proctoring
+# recordings: webcam video and screenshots. Leave bucket empty to run
+# without it; exams with video proctoring or screen recording then cannot
+# upload. Browsers upload straight to the bucket through short-lived signed
+# URLs, so it needs a CORS rule allowing PUT and GET from app.root_url.
+# Keep the bucket private.
+bucket = ""
+# Service URL. Leave empty for AWS S3. Must be https (http only for a MinIO
+# on this machine).
+endpoint = ""
+# AWS region, or "auto" for R2.
+region = "auto"
+# Set these with INVIGIL_STORAGE__ACCESS_KEY and INVIGIL_STORAGE__SECRET_KEY.
+# Give the key access to this one bucket only.
+access_key = ""
+secret_key = ""
+# true for MinIO (bucket in the path instead of the host name).
+path_style = false
 
 [ai]
 # AI generation in the studio (questions, help text, images) is off until an

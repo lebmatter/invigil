@@ -31,8 +31,10 @@ func setup(t *testing.T) *core.Core {
 	clock.Set(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
 	files = testutil.NewUploads()
 	events = &recorder{}
+	bucket = testutil.NewMedia()
 	return core.New(tdb.DB, tdb.Queries, core.Opt{
 		Notify:     events,
+		Media:      bucket,
 		Uploads:    files,
 		RootURL:    "http://invigil.test",
 		Now:        clock.Now,
@@ -46,7 +48,10 @@ type recorder struct {
 	sent []string
 }
 
-var events *recorder
+var (
+	events *recorder
+	bucket *testutil.Media
+)
 
 func (r *recorder) Publish(userID int64, event string, data any) {
 	r.mu.Lock()

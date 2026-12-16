@@ -93,6 +93,30 @@ root_url = "https://x.test"
 user = "u"
 database = "d"`,
 		"malformed toml": `[app`,
+		"unknown uploads provider": `[db]
+user = "u"
+database = "d"
+[uploads]
+provider = "ftp"`,
+		"s3 uploads without a bucket": `[db]
+user = "u"
+database = "d"
+[uploads]
+provider = "s3"`,
+		"bucket without keys": `[db]
+user = "u"
+database = "d"
+[storage]
+bucket = "recordings"
+endpoint = "https://storage.example.com"`,
+		"bucket over plain http": `[db]
+user = "u"
+database = "d"
+[storage]
+bucket = "recordings"
+endpoint = "http://storage.example.com"
+access_key = "placeholder"
+secret_key = "placeholder"`,
 	}
 	for name, body := range bad {
 		if _, err := Load(write(t, body)); err == nil {
@@ -111,6 +135,28 @@ secure_cookies = true`)
 	if _, err := Load(okCfg); err != nil {
 		t.Fatalf("valid https config rejected: %v", err)
 	}
+
+	// A bucket for recordings, also used for studio images. The keys come
+	// from the environment.
+	t.Setenv("INVIGIL_STORAGE__ACCESS_KEY", "placeholder-access")
+	t.Setenv("INVIGIL_STORAGE__SECRET_KEY", "placeholder-secret")
+	c, err := Load(write(t, `[db]
+user = "u"
+database = "d"
+[uploads]
+provider = "s3"
+[storage]
+bucket = "recordings"
+endpoint = "https://account.r2.example.com"
+region = "auto"`))
+	if err != nil {
+		t.Fatalf("valid storage config rejected: %v", err)
+	}
+	if !c.Storage.Enabled() || c.Storage.SecretKey != "placeholder-secret" || c.Uploads.Provider != "s3" {
+		t.Fatalf("storage config: %+v", c.Storage)
+	}
+	t.Setenv("INVIGIL_STORAGE__ACCESS_KEY", "")
+	t.Setenv("INVIGIL_STORAGE__SECRET_KEY", "")
 
 	// A missing file is fine when the environment supplies the config.
 	t.Setenv("INVIGIL_DB__USER", "u")
