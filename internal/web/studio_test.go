@@ -21,6 +21,20 @@ import (
 type studioEnv struct {
 	*env
 	mgr, acme, beta, cand, guest *browser
+	admBrowser                   *browser
+}
+
+// adm is an admin's browser, for the admin page and its API. The account
+// (root@example.com) is made on first use, so tests that never need it keep
+// their user counts.
+func (s *studioEnv) adm() *browser {
+	if s.admBrowser == nil {
+		if _, err := s.core.GetUserByEmail("root@example.com"); err != nil {
+			s.user("root@example.com", pw, models.RoleAdmin)
+		}
+		s.admBrowser = s.login("root@example.com", pw)
+	}
+	return s.admBrowser
 }
 
 func newStudioEnv(t *testing.T) *studioEnv {
@@ -142,15 +156,18 @@ func TestStudioPage(t *testing.T) {
 		t.Fatalf("manager: %d %s", r.code, r.body)
 	}
 	for _, want := range []string{
-		`x-data="examStudioApp()"`, `id="tab-exams"`, `id="tab-questions"`, `id="tab-users"`, `id="tab-calendar"`,
-		`/static/js/exam-studio.js`, `/static/css/exam-studio.css`, `window.examStudioData`,
-		`"aiConfigured":true`, `"currentPartner":""`, `Net Basics`, `Networking`, `Acme Security`,
+		`x-data="examStudioApp()"`, `section === 'exams'`, `section === 'questions'`, `section === 'batches'`, `section === 'calendar'`,
+		`/static/js/exam-studio.js`, `/static/css/console.css`, `/static/vendor/oat-1.1.0.min.css`, `window.examStudioData`,
+		`"aiConfigured":true`, `"currentPartner":""`, `"section":"exams"`, `Net Basics`, `Networking`, `Acme Security`,
+		`data-app="studio"`, `href="/exam-studio/questions"`, `<a href="/dashboard" data-home>`, `/static/vendor/tabler-icons-3.59.0.svg#clipboard-list`,
 	} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("manager page is missing %q", want)
 		}
 	}
-	for _, gone := range []string{"/app/", "/api/method/", "{%", "frappe-web.bundle"} {
+	// The Admin section of the sidebar is for admins only, and the page no
+	// longer loads Bootstrap.
+	for _, gone := range []string{"/app/", "/api/method/", "{%", "frappe-web.bundle", `href="/admin/`, "bootstrap", "frappe-website.css", "data-bs-"} {
 		if strings.Contains(r.body, gone) {
 			t.Errorf("page still contains %q", gone)
 		}
@@ -158,6 +175,16 @@ func TestStudioPage(t *testing.T) {
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("studio page is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}
+
+	// Each section has its own address; an unknown one goes back to the first.
+	wantPage(t, "calendar section", s.mgr.get("/exam-studio/calendar"), `"section":"calendar"`)
+	if r := s.mgr.get("/exam-studio/nope"); r.code != 302 || r.hdr.Get("Location") != "/exam-studio" {
+		t.Errorf("unknown section: %d %s", r.code, r.hdr.Get("Location"))
+	}
+	if r := s.cand.get("/exam-studio/exams"); r.code != 403 {
+		t.Errorf("candidate opens a section: %d", r.code)
+	}
+	wantPage(t, "admin in the studio", s.adm().get("/exam-studio"), `href="/admin/users"`, `href="/admin/partners"`, "See live dashboard")
 
 	// A partner sees only its own content and no AI or partner list.
 	r = s.acme.get("/exam-studio")
@@ -167,7 +194,8 @@ func TestStudioPage(t *testing.T) {
 	if !strings.Contains(r.body, `"currentPartner":"Acme"`) || !strings.Contains(r.body, "Acme Security") || !strings.Contains(r.body, `"aiConfigured":false`) {
 		t.Error("partner page is missing its own data")
 	}
-	for _, leak := range []string{"Networking", "Net Basics", `"partner_name":"Beta"`} {
+	// A partner-only account has no dashboard, so no link to it either.
+	for _, leak := range []string{"Networking", "Net Basics", `"partner_name":"Beta"`, `href="/dashboard"`} {
 		if strings.Contains(r.body, leak) {
 			t.Errorf("partner page leaks %q", leak)
 		}

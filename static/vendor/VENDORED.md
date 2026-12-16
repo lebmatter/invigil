@@ -1,4 +1,4 @@
-# Vendored browser libraries for proctoring
+# Vendored browser libraries
 
 These files are copied unmodified from the published npm packages, so the
 exam page loads nothing from a CDN. To update one, fetch the new package
@@ -21,3 +21,16 @@ Notes:
 - Both the SIMD and the plain WebAssembly builds are kept; MediaPipe picks
   one at run time depending on the browser.
 - `gazer.js` points MediaPipe's `locateFile` at `/static/vendor/mediapipe/`.
+
+## Studio and admin pages
+
+| Files | Source | Version | Licence | Check |
+|---|---|---|---|---|
+| `oat-1.1.0.min.css`, `oat-1.1.0.min.js` | Oat UI (`knadh/oat`) | 1.1.0 | MIT | copied from the design demo the theme was made with; compare with the upstream 1.1.0 release when updating |
+| `inter/` | `@fontsource-variable/inter` | 5.3.2 | OFL-1.1 (`inter/LICENSE`) | npm tarball sha256 `3f4591ec7f7cf1763ce7afb6dc8c4c351ae7c942f18ec344491acb231b27a409` |
+| `tabler-icons-3.59.0.svg` | Tabler Icons (`tabler/tabler-icons`), outline set | 3.59.0 | MIT | 15 icons copied from `icons/outline/` at tag `v3.59.0` into one sprite of `<symbol>`s (paths unchanged); used by the `icon` template in `templates/console.html` |
+
+- Oat styles plain HTML elements, so it cannot share a page with Bootstrap.
+  Only the pages on the `console` layout (`templates/console.html`) load it,
+  with `static/css/invigil-oat-theme.css` and `static/css/console.css` on top.
+- `inter/` holds the latin and latin-ext variable fonts only.

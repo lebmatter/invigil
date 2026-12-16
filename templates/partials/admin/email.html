@@ -1,42 +1,41 @@
-<!-- Email templates tab (admins only) -->
-<div x-show="tab === 'email'" x-cloak>
-  <div class="row g-3">
-    <div class="col-lg-4">
-      <div class="question-list-card">
-        <div class="question-list-header">
-          <h6><i data-feather="mail" style="width:14px;height:14px;"></i> Emails the site sends</h6>
-        </div>
-        <div class="question-list-body">
-          <template x-for="t in emailTemplates" :key="t.id">
-            <div class="question-item" :class="{ 'exam-item-active': emailForm.id === t.id }" @click="selectEmail(t)">
-              <div class="question-item-body">
-                <div class="question-preview" x-text="t.id"></div>
-                <div class="text-muted" style="font-size:0.75rem;" x-text="t.subject"></div>
-              </div>
-            </div>
-          </template>
-        </div>
-      </div>
-    </div>
-    <div class="col-lg-8">
-      <div class="question-list-card" x-show="emailForm.id">
-        <div class="question-list-header">
-          <h6 x-text="emailForm.id"></h6>
-        </div>
-        <div class="p-3">
-          <div class="control-group">
-            <label class="control-label" for="email-subject">Subject</label>
-            <input id="email-subject" type="text" class="form-control form-control-sm" x-model="emailForm.subject" maxlength="300">
-          </div>
-          <div class="control-group">
-            <label class="control-label" for="email-body">Body (HTML)</label>
-            <textarea id="email-body" class="form-control form-control-sm" rows="14" style="font-family:monospace;font-size:0.8rem;"
-                      x-model="emailForm.body"></textarea>
-            <small class="text-muted">Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
-          </div>
-          <button class="btn btn-sm btn-generate" @click="saveEmail()" :disabled="busy">Save template</button>
-        </div>
-      </div>
+<!-- Email templates -->
+<section class="view" x-show="tab === 'email'" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Email templates</h1>
+      <p>The wording of the emails the site sends.</p>
     </div>
   </div>
-</div>
+
+  <div class="cols cols-2">
+    <article class="panel">
+      <div class="panel-head"><h2>Emails</h2></div>
+      <div class="panel-body">
+        <template x-for="t in emailTemplates" :key="t.id">
+          <div class="item" :class="{ active: emailForm.id === t.id }" @click="selectEmail(t)">
+            <div class="item-main">
+              <div class="item-title" x-text="t.id"></div>
+              <div class="item-sub" x-text="t.subject"></div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </article>
+
+    <article class="panel" x-show="emailForm.id">
+      <div class="panel-head"><h2 x-text="emailForm.id"></h2></div>
+      <div class="panel-pad">
+        <div data-field>
+          <label for="email-subject">Subject</label>
+          <input id="email-subject" type="text" x-model="emailForm.subject" maxlength="300">
+        </div>
+        <div data-field>
+          <label for="email-body">Body (HTML)</label>
+          <textarea id="email-body" class="code" rows="14" x-model="emailForm.body"></textarea>
+          <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
+        </div>
+        <button @click="saveEmail()" :disabled="busy">Save template</button>
+      </div>
+    </article>
+  </div>
+</section>

@@ -1,148 +1,121 @@
-<!-- Certificates tab -->
-<div x-show="tab === 'certificates'" x-cloak>
-  <div class="d-flex gap-2 mb-3">
-    <button class="btn btn-sm" :class="certView === 'issued' ? 'btn-generate-sm' : 'btn-outline-secondary'" @click="certView = 'issued'">Issued</button>
-    <button class="btn btn-sm" :class="certView === 'templates' ? 'btn-generate-sm' : 'btn-outline-secondary'" @click="certView = 'templates'">Templates</button>
-    <button class="btn btn-sm" :class="certView === 'log' ? 'btn-generate-sm' : 'btn-outline-secondary'"
-            @click="certView = 'log'; loadVerifications(1)">Verification log</button>
+<!-- Certificates -->
+<section class="view" x-show="tab === 'certificates'" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Certificates</h1>
+      <p>Certificates are issued from a completed schedule, under Schedules.</p>
+    </div>
+    <div class="seg" role="group" aria-label="View">
+      <button :aria-pressed="certView === 'issued'" @click="certView = 'issued'">Issued</button>
+      <button :aria-pressed="certView === 'templates'" @click="certView = 'templates'">Templates</button>
+      <button :aria-pressed="certView === 'log'" @click="certView = 'log'; loadVerifications(1)">Verification log</button>
+    </div>
   </div>
 
   <!-- Issued certificates -->
-  <div class="question-list-card" x-show="certView === 'issued'">
-    <div class="question-list-header">
-      <h6>
-        <i data-feather="award" style="width:14px;height:14px;"></i> Issued certificates
-        <span class="tab-count" x-text="certTotal" x-show="certTotal > 0"></span>
-      </h6>
+  <article class="panel" x-show="certView === 'issued'">
+    <div class="panel-tools">
+      <input type="search" placeholder="Certificate id, candidate or exam" aria-label="Search certificates"
+             x-model="certSearch" @input.debounce.300ms="loadCertificates(1)">
     </div>
-    <div class="exam-search-box">
-      <div class="exam-search-wrap">
-        <i data-feather="search" class="exam-search-icon" style="width:13px;height:13px;"></i>
-        <input type="text" class="form-control form-control-sm exam-search-input" placeholder="Certificate id, candidate or exam..."
-               aria-label="Search certificates" x-model="certSearch" @input.debounce.300ms="loadCertificates(1)">
-      </div>
-    </div>
-    <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;">
+    <div class="table">
+      <table>
         <thead><tr><th>Certificate</th><th>Candidate</th><th>Exam</th><th>Issued</th><th>Expires</th><th>Emailed</th><th></th></tr></thead>
         <tbody>
           <template x-if="certificates.length === 0">
-            <tr><td colspan="7" class="text-center text-muted py-4">No certificates. Issue them from a schedule in the Schedules tab.</td></tr>
+            <tr><td colspan="7" class="empty-row">No certificates yet.</td></tr>
           </template>
           <template x-for="ct in certificates" :key="ct.name">
             <tr>
-              <td style="font-family:monospace;" x-text="ct.name"></td>
-              <td>
-                <div x-text="ct.candidate_name"></div>
-                <div class="text-muted" style="font-size:0.75rem;" x-text="ct.candidate"></div>
-              </td>
+              <td class="mono" x-text="ct.name"></td>
+              <td><span x-text="ct.candidate_name"></span><span class="sub" x-text="ct.candidate"></span></td>
               <td x-text="ct.exam_title"></td>
-              <td x-text="ct.issue_date.slice(0, 10)"></td>
-              <td x-text="ct.expiry_date ? ct.expiry_date.slice(0, 10) : 'Never'"></td>
+              <td class="num" x-text="ct.issue_date.slice(0, 10)"></td>
+              <td class="num" x-text="ct.expiry_date ? ct.expiry_date.slice(0, 10) : 'Never'"></td>
               <td x-text="ct.email_sent_at ? frappe.datetime.str_to_user(ct.email_sent_at) : 'No'"></td>
-              <td class="text-end" style="white-space:nowrap;">
-                <a class="btn btn-sm btn-outline-secondary" :href="'/certificate/' + encodeURIComponent(ct.name)" target="_blank" rel="noopener">View</a>
-                <button class="btn btn-sm btn-outline-secondary" @click="resendCertificate(ct)" :disabled="busy">Resend</button>
+              <td class="align-right nowrap">
+                <a class="button outline small" :href="'/certificate/' + encodeURIComponent(ct.name)" target="_blank" rel="noopener">View</a>
+                <button class="outline small" @click="resendCertificate(ct)" :disabled="busy">Resend</button>
               </td>
             </tr>
           </template>
         </tbody>
       </table>
     </div>
-    <div class="d-flex align-items-center gap-2 p-2" x-show="certTotal > certPageSize">
-      <button class="btn btn-sm btn-outline-secondary" :disabled="certPage <= 1" @click="loadCertificates(certPage - 1)">Previous</button>
-      <span class="text-muted" style="font-size:0.8rem;" x-text="'Page ' + certPage + ' of ' + Math.ceil(certTotal / certPageSize)"></span>
-      <button class="btn btn-sm btn-outline-secondary" :disabled="certPage * certPageSize >= certTotal" @click="loadCertificates(certPage + 1)">Next</button>
-    </div>
-  </div>
+    {{ template "pager" dict "page" "certPage" "size" "certPageSize" "total" "certTotal" "load" "loadCertificates" }}
+  </article>
 
   <!-- Templates -->
-  <div class="row g-3" x-show="certView === 'templates'">
-    <div class="col-lg-3">
-      <div class="question-list-card">
-        <div class="question-list-header">
-          <h6>Templates</h6>
-          {{ if .Data.IsAdmin }}
-          <button class="btn btn-sm btn-generate-sm" @click="newCertTemplate()">
-            <i data-feather="plus" style="width:14px;height:14px;"></i> New
-          </button>
-          {{ end }}
-        </div>
-        <div class="question-list-body">
-          <template x-for="t in certTemplates" :key="t.name">
-            <div class="question-item" :class="{ 'exam-item-active': certForm.name === t.name && !certForm.isNew }" @click="selectCertTemplate(t)">
-              <div class="question-item-body">
-                <div class="question-preview" x-text="t.name"></div>
-                <div class="question-badges"><span class="badge-meta"><span x-text="t.exam_count"></span>&nbsp;exams</span></div>
-              </div>
-            </div>
-          </template>
-        </div>
+  <div class="cols cols-2" x-show="certView === 'templates'">
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Templates</h2>
+        <button class="small" @click="newCertTemplate()">+ New</button>
       </div>
-    </div>
-    <div class="col-lg-9">
-      <div class="question-list-card" x-show="certForm.name || certForm.isNew">
-        <div class="p-3">
-          <div class="control-group" x-show="certForm.isNew">
-            <label class="control-label" for="cert-tpl-name">Name</label>
-            <input id="cert-tpl-name" type="text" class="form-control form-control-sm" x-model="certForm.name" maxlength="140">
+      <div class="panel-body">
+        <div class="empty" x-show="certTemplates.length === 0">No templates yet.</div>
+        <template x-for="t in certTemplates" :key="t.name">
+          <div class="item" :class="{ active: certForm.name === t.name && !certForm.isNew }" @click="selectCertTemplate(t)">
+            <div class="item-main">
+              <div class="item-title" x-text="t.name"></div>
+              <div class="item-sub" x-text="t.exam_count + ' exams'"></div>
+            </div>
           </div>
-          <div class="control-group">
-            <label class="control-label" for="cert-tpl-html">Template (a whole HTML page)</label>
-            <textarea id="cert-tpl-html" class="form-control form-control-sm" rows="16" style="font-family:monospace;font-size:0.8rem;"
-                      x-model="certForm.html_template" {{ if not .Data.IsAdmin }}readonly{{ end }}></textarea>
-            <small class="text-muted">
+        </template>
+      </div>
+    </article>
+
+    <div>
+      <div class="panel" x-show="!(certForm.name || certForm.isNew)"><div class="empty"><strong>Select a template</strong>Or create a new one.</div></div>
+      <article class="panel" x-show="certForm.name || certForm.isNew">
+        <div class="panel-pad">
+          <div data-field x-show="certForm.isNew">
+            <label for="cert-tpl-name">Name</label>
+            <input id="cert-tpl-name" type="text" x-model="certForm.name" maxlength="140">
+          </div>
+          <div data-field>
+            <label for="cert-tpl-html">Template (a whole HTML page)</label>
+            <textarea id="cert-tpl-html" class="code" rows="16" x-model="certForm.html_template"></textarea>
+            <small data-hint>
               Values: {{ "{{ .StudentName }} {{ .ExamTitle }} {{ .Score }} {{ .MarksObtained }} {{ .TotalMarks }} {{ .PassPercentage }} {{ .CompletionDate }} {{ .ExamDuration }} {{ .CertificateID }} {{ .IssueDate }} {{ .ExpiryDate }} {{ .PartnerName }} {{ .PartnerLogo }} {{ .SiteName }}" }}.
               Scripts do not run on certificates; images must be uploads of this site.
             </small>
           </div>
-          {{ if .Data.IsAdmin }}
-          <div class="d-flex gap-2 mb-3">
-            <button class="btn btn-sm btn-generate" @click="saveCertTemplate()" :disabled="busy">Save template</button>
-            <button class="btn btn-sm btn-outline-secondary" @click="previewCertTemplate()" :disabled="busy">Preview</button>
-            <button class="btn btn-sm btn-outline-danger ms-auto" x-show="!certForm.isNew" @click="deleteCertTemplate()" :disabled="busy">Delete</button>
+          <div class="actions">
+            <button @click="saveCertTemplate()" :disabled="busy">Save template</button>
+            <button class="outline" @click="previewCertTemplate()" :disabled="busy">Preview</button>
+            <button class="outline push" data-variant="danger" x-show="!certForm.isNew" @click="deleteCertTemplate()" :disabled="busy">Delete</button>
           </div>
-          {{ else }}
-          <p class="text-muted" style="font-size:0.8rem;">Only an admin can change certificate templates.</p>
-          {{ end }}
           <!-- The preview is shown in a frame that can run no script and cannot reach this page. -->
-          <iframe title="Certificate preview" sandbox="" x-show="certPreview" :srcdoc="certPreview"
-                  style="width:100%;height:520px;border:1px solid #dee2e6;border-radius:4px;background:#fff;"></iframe>
+          <iframe class="preview" title="Certificate preview" sandbox="" x-show="certPreview" :srcdoc="certPreview"></iframe>
         </div>
-      </div>
+      </article>
     </div>
   </div>
 
   <!-- Verification log -->
-  <div class="question-list-card" x-show="certView === 'log'">
-    <div class="question-list-header">
-      <h6><i data-feather="shield" style="width:14px;height:14px;"></i> Verification requests</h6>
-    </div>
-    <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;">
+  <article class="panel" x-show="certView === 'log'">
+    <div class="table">
+      <table>
         <thead><tr><th>When</th><th>Certificate</th><th>Result</th><th>Candidate</th><th>Exam</th><th>Checked by</th><th>IP address</th></tr></thead>
         <tbody>
           <template x-if="verifications.length === 0">
-            <tr><td colspan="7" class="text-center text-muted py-4">Nobody has verified a certificate yet.</td></tr>
+            <tr><td colspan="7" class="empty-row">Nobody has verified a certificate yet.</td></tr>
           </template>
           <template x-for="v in verifications" :key="v.id">
             <tr>
               <td x-text="frappe.datetime.str_to_user(v.created_at)"></td>
-              <td style="font-family:monospace;" x-text="v.certificate_id"></td>
-              <td><span class="badge-type" x-text="v.result"></span></td>
+              <td class="mono" x-text="v.certificate_id"></td>
+              <td><span class="badge" :data-variant="statusVariant(v.result)" x-text="v.result"></span></td>
               <td x-text="v.candidate_name"></td>
               <td x-text="v.exam_title"></td>
               <td x-text="v.verified_by"></td>
-              <td x-text="v.ip_address"></td>
+              <td class="mono" x-text="v.ip_address"></td>
             </tr>
           </template>
         </tbody>
       </table>
     </div>
-    <div class="d-flex align-items-center gap-2 p-2" x-show="verTotal > verPageSize">
-      <button class="btn btn-sm btn-outline-secondary" :disabled="verPage <= 1" @click="loadVerifications(verPage - 1)">Previous</button>
-      <span class="text-muted" style="font-size:0.8rem;" x-text="'Page ' + verPage + ' of ' + Math.ceil(verTotal / verPageSize)"></span>
-      <button class="btn btn-sm btn-outline-secondary" :disabled="verPage * verPageSize >= verTotal" @click="loadVerifications(verPage + 1)">Next</button>
-    </div>
-  </div>
-</div>
+    {{ template "pager" dict "page" "verPage" "size" "verPageSize" "total" "verTotal" "load" "loadVerifications" }}
+  </article>
+</section>

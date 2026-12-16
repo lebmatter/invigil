@@ -20,15 +20,13 @@ func newAdminEnv(t *testing.T) *adminEnv {
 	t.Helper()
 	s := newStudioEnv(t)
 	root := s.user("root@example.com", pw, models.RoleAdmin)
-	return &adminEnv{studioEnv: s, admin: s.login("root@example.com", pw), root: root}
+	return &adminEnv{studioEnv: s, admin: s.adm(), root: root}
 }
 
-// Calls only an admin may make, and those managers may make too.
-var (
-	adminOnlyCalls = []string{"get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
-		"send_password_link", "import_users", "get_settings", "test_storage", "save_settings", "get_email_templates", "save_email_template"}
-	staffCalls = []string{"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user"}
-)
+// Calls of the admin API; all of them are for admins only.
+var adminCalls = []string{"get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
+	"send_password_link", "import_users", "get_settings", "test_storage", "save_settings", "get_email_templates", "save_email_template",
+	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user"}
 
 func TestAdminAccess(t *testing.T) {
 	e := newAdminEnv(t)
@@ -36,13 +34,14 @@ func TestAdminAccess(t *testing.T) {
 	if r := e.guest.get("/admin"); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
 		t.Fatalf("guest: %d", r.code)
 	}
-	for name, b := range map[string]*browser{"candidate": e.cand, "partner": e.acme} {
-		for _, path := range []string{"/admin", "/admin/users"} {
+	// Managers work in the studio; the admin page is not theirs.
+	for name, b := range map[string]*browser{"candidate": e.cand, "partner": e.acme, "manager": e.mgr} {
+		for _, path := range []string{"/admin", "/admin/users", "/admin/schedules", "/admin/schedules/x"} {
 			if r := b.get(path); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
 				t.Errorf("%s opens %s: %d", name, path, r.code)
 			}
 		}
-		for _, fn := range append(append([]string{}, adminOnlyCalls...), staffCalls...) {
+		for _, fn := range adminCalls {
 			if r := b.ad(fn, map[string]any{}); r.code != 403 {
 				t.Errorf("%s calls admin.%s: %d", name, fn, r.code)
 			}
@@ -52,35 +51,27 @@ func TestAdminAccess(t *testing.T) {
 		t.Errorf("guest calls admin.get_users: %d", r.code)
 	}
 
-	// A manager gets the page without the admin-only tabs or calls.
-	r := e.mgr.get("/admin")
-	wantPage(t, "manager admin", r, "Partners", "/static/js/admin.js")
-	if !regexp.MustCompile(`isAdmin:\s*false`).MatchString(r.body) {
-		t.Errorf("manager is told they are an admin")
+	r := e.admin.get("/admin/users")
+	wantPage(t, "admin", r, "Partners", "Email templates", "adminUserModal", "Site settings", `"candidate"`, `"evaluator"`,
+		"/static/js/admin.js", "/static/css/console.css", `data-app="admin"`, `href="/admin/settings"`, `href="/exam-studio/exams"`)
+	wantNot(t, "admin", r, "bootstrap", "frappe-website.css", "data-bs-")
+	if !regexp.MustCompile(`tab:\s*"users"`).MatchString(r.body) {
+		t.Errorf("admin page data: tab is wrong")
 	}
-	wantNot(t, "manager admin", r, "Email templates", "adminUserModal", "Site settings")
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("admin page is cacheable")
 	}
-	for _, tab := range []string{"users", "settings", "email", "nope"} {
-		if r := e.mgr.get("/admin/" + tab); r.code != 302 || r.hdr.Get("Location") != "/admin" {
-			t.Errorf("manager opens /admin/%s: %d", tab, r.code)
-		}
-	}
-	for _, fn := range adminOnlyCalls {
-		if r := e.mgr.ad(fn, map[string]any{}); r.code != 403 {
-			t.Errorf("manager calls admin.%s: %d", fn, r.code)
-		}
-	}
-	must(t, e.mgr.ad("get_partners", map[string]any{}))
+	wantPage(t, "first section", e.admin.get("/admin"), `tab: "overview"`)
 
-	r = e.admin.get("/admin/users")
-	wantPage(t, "admin", r, "Partners", "Email templates", "adminUserModal", "Site settings", `"candidate"`, `"evaluator"`)
-	if !regexp.MustCompile(`tab:\s*"users"`).MatchString(r.body) || !regexp.MustCompile(`isAdmin:\s*true`).MatchString(r.body) {
-		t.Errorf("admin page data: tab or isAdmin wrong")
+	// Schedules and submissions can be opened on one item; nothing else can.
+	r = e.admin.get("/admin/schedules/Batch%20A")
+	if !regexp.MustCompile(`tab:\s*"schedules"`).MatchString(r.body) || !regexp.MustCompile(`item:\s*"Batch A"`).MatchString(r.body) {
+		t.Errorf("a schedule's address does not open it: %d", r.code)
 	}
-	if r := e.admin.get("/admin/nope"); r.code != 302 {
-		t.Errorf("unknown tab: %d", r.code)
+	for _, path := range []string{"/admin/nope", "/admin/users/7"} {
+		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != "/admin" {
+			t.Errorf("%s: %d", path, r.code)
+		}
 	}
 }
 
@@ -196,14 +187,14 @@ func TestAdminUsers(t *testing.T) {
 func TestAdminPartners(t *testing.T) {
 	e := newAdminEnv(t)
 
-	if n := len(arr(t, must(t, e.mgr.ad("get_partners", map[string]any{})))); n != 2 {
+	if n := len(arr(t, must(t, e.admin.ad("get_partners", map[string]any{})))); n != 2 {
 		t.Fatalf("partners: %d", n)
 	}
-	p := obj(t, must(t, e.mgr.ad("save_partner", map[string]any{"partner_name": "Gamma", "description": "Third", "is_active": 1})))
+	p := obj(t, must(t, e.admin.ad("save_partner", map[string]any{"partner_name": "Gamma", "description": "Third", "is_active": 1})))
 	if p["name"] != "Gamma" || p["is_active"] != true {
 		t.Fatalf("created: %v", p)
 	}
-	p = obj(t, must(t, e.mgr.ad("save_partner", map[string]any{"name": "Gamma", "partner_name": "Gamma", "description": "Edited", "is_active": 0})))
+	p = obj(t, must(t, e.admin.ad("save_partner", map[string]any{"name": "Gamma", "partner_name": "Gamma", "description": "Edited", "is_active": 0})))
 	if p["description"] != "Edited" || p["is_active"] != false {
 		t.Fatalf("updated: %v", p)
 	}
@@ -214,38 +205,38 @@ func TestAdminPartners(t *testing.T) {
 		"script logo":   {"partner_name": "Delta", "logo": "javascript:alert(1)"},
 		"unknown saved": {"name": "Nope", "partner_name": "Nope"},
 	} {
-		if r := e.mgr.ad("save_partner", body); r.code < 400 || r.code >= 500 {
+		if r := e.admin.ad("save_partner", body); r.code < 400 || r.code >= 500 {
 			t.Errorf("save_partner with %s: %d %s", name, r.code, r.body)
 		}
 	}
 
 	// Members: adding grants the partner role, removing takes it away.
 	e.user("joiner@example.com", pw)
-	m := obj(t, must(t, e.mgr.ad("add_partner_user", map[string]any{"partner": "Gamma", "email": "joiner@example.com"})))
+	m := obj(t, must(t, e.admin.ad("add_partner_user", map[string]any{"partner": "Gamma", "email": "joiner@example.com"})))
 	joiner := e.login("joiner@example.com", pw)
 	if r := joiner.get("/exam-studio"); r.code != 200 {
 		t.Fatalf("a new member cannot open the studio: %d", r.code)
 	}
-	members := arr(t, must(t, e.mgr.ad("get_partner_users", map[string]any{"partner": "Gamma"})))
+	members := arr(t, must(t, e.admin.ad("get_partner_users", map[string]any{"partner": "Gamma"})))
 	if len(members) != 1 || members[0].(map[string]any)["name"] != "joiner@example.com" {
 		t.Fatalf("members: %v", members)
 	}
-	if r := e.mgr.ad("add_partner_user", map[string]any{"partner": "Acme", "email": "joiner@example.com"}); r.code != 409 && r.code != 400 {
+	if r := e.admin.ad("add_partner_user", map[string]any{"partner": "Acme", "email": "joiner@example.com"}); r.code != 409 && r.code != 400 {
 		t.Fatalf("a user in two partners: %d", r.code)
 	}
-	if r := e.mgr.ad("add_partner_user", map[string]any{"partner": "Gamma", "email": "ghost@example.com"}); r.code != 404 {
+	if r := e.admin.ad("add_partner_user", map[string]any{"partner": "Gamma", "email": "ghost@example.com"}); r.code != 404 {
 		t.Fatalf("unknown member: %d", r.code)
 	}
-	if r := e.mgr.ad("get_partner_users", map[string]any{"partner": "Nope"}); r.code != 404 {
+	if r := e.admin.ad("get_partner_users", map[string]any{"partner": "Nope"}); r.code != 404 {
 		t.Fatalf("unknown partner: %d", r.code)
 	}
-	must(t, e.mgr.ad("remove_partner_user", map[string]any{"partner": "Gamma", "user": m["id"]}))
+	must(t, e.admin.ad("remove_partner_user", map[string]any{"partner": "Gamma", "user": m["id"]}))
 	if r := joiner.get("/exam-studio"); r.code == 200 {
 		t.Fatalf("a removed member still opens the studio: %d", r.code)
 	}
 
-	must(t, e.mgr.ad("delete_partner", map[string]any{"partner": "Gamma"}))
-	if r := e.mgr.ad("delete_partner", map[string]any{"partner": "Gamma"}); r.code != 404 {
+	must(t, e.admin.ad("delete_partner", map[string]any{"partner": "Gamma"}))
+	if r := e.admin.ad("delete_partner", map[string]any{"partner": "Gamma"}); r.code != 404 {
 		t.Fatalf("deleting twice: %d", r.code)
 	}
 }

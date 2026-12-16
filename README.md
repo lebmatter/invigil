@@ -71,7 +71,7 @@ which are on (never their values):
 | proctor | `/proctor` for the schedules they are assigned to |
 | evaluator | `/evaluate` for the submissions they are assigned |
 | partner | `/exam-studio` and analytics, limited to their own partner's content |
-| manager | Studio, analytics and `/admin` except users, settings and email templates |
+| manager | Studio and analytics. `/admin` and its API are for admins only |
 | admin | Everything |
 
 Content (categories, questions, exams, schedules, batches, quizzes) is made

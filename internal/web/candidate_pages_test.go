@@ -193,16 +193,17 @@ func TestDashboardPage(t *testing.T) {
 
 	// Registered for a sitting that opens in an hour.
 	r := s.cand.get("/dashboard")
-	wantPage(t, "upcoming", r, "Open Exams", `value="`+openCode+`"`, "Your live and upcoming exams.", "Nothing live right now",
+	wantPage(t, "upcoming", r, "Open exams", "/static/css/console.css", `data-app="dashboard"`, `value="`+openCode+`"`, "Your live and upcoming exams.", "Nothing live right now",
 		"Finals", "No completed exams yet", `id="live-tab"`)
-	wantNot(t, "upcoming", r, "liveExamBanner", "Start Exam", "dashboard.js")
+	// A candidate has no studio or admin, so the sidebar does not offer them.
+	wantNot(t, "upcoming", r, "liveExamBanner", "Start Exam", "dashboard.js", "/exam-studio", `href="/admin`, "bootstrap")
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("dashboard is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}
 	r = s.cand.get("/dashboard?tab=upcoming")
-	wantPage(t, "upcoming tab", r, `class="tab-pane fade show active" id="upcoming"`)
+	wantPage(t, "upcoming tab", r, `data-tab="upcoming"`)
 	// An unknown tab falls back to the first.
-	wantPage(t, "odd tab", s.cand.get(`/dashboard?tab="><script>`), `class="tab-pane fade show active" id="live"`)
+	wantPage(t, "odd tab", s.cand.get(`/dashboard?tab="><script>`), `data-tab="live"`)
 
 	// Live: the card opens the exam and the page offers to go there.
 	clock.Advance(61 * time.Minute)
@@ -214,12 +215,12 @@ func TestDashboardPage(t *testing.T) {
 	// Submitted: history, with the result held back until the schedule ends.
 	must(t, s.cand.sub("end_exam", map[string]any{"exam_submission": s.sub}))
 	r = s.cand.get("/dashboard?tab=completed")
-	wantPage(t, "submitted", r, "Result Pending", `class="tab-pane fade show active" id="completed"`, "Nothing live right now")
+	wantPage(t, "submitted", r, "Result Pending", `data-tab="completed"`, "Nothing live right now")
 	wantNot(t, "submitted", r, "liveExamBanner", `href="/exam/`+s.sub+`"`, "/leaderboard/")
 
 	clock.Advance(time.Hour)
 	r = s.cand.get("/dashboard?tab=completed")
-	wantPage(t, "result out", r, `href="/exam/`+s.sub+`"`, "status-failed", "Failed")
+	wantPage(t, "result out", r, `href="/exam/`+s.sub+`"`, `data-variant="danger">Failed`)
 
 	// The other candidate never showed up; each sees only their own.
 	r = s.other.get("/dashboard?tab=completed")
@@ -227,5 +228,5 @@ func TestDashboardPage(t *testing.T) {
 	wantNot(t, "no-show", r, s.sub, `href="/exam/`+s.otherSub+`"`)
 
 	// Staff without exams of their own still get a dashboard.
-	wantPage(t, "manager", s.mgr.get("/dashboard"), "No completed exams yet", "Nothing live right now")
+	wantPage(t, "manager", s.mgr.get("/dashboard"), "No completed exams yet", "Nothing live right now", `href="/exam-studio/exams"`)
 }

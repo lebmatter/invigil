@@ -1,216 +1,138 @@
+{{ define "layout" }}console{{ end }}
 {{ define "title" }}Dashboard - {{ .SiteName }}{{ end }}
-
-{{ define "head" }}
-<link rel="stylesheet" href="/static/css/dashboard.css" />
-<link rel="stylesheet" href="/static/css/public-exams.css" />
-{{ end }}
+{{ define "app" }}dashboard{{ end }}
 
 {{ define "content" }}
-{{ $d := .Data.Dash }}{{ $tab := .Data.Tab }}
-{{ if $d.LiveFixed }}
-<div id="liveExamBanner" role="status" style="position:fixed; top:0; left:0; right:0; z-index:9999; background:#198754; color:#fff; padding:15px 20px; text-align:center; font-weight:600; box-shadow:0 2px 6px rgba(0,0,0,0.3);">
-  <i data-feather="radio"></i>
-  A live exam is in progress. Redirecting in <span id="liveExamCountdown">10</span> seconds…
-  <button type="button" id="liveExamCancel" style="margin-left:1rem; background:transparent; border:1px solid #fff; color:#fff; padding:2px 10px; border-radius:4px; font-size:0.85rem; cursor:pointer;">Stay here</button>
-</div>
-{{ end }}
-<div class="container dashboard-page"{{ if $d.LiveFixed }} style="padding-top: 4.5rem;"{{ end }}>
-  <div class="row mb-4">
-    <div class="col">
-      <h4 class="bold-heading"><i data-feather="book-open" style="width:20px;height:20px;margin-right:6px;"></i> Dashboard</h4>
+{{ $d := .Data.Dash }}
+<div class="view" data-tab="{{ .Data.Tab }}" x-data="{ tab: $el.dataset.tab }">
+  <div class="page-head">
+    <div>
+      <h1>Dashboard</h1>
+      <p>{{ .Data.Subheading }}</p>
     </div>
   </div>
 
-  <div class="row mb-4">
-    <div class="col">
-      <h6 class="section-heading"><i data-feather="globe" style="width:16px;height:16px;"></i> Open Exams</h6>
-      <p class="text-muted mb-0">Browse available exams and register for a schedule.</p>
-    </div>
-  </div>
-
-  {{ if .Data.Open }}
-  <div class="row g-4 mb-5">
-    {{ range .Data.Open }}
-    <div class="col-md-6 col-lg-4">
-      {{ template "/templates/partials/open_exam_card.html" (card . true) }}
-    </div>
-    {{ end }}
-  </div>
-  {{ else }}
-  <div class="empty-state mb-5">
-    <i data-feather="inbox"></i>
-    <h5>No exams available for registration</h5>
-    <p class="text-muted mb-0">Check back later for upcoming exams.</p>
+  {{ if $d.LiveFixed }}
+  <div id="liveExamBanner" role="alert" data-variant="success" class="live-banner">
+    <span><span class="live-dot"></span> A live exam is in progress. Taking you there in <strong id="liveExamCountdown">10</strong> seconds…</span>
+    <button type="button" class="outline small" id="liveExamCancel">Stay here</button>
   </div>
   {{ end }}
 
-  <div class="row mb-4">
-    <div class="col">
-      <h6 class="section-heading"><i data-feather="user" style="width:16px;height:16px;"></i> Your Exams</h6>
-      <p class="text-muted mb-0">{{ .Data.Subheading }}</p>
+  <section>
+    <div class="section-head">
+      <h2>Your exams</h2>
+      <div role="tablist" id="dashboardTabs">
+        <button role="tab" id="live-tab" :aria-selected="tab === 'live'" @click="tab = 'live'">Live <span class="count">{{ len $d.Live }}</span></button>
+        <button role="tab" id="upcoming-tab" :aria-selected="tab === 'upcoming'" @click="tab = 'upcoming'">Upcoming <span class="count">{{ len $d.Upcoming }}</span></button>
+        <button role="tab" id="completed-tab" :aria-selected="tab === 'completed'" @click="tab = 'completed'">Completed <span class="count">{{ $d.PastPage.Total }}</span></button>
+      </div>
     </div>
-  </div>
 
-  <ul class="nav nav-tabs dashboard-tabs" id="dashboardTabs" role="tablist">
-    <li class="nav-item" role="presentation">
-      <button class="nav-link {{ if eq $tab "live" }}active{{ end }}" id="live-tab" data-bs-toggle="tab" data-bs-target="#live" type="button" role="tab">
-        <i data-feather="radio"></i>Live
-        <span class="tab-count">{{ len $d.Live }}</span>
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link {{ if eq $tab "upcoming" }}active{{ end }}" id="upcoming-tab" data-bs-toggle="tab" data-bs-target="#upcoming" type="button" role="tab">
-        <i data-feather="calendar"></i>Upcoming
-        <span class="tab-count">{{ len $d.Upcoming }}</span>
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link {{ if eq $tab "completed" }}active{{ end }}" id="completed-tab" data-bs-toggle="tab" data-bs-target="#completed" type="button" role="tab">
-        <i data-feather="check-circle"></i>Completed
-        <span class="tab-count">{{ $d.PastPage.Total }}</span>
-      </button>
-    </li>
-  </ul>
-
-  <div class="tab-content pt-4">
-    <div class="tab-pane fade {{ if eq $tab "live" }}show active{{ end }}" id="live" role="tabpanel">
+    <div id="live" role="tabpanel" aria-labelledby="live-tab" x-show="tab === 'live'" x-cloak>
       {{ if $d.Live }}
-      <div class="row g-3">
-        {{ range $d.Live }}
-        <div class="col-md-6 col-lg-4">
-          {{ template "/templates/partials/dashboard_card.html" . }}
-        </div>
-        {{ end }}
+      <div class="tiles">
+        {{ range $d.Live }}{{ template "/templates/partials/dashboard/card.html" . }}{{ end }}
       </div>
       {{ else }}
-      <div class="empty-state">
-        <i data-feather="coffee"></i>
-        <h5>Nothing live right now</h5>
-        <p class="text-muted mb-0">No active exams, proctoring sessions or pending evaluations.</p>
-      </div>
+      <div class="panel empty"><strong>Nothing live right now</strong>No active exams, proctoring sessions or pending evaluations.</div>
       {{ end }}
     </div>
 
-    <div class="tab-pane fade {{ if eq $tab "upcoming" }}show active{{ end }}" id="upcoming" role="tabpanel">
+    <div id="upcoming" role="tabpanel" aria-labelledby="upcoming-tab" x-show="tab === 'upcoming'" x-cloak>
       {{ if $d.Upcoming }}
-      <div class="row g-3">
-        {{ range $d.Upcoming }}
-        <div class="col-md-6 col-lg-4">
-          {{ template "/templates/partials/dashboard_card.html" . }}
-        </div>
-        {{ end }}
+      <div class="tiles">
+        {{ range $d.Upcoming }}{{ template "/templates/partials/dashboard/card.html" . }}{{ end }}
       </div>
       {{ else }}
-      <div class="empty-state">
-        <i data-feather="calendar"></i>
-        <h5>No upcoming sessions</h5>
-        <p class="text-muted mb-0">You're all clear for the days ahead.</p>
-      </div>
+      <div class="panel empty"><strong>No upcoming sessions</strong>You're all clear for the days ahead.</div>
       {{ end }}
     </div>
 
-    <div class="tab-pane fade {{ if eq $tab "completed" }}show active{{ end }}" id="completed" role="tabpanel">
+    <div id="completed" role="tabpanel" aria-labelledby="completed-tab" x-show="tab === 'completed'" x-cloak>
       {{ if $d.Past }}
-      <div class="row g-2 mb-3">
-        {{ range $d.Past }}
-        <div class="col-md-6 col-lg-4">
-          <div class="dashboard-card">
-            <div class="dashboard-card-header">
-              <div class="dashboard-badges">
-                <span class="dashboard-badge badge-exam">Exam</span>
-              </div>
-              <div class="schedule-pills">
-                {{ if eq .ScheduleType "Flexible" }}
-                <span class="schedule-pill schedule-flexible">Flexible</span>
-                {{ end }}
-              </div>
-            </div>
-            <div class="dashboard-card-body">
-              <h5 class="dashboard-card-title">{{ .ExamTitle }}</h5>
-              <ul class="dashboard-meta">
-                <li>
-                  <i data-feather="clock"></i>
-                  <span>{{ .StartDisplay }}</span>
-                </li>
-              </ul>
-            </div>
-            <div class="dashboard-card-footer" style="gap:0.4rem;flex-wrap:wrap;justify-content:space-between;align-items:center;">
-              <div>
-                {{ if eq .Status "Submitted" }}
-                  {{ if not .ShowResult }}
-                  <span class="status-pill status-pending">Result Pending</span>
-                  {{ else if eq .ResultStatus "Passed" }}
-                  <span class="status-pill status-passed">Passed</span>
-                  {{ else if eq .ResultStatus "Failed" }}
-                  <span class="status-pill status-failed">Failed</span>
+      <article class="panel">
+        <div class="table">
+          <table>
+            <thead><tr><th>Exam</th><th>Date</th><th>Result</th><th></th></tr></thead>
+            <tbody>
+              {{ range $d.Past }}
+              <tr>
+                <td>{{ .ExamTitle }}{{ if eq .ScheduleType "Flexible" }} <span class="badge outline">Flexible</span>{{ end }}</td>
+                <td class="nowrap">{{ .StartDisplay }}</td>
+                <td>
+                  {{ if eq .Status "Submitted" }}
+                    {{ if not .ShowResult }}
+                    <span class="badge" data-variant="warning">Result Pending</span>
+                    {{ else if eq .ResultStatus "Passed" }}
+                    <span class="badge" data-variant="success">Passed</span>
+                    {{ else if eq .ResultStatus "Failed" }}
+                    <span class="badge" data-variant="danger">Failed</span>
+                    {{ else }}
+                    <span class="badge" data-variant="secondary">Submitted</span>
+                    {{ end }}
+                  {{ else if eq .Status "Terminated" }}
+                  <span class="badge" data-variant="danger">Terminated</span>
                   {{ else }}
-                  <span class="status-pill status-neutral">Submitted</span>
+                  <span class="badge" data-variant="secondary">{{ .Status }}</span>
                   {{ end }}
-                {{ else if eq .Status "Terminated" }}
-                <span class="status-pill status-failed">Terminated</span>
-                {{ else }}
-                <span class="status-pill status-neutral">{{ .Status }}</span>
-                {{ end }}
-              </div>
-              <div class="d-flex gap-2">
-                {{ if or (and (eq .Status "Submitted") .ShowResult) (eq .Status "Terminated") }}
-                <a href="/exam/{{ .Submission }}" title="View result" class="btn btn-sm btn-outline-secondary dashboard-action">
-                  <i data-feather="file-text"></i> Result
-                </a>
-                {{ end }}
-                {{ if .Certificate }}
-                <a href="/certificate/{{ .Certificate }}" title="View certificate" class="btn btn-sm btn-outline-secondary dashboard-action">
-                  <i data-feather="award"></i>
-                </a>
-                {{ end }}
-                {{ if .Leaderboard }}
-                <a href="/leaderboard/{{ .Submission }}" title="View leaderboard" class="btn btn-sm btn-outline-secondary dashboard-action">
-                  <i data-feather="bar-chart-2"></i>
-                </a>
-                {{ end }}
-              </div>
-            </div>
-          </div>
+                </td>
+                <td>
+                  <div class="actions row-actions">
+                    {{ if or (and (eq .Status "Submitted") .ShowResult) (eq .Status "Terminated") }}
+                    <a class="button outline small" href="/exam/{{ .Submission }}">Result</a>
+                    {{ end }}
+                    {{ if .Certificate }}
+                    <a class="button outline small" href="/certificate/{{ .Certificate }}">Certificate</a>
+                    {{ end }}
+                    {{ if .Leaderboard }}
+                    <a class="button outline small" href="/leaderboard/{{ .Submission }}">Leaderboard</a>
+                    {{ end }}
+                  </div>
+                </td>
+              </tr>
+              {{ end }}
+            </tbody>
+          </table>
         </div>
-        {{ end }}
-      </div>
-
-      {{ $p := $d.PastPage }}
-      {{ if gt $p.TotalPages 1 }}
-      <div class="completed-pagination">
-        <p class="text-muted mb-0 small">{{ $p.From }}–{{ $p.To }} of {{ $p.Total }}</p>
-        <nav aria-label="Completed exams pagination">
-          <ul class="pagination pagination-sm mb-0">
-            <li class="page-item {{ if not $p.HasPrev }}disabled{{ end }}">
-              <a class="page-link" href="?tab=completed&completed_page={{ sub $p.Page 1 }}" aria-label="Previous page">&laquo;</a>
-            </li>
-            {{ range seq 1 $p.TotalPages }}
-            <li class="page-item {{ if eq . $p.Page }}active{{ end }}">
-              <a class="page-link" href="?tab=completed&completed_page={{ . }}">{{ . }}</a>
-            </li>
-            {{ end }}
-            <li class="page-item {{ if not $p.HasNext }}disabled{{ end }}">
-              <a class="page-link" href="?tab=completed&completed_page={{ add $p.Page 1 }}" aria-label="Next page">&raquo;</a>
-            </li>
-          </ul>
+        {{ $p := $d.PastPage }}
+        {{ if gt $p.TotalPages 1 }}
+        <nav class="panel-foot" aria-label="Completed exams pages">
+          <span>{{ $p.From }}–{{ $p.To }} of {{ $p.Total }}</span>
+          <span class="actions push">
+            {{ if $p.HasPrev }}<a class="button outline small" href="?tab=completed&completed_page={{ sub $p.Page 1 }}">← Previous</a>{{ end }}
+            <span>Page {{ $p.Page }} of {{ $p.TotalPages }}</span>
+            {{ if $p.HasNext }}<a class="button outline small" href="?tab=completed&completed_page={{ add $p.Page 1 }}">Next →</a>{{ end }}
+          </span>
         </nav>
-      </div>
-      {{ end }}
-
+        {{ end }}
+      </article>
       {{ else }}
-      <div class="empty-state">
-        <i data-feather="book-open"></i>
-        <h5>No completed exams yet</h5>
-        <p class="text-muted mb-0">Finished exams will appear here.</p>
-      </div>
+      <div class="panel empty"><strong>No completed exams yet</strong>Finished exams will appear here.</div>
       {{ end }}
     </div>
-  </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <div>
+        <h2>Open exams</h2>
+        <p>Pick a date to register for an exam that is open to everyone.</p>
+      </div>
+    </div>
+    {{ if .Data.Open }}
+    <div class="tiles">
+      {{ range .Data.Open }}{{ template "/templates/partials/dashboard/open_card.html" . }}{{ end }}
+    </div>
+    {{ else }}
+    <div class="panel empty"><strong>No exams open for registration</strong>Check back later.</div>
+    {{ end }}
+  </section>
 </div>
 {{ end }}
 
 {{ define "scripts" }}
 {{ if .Data.Dash.LiveFixed }}
-<script type="text/javascript" src="/static/js/dashboard.js"></script>
+<script src="/static/js/dashboard.js"></script>
 {{ end }}
 {{ end }}

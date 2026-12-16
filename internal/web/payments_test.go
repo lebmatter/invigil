@@ -85,27 +85,27 @@ func TestPaidRegistration(t *testing.T) {
 			t.Errorf("%s reads the ledger: %d", name, r.code)
 		}
 	}
-	r = s.mgr.ad("get_payments", map[string]any{})
+	r = s.adm().ad("get_payments", map[string]any{})
 	led := obj(t, must(t, r))
 	rows := arr(t, led["payments"])
 	if led["total"] != float64(2) || len(rows) != 2 || strings.Contains(r.body, "signature") || strings.Contains(r.body, "sig:") {
 		t.Fatalf("ledger: %s", r.body)
 	}
-	led = obj(t, must(t, s.mgr.ad("get_payments", map[string]any{"status": "Paid", "search": "cand@"})))
+	led = obj(t, must(t, s.adm().ad("get_payments", map[string]any{"status": "Paid", "search": "cand@"})))
 	rows = arr(t, led["payments"])
 	row := rows[0].(map[string]any)
 	if len(rows) != 1 || row["razorpay_payment_id"] != "pay_1" || row["amount"] != float64(499) ||
 		row["exam_submission"] != m["submission_id"] || row["exam_title"] != "Paid Finals" {
 		t.Fatalf("paid rows: %v", rows)
 	}
-	if n := len(arr(t, obj(t, must(t, s.mgr.ad("get_payments", map[string]any{"status": "Failed"})))["payments"])); n != 1 {
+	if n := len(arr(t, obj(t, must(t, s.adm().ad("get_payments", map[string]any{"status": "Failed"})))["payments"])); n != 1 {
 		t.Fatalf("failed rows: %d", n)
 	}
-	if r := s.mgr.ad("get_payments", map[string]any{"status": "Refunded"}); r.code != 400 {
+	if r := s.adm().ad("get_payments", map[string]any{"status": "Refunded"}); r.code != 400 {
 		t.Fatalf("unknown status: %d", r.code)
 	}
 
-	wantPage(t, "payments tab", s.mgr.get("/admin/payments"), "Payments", "loadPayments(1)")
+	wantPage(t, "payments tab", s.adm().get("/admin/payments"), "Payments", "loadPayments(1)")
 	if r := s.cand.get("/admin/payments"); r.code == 200 {
 		t.Fatal("a candidate opened the payments tab")
 	}

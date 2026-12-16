@@ -15,26 +15,25 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-// The admin page replaces the old desk. Managers run the day-to-day
-// (schedules, submissions, partners); accounts, site settings and email
-// wording are for admins only.
+// The admin page replaces the old desk: schedules, submissions, accounts,
+// site settings and email wording. The page and every call behind it are
+// for admins only; managers and partners work in the studio.
 func (a *App) adminRoutes(g *echo.Group) {
-	staff := auth.RequireRoles(models.RoleAdmin, models.RoleManager)
 	admin := auth.RequireRoles(models.RoleAdmin)
 
-	g.GET("/admin", a.pageAdmin, staff)
-	g.GET("/admin/:tab", a.pageAdmin, staff)
-
-	s := g.Group("/api/admin", staff)
-	s.POST("/get_partners", a.adPartners)
-	s.POST("/save_partner", a.adSavePartner)
-	s.POST("/delete_partner", a.adDeletePartner)
-	s.POST("/get_partner_users", a.adPartnerUsers)
-	s.POST("/add_partner_user", a.adAddPartnerUser)
-	s.POST("/remove_partner_user", a.adRemovePartnerUser)
-	a.adminOpsRoutes(s, g, staff)
+	g.GET("/admin", a.pageAdmin, admin)
+	g.GET("/admin/:tab", a.pageAdmin, admin)
+	g.GET("/admin/:tab/:item", a.pageAdmin, admin)
 
 	o := g.Group("/api/admin", admin)
+	o.POST("/get_partners", a.adPartners)
+	o.POST("/save_partner", a.adSavePartner)
+	o.POST("/delete_partner", a.adDeletePartner)
+	o.POST("/get_partner_users", a.adPartnerUsers)
+	o.POST("/add_partner_user", a.adAddPartnerUser)
+	o.POST("/remove_partner_user", a.adRemovePartnerUser)
+	a.adminOpsRoutes(o, g, admin)
+
 	o.POST("/get_users", a.adUsers)
 	o.POST("/create_user", a.adCreateUser)
 	o.POST("/update_user", a.adUpdateUser)
@@ -49,46 +48,30 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/save_email_template", a.adSaveEmailTemplate)
 }
 
-// adminTabs are the page's tabs; the admin-only ones are hidden from managers.
-var adminTabs = []struct {
-	ID, Label, Icon string
-	AdminOnly       bool
-}{
-	{"overview", "Overview", "activity", false},
-	{"schedules", "Schedules", "calendar", false},
-	{"submissions", "Submissions", "clipboard", false},
-	{"certificates", "Certificates", "award", false},
-	{"payments", "Payments", "credit-card", false},
-	{"partners", "Partners", "briefcase", false},
-	{"users", "Users", "users", true},
-	{"settings", "Settings", "settings", true},
-	{"email", "Email templates", "mail", true},
+// adminSections are the page's sections, as listed in the sidebar
+// (templates/console.html). Schedules and submissions can be opened on one
+// item: /admin/schedules/<schedule>, /admin/submissions/<submission>.
+var adminSections = map[string]bool{
+	"overview": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
+	"partners": true, "users": true, "settings": true, "email": true,
 }
 
 type adminPage struct {
-	Tab     string
-	IsAdmin bool
-	Roles   []string
+	Tab   string
+	Item  string
+	Roles []string
 }
 
 func (a *App) pageAdmin(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	u := auth.User(c)
-	isAdmin := u.HasRole(models.RoleAdmin)
-	tab := c.Param("tab")
-	valid := false
-	for _, t := range adminTabs {
-		if t.ID == tab && (isAdmin || !t.AdminOnly) {
-			valid = true
-		}
+	tab, item := c.Param("tab"), c.Param("item")
+	if tab == "" {
+		tab = "overview"
 	}
-	if !valid {
-		if tab != "" {
-			return c.Redirect(http.StatusFound, "/admin")
-		}
-		tab = adminTabs[0].ID
+	if !adminSections[tab] || (item != "" && tab != "schedules" && tab != "submissions") {
+		return c.Redirect(http.StatusFound, "/admin")
 	}
-	return a.render(c, http.StatusOK, "admin", adminPage{Tab: tab, IsAdmin: isAdmin, Roles: models.AllRoles})
+	return a.render(c, http.StatusOK, "admin", adminPage{Tab: tab, Item: item, Roles: models.AllRoles})
 }
 
 const adminPageSize = 50

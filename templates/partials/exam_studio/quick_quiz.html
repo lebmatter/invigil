@@ -1,572 +1,307 @@
-<!-- Quick Quiz Tab -->
-<div class="tab-pane fade" id="tab-quick-quiz" x-data="quizStudioApp()">
-  <div class="row g-3">
-
-    <!-- COLUMN 1: Quiz selector -->
-    <div class="col-lg-3 col-md-4">
-      <div class="question-list-card">
-        <div class="question-list-header">
-          <h6>
-            <i data-feather="zap" style="width:14px;height:14px;"></i>
-            Quizzes
-            <span class="tab-count" x-text="quizzes.length" x-show="quizzes.length > 0"></span>
-          </h6>
-          <button class="btn btn-sm btn-generate-sm" @click="openNewQuizModal()">
-            <i data-feather="plus" style="width:14px;height:14px;"></i> New
-          </button>
-        </div>
-
-        <!-- Search box -->
-        <div class="exam-search-box">
-          <div class="exam-search-wrap">
-            <i data-feather="search" class="exam-search-icon" style="width:13px;height:13px;"></i>
-            <input type="text" class="form-control form-control-sm exam-search-input" placeholder="Search quizzes..." x-model="searchQuery">
-            <button class="exam-search-clear" x-show="searchQuery" @click="searchQuery = ''">
-              <i data-feather="x" style="width:12px;height:12px;"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="question-list-body">
-          <template x-for="quiz in filteredQuizzes" :key="quiz.name">
-            <div class="question-item" :class="{'exam-item-active': selectedQuiz && selectedQuiz.name === quiz.name}" @click="selectQuiz(quiz)">
-              <div class="question-item-body">
-                <div class="question-preview" x-text="quiz.title"></div>
-                <div class="question-badges">
-                  <span class="quiz-mode-pill" :class="'quiz-mode-' + quiz.quiz_mode.toLowerCase()" x-text="quiz.quiz_mode"></span>
-                  <span class="quiz-status-pill" :class="'quiz-status-' + quiz.status.toLowerCase()" x-text="quiz.status"></span>
-                  <span class="badge-meta">
-                    <span x-text="quiz.total_questions + ' Qs'"></span>
-                  </span>
-                </div>
-              </div>
-              <div class="question-actions quiz-actions-hoverable" :class="{'quiz-actions-visible': selectedQuiz && selectedQuiz.name === quiz.name}">
-                <div class="quiz-dropdown-wrap">
-                  <button class="btn btn-sm btn-link" @click.stop="toggleQuizDropdown(quiz.name)" title="Actions">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
-                  </button>
-                  <div class="quiz-dropdown-menu" x-show="quizDropdownOpen === quiz.name" @click.outside="quizDropdownOpen = null" x-transition>
-                    <button class="quiz-dropdown-item" @click.stop="openSettingsModal(); quizDropdownOpen = null">
-                      <i data-feather="settings" style="width:13px;height:13px;"></i> Edit
-                    </button>
-                    <button class="quiz-dropdown-item" @click.stop="duplicateQuiz(); quizDropdownOpen = null">
-                      <i data-feather="copy" style="width:13px;height:13px;"></i> Copy
-                    </button>
-                    <button class="quiz-dropdown-item" @click.stop="copyShareLink(); quizDropdownOpen = null" x-show="editData && editData.status === 'Published'">
-                      <i data-feather="share-2" style="width:13px;height:13px;"></i> Share
-                    </button>
-                    <div class="quiz-dropdown-item quiz-dropdown-pin" x-show="editData && editData.access_type === 'PIN'" @click.stop>
-                      <i data-feather="lock" style="width:13px;height:13px;"></i> PIN: <strong x-text="editData && editData.pin_code"></strong>
-                    </div>
-                    <div class="quiz-dropdown-sep"></div>
-                    <button class="quiz-dropdown-item" @click.stop="togglePublish(); quizDropdownOpen = null">
-                      <i data-feather="eye-off" style="width:13px;height:13px;" x-show="editData && editData.status === 'Published'"></i>
-                      <i data-feather="globe" style="width:13px;height:13px;" x-show="!editData || editData.status !== 'Published'"></i>
-                      <span x-text="editData && editData.status === 'Published' ? 'Unpublish' : 'Publish'"></span>
-                    </button>
-                    <button class="quiz-dropdown-item" @click.stop="hostQuiz(); quizDropdownOpen = null" x-show="editData && editData.quiz_mode === 'Kahoot' && editData.status === 'Published'">
-                      <i data-feather="monitor" style="width:13px;height:13px;"></i> Host Kahoot
-                    </button>
-                    <div class="quiz-dropdown-sep" x-show="editData && editData.status !== 'Archived'"></div>
-                    <button class="quiz-dropdown-item quiz-dropdown-danger" @click.stop="archiveQuiz(); quizDropdownOpen = null" x-show="editData && editData.status !== 'Archived'">
-                      <i data-feather="archive" style="width:13px;height:13px;"></i> Archive
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </template>
-
-          <template x-if="filteredQuizzes.length === 0 && !searchQuery">
-            <div class="empty-state">
-              <i data-feather="inbox" style="width:2rem;height:2rem;"></i>
-              <h6>No quizzes yet</h6>
-              <p class="text-muted mb-0">Create a quiz to get started</p>
-            </div>
-          </template>
-          <template x-if="filteredQuizzes.length === 0 && searchQuery">
-            <div class="empty-state">
-              <i data-feather="search" style="width:2rem;height:2rem;"></i>
-              <h6>No matches</h6>
-              <p class="text-muted mb-0">Try a different search term</p>
-            </div>
-          </template>
-        </div>
-
-      </div>
+<!-- Quick quiz -->
+<section class="view" x-show="section === 'quiz'" x-cloak x-data="quizStudioApp()">
+  <div class="page-head">
+    <div>
+      <h1>Quick quiz</h1>
+      <p>Short quizzes shared by link or PIN, with a live Kahoot-style mode.</p>
     </div>
+    <button @click="openNewQuizModal()">+ New quiz</button>
+  </div>
 
-    <!-- COLUMN 2: Questions -->
-    <div class="col-lg-5 col-md-4">
-      <div class="question-panel">
-        <div class="panel-header">
-          <h6>
-            <i data-feather="help-circle" style="width:14px;height:14px;"></i>
-            Questions
-            <span class="tab-count" x-text="editData ? editData.questions.length : 0" x-show="editData && editData.questions.length > 0"></span>
-          </h6>
-          <button class="btn btn-sm btn-generate-sm" @click="openQuizGenerateModal()" x-show="editData">
-            <i data-feather="plus" style="width:14px;height:14px;"></i> Add
-          </button>
-        </div>
+  <div class="cols cols-3">
 
-        <template x-if="!editData">
-          <div class="panel-body">
-            <div class="empty-state">
-              <i data-feather="edit-3" style="width:2rem;height:2rem;"></i>
-              <h6>Select or create a quiz</h6>
-              <p class="text-muted mb-0">Questions will appear here</p>
+    <!-- Quizzes -->
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Quizzes <span class="count" x-text="quizzes.length" x-show="quizzes.length > 0"></span></h2>
+      </div>
+      <div class="panel-tools">
+        <input type="search" placeholder="Search quizzes" aria-label="Search quizzes" x-model="searchQuery">
+      </div>
+      <div class="panel-body">
+        <div class="empty" x-show="filteredQuizzes.length === 0 && !searchQuery"><strong>No quizzes yet</strong>Create a quiz to get started.</div>
+        <div class="empty" x-show="filteredQuizzes.length === 0 && searchQuery"><strong>No matches</strong>Try a different search term.</div>
+
+        <template x-for="quiz in filteredQuizzes" :key="quiz.name">
+          <div class="item" :class="{ active: selectedQuiz && selectedQuiz.name === quiz.name }" @click="selectQuiz(quiz)">
+            <div class="item-main">
+              <div class="item-title" x-text="quiz.title"></div>
+              <div class="item-meta">
+                <span class="badge" :data-variant="statusVariant(quiz.status)" x-text="quiz.status"></span>
+                <span x-text="quiz.quiz_mode"></span>
+                <span x-text="quiz.total_questions + ' questions'"></span>
+              </div>
+            </div>
+            <!-- The actions work on the selected quiz. -->
+            <div class="menu-wrap" x-show="selectedQuiz && selectedQuiz.name === quiz.name && editData">
+              <button class="ghost small icon" @click.stop="toggleQuizDropdown(quiz.name)" aria-label="Quiz actions">⋮</button>
+              <div class="menu" x-show="quizDropdownOpen === quiz.name" @click.outside="quizDropdownOpen = null" x-cloak>
+                <button @click.stop="openSettingsModal(); quizDropdownOpen = null">Settings</button>
+                <button @click.stop="duplicateQuiz(); quizDropdownOpen = null">Duplicate</button>
+                <button @click.stop="copyShareLink(); quizDropdownOpen = null" x-show="editData && editData.status === 'Published'">Copy share link</button>
+                <div x-show="editData && editData.access_type === 'PIN'" @click.stop>PIN: <strong x-text="editData && editData.pin_code"></strong></div>
+                <hr>
+                <button @click.stop="togglePublish(); quizDropdownOpen = null" x-text="editData && editData.status === 'Published' ? 'Unpublish' : 'Publish'"></button>
+                <button @click.stop="hostQuiz(); quizDropdownOpen = null" x-show="editData && editData.quiz_mode === 'Kahoot' && editData.status === 'Published'">Host live</button>
+                <button class="danger" @click.stop="archiveQuiz(); quizDropdownOpen = null" x-show="editData && editData.status !== 'Archived'">Archive</button>
+              </div>
             </div>
           </div>
         </template>
+      </div>
+    </article>
 
+    <!-- Questions of the selected quiz -->
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Questions <span class="count" x-text="editData ? editData.questions.length : 0" x-show="editData && editData.questions.length > 0"></span></h2>
+        <button class="small" @click="openQuizGenerateModal()" x-show="editData">+ Add</button>
+      </div>
+      <div class="panel-body">
+        <div class="empty" x-show="!editData"><strong>Select or create a quiz</strong>Its questions show here.</div>
         <template x-if="editData">
           <div>
-            <!-- Question list -->
-            <div class="panel-body">
-              <template x-for="(q, idx) in editData.questions" :key="idx">
-                <div class="question-item-row" :class="{'question-item-row-active': editingQuestionIdx === idx}">
-                  <div class="question-item-header" @click="editQuestion(idx)">
-                    <span class="question-number" x-text="'Q' + (idx + 1)"></span>
-                    <span class="question-preview" x-text="q.question.substring(0, 80) + (q.question.length > 80 ? '...' : '')"></span>
-                    <div class="question-actions quiz-actions-hoverable" :class="{'quiz-actions-visible': editingQuestionIdx === idx}">
-                      <div class="quiz-dropdown-wrap">
-                        <button class="btn btn-sm btn-link" @click.stop="toggleQuestionDropdown(idx)" title="Actions">
-                          <i data-feather="more-vertical" style="width:12px;height:12px;"></i>
-                        </button>
-                        <div class="quiz-dropdown-menu" x-show="questionDropdownOpen === idx" @click.outside="questionDropdownOpen = null" x-transition>
-                          <button class="quiz-dropdown-item" @click.stop="editQuestion(idx); questionDropdownOpen = null">
-                            <i data-feather="edit-2" style="width:13px;height:13px;"></i> Edit
-                          </button>
-                          <div class="quiz-dropdown-sep"></div>
-                          <button class="quiz-dropdown-item quiz-dropdown-danger" @click.stop="removeQuestion(idx); questionDropdownOpen = null">
-                            <i data-feather="trash-2" style="width:13px;height:13px;"></i> Delete
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+            <div class="empty" x-show="editData.questions.length === 0"><strong>No questions yet</strong>Add to generate, import or write them.</div>
+            <template x-for="(q, idx) in editData.questions" :key="idx">
+              <div>
+                <div class="item" :class="{ active: editingQuestionIdx === idx }" @click="editQuestion(idx)">
+                  <span class="muted num" x-text="'Q' + (idx + 1)"></span>
+                  <div class="item-main">
+                    <div class="item-title" x-text="q.question"></div>
                   </div>
+                  <button class="ghost small icon" @click.stop="removeQuestion(idx)" aria-label="Delete question" title="Delete question">&times;</button>
+                </div>
+                <div class="q-editor" x-show="editingQuestionIdx === idx">
+                  <label :for="'quiz-q-' + idx">Question</label>
+                  <textarea :id="'quiz-q-' + idx" x-model="q.question" rows="2"></textarea>
+                  <div class="q-options">
+                    <template x-for="optNum in [1, 2, 3, 4]" :key="optNum">
+                      <div>
+                        <input type="text" x-model="q['option_' + optNum]" :placeholder="'Option ' + optNum" :aria-label="'Option ' + optNum">
+                        <label><input type="radio" :name="'correct_' + idx" :checked="q['is_correct_' + optNum]" @change="setCorrectOption(idx, optNum)"> Correct</label>
+                      </div>
+                    </template>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+      <div class="panel-foot" x-show="editData && editData.questions.length > 0">
+        <button class="w-100" @click="saveQuiz()" :aria-busy="saving" data-spinner="small" :disabled="saving"
+                x-text="'Save all (' + (editData ? editData.questions.length : 0) + ')'"></button>
+      </div>
+    </article>
 
-                  <div x-show="editingQuestionIdx === idx" x-transition class="question-editor">
-                    <div class="mb-2">
-                      <label class="control-label">Question</label>
-                      <textarea class="form-control form-control-sm" x-model="q.question" rows="2"></textarea>
-                    </div>
-                    <div class="row g-2">
-                      <template x-for="optNum in [1, 2, 3, 4]" :key="optNum">
-                        <div class="col-6">
-                          <div class="option-input-group">
-                            <input type="text" class="form-control form-control-sm"
-                              x-model="q['option_' + optNum]"
-                              :placeholder="'Option ' + optNum">
-                            <label class="option-correct-label">
-                              <input type="radio" :name="'correct_' + idx"
-                                :checked="q['is_correct_' + optNum]"
-                                @change="setCorrectOption(idx, optNum)">
-                              <span>Correct</span>
-                            </label>
+    <!-- Submissions of the selected quiz -->
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Submissions <span class="count" x-text="submissions.length" x-show="submissions.length > 0"></span></h2>
+        <div class="seg" role="group" aria-label="View" x-show="editData && submissions.length > 0">
+          <button type="button" :aria-pressed="submissionTab === 'analytics'" @click="switchSubmissionTab('analytics')">Analytics</button>
+          <button type="button" :aria-pressed="submissionTab === 'responses'" @click="switchSubmissionTab('responses')">Responses</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="empty" x-show="!editData"><strong>Select a quiz</strong>Its submissions show here.</div>
+        <div class="empty" x-show="editData && submissions.length === 0"><strong>No submissions yet</strong>They appear once participants take the quiz.</div>
+
+        <!-- Analytics: answers per option -->
+        <template x-if="editData && submissions.length > 0 && submissionTab === 'analytics'">
+          <div>
+            <div class="empty" aria-busy="true" x-show="analyticsLoading">Loading analytics…</div>
+            <div class="empty" x-show="!analyticsLoading && (!analytics || analytics.questions.length === 0)"><strong>No analytics yet</strong>They appear once participants complete the quiz.</div>
+            <template x-if="!analyticsLoading && analytics && analytics.questions.length > 0">
+              <div>
+                <div class="item static muted" x-text="analytics.total_respondents + ' respondent' + (analytics.total_respondents !== 1 ? 's' : '')"></div>
+                <template x-for="(q, qIdx) in analytics.questions" :key="qIdx">
+                  <div class="item static">
+                    <div class="item-main">
+                      <div class="item-title wrap" x-text="'Q' + (qIdx + 1) + '. ' + q.question"></div>
+                      <template x-for="opt in q.options" :key="opt.num">
+                        <div class="mt-2">
+                          <span x-text="opt.text"></span>
+                          <span class="badge" data-variant="success" x-show="opt.is_correct">Correct</span>
+                          <div class="meter-row">
+                            <div class="track"><div class="fill" :class="{ right: opt.is_correct }" :style="'width:' + opt.pct + '%'"></div></div>
+                            <span class="num muted" x-text="opt.count + ' (' + opt.pct.toFixed(0) + '%)'"></span>
                           </div>
                         </div>
                       </template>
                     </div>
                   </div>
-                </div>
-              </template>
-
-              <template x-if="editData.questions.length === 0">
-                <div class="empty-state">
-                  <i data-feather="help-circle" style="width:2rem;height:2rem;"></i>
-                  <h6>No questions yet</h6>
-                  <p class="text-muted mb-0">Click + Add to generate, import, or add manually</p>
-                </div>
-              </template>
-            </div>
-
-            <div class="approved-footer" x-show="editData.questions.length > 0">
-              <button
-                class="btn btn-save-all w-100"
-                @click="saveQuiz()"
-                :disabled="saving"
-              >
-                <template x-if="saving">
-                  <span>
-                    <span class="spinner-border spinner-border-sm me-1"></span>
-                    Saving...
-                  </span>
                 </template>
-                <template x-if="!saving">
-                  <span>
-                    <i data-feather="save" style="width:14px;height:14px;"></i>
-                    Save All
-                    <span x-text="'(' + editData.questions.length + ')'"></span>
-                  </span>
-                </template>
-              </button>
-            </div>
-          </div>
-        </template>
-      </div>
-    </div>
-
-    <!-- COLUMN 3: Submissions -->
-    <div class="col-lg-4 col-md-4">
-      <div class="submissions-panel">
-        <div class="panel-header">
-          <h6>
-            <i data-feather="users" style="width:14px;height:14px;"></i>
-            Submissions
-            <span class="tab-count" x-text="submissions.length" x-show="submissions.length > 0"></span>
-          </h6>
-          <template x-if="editData && submissions.length > 0">
-            <div class="submission-tab-switcher">
-              <button class="submission-tab-btn" :class="{'submission-tab-active': submissionTab === 'analytics'}" @click="switchSubmissionTab('analytics')">Analytics</button>
-              <button class="submission-tab-btn" :class="{'submission-tab-active': submissionTab === 'responses'}" @click="switchSubmissionTab('responses')">Responses</button>
-            </div>
-          </template>
-        </div>
-
-        <div class="panel-body">
-          <template x-if="!editData">
-            <div class="empty-state">
-              <i data-feather="users" style="width:2rem;height:2rem;"></i>
-              <h6>Select a quiz</h6>
-              <p class="text-muted mb-0">Submissions will appear here</p>
-            </div>
-          </template>
-
-          <template x-if="editData && submissions.length === 0">
-            <div class="empty-state">
-              <i data-feather="inbox" style="width:2rem;height:2rem;"></i>
-              <h6>No submissions yet</h6>
-              <p class="text-muted mb-0">Submissions appear once participants take the quiz</p>
-            </div>
-          </template>
-
-          <!-- Analytics tab -->
-          <template x-if="editData && submissions.length > 0 && submissionTab === 'analytics'">
-            <div>
-              <template x-if="analyticsLoading">
-                <div class="empty-state">
-                  <span class="spinner-border spinner-border-sm"></span>
-                  <p class="text-muted mb-0 mt-2" style="font-size:0.8rem;">Loading analytics...</p>
-                </div>
-              </template>
-
-              <template x-if="!analyticsLoading && analytics && analytics.questions.length > 0">
-                <div>
-                  <div class="analytics-summary">
-                    <span x-text="analytics.total_respondents + ' respondent' + (analytics.total_respondents !== 1 ? 's' : '')"></span>
-                  </div>
-
-                  <template x-for="(q, qIdx) in analytics.questions" :key="qIdx">
-                    <div class="analytics-question-card">
-                      <div class="analytics-question-header">
-                        <span class="analytics-question-num" x-text="'Q' + (qIdx + 1)"></span>
-                        <span class="analytics-question-text" x-text="q.question"></span>
-                      </div>
-                      <div class="analytics-options">
-                        <template x-for="opt in q.options" :key="opt.num">
-                          <div class="analytics-option-row" :class="{'analytics-option-correct': opt.is_correct}">
-                            <div class="analytics-option-info">
-                              <span class="analytics-option-text" x-text="opt.text"></span>
-                              <template x-if="opt.is_correct">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:#198754;flex-shrink:0;"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                              </template>
-                            </div>
-                            <div class="analytics-bar-row">
-                              <div class="analytics-bar-track">
-                                <div class="analytics-bar-fill" :class="{'analytics-bar-correct': opt.is_correct}" :style="'width:' + opt.pct + '%'"></div>
-                              </div>
-                              <span class="analytics-option-stats" x-text="opt.count + ' (' + opt.pct.toFixed(0) + '%)'"></span>
-                            </div>
-                          </div>
-                        </template>
-                      </div>
-                    </div>
-                  </template>
-                </div>
-              </template>
-
-              <template x-if="!analyticsLoading && (!analytics || analytics.questions.length === 0)">
-                <div class="empty-state">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#adb5bd;"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                  <h6>No analytics yet</h6>
-                  <p class="text-muted mb-0">Analytics appear once participants complete the quiz</p>
-                </div>
-              </template>
-            </div>
-          </template>
-
-          <!-- Responses tab -->
-          <template x-if="editData && submissions.length > 0 && submissionTab === 'responses'">
-            <div>
-              <template x-for="sub in submissions" :key="sub.name">
-                <div class="submission-card">
-                  <div class="submission-card-top">
-                    <span class="submission-participant" x-text="sub.participant_name || sub.participant"></span>
-                    <span class="submission-score" x-text="sub.score + '/' + sub.total_points"></span>
-                  </div>
-                  <div class="submission-card-bottom">
-                    <span class="text-muted" x-text="sub.correct_count + '/' + sub.total_questions + ' correct'"></span>
-                    <span class="text-muted" x-text="sub.time_taken ? sub.time_taken + 's' : ''"></span>
-                    <span class="submission-status-pill" :class="'submission-status-' + (sub.status || 'completed').toLowerCase()" x-text="sub.status || 'Completed'"></span>
-                  </div>
-                </div>
-              </template>
-            </div>
-          </template>
-        </div>
-      </div>
-    </div>
-
-  </div>
-
-  <!-- Quiz Settings Modal (New / Edit) -->
-  <div class="modal fade" id="quizSettingsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <template x-if="modalData">
-          <div>
-            <div class="modal-header">
-              <span class="modal-title" x-text="modalData.name ? 'Quiz Settings' : 'New Quiz'"></span>
-              <button type="button" class="modal-close-btn ms-auto" data-bs-dismiss="modal" aria-label="Close">
-                <i data-feather="x" style="width:18px;height:18px;"></i>
-              </button>
-            </div>
-            <div class="modal-body">
-              <!-- Title -->
-              <div class="control-group">
-                <label class="control-label">Title</label>
-                <input type="text" class="form-control form-control-sm" x-model="modalData.title" placeholder="Quiz title...">
-              </div>
-
-              <!-- Quiz Mode -->
-              <div class="control-group">
-                <label class="control-label">Mode</label>
-                <div class="pill-group">
-                  <template x-for="mode in ['Simple', 'Kahoot']" :key="'m-' + mode">
-                    <button class="pill-btn" :class="{'pill-active': modalData.quiz_mode === mode}" @click="modalData.quiz_mode = mode" x-text="mode"></button>
-                  </template>
-                </div>
-              </div>
-
-              <!-- Access Type -->
-              <div class="control-group">
-                <label class="control-label">Access</label>
-                <div class="pill-group">
-                  <template x-for="atype in ['Auth', 'PIN']" :key="'m-' + atype">
-                    <button class="pill-btn" :class="{'pill-active': modalData.access_type === atype}" @click="modalData.access_type = atype" x-text="atype"></button>
-                  </template>
-                </div>
-              </div>
-
-              <!-- PIN Code -->
-              <div class="control-group" x-show="modalData.access_type === 'PIN'">
-                <label class="control-label">PIN Code</label>
-                <div class="d-flex align-items-center gap-2">
-                  <input type="text" class="form-control form-control-sm" x-model="modalData.pin_code" placeholder="PIN" style="max-width:120px;letter-spacing:0.15em;font-weight:600;">
-                  <svg class="quiz-copy-icon" @click="modalData.pin_code = randomPin()" title="Regenerate PIN" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
-                </div>
-              </div>
-
-              <!-- Timer -->
-              <div class="control-group">
-                <label class="control-label">Timer per Question</label>
-                <div class="d-flex align-items-center gap-2">
-                  <label class="toggle-label">
-                    <input type="checkbox" class="form-check-input" :checked="modalData.timer_enabled" @change="modalData.timer_enabled = $event.target.checked ? 1 : 0">
-                  </label>
-                  <div x-show="modalData.timer_enabled" class="d-flex align-items-center gap-1">
-                    <input type="number" class="form-control form-control-sm" x-model.number="modalData.timer_seconds" min="5" max="300" style="width:70px;">
-                    <span class="text-muted" style="font-size:0.75rem;">sec</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Theme -->
-              <div class="control-group">
-                <label class="control-label">Theme</label>
-                <div class="pill-group">
-                  <template x-for="t in ['Default', 'Fun Neon', 'Dark Mode', 'Pastel']" :key="'m-' + t">
-                    <button class="pill-btn" :class="{'pill-active': modalData.theme === t}" @click="modalData.theme = t" x-text="t"></button>
-                  </template>
-                </div>
-              </div>
-
-              <!-- Marks Per Question -->
-              <div class="control-group">
-                <label class="control-label">Marks Per Question</label>
-                <input type="number" class="form-control form-control-sm" x-model.number="modalData.marks_per_question" min="1" style="max-width:120px;">
-              </div>
-
-              <!-- Toggles -->
-              <div class="control-group" x-show="modalData.quiz_mode === 'Simple'">
-                <label class="toggle-label">
-                  <input type="checkbox" class="form-check-input" :checked="modalData.randomize_questions" @change="modalData.randomize_questions = $event.target.checked ? 1 : 0">
-                  <span class="ms-2" style="font-size:0.85rem;font-weight:500;">Randomize question order</span>
-                </label>
-              </div>
-
-              <div class="control-group">
-                <label class="toggle-label">
-                  <input type="checkbox" class="form-check-input" :checked="modalData.allow_multiple_attempts" @change="modalData.allow_multiple_attempts = $event.target.checked ? 1 : 0">
-                  <span class="ms-2" style="font-size:0.85rem;font-weight:500;">Allow multiple attempts</span>
-                </label>
-              </div>
-
-              <div class="control-group">
-                <label class="toggle-label">
-                  <input type="checkbox" class="form-check-input" :checked="modalData.show_leaderboard" @change="modalData.show_leaderboard = $event.target.checked ? 1 : 0">
-                  <span class="ms-2" style="font-size:0.85rem;font-weight:500;">Show leaderboard</span>
-                </label>
-              </div>
-
-            </div>
-            <div class="modal-footer">
-              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-              <button class="btn btn-sm btn-generate" @click="confirmModal()" :disabled="!modalData.title.trim()">
-                <i data-feather="check" style="width:14px;height:14px;"></i>
-                <span x-text="modalData.name ? 'Save Settings' : 'Create Quiz'"></span>
-              </button>
-            </div>
-          </div>
-        </template>
-      </div>
-    </div>
-  </div>
-
-  <!-- Add Questions Modal -->
-  <div class="modal fade" id="quizGenerateModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <span class="modal-title">
-            <i data-feather="plus-circle" style="width:16px;height:16px;color:#868e96;"></i>
-            Add Questions
-          </span>
-          <button type="button" class="modal-close-btn ms-auto" data-bs-dismiss="modal" aria-label="Close">
-            <i data-feather="x" style="width:18px;height:18px;"></i>
-          </button>
-        </div>
-
-        <!-- Tabs -->
-        <ul class="nav nav-tabs modal-editor-tabs px-3 pt-2">
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': addQuestionTab === 'generate'}" @click="addQuestionTab = 'generate'; $nextTick(() => replaceIcons())">
-              <i data-feather="zap" style="width:13px;height:13px;"></i> AI Generate
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': addQuestionTab === 'import'}" @click="addQuestionTab = 'import'; $nextTick(() => replaceIcons())">
-              <i data-feather="download" style="width:13px;height:13px;"></i> Import
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': addQuestionTab === 'manual'}" @click="addQuestionTab = 'manual'; $nextTick(() => replaceIcons())">
-              <i data-feather="edit-3" style="width:13px;height:13px;"></i> Manual
-            </button>
-          </li>
-        </ul>
-
-        <!-- AI Generate tab -->
-        <div class="modal-body" style="padding:1.25rem;" x-show="addQuestionTab === 'generate'">
-          <div class="control-group">
-            <label class="control-label">Topic</label>
-            <input type="text" class="form-control form-control-sm" x-model="aiTopic" placeholder="e.g., World capitals, Indian history...">
-          </div>
-          <div class="control-group">
-            <label class="control-label">Number of Questions</label>
-            <input type="number" class="form-control form-control-sm" x-model.number="aiCount" min="1" max="20">
-          </div>
-          <div class="control-group">
-            <label class="control-label">Tone</label>
-            <div class="pill-group">
-              <template x-for="t in ['fun', 'serious']" :key="'tone-' + t">
-                <button class="pill-btn" :class="{'pill-active': aiTone === t}" @click="aiTone = t" x-text="t" style="text-transform:capitalize;"></button>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <!-- Import tab -->
-        <div class="modal-body" style="padding:1.25rem;" x-show="addQuestionTab === 'import'">
-          <div class="control-group">
-            <label class="control-label">Category</label>
-            <select class="form-select form-select-sm" x-model="importCategory">
-              <option value="">Select category...</option>
-              <template x-for="cat in importCategories" :key="cat.name">
-                <option :value="cat.name" x-text="cat.title"></option>
-              </template>
-            </select>
-          </div>
-          <div class="control-group">
-            <label class="control-label">Number of Questions</label>
-            <input type="number" class="form-control form-control-sm" x-model.number="importCount" min="1" max="50">
-          </div>
-        </div>
-
-        <!-- Manual tab -->
-        <div class="modal-body" style="padding:1.25rem;" x-show="addQuestionTab === 'manual'">
-          <div class="control-group">
-            <label class="control-label">Question</label>
-            <textarea class="form-control form-control-sm" x-model="manualQuestion" rows="2" placeholder="Enter your question..."></textarea>
-          </div>
-          <div class="row g-2">
-            <template x-for="optNum in [1, 2, 3, 4]" :key="'manual-opt-' + optNum">
-              <div class="col-6">
-                <div class="option-input-group">
-                  <input type="text" class="form-control form-control-sm"
-                    x-model="manualOptions[optNum - 1]"
-                    :placeholder="'Option ' + optNum">
-                  <label class="option-correct-label">
-                    <input type="radio" name="manual_correct"
-                      :checked="manualCorrect === optNum"
-                      @change="manualCorrect = optNum">
-                    <span>Correct</span>
-                  </label>
-                </div>
               </div>
             </template>
           </div>
-        </div>
+        </template>
 
-        <!-- Footer with context-appropriate button -->
-        <div class="modal-footer">
-          <template x-if="addQuestionTab === 'generate'">
-            <button
-              class="btn btn-generate w-100"
-              @click="generateFromModal()"
-              :disabled="aiGenerating || !aiTopic.trim() || !aiConfigured"
-            >
-              <template x-if="aiGenerating">
-                <span><span class="spinner-border spinner-border-sm me-1"></span> Generating...</span>
+        <!-- Responses: one row per participant -->
+        <template x-if="editData && submissions.length > 0 && submissionTab === 'responses'">
+          <div>
+            <template x-for="sub in submissions" :key="sub.name">
+              <div class="item static">
+                <div class="item-main">
+                  <div class="item-title" x-text="sub.participant_name || sub.participant"></div>
+                  <div class="item-meta">
+                    <span x-text="sub.correct_count + '/' + sub.total_questions + ' correct'"></span>
+                    <span x-show="sub.time_taken" x-text="sub.time_taken + 's'"></span>
+                    <span class="badge" data-variant="secondary" x-text="sub.status || 'Completed'"></span>
+                  </div>
+                </div>
+                <strong class="num" x-text="sub.score + '/' + sub.total_points"></strong>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </article>
+
+  </div>
+
+  <!-- Quiz settings (new or existing) -->
+  <dialog id="quizSettingsModal">
+    <template x-if="modalData">
+      <div>
+        <div class="dlg-head">
+          <h3 x-text="modalData.name ? 'Quiz settings' : 'New quiz'"></h3>
+          <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+        </div>
+        <div class="dlg-body">
+          <div data-field>
+            <label for="quiz-title">Title</label>
+            <input id="quiz-title" type="text" x-model="modalData.title" placeholder="Quiz title">
+          </div>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label>Mode</label>
+              <div class="seg" role="group" aria-label="Mode">
+                <template x-for="mode in ['Simple', 'Kahoot']" :key="'m-' + mode">
+                  <button type="button" :aria-pressed="modalData.quiz_mode === mode" @click="modalData.quiz_mode = mode" x-text="mode"></button>
+                </template>
+              </div>
+            </div>
+            <div class="col-6" data-field>
+              <label>Access</label>
+              <div class="seg" role="group" aria-label="Access">
+                <template x-for="atype in ['Auth', 'PIN']" :key="'m-' + atype">
+                  <button type="button" :aria-pressed="modalData.access_type === atype" @click="modalData.access_type = atype" x-text="atype === 'Auth' ? 'Signed-in users' : 'PIN'"></button>
+                </template>
+              </div>
+            </div>
+          </div>
+          <div data-field x-show="modalData.access_type === 'PIN'">
+            <label for="quiz-pin">PIN code</label>
+            <div class="line">
+              <input id="quiz-pin" class="narrow fixed" type="text" x-model="modalData.pin_code" placeholder="PIN">
+              <button type="button" class="outline small" @click="modalData.pin_code = randomPin()">New PIN</button>
+            </div>
+          </div>
+          <div data-field>
+            <label>Theme</label>
+            <div class="seg" role="group" aria-label="Theme">
+              <template x-for="t in ['Default', 'Fun Neon', 'Dark Mode', 'Pastel']" :key="'m-' + t">
+                <button type="button" :aria-pressed="modalData.theme === t" @click="modalData.theme = t" x-text="t"></button>
               </template>
-              <template x-if="!aiGenerating">
-                <span><i data-feather="zap" style="width:14px;height:14px;"></i> Generate Questions</span>
-              </template>
-            </button>
-          </template>
-          <template x-if="addQuestionTab === 'import'">
-            <button
-              class="btn btn-generate w-100"
-              @click="importFromModal()"
-              :disabled="!importCategory"
-            >
-              <i data-feather="download" style="width:14px;height:14px;"></i> Import Questions
-            </button>
-          </template>
-          <template x-if="addQuestionTab === 'manual'">
-            <button
-              class="btn btn-generate w-100"
-              @click="addManualFromModal()"
-              :disabled="!manualQuestion.trim()"
-            >
-              <i data-feather="plus" style="width:14px;height:14px;"></i> Add Question
-            </button>
-          </template>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="quiz-marks">Marks per question</label>
+              <input id="quiz-marks" type="number" x-model.number="modalData.marks_per_question" min="1">
+            </div>
+            <div class="col-6" data-field x-show="modalData.timer_enabled">
+              <label for="quiz-timer">Seconds per question</label>
+              <input id="quiz-timer" type="number" x-model.number="modalData.timer_seconds" min="5" max="300">
+            </div>
+          </div>
+          <div class="checks col">
+            <label><input type="checkbox" :checked="modalData.timer_enabled" @change="modalData.timer_enabled = $event.target.checked ? 1 : 0"> Time each question</label>
+            <label x-show="modalData.quiz_mode === 'Simple'"><input type="checkbox" :checked="modalData.randomize_questions" @change="modalData.randomize_questions = $event.target.checked ? 1 : 0"> Randomize question order</label>
+            <label><input type="checkbox" :checked="modalData.allow_multiple_attempts" @change="modalData.allow_multiple_attempts = $event.target.checked ? 1 : 0"> Allow multiple attempts</label>
+            <label><input type="checkbox" :checked="modalData.show_leaderboard" @change="modalData.show_leaderboard = $event.target.checked ? 1 : 0"> Show leaderboard</label>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <button @click="confirmModal()" :disabled="!modalData.title.trim()" x-text="modalData.name ? 'Save settings' : 'Create quiz'"></button>
+          <button type="button" class="outline push" data-dialog-close>Cancel</button>
+        </div>
+      </div>
+    </template>
+  </dialog>
+
+  <!-- Add questions to the quiz -->
+  <dialog id="quizGenerateModal">
+    <div class="dlg-head">
+      <h3>Add questions</h3>
+      <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+    </div>
+    <div class="dlg-tabs">
+      <div role="tablist">
+        <button role="tab" :aria-selected="addQuestionTab === 'generate'" @click="addQuestionTab = 'generate'">AI generate</button>
+        <button role="tab" :aria-selected="addQuestionTab === 'import'" @click="addQuestionTab = 'import'">From question bank</button>
+        <button role="tab" :aria-selected="addQuestionTab === 'manual'" @click="addQuestionTab = 'manual'">Write one</button>
+      </div>
+    </div>
+
+    <div class="dlg-body" x-show="addQuestionTab === 'generate'">
+      <div role="alert" data-variant="warning" class="mb-4" x-show="!aiConfigured">AI generation is not set up on this server.</div>
+      <div data-field>
+        <label for="quiz-ai-topic">Topic</label>
+        <input id="quiz-ai-topic" type="text" x-model="aiTopic" placeholder="e.g. World capitals, Indian history">
+      </div>
+      <div class="row">
+        <div class="col-6" data-field>
+          <label for="quiz-ai-count">Number of questions</label>
+          <input id="quiz-ai-count" type="number" x-model.number="aiCount" min="1" max="20">
+        </div>
+        <div class="col-6" data-field>
+          <label>Tone</label>
+          <div class="seg" role="group" aria-label="Tone">
+            <template x-for="t in ['fun', 'serious']" :key="'tone-' + t">
+              <button type="button" :aria-pressed="aiTone === t" @click="aiTone = t" x-text="t"></button>
+            </template>
+          </div>
         </div>
       </div>
     </div>
-  </div>
 
-</div>
+    <div class="dlg-body" x-show="addQuestionTab === 'import'">
+      <div data-field>
+        <label for="quiz-import-category">Category</label>
+        <select id="quiz-import-category" x-model="importCategory">
+          <option value="">Select a category…</option>
+          <template x-for="cat in importCategories" :key="cat.name">
+            <option :value="cat.name" x-text="cat.title"></option>
+          </template>
+        </select>
+      </div>
+      <div data-field>
+        <label for="quiz-import-count">Number of questions</label>
+        <input id="quiz-import-count" type="number" x-model.number="importCount" min="1" max="50">
+      </div>
+    </div>
+
+    <div class="dlg-body" x-show="addQuestionTab === 'manual'">
+      <label for="quiz-manual-q">Question</label>
+      <textarea id="quiz-manual-q" x-model="manualQuestion" rows="2" placeholder="Enter your question"></textarea>
+      <div class="q-options">
+        <template x-for="optNum in [1, 2, 3, 4]" :key="'manual-opt-' + optNum">
+          <div>
+            <input type="text" x-model="manualOptions[optNum - 1]" :placeholder="'Option ' + optNum" :aria-label="'Option ' + optNum">
+            <label><input type="radio" name="manual_correct" :checked="manualCorrect === optNum" @change="manualCorrect = optNum"> Correct</label>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <div class="dlg-foot">
+      <button x-show="addQuestionTab === 'generate'" @click="generateFromModal()" :aria-busy="aiGenerating" data-spinner="small"
+              :disabled="aiGenerating || !aiTopic.trim() || !aiConfigured">Generate questions</button>
+      <button x-show="addQuestionTab === 'import'" @click="importFromModal()" :disabled="!importCategory">Import questions</button>
+      <button x-show="addQuestionTab === 'manual'" @click="addManualFromModal()" :disabled="!manualQuestion.trim()">Add question</button>
+      <button type="button" class="outline push" data-dialog-close>Close</button>
+    </div>
+  </dialog>
+</section>

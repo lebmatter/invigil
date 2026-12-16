@@ -1,97 +1,18 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}admin{{ end }}
 {{ define "title" }}Admin - {{ .SiteName }}{{ end }}
 
-{{ define "head" }}
-<link rel="stylesheet" href="/static/css/exam-studio.css">
-<link rel="stylesheet" href="/static/css/admin.css">
-{{ end }}
-
 {{ define "content" }}
-<div x-data="adminApp()" x-init="init()">
-  <div class="container-fluid dashboard-page" style="max-width:1400px">
-
-    <div class="row mb-4">
-      <div class="col">
-        <h4 class="bold-heading mb-1">
-          <i data-feather="shield" style="width:20px;height:20px;"></i>
-          Admin
-        </h4>
-        <p class="text-muted mb-0" style="font-size:0.85rem;">Schedules, submissions, accounts and site settings</p>
-      </div>
-    </div>
-
-    <ul class="nav nav-tabs studio-tabs mb-0" role="tablist">
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" :class="{ active: tab === 'overview' }" role="tab" @click="show('overview')">
-          <i data-feather="activity" style="width:14px;height:14px;"></i>
-          Overview
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" :class="{ active: tab === 'schedules' }" role="tab" @click="show('schedules')">
-          <i data-feather="calendar" style="width:14px;height:14px;"></i>
-          Schedules
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" :class="{ active: tab === 'submissions' }" role="tab" @click="show('submissions')">
-          <i data-feather="clipboard" style="width:14px;height:14px;"></i>
-          Submissions
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" :class="{ active: tab === 'certificates' }" role="tab" @click="show('certificates')">
-          <i data-feather="award" style="width:14px;height:14px;"></i>
-          Certificates
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" :class="{ active: tab === 'payments' }" role="tab" @click="show('payments')">
-          <i data-feather="credit-card" style="width:14px;height:14px;"></i>
-          Payments
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" :class="{ active: tab === 'partners' }" role="tab" @click="show('partners')">
-          <i data-feather="briefcase" style="width:14px;height:14px;"></i>
-          Partners
-        </button>
-      </li>
-      {{ if .Data.IsAdmin }}
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" :class="{ active: tab === 'users' }" role="tab" @click="show('users')">
-          <i data-feather="users" style="width:14px;height:14px;"></i>
-          Users
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" :class="{ active: tab === 'settings' }" role="tab" @click="show('settings')">
-          <i data-feather="settings" style="width:14px;height:14px;"></i>
-          Settings
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" :class="{ active: tab === 'email' }" role="tab" @click="show('email')">
-          <i data-feather="mail" style="width:14px;height:14px;"></i>
-          Email templates
-        </button>
-      </li>
-      {{ end }}
-    </ul>
-
-    <div class="pt-4">
-      {{ template "/templates/partials/admin/overview.html" . }}
-      {{ template "/templates/partials/admin/schedules.html" . }}
-      {{ template "/templates/partials/admin/submissions.html" . }}
-      {{ template "/templates/partials/admin/certificates.html" . }}
-      {{ template "/templates/partials/admin/payments.html" . }}
-      {{ template "/templates/partials/admin/partners.html" . }}
-      {{ if .Data.IsAdmin }}
-      {{ template "/templates/partials/admin/users.html" . }}
-      {{ template "/templates/partials/admin/settings.html" . }}
-      {{ template "/templates/partials/admin/email.html" . }}
-      {{ end }}
-    </div>
-  </div>
+<div x-data="adminApp()" @console-nav.window="show($event.detail)">
+  {{ template "/templates/partials/admin/overview.html" . }}
+  {{ template "/templates/partials/admin/schedules.html" . }}
+  {{ template "/templates/partials/admin/submissions.html" . }}
+  {{ template "/templates/partials/admin/certificates.html" . }}
+  {{ template "/templates/partials/admin/payments.html" . }}
+  {{ template "/templates/partials/admin/partners.html" . }}
+  {{ template "/templates/partials/admin/users.html" . }}
+  {{ template "/templates/partials/admin/settings.html" . }}
+  {{ template "/templates/partials/admin/email.html" . }}
 </div>
 {{ end }}
 
@@ -99,12 +20,12 @@
 <script>
   window.adminData = {
     tab: {{ json .Data.Tab }},
-    isAdmin: {{ json .Data.IsAdmin }},
+    item: {{ json .Data.Item }},
     roles: {{ json .Data.Roles }},
     me: {{ json .User.ID }}
   };
 </script>
-<script type="text/javascript" src="/static/js/api-utils.js"></script>
-<script type="text/javascript" src="/static/js/gaze_charts.js"></script>
-<script type="text/javascript" src="/static/js/admin.js"></script>
+<script src="/static/js/api-utils.js"></script>
+<script src="/static/js/gaze_charts.js"></script>
+<script src="/static/js/admin.js"></script>
 {{ end }}

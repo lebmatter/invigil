@@ -63,10 +63,36 @@
     blue: "info",
   };
 
+  var TOAST_VARIANTS = { green: "success", red: "danger", orange: "warning", yellow: "warning" };
+
+  // On the Oat pages (studio, admin) an alert is an Oat toast. Callers may
+  // pass a short HTML snippet; a toast shows its text only.
+  function toast(message, seconds) {
+    var doc = new DOMParser().parseFromString(String(message.message || ""), "text/html");
+    var text = doc.body.textContent || "";
+    var variant = TOAST_VARIANTS[(message.indicator || "").toLowerCase()];
+    var opts = { duration: seconds * 1000, placement: "bottom-right" };
+    if (variant) opts.variant = variant;
+    return window.ot.toast(message.subtitle || "", text, opts);
+  }
+
+  // frappe.dialog(el) wraps a <dialog> element as {show, hide}.
+  frappe.dialog = function (el) {
+    return {
+      show: function () {
+        if (el && !el.open) el.showModal();
+      },
+      hide: function () {
+        if (el && el.open) el.close();
+      },
+    };
+  };
+
   // frappe.show_alert("text") or frappe.show_alert({message, indicator}, seconds)
   frappe.show_alert = frappe.toast = function (message, seconds) {
     if (typeof message === "string") message = { message: message };
     seconds = seconds || 7;
+    if (window.ot && window.ot.toast) return toast(message, seconds);
     if (!$("#dialog-container").length) {
       $('<div id="dialog-container"><div id="alert-container"></div></div>').appendTo("body");
     }
@@ -96,7 +122,11 @@
     return div;
   };
 
-  function modal(title, bodyHtml, buttons) {
+  // modal shows a message with optional buttons. onClose runs once it is
+  // gone, however it was closed. The Oat pages have no Bootstrap, so there
+  // it is a native <dialog>.
+  function modal(title, bodyHtml, buttons, onClose) {
+    if (!window.bootstrap) return nativeModal(title, bodyHtml, buttons, onClose);
     var el = $(
       '<div class="modal fade" tabindex="-1" role="dialog"><div class="modal-dialog"><div class="modal-content">' +
         '<div class="modal-header"><h5 class="modal-title"></h5>' +
@@ -108,7 +138,7 @@
     var footer = el.find(".modal-footer");
     (buttons || []).forEach(function (b) {
       $('<button type="button" class="btn btn-sm"></button>')
-        .addClass(b.cls)
+        .addClass(b.primary ? "btn-primary" : "btn-secondary")
         .text(b.label)
         .on("click", function () {
           b.clicked = true;
@@ -123,9 +153,42 @@
     el.on("hidden.bs.modal", function () {
       inst.dispose();
       el.remove();
+      if (onClose) onClose();
     });
     inst.show();
     return { el: el, inst: inst };
+  }
+
+  function nativeModal(title, bodyHtml, buttons, onClose) {
+    var el = $(
+      '<dialog><div class="dlg-head"><h3></h3>' +
+        '<button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button></div>' +
+        '<div class="dlg-body msgprint"></div><div class="dlg-foot"></div></dialog>'
+    );
+    var dlg = el[0];
+    el.find("h3").text(title);
+    el.find(".dlg-body").html(bodyHtml);
+    var footer = el.find(".dlg-foot");
+    (buttons || []).forEach(function (b) {
+      $('<button type="button"></button>')
+        .addClass(b.primary ? "" : "outline")
+        .text(b.label)
+        .on("click", function () {
+          b.clicked = true;
+          dlg.close();
+          if (b.action) b.action();
+        })
+        .appendTo(footer);
+    });
+    if (!buttons || !buttons.length) footer.remove();
+    else footer.children().first().addClass("push");
+    el.appendTo("body");
+    dlg.addEventListener("close", function () {
+      el.remove();
+      if (onClose) onClose();
+    });
+    dlg.showModal();
+    return { el: el, inst: { hide: function () { dlg.close(); } } };
   }
 
   // frappe.msgprint("text") or frappe.msgprint({title, message, indicator})
@@ -137,14 +200,12 @@
 
   // frappe.confirm(message, onYes, onNo)
   frappe.confirm = function (message, onYes, onNo) {
-    var yes = { label: "Yes", cls: "btn-primary", action: onYes };
-    var no = { label: "No", cls: "btn-secondary", action: onNo };
-    var m = modal("Confirm", message, [no, yes]);
+    var yes = { label: "Yes", primary: true, action: onYes };
+    var no = { label: "No", action: onNo };
     // Closing the dialog any other way counts as "No".
-    m.el.on("hidden.bs.modal", function () {
+    return modal("Confirm", message, [no, yes], function () {
       if (!yes.clicked && !no.clicked && onNo) onNo();
     });
-    return m;
   };
 
   // ---- API calls -----------------------------------------------------------

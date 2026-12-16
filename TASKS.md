@@ -125,4 +125,6 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Deployment notes (`docs/deployment.md`) and overview (root `README.md`)
 - [x] Login limit counts failed attempts only; `X-Forwarded-For` believed only from `app.trusted_proxies`
 - [x] Root `README.md` (the overview; `docs/overview.md` was folded into it)
+- [x] Studio and admin on a sidebar layout with Oat UI and the Invigil theme (`templates/console.html`); `/admin` and `/api/admin/*` for admins only; each section has an address (`/exam-studio/:section`, `/admin/:tab`)
+- [x] Dashboard on the same layout and theme (sidebar shows Studio to staff and partners only, Admin to admins only)
 - [ ] `--upgrade` with versioned migrations (planned; not needed until a release changes existing tables)

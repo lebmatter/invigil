@@ -1,918 +1,522 @@
-<!-- Exams Tab -->
-<div class="tab-pane fade show active" id="tab-exams">
+{{/* richbar is the toolbar of a rich text box. */}}
+{{ define "richbar" }}
+<div class="rich-bar">
+  <button type="button" class="ghost small" @click="execFormat('bold')" title="Bold"><b>B</b></button>
+  <button type="button" class="ghost small" @click="execFormat('italic')" title="Italic"><i>I</i></button>
+  <button type="button" class="ghost small" @click="execFormat('underline')" title="Underline"><u>U</u></button>
+  <button type="button" class="ghost small" @click="execFormat('insertUnorderedList')" title="Bullet list">• List</button>
+  <button type="button" class="ghost small" @click="execFormat('insertOrderedList')" title="Numbered list">1. List</button>
+  <button type="button" class="ghost small" @click="execFormat('removeFormat')" title="Clear formatting">Clear</button>
+</div>
+{{ end }}
 
-  <!-- Live exam banner -->
+<!-- Exams -->
+<section class="view" x-show="section === 'exams'">
+  <div class="page-head">
+    <div>
+      <h1>Exams <span class="badge" data-variant="secondary" x-show="currentPartner" x-text="partnerName"></span></h1>
+      <p>Pick an exam to see its schedules, then a schedule to see its candidates.</p>
+    </div>
+    <div class="actions" x-show="!currentPartner">
+      <button class="outline" title="Import an exam from a JSON export" @click="$refs.examImportFile.click()" :disabled="importingExam">Import</button>
+      <input type="file" accept="application/json,.json" x-ref="examImportFile" hidden @change="importExam($event)">
+      <button @click="openExamModal('create')">+ New exam</button>
+    </div>
+  </div>
+
+  <!-- Exams that are running now -->
   <template x-for="sch in ongoingSchedules" :key="'live-' + sch.name">
-    <div class="live-exam-banner mb-3">
-      <div class="live-exam-banner-left">
-        <span class="live-pulse"></span>
-        <span class="live-exam-banner-label">LIVE</span>
-        <span class="live-exam-banner-info">
-          <strong x-text="sch.exam_title"></strong>
-          <span class="text-muted mx-1">&middot;</span>
-          <span x-text="formatDateTime(sch.start_date_time)"></span>
-          <span class="text-muted mx-1">&middot;</span>
-          <span x-text="(sch.candidate_count || 0) + ' candidates'"></span>
-        </span>
-      </div>
-      <a :href="'/admin/schedules/' + encodeURIComponent(sch.name)" class="live-exam-banner-link">
-        See live dashboard
-        <i data-feather="arrow-right" style="width:14px;height:14px;"></i>
-      </a>
+    <div role="alert">
+      <span><span class="live-dot"></span><strong>Live</strong></span>
+      <span>
+        <strong x-text="sch.exam_title"></strong> ·
+        <span x-text="formatDateTime(sch.start_date_time)"></span> ·
+        <span x-text="(sch.candidate_count || 0) + ' candidates'"></span>
+      </span>
+      {{ if .IsAdmin }}<a class="push" :href="'/admin/schedules/' + encodeURIComponent(sch.name)">See live dashboard →</a>{{ end }}
     </div>
   </template>
 
-  <div class="row g-3">
+  <div class="cols cols-3">
 
-    <!-- Column 1: Exams List -->
-    <div class="col-lg-3 col-md-4">
-      <div class="question-list-card">
-        <div class="question-list-header">
-          <h6>
-            <i data-feather="file-text" style="width:14px;height:14px;"></i>
-            Exams
-            <span class="tab-count" x-text="exams.length" x-show="exams.length > 0"></span>
-          </h6>
-          <div class="d-flex align-items-center gap-1" x-show="!currentPartner">
-            <button class="btn btn-sm btn-link p-1" title="Import an exam from a JSON export" @click="$refs.examImportFile.click()" :disabled="importingExam">
-              <i data-feather="upload" style="width:14px;height:14px;"></i>
-            </button>
-            <input type="file" accept="application/json,.json" x-ref="examImportFile" style="display:none" @change="importExam($event)">
-            <button class="btn btn-sm btn-generate-sm" @click="openExamModal('create')">
-              <i data-feather="plus" style="width:14px;height:14px;"></i> New
-            </button>
-          </div>
-        </div>
-
-        <!-- Search box -->
-        <div class="exam-search-box">
-          <div class="exam-search-wrap">
-            <i data-feather="search" class="exam-search-icon" style="width:13px;height:13px;"></i>
-            <input type="text" class="form-control form-control-sm exam-search-input" x-model="examSearchQuery" @input.debounce.300ms="searchExams()" placeholder="Search exams...">
-            <button class="exam-search-clear" x-show="examSearchQuery" @click="clearExamSearch()">
-              <i data-feather="x" style="width:12px;height:12px;"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="question-list-body">
-          <template x-if="exams.length === 0 && !examSearchQuery">
-            <div class="empty-state">
-              <i data-feather="file-text" style="width:2rem;height:2rem;"></i>
-              <h6>No recent exams</h6>
-              <p class="text-muted mb-0">Create an exam and schedule it</p>
-            </div>
-          </template>
-
-          <template x-if="exams.length === 0 && examSearchQuery">
-            <div class="empty-state">
-              <i data-feather="search" style="width:2rem;height:2rem;"></i>
-              <h6>No exams found</h6>
-              <p class="text-muted mb-0">Try a different search term</p>
-            </div>
-          </template>
-
-          <template x-for="(exam, index) in exams" :key="exam.name">
-            <div class="question-item" :class="{'exam-item-active': selectedExam && selectedExam.name === exam.name}" @click="selectExam(exam)">
-              <div class="question-item-body">
-                <div class="question-preview" x-text="exam.title"></div>
-                <div class="question-badges">
-                  <span class="badge-type" x-text="exam.exam_mode" x-show="exam.exam_mode && exam.exam_mode.toLowerCase() !== 'exam'"></span>
-                  <span class="badge-type" x-text="exam.question_type" x-show="exam.question_type && exam.question_type.toLowerCase() !== 'exam'"></span>
-                  <span class="badge-meta">
-                    <i data-feather="clock" style="width:10px;height:10px;"></i>
-                    <span x-text="exam.duration + ' min'"></span>
-                  </span>
-                  <span class="badge-meta" x-show="exam.certificate_template" title="Certificate exam" style="color:#adb5bd;">
-                    <i data-feather="award" style="width:10px;height:10px;"></i>
-                  </span>
-                  <span class="badge-meta" x-show="exam.enable_payment && exam.price" title="Paid exam">
-                    ₹<span x-text="exam.price"></span>
-                  </span>
-                </div>
-              </div>
-              <div class="question-actions quiz-actions-hoverable" :class="{'quiz-actions-visible': selectedExam && selectedExam.name === exam.name}" x-show="!currentPartner">
-                <div class="quiz-dropdown-wrap">
-                  <button class="btn btn-sm btn-link" @click.stop="toggleExamDropdown(exam.name)" title="Actions">
-                    <i data-feather="more-vertical" style="width:12px;height:12px;"></i>
-                  </button>
-                  <div class="quiz-dropdown-menu" x-show="examDropdownOpen === exam.name" @click.outside="examDropdownOpen = null" x-transition>
-                    <button class="quiz-dropdown-item" @click.stop="editExam(exam); examDropdownOpen = null">
-                      <i data-feather="edit-2" style="width:13px;height:13px;"></i> Edit
-                    </button>
-                    <button class="quiz-dropdown-item" @click.stop="duplicateExam(exam); examDropdownOpen = null">
-                      <i data-feather="copy" style="width:13px;height:13px;"></i> Duplicate
-                    </button>
-                    <a class="quiz-dropdown-item" :href="'/api/studio/export_exam?name=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">
-                      <i data-feather="download" style="width:13px;height:13px;"></i> Export JSON
-                    </a>
-                    <a class="quiz-dropdown-item" :href="'/exam-analytics?exam=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">
-                      <i data-feather="bar-chart-2" style="width:13px;height:13px;"></i> Analyse Exam
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </template>
-        </div>
+    <!-- Exams -->
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Exams <span class="count" x-text="exams.length" x-show="exams.length > 0"></span></h2>
       </div>
-    </div>
-
-    <!-- Column 2: Schedules -->
-    <div class="col-lg-5 col-md-4">
-      <div class="question-list-card">
-        <div class="question-list-header">
-          <h6>
-            <i data-feather="calendar" style="width:14px;height:14px;"></i>
-            Schedules
-            <span class="tab-count" x-text="schedules.length" x-show="schedules.length > 0"></span>
-          </h6>
-          <button class="btn btn-sm btn-generate-sm" @click="openScheduleModal('create')" x-show="selectedExam && !currentPartner" :disabled="!selectedExam">
-            <i data-feather="plus" style="width:14px;height:14px;"></i> New
-          </button>
-        </div>
-
-        <div class="question-list-body">
-          <template x-if="!selectedExam">
-            <div class="empty-state">
-              <i data-feather="arrow-left" style="width:2rem;height:2rem;"></i>
-              <h6>Select an exam</h6>
-              <p class="text-muted mb-0">Choose an exam to view its schedules</p>
-            </div>
-          </template>
-
-          <template x-if="selectedExam && loadingSchedules">
-            <div class="empty-state">
-              <span class="spinner-border text-muted mb-2" style="width:2rem;height:2rem;"></span>
-              <h6>Loading schedules...</h6>
-            </div>
-          </template>
-
-          <template x-if="selectedExam && !loadingSchedules && schedules.length === 0">
-            <div class="empty-state">
-              <i data-feather="calendar" style="width:2rem;height:2rem;"></i>
-              <h6>No schedules</h6>
-              <p class="text-muted mb-0">Create a schedule for this exam</p>
-            </div>
-          </template>
-
-          <template x-for="(sch, index) in schedules" :key="sch.name">
-            <div class="question-item" :class="{'exam-item-active': selectedSchedule && selectedSchedule.name === sch.name}" @click="selectSchedule(sch)">
-              <div class="question-item-body">
-                <div class="question-preview" x-text="sch.name"></div>
-                <div class="question-badges">
-                  <span class="badge-meta" x-text="formatDateTime(sch.start_date_time)"></span>
-                  <span class="badge-schedule-status" :class="'badge-status-' + (sch.status || 'upcoming').toLowerCase()" x-text="sch.status || 'Upcoming'"></span>
-                  <span class="badge-type" x-text="sch.schedule_type" x-show="sch.schedule_type && sch.schedule_type.toLowerCase() !== 'exam'"></span>
-                  <span class="badge-type" x-text="sch.badge" x-show="sch.badge && sch.badge.toLowerCase() !== 'exam'"></span>
-                  <span class="badge-meta" x-show="sch.candidate_count > 0">
-                    <i data-feather="users" style="width:10px;height:10px;"></i>
-                    <span x-text="sch.candidate_count"></span>
-                  </span>
-                </div>
-              </div>
-              <div class="question-actions quiz-actions-hoverable" :class="{'quiz-actions-visible': selectedSchedule && selectedSchedule.name === sch.name}" x-show="!currentPartner">
-                <div class="quiz-dropdown-wrap">
-                  <button class="btn btn-sm btn-link" @click.stop="toggleScheduleDropdown(sch.name)" title="Actions">
-                    <i data-feather="more-vertical" style="width:12px;height:12px;"></i>
-                  </button>
-                  <div class="quiz-dropdown-menu" x-show="scheduleDropdownOpen === sch.name" @click.outside="scheduleDropdownOpen = null" x-transition>
-                    <button class="quiz-dropdown-item" :class="{'quiz-dropdown-item-disabled': sch.status === 'Completed'}" :disabled="sch.status === 'Completed'" @click.stop="sch.status !== 'Completed' && (editSchedule(sch), scheduleDropdownOpen = null)">
-                      <i data-feather="edit-2" style="width:13px;height:13px;"></i> Edit
-                    </button>
-                    <button class="quiz-dropdown-item" :class="{'quiz-dropdown-item-disabled': sch.status === 'Completed'}" :disabled="sch.status === 'Completed'" @click.stop="sch.status !== 'Completed' && (copyScheduleInviteLink(sch), scheduleDropdownOpen = null)">
-                      <i data-feather="link" style="width:13px;height:13px;"></i> Copy Invite Link
-                    </button>
-                    <template x-if="sch.certificate_template">
-                      <button class="quiz-dropdown-item" :class="{'quiz-dropdown-item-disabled': sch.status !== 'Completed'}" :disabled="sch.status !== 'Completed'" @click.stop="sch.status === 'Completed' && (sendScheduleCertificates(sch), scheduleDropdownOpen = null)" :title="sch.status !== 'Completed' ? 'Available after schedule is completed' : ''">
-                        <i data-feather="award" style="width:13px;height:13px;"></i> Send Certificates
-                      </button>
-                    </template>
-                    <button class="quiz-dropdown-item" :class="{'quiz-dropdown-item-disabled': sch.status !== 'Completed'}" :disabled="sch.status !== 'Completed'" @click.stop="sch.status === 'Completed' && (exportScheduleResultsCsv(sch), scheduleDropdownOpen = null)" :title="sch.status !== 'Completed' ? 'Available after schedule is completed' : ''">
-                      <i data-feather="download" style="width:13px;height:13px;"></i> Export Results as CSV
-                    </button>
-                    <a class="quiz-dropdown-item" :class="{'quiz-dropdown-item-disabled': sch.status !== 'Completed'}" :href="sch.status === 'Completed' ? '/exam-analytics?exam=' + encodeURIComponent(selectedExam.name) + '&schedule=' + encodeURIComponent(sch.name) : '#'" @click.stop="scheduleDropdownOpen = null" :title="sch.status !== 'Completed' ? 'Available after schedule is completed' : ''">
-                      <i data-feather="bar-chart-2" style="width:13px;height:13px;"></i> Analyse Schedule
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </template>
-        </div>
+      <div class="panel-tools">
+        <input type="search" x-model="examSearchQuery" @input.debounce.300ms="searchExams()" placeholder="Search exams" aria-label="Search exams">
       </div>
-    </div>
+      <div class="panel-body">
+        <div class="empty" x-show="exams.length === 0 && !examSearchQuery"><strong>No exams yet</strong>Create an exam and schedule it.</div>
+        <div class="empty" x-show="exams.length === 0 && examSearchQuery"><strong>No exams found</strong>Try a different search term.</div>
 
-    <!-- Column 3: Candidates -->
-    <div class="col-lg-4 col-md-4">
-      <div class="approved-card">
-        <div class="approved-header">
-          <h6>
-            <i data-feather="users" style="width:14px;height:14px;"></i>
-            Candidates
-            <span class="tab-count" x-text="candidates.length" x-show="candidates.length > 0"></span>
-          </h6>
-          <button class="btn btn-sm btn-generate-sm" @click="openCandidateModal()" x-show="selectedSchedule && selectedSchedule.status !== 'Completed' && !currentPartner" :disabled="!selectedSchedule">
-            <i data-feather="user-plus" style="width:14px;height:14px;"></i> Add
-          </button>
-        </div>
-
-        <div class="approved-body">
-          <template x-if="!selectedSchedule">
-            <div class="empty-state">
-              <i data-feather="arrow-left" style="width:2rem;height:2rem;"></i>
-              <h6>Select a schedule</h6>
-              <p class="text-muted mb-0">Choose a schedule to view candidates</p>
-            </div>
-          </template>
-
-          <template x-if="selectedSchedule && loadingCandidates">
-            <div class="empty-state">
-              <span class="spinner-border text-muted mb-2" style="width:2rem;height:2rem;"></span>
-              <h6>Loading candidates...</h6>
-            </div>
-          </template>
-
-          <template x-if="selectedSchedule && !loadingCandidates && candidates.length === 0">
-            <div class="empty-state">
-              <i data-feather="users" style="width:2rem;height:2rem;"></i>
-              <h6>No candidates</h6>
-              <p class="text-muted mb-0">Add candidates to this schedule</p>
-            </div>
-          </template>
-
-          <template x-for="(cand, index) in candidates" :key="cand.name">
-            <div class="submission-card">
-              <div class="submission-card-top">
-                <span class="submission-participant" x-text="cand.candidate_name || cand.candidate"></span>
-                <span class="submission-score" x-show="cand.status === 'Submitted'" x-text="(cand.total_marks || 0) + '/' + (cand.exam_total_marks || 0)"></span>
-              </div>
-              <div class="submission-card-bottom">
-                <span class="badge-schedule-status" :class="'badge-status-' + (cand.status || '').toLowerCase().replace(/ /g, '-')" x-text="cand.status"></span>
-                <span class="badge-result-status" x-show="cand.result_status && cand.result_status !== 'NA'" :class="'badge-result-' + (cand.result_status || '').toLowerCase()" x-text="cand.result_status"></span>
-                <template x-if="cand.issued_certificate">
-                  <button class="cert-badge-btn" @click.stop="openCertificatePdf(cand.issued_certificate)" title="View Certificate">
-                    <i data-feather="award" style="width:11px;height:11px;"></i> Certificate
-                  </button>
-                </template>
-                <a class="submission-link" :href="'/admin/submissions/' + encodeURIComponent(cand.name)" target="_blank" @click.stop title="Open submission">
-                  <i data-feather="external-link" style="width:11px;height:11px;"></i>
-                </a>
+        <template x-for="exam in exams" :key="exam.name">
+          <div class="item" :class="{ active: selectedExam && selectedExam.name === exam.name }" @click="selectExam(exam)">
+            <div class="item-main">
+              <div class="item-title" x-text="exam.title"></div>
+              <div class="item-meta">
+                <span class="badge" data-variant="secondary" x-text="exam.exam_mode" x-show="exam.exam_mode && exam.exam_mode.toLowerCase() !== 'exam'"></span>
+                <span x-text="exam.question_type" x-show="exam.question_type"></span>
+                <span x-text="exam.duration + ' min'"></span>
+                <span x-show="exam.certificate_template">Certificate</span>
+                <span x-show="exam.enable_payment && exam.price" x-text="'₹' + exam.price"></span>
               </div>
             </div>
-          </template>
-        </div>
-      </div>
-    </div>
-
-  </div>
-</div>
-
-<!-- Exam Create/Edit Modal -->
-<div class="modal fade" id="examEditorModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header">
-        <span class="modal-title" x-text="examModalMode === 'create' ? 'Create Exam' : 'Edit Exam'"></span>
-        <button type="button" class="modal-close-btn ms-auto" data-bs-dismiss="modal" aria-label="Close">
-          <i data-feather="x" style="width:18px;height:18px;"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <!-- Tabs -->
-        <ul class="nav modal-editor-tabs px-3">
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': examModalTab === 'details'}" @click="examModalTab = 'details'">
-              <i data-feather="settings" style="width:12px;height:12px;"></i> Details
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': examModalTab === 'questions'}" @click="examModalTab = 'questions'">
-              <i data-feather="list" style="width:12px;height:12px;"></i> Questions
-              <span class="tab-count" x-text="examForm.select_questions.length" x-show="examForm.select_questions.length > 0"></span>
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': examModalTab === 'certificate'}" @click="examModalTab = 'certificate'">
-              <i data-feather="award" style="width:12px;height:12px;"></i> Certificate
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': examModalTab === 'partner'}" @click="examModalTab = 'partner'">
-              <i data-feather="users" style="width:12px;height:12px;"></i> Partner
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': examModalTab === 'payment'}" @click="examModalTab = 'payment'">
-              <i data-feather="credit-card" style="width:12px;height:12px;"></i> Payment
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': examModalTab === 'proctoring'}" @click="examModalTab = 'proctoring'">
-              <i data-feather="eye" style="width:12px;height:12px;"></i> Proctoring
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link" :class="{'active': examModalTab === 'results'}" @click="examModalTab = 'results'">
-              <i data-feather="award" style="width:12px;height:12px;"></i> Results
-            </button>
-          </li>
-        </ul>
-
-        <!-- Details tab -->
-        <div class="modal-tab-content" x-show="examModalTab === 'details'">
-          <div class="row g-3">
-            <div class="col-md-8">
-              <div class="control-group">
-                <label class="control-label">Title <span class="text-danger">*</span></label>
-                <input type="text" class="form-control form-control-sm" x-model="examForm.title" placeholder="Exam title">
+            <div class="menu-wrap" x-show="!currentPartner">
+              <button class="ghost small icon" @click.stop="toggleExamDropdown(exam.name)" aria-label="Exam actions">⋮</button>
+              <div class="menu" x-show="examDropdownOpen === exam.name" @click.outside="examDropdownOpen = null" x-cloak>
+                <button @click.stop="editExam(exam); examDropdownOpen = null">Edit</button>
+                <button @click.stop="duplicateExam(exam); examDropdownOpen = null">Duplicate</button>
+                <a :href="'/api/studio/export_exam?name=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Export JSON</a>
+                <a :href="'/exam-analytics?exam=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Analyse exam</a>
               </div>
             </div>
-            <div class="col-md-4">
-              <div class="control-group">
-                <label class="control-label">Mode</label>
-                <div class="pill-group">
-                  <template x-for="m in ['Exam', 'Training']" :key="'em-' + m">
-                    <button class="pill-btn pill-btn-sm" :class="{'pill-active': examForm.exam_mode === m}" @click="examForm.exam_mode = m" x-text="m"></button>
-                  </template>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="row g-3">
-            <div class="col-md-4">
-              <div class="control-group">
-                <label class="control-label">Duration (minutes) <span class="text-danger">*</span></label>
-                <input type="number" class="form-control form-control-sm" x-model.number="examForm.duration" min="1">
-              </div>
-            </div>
-            <div class="col-md-4">
-              <div class="control-group">
-                <label class="control-label">Pass Percentage</label>
-                <input type="number" class="form-control form-control-sm" x-model.number="examForm.pass_percentage" min="0" max="100" step="0.01">
-              </div>
-            </div>
-            <div class="col-md-4">
-              <div class="control-group">
-                <label class="control-label">Question Type</label>
-                <div class="pill-group">
-                  <template x-for="t in ['Choices', 'User Input', 'Mixed']" :key="'eqt-' + t">
-                    <button class="pill-btn pill-btn-sm" :class="{'pill-active': examForm.question_type === t}" @click="examForm.question_type = t" x-text="t"></button>
-                  </template>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="control-group">
-            <label class="control-label">Description <span class="text-danger">*</span></label>
-            <div class="rich-editor-wrap">
-              <div class="rich-toolbar">
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('bold')" title="Bold"><b>B</b></button>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('italic')" title="Italic"><i>I</i></button>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('underline')" title="Underline"><u>U</u></button>
-                <span class="rich-toolbar-sep"></span>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('insertUnorderedList')" title="Bullet list"><i data-feather="list" style="width:13px;height:13px;"></i></button>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('insertOrderedList')" title="Numbered list"><i data-feather="hash" style="width:13px;height:13px;"></i></button>
-                <span class="rich-toolbar-sep"></span>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('removeFormat')" title="Clear formatting"><i data-feather="x-circle" style="width:13px;height:13px;"></i></button>
-              </div>
-              <div
-                class="rich-editor"
-                contenteditable="true"
-                x-ref="examDescriptionEditor"
-                @input="examForm.description = $event.target.innerHTML"
-                data-placeholder="Exam description..."
-              ></div>
-            </div>
-          </div>
-
-          <div class="control-group">
-            <label class="control-label">Instructions (optional)</label>
-            <div class="rich-editor-wrap">
-              <div class="rich-toolbar">
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('bold')" title="Bold"><b>B</b></button>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('italic')" title="Italic"><i>I</i></button>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('underline')" title="Underline"><u>U</u></button>
-                <span class="rich-toolbar-sep"></span>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('insertUnorderedList')" title="Bullet list"><i data-feather="list" style="width:13px;height:13px;"></i></button>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('insertOrderedList')" title="Numbered list"><i data-feather="hash" style="width:13px;height:13px;"></i></button>
-                <span class="rich-toolbar-sep"></span>
-                <button type="button" class="rich-toolbar-btn" @click="execFormat('removeFormat')" title="Clear formatting"><i data-feather="x-circle" style="width:13px;height:13px;"></i></button>
-              </div>
-              <div
-                class="rich-editor"
-                contenteditable="true"
-                x-ref="examInstructionsEditor"
-                @input="examForm.instructions = $event.target.innerHTML"
-                data-placeholder="Instructions for candidates..."
-              ></div>
-            </div>
-          </div>
-
-          <div class="control-group">
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" x-model="examForm.randomize_questions" id="examRandomize">
-              <label class="form-check-label" for="examRandomize" style="font-size:0.85rem;">Randomize question order</label>
-            </div>
-          </div>
-
-        </div>
-
-        <!-- Questions tab -->
-        <div class="modal-tab-content" x-show="examModalTab === 'questions'">
-          <div class="d-flex align-items-center justify-content-between mb-3">
-            <div>
-              <span style="font-size:0.85rem;font-weight:600;color:#212529;">Question Categories</span>
-              <span class="text-muted d-block" style="font-size:0.78rem;">Define which categories to pull questions from and how many.</span>
-            </div>
-            <button class="btn btn-sm btn-outline-secondary" @click="addExamCategory()">
-              <i data-feather="plus" style="width:12px;height:12px;"></i> Add Category
-            </button>
-          </div>
-
-          <template x-if="examForm.select_questions.length === 0">
-            <div class="empty-state">
-              <i data-feather="layers" style="width:2rem;height:2rem;"></i>
-              <h6>No categories added</h6>
-              <p class="text-muted mb-0">Add categories to pull questions into this exam.</p>
-            </div>
-          </template>
-
-          <template x-for="(cat, ci) in examForm.select_questions" :key="'ecat-' + ci">
-            <div class="exam-category-row">
-              <div class="row g-2 align-items-end">
-                <div class="col-5">
-                  <label class="control-label" x-show="ci === 0">Category</label>
-                  <select class="form-select form-select-sm" x-model="cat.question_category">
-                    <option value="">Select...</option>
-                    <template x-for="c in allCategories" :key="'ecc-' + ci + '-' + c.name">
-                      <option :value="c.name" x-text="c.title"></option>
-                    </template>
-                  </select>
-                </div>
-                <div class="col-3">
-                  <label class="control-label" x-show="ci === 0">No. of Questions</label>
-                  <input type="number" class="form-control form-control-sm" x-model.number="cat.no_of_questions" min="1" placeholder="Count">
-                </div>
-                <div class="col-3">
-                  <label class="control-label" x-show="ci === 0">Marks Each</label>
-                  <input type="number" class="form-control form-control-sm" x-model.number="cat.mark_per_question" min="1" placeholder="Marks">
-                </div>
-                <div class="col-1">
-                  <button class="btn btn-sm btn-link text-danger p-0" @click="examForm.select_questions.splice(ci, 1)" style="margin-bottom:0.3rem;">
-                    <i data-feather="x" style="width:14px;height:14px;"></i>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </template>
-
-          <template x-if="examForm.select_questions.length > 0">
-            <div class="exam-questions-summary">
-              <span x-text="examForm.select_questions.reduce(function(sum, c) { return sum + (c.no_of_questions || 0); }, 0) + ' questions'"></span>
-              <span class="text-muted mx-1">&middot;</span>
-              <span x-text="examForm.select_questions.reduce(function(sum, c) { return sum + ((c.no_of_questions || 0) * (c.mark_per_question || 0)); }, 0) + ' marks'"></span>
-            </div>
-          </template>
-        </div>
-
-        <!-- Certificate tab -->
-        <div class="modal-tab-content" x-show="examModalTab === 'certificate'">
-          <div class="control-group">
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" x-model="examForm.enable_certification" id="examEnableCert">
-              <label class="form-check-label" for="examEnableCert" style="font-size:0.85rem;">Enable certification</label>
-            </div>
-          </div>
-          <div x-show="examForm.enable_certification">
-            <div class="row g-3">
-              <div class="col-md-4">
-                <div class="control-group">
-                  <label class="control-label">Certificate valid for (years) <span class="text-muted" style="font-weight:400;">— 0 for no expiry</span></label>
-                  <input type="number" class="form-control form-control-sm" x-model.number="examForm.expiry" min="0">
-                </div>
-              </div>
-              <div class="col-md-8">
-                <div class="control-group">
-                  <label class="control-label">Certificate Template</label>
-                  <select class="form-select form-select-sm" x-model="examForm.certificate_template">
-                    <option value="">None</option>
-                    <template x-for="t in allCertificateTemplates" :key="t.name">
-                      <option :value="t.name" x-text="t.title || t.name"></option>
-                    </template>
-                  </select>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="mt-3">
-            <a href="/admin/certificates" target="_blank" class="studio-advanced-link">
-              Manage certificate templates <i data-feather="external-link" style="width:12px;height:12px;"></i>
-            </a>
-          </div>
-        </div>
-
-        <!-- Partner tab -->
-        <div class="modal-tab-content" x-show="examModalTab === 'partner'">
-          <div class="control-group">
-            <label class="control-label">Partner</label>
-            <select class="form-select form-select-sm" x-model="examForm.partner">
-              <option value="">None</option>
-              <template x-for="p in allPartners" :key="p.name">
-                <option :value="p.name" x-text="p.partner_name || p.name"></option>
-              </template>
-            </select>
-          </div>
-          <div class="control-group" x-show="examForm.partner">
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" x-model="examForm.partner_manages_questions" id="examPartnerManagesQ">
-              <label class="form-check-label" for="examPartnerManagesQ" style="font-size:0.85rem;">Partner manages questions</label>
-            </div>
-          </div>
-          <div class="mt-3">
-            <a href="/admin/partners" target="_blank" class="studio-advanced-link">
-              Manage partners <i data-feather="external-link" style="width:12px;height:12px;"></i>
-            </a>
-          </div>
-        </div>
-
-        <!-- Payment tab -->
-        <div class="modal-tab-content" x-show="examModalTab === 'payment'">
-          <div class="control-group">
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" x-model="examForm.is_public" id="examIsPublic">
-              <label class="form-check-label" for="examIsPublic" style="font-size:0.85rem;">Public exam (listed on open exams page)</label>
-            </div>
-          </div>
-          <div x-show="examForm.is_public">
-            <div class="control-group">
-              <div class="form-check">
-                <input class="form-check-input" type="checkbox" x-model="examForm.enable_payment" id="examEnablePayment">
-                <label class="form-check-label" for="examEnablePayment" style="font-size:0.85rem;">Require payment to register</label>
-              </div>
-            </div>
-            <div class="control-group" x-show="examForm.enable_payment">
-              <label class="control-label">Price (₹)</label>
-              <input type="number" class="form-control form-control-sm" x-model.number="examForm.price" min="0" step="0.01" placeholder="0.00" style="max-width:200px;">
-            </div>
-          </div>
-        </div>
-
-        <!-- Proctoring tab -->
-        <div class="modal-tab-content" x-show="examModalTab === 'proctoring'">
-          <div x-show="examForm.exam_mode !== 'Exam'">
-            <p class="text-muted" style="font-size:0.85rem;">Proctoring settings apply to Exam mode only.</p>
-          </div>
-          <div x-show="examForm.exam_mode === 'Exam'">
-            <div class="row g-3 mb-2">
-              <div class="col-md-6">
-                <div class="control-group">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" x-model="examForm.enable_video_proctoring" id="examVideoProctor">
-                    <label class="form-check-label" for="examVideoProctor" style="font-size:0.85rem;">Enable video proctoring</label>
-                  </div>
-                </div>
-              </div>
-              <div class="col-md-6">
-                <div class="control-group">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" x-model="examForm.enable_screen_recording" id="examScreenRec">
-                    <label class="form-check-label" for="examScreenRec" style="font-size:0.85rem;">Enable screen recording</label>
-                  </div>
-                </div>
-              </div>
-              <div class="col-md-6">
-                <div class="control-group">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" x-model="examForm.enable_chat" id="examEnableChat">
-                    <label class="form-check-label" for="examEnableChat" style="font-size:0.85rem;">Enable chat</label>
-                  </div>
-                </div>
-              </div>
-              <div class="col-md-6">
-                <div class="control-group">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" x-model="examForm.enable_calculator" id="examEnableCalc">
-                    <label class="form-check-label" for="examEnableCalc" style="font-size:0.85rem;">Enable calculator</label>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="control-group" style="max-width:200px;">
-              <label class="control-label">Max warnings before termination</label>
-              <input type="number" class="form-control form-control-sm" x-model.number="examForm.max_warning_count" min="1">
-            </div>
-          </div>
-          <div class="control-group mt-2">
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" x-model="examForm.disable_copy_paste" id="examDisableCopyPaste">
-              <label class="form-check-label" for="examDisableCopyPaste" style="font-size:0.85rem;">Disable copy and paste during the exam</label>
-            </div>
-          </div>
-        </div>
-
-        <!-- Results tab -->
-        <div class="modal-tab-content" x-show="examModalTab === 'results'">
-          <div class="row g-3">
-            <div class="col-md-6">
-              <div class="control-group">
-                <label class="control-label">Show result to candidates</label>
-                <select class="form-select form-select-sm" x-model="examForm.show_result">
-                  <option value="After Schedule Completion">After the schedule is completed</option>
-                  <option value="After Exam Submission">Right after submission</option>
-                  <option value="After Specific Date">After a specific date</option>
-                  <option value="Do Not Show Score">Do not show the score</option>
-                </select>
-              </div>
-            </div>
-            <div class="col-md-6" x-show="examForm.show_result === 'After Specific Date'">
-              <div class="control-group">
-                <label class="control-label">Show result after <span class="text-danger">*</span></label>
-                <input type="datetime-local" class="form-control form-control-sm" x-model="examForm.show_result_after_date">
-              </div>
-            </div>
-          </div>
-          <div class="row g-3" x-show="examForm.question_type !== 'Choices'">
-            <div class="col-md-6">
-              <div class="control-group">
-                <label class="control-label">Evaluation ends in (days after the schedule)</label>
-                <input type="number" class="form-control form-control-sm" x-model.number="examForm.evaluation_ends_in_days" min="0">
-              </div>
-            </div>
-          </div>
-          <div class="row g-3">
-            <div class="col-md-6">
-              <div class="control-group">
-                <label class="control-label">Leaderboard</label>
-                <select class="form-select form-select-sm" x-model="examForm.leaderboard">
-                  <option value="No Leaderboard">No leaderboard</option>
-                  <option value="Exam Level">Across all schedules of the exam</option>
-                  <option value="Schedule Level">Per schedule</option>
-                </select>
-              </div>
-            </div>
-            <div class="col-md-6" x-show="examForm.leaderboard !== 'No Leaderboard'">
-              <div class="control-group">
-                <label class="control-label">Leaderboard rows</label>
-                <input type="number" class="form-control form-control-sm" x-model.number="examForm.leaderboard_rows" min="1" max="100">
-              </div>
-            </div>
-          </div>
-          <div class="control-group">
-            <label class="control-label">Exam image <span class="text-muted" style="font-weight:400;">— shown on exam cards (PNG, JPEG, GIF or WebP)</span></label>
-            <div class="d-flex align-items-center gap-2">
-              <template x-if="examForm.image">
-                <img :src="examForm.image" alt="" style="height:56px;border-radius:6px;border:1px solid #e9ecef;">
-              </template>
-              <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="form-control form-control-sm" style="max-width:280px;" @change="uploadExamImage($event)">
-              <button type="button" class="btn btn-sm btn-link text-danger p-0" x-show="examForm.image" @click="examForm.image = ''">Remove</button>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <div class="modal-footer">
-        <div class="d-flex align-items-center gap-2 w-100">
-          <button class="btn btn-sm btn-insert" @click="saveExam()" :disabled="savingExam || !examForm.title || !examForm.duration || !examForm.description">
-            <template x-if="savingExam">
-              <span><span class="spinner-border spinner-border-sm me-1"></span> Saving...</span>
-            </template>
-            <template x-if="!savingExam">
-              <span>
-                <i data-feather="save" style="width:14px;height:14px;"></i>
-                <span x-text="examModalMode === 'create' ? 'Create Exam' : 'Update Exam'"></span>
-              </span>
-            </template>
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Schedule Create/Edit Modal -->
-<div class="modal fade" id="scheduleEditorModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <span class="modal-title" x-text="scheduleModalMode === 'create' ? 'Create Schedule' : 'Edit Schedule'"></span>
-        <button type="button" class="modal-close-btn ms-auto" data-bs-dismiss="modal" aria-label="Close">
-          <i data-feather="x" style="width:18px;height:18px;"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="control-group">
-          <label class="control-label">Schedule Name <span class="text-danger">*</span></label>
-          <input type="text" class="form-control form-control-sm" x-model="scheduleForm.schedule_name" placeholder="e.g. Batch A - June 2026">
-        </div>
-
-        <div class="control-group">
-          <label class="control-label">Start Date & Time <span class="text-danger">*</span></label>
-          <input type="text" id="schedule-datetime-picker" class="form-control form-control-sm" placeholder="Pick date and time">
-
-          <template x-if="loadingConflicts">
-            <div class="mt-1 text-muted" style="font-size:12px;">
-              <span class="spinner-border spinner-border-sm me-1" style="width:10px;height:10px;border-width:1.5px;"></span>
-              Checking for conflicts...
-            </div>
-          </template>
-
-          <template x-if="!loadingConflicts && conflictsChecked && conflictingSchedules.length === 0">
-            <div class="mt-1" style="font-size:12px;color:var(--green-600,#16a34a);">
-              <i data-feather="check-circle" style="width:12px;height:12px;vertical-align:middle;"></i>
-              No other exams scheduled at this time.
-            </div>
-          </template>
-
-          <template x-if="!loadingConflicts && conflictingSchedules.length > 0">
-            <div class="alert alert-warning mt-2 mb-0 p-2" style="font-size:12px;">
-              <div class="fw-semibold mb-1">
-                <i data-feather="alert-triangle" style="width:12px;height:12px;vertical-align:middle;"></i>
-                <span x-text="conflictingSchedules.length + ' overlapping exam schedule' + (conflictingSchedules.length > 1 ? 's' : '') + ' found'"></span>
-              </div>
-              <template x-for="c in conflictingSchedules" :key="c.name">
-                <div class="text-muted" x-text="c.exam_title + '  —  ' + (c.start_date_time || '').substring(0, 16)"></div>
-              </template>
-            </div>
-          </template>
-        </div>
-
-        <div class="control-group">
-          <label class="control-label">Schedule Type</label>
-          <div class="pill-group">
-            <template x-for="t in ['Fixed', 'Flexible']" :key="'st-' + t">
-              <button class="pill-btn pill-btn-sm" :class="{'pill-active': scheduleForm.schedule_type === t}" @click="scheduleForm.schedule_type = t" x-text="t"></button>
-            </template>
-          </div>
-        </div>
-
-        <template x-if="scheduleForm.schedule_type === 'Flexible'">
-          <div class="control-group">
-            <label class="control-label">Expires in (days)</label>
-            <input type="number" class="form-control form-control-sm" x-model.number="scheduleForm.schedule_expire_in_days" min="1">
           </div>
         </template>
+      </div>
+    </article>
 
-        <div class="control-group">
-          <label class="control-label">Badge (optional)</label>
-          <input type="text" class="form-control form-control-sm" x-model="scheduleForm.badge" placeholder="e.g. BATCH A" maxlength="20">
-        </div>
+    <!-- Schedules of the selected exam -->
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Schedules <span class="count" x-text="schedules.length" x-show="schedules.length > 0"></span></h2>
+        <button class="small" @click="openScheduleModal('create')" x-show="selectedExam && !currentPartner">+ New</button>
+      </div>
+      <div class="panel-body">
+        <div class="empty" x-show="!selectedExam"><strong>Select an exam</strong>Its schedules show here.</div>
+        <div class="empty" aria-busy="true" x-show="selectedExam && loadingSchedules">Loading schedules…</div>
+        <div class="empty" x-show="selectedExam && !loadingSchedules && schedules.length === 0"><strong>No schedules</strong>Create a schedule for this exam.</div>
 
-        <!-- Examiners and batches (staff only) -->
-        <div x-show="!currentPartner">
-          <div class="control-group">
-            <label class="control-label">Examiners <span class="text-muted" style="font-weight:400;">— candidates are spread evenly across them</span></label>
-            <template x-for="(ex, ei) in scheduleExaminers" :key="'ex-' + ex.examiner">
-              <div class="d-flex align-items-center gap-2 mb-1" style="font-size:0.85rem;">
-                <span class="flex-grow-1 text-truncate" x-text="(ex.full_name || ex.examiner) + ' (' + ex.examiner + ')'"></span>
-                <div class="form-check mb-0">
-                  <input class="form-check-input" type="checkbox" x-model="ex.can_proctor" :id="'exProctor' + ei">
-                  <label class="form-check-label" :for="'exProctor' + ei">Proctor</label>
-                </div>
-                <div class="form-check mb-0">
-                  <input class="form-check-input" type="checkbox" x-model="ex.can_evaluate" :id="'exEval' + ei">
-                  <label class="form-check-label" :for="'exEval' + ei">Evaluate</label>
-                </div>
-                <button type="button" class="btn btn-sm btn-link text-danger p-0" @click="removeExaminer(ei)" title="Remove">
-                  <i data-feather="x" style="width:14px;height:14px;"></i>
-                </button>
+        <template x-for="sch in schedules" :key="sch.name">
+          <div class="item" :class="{ active: selectedSchedule && selectedSchedule.name === sch.name }" @click="selectSchedule(sch)">
+            <div class="item-main">
+              <div class="item-title" x-text="sch.name"></div>
+              <div class="item-meta">
+                <span class="badge" :data-variant="statusVariant(sch.status || 'Upcoming')" x-text="sch.status || 'Upcoming'"></span>
+                <span x-text="formatDateTime(sch.start_date_time)"></span>
+                <span x-text="sch.schedule_type" x-show="sch.schedule_type"></span>
+                <span class="badge outline" x-text="sch.badge" x-show="sch.badge"></span>
+                <span x-show="sch.candidate_count > 0" x-text="sch.candidate_count + ' candidates'"></span>
               </div>
-            </template>
-            <input type="text" class="form-control form-control-sm" x-model="examinerQuery" @input.debounce.300ms="searchExaminers()" placeholder="Search users by name or email to add">
-            <template x-for="u in examinerResults" :key="'exr-' + u.name">
-              <button type="button" class="quiz-dropdown-item w-100 text-start" @click="addExaminer(u)" x-text="(u.full_name || u.name) + ' (' + u.name + ')'"></button>
-            </template>
-          </div>
-
-          <div class="control-group" x-show="batches.length > 0">
-            <label class="control-label">Batches <span class="text-muted" style="font-weight:400;">— members are registered for this schedule</span></label>
-            <div class="pill-group">
-              <template x-for="b in batches" :key="'sb-' + b.name">
-                <button type="button" class="pill-btn pill-btn-sm" :class="{'pill-active': scheduleBatches.indexOf(b.name) !== -1}" @click="toggleScheduleBatch(b.name)" x-text="b.name"></button>
-              </template>
             </div>
-            <div class="form-check mt-2" x-show="scheduleBatches.length > 0">
-              <input class="form-check-input" type="checkbox" x-model="scheduleAutoAssign" id="scheduleAutoAssign">
-              <label class="form-check-label" for="scheduleAutoAssign" style="font-size:0.85rem;">Also register people added to these batches later</label>
+            <div class="menu-wrap" x-show="!currentPartner">
+              <button class="ghost small icon" @click.stop="toggleScheduleDropdown(sch.name)" aria-label="Schedule actions">⋮</button>
+              <div class="menu" x-show="scheduleDropdownOpen === sch.name" @click.outside="scheduleDropdownOpen = null" x-cloak>
+                <button :disabled="sch.status === 'Completed'" @click.stop="editSchedule(sch); scheduleDropdownOpen = null">Edit</button>
+                <button :disabled="sch.status === 'Completed'" @click.stop="copyScheduleInviteLink(sch); scheduleDropdownOpen = null">Copy invite link</button>
+                <hr>
+                <!-- These three wait for the schedule to be completed. -->
+                <button x-show="sch.certificate_template" :disabled="sch.status !== 'Completed'" @click.stop="sendScheduleCertificates(sch); scheduleDropdownOpen = null">Send certificates</button>
+                <button :disabled="sch.status !== 'Completed'" @click.stop="exportScheduleResultsCsv(sch); scheduleDropdownOpen = null">Export results (CSV)</button>
+                <a :class="{ off: sch.status !== 'Completed' }" :href="sch.status === 'Completed' ? '/exam-analytics?exam=' + encodeURIComponent(selectedExam.name) + '&schedule=' + encodeURIComponent(sch.name) : '#'" @click.stop="scheduleDropdownOpen = null">Analyse schedule</a>
+              </div>
             </div>
           </div>
-        </div>
+        </template>
       </div>
+    </article>
 
-      <div class="modal-footer">
-        <div class="d-flex gap-2 w-100">
-          <button class="btn btn-sm btn-insert" @click="saveSchedule()" :disabled="savingSchedule || !scheduleForm.schedule_name || !scheduleForm.start_date_time">
-            <template x-if="savingSchedule">
-              <span><span class="spinner-border spinner-border-sm me-1"></span> Saving...</span>
-            </template>
-            <template x-if="!savingSchedule">
-              <span>
-                <i data-feather="calendar" style="width:14px;height:14px;"></i>
-                <span x-text="scheduleModalMode === 'create' ? 'Create Schedule' : 'Update Schedule'"></span>
-              </span>
-            </template>
-          </button>
-          <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-bs-dismiss="modal">Close</button>
-        </div>
+    <!-- Candidates of the selected schedule -->
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Candidates <span class="count" x-text="candidates.length" x-show="candidates.length > 0"></span></h2>
+        <button class="small" @click="openCandidateModal()" x-show="selectedSchedule && selectedSchedule.status !== 'Completed' && !currentPartner">+ Add</button>
       </div>
+      <div class="panel-body">
+        <div class="empty" x-show="!selectedSchedule"><strong>Select a schedule</strong>Its candidates show here.</div>
+        <div class="empty" aria-busy="true" x-show="selectedSchedule && loadingCandidates">Loading candidates…</div>
+        <div class="empty" x-show="selectedSchedule && !loadingCandidates && candidates.length === 0"><strong>No candidates</strong>Add candidates to this schedule.</div>
+
+        <template x-for="cand in candidates" :key="cand.name">
+          <div class="item static">
+            <div class="item-main">
+              <div class="item-title" x-text="cand.candidate_name || cand.candidate"></div>
+              <div class="item-meta">
+                <span class="badge" :data-variant="statusVariant(cand.status)" x-text="cand.status"></span>
+                <span class="badge" x-show="cand.result_status && cand.result_status !== 'NA'" :data-variant="statusVariant(cand.result_status)" x-text="cand.result_status"></span>
+                <a href="#" x-show="cand.issued_certificate" @click.prevent="openCertificatePdf(cand.issued_certificate)">Certificate</a>
+                {{ if .IsAdmin }}<a :href="'/admin/submissions/' + encodeURIComponent(cand.name)" target="_blank" rel="noopener">Open submission ↗</a>{{ end }}
+              </div>
+            </div>
+            <strong class="num" x-show="cand.status === 'Submitted'" x-text="(cand.total_marks || 0) + '/' + (cand.exam_total_marks || 0)"></strong>
+          </div>
+        </template>
+      </div>
+    </article>
+
+  </div>
+</section>
+
+<!-- Create or edit an exam -->
+<dialog id="examEditorModal" class="wide">
+  <div class="dlg-head">
+    <h3 x-text="examModalMode === 'create' ? 'New exam' : 'Edit exam'"></h3>
+    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-tabs">
+    <div role="tablist">
+      <button role="tab" :aria-selected="examModalTab === 'details'" @click="examModalTab = 'details'">Details</button>
+      <button role="tab" :aria-selected="examModalTab === 'questions'" @click="examModalTab = 'questions'">Questions <span class="count" x-text="examForm.select_questions.length" x-show="examForm.select_questions.length > 0"></span></button>
+      <button role="tab" :aria-selected="examModalTab === 'proctoring'" @click="examModalTab = 'proctoring'">Proctoring</button>
+      <button role="tab" :aria-selected="examModalTab === 'results'" @click="examModalTab = 'results'">Results</button>
+      <button role="tab" :aria-selected="examModalTab === 'certificate'" @click="examModalTab = 'certificate'">Certificate</button>
+      <button role="tab" :aria-selected="examModalTab === 'payment'" @click="examModalTab = 'payment'">Payment</button>
+      <button role="tab" :aria-selected="examModalTab === 'partner'" @click="examModalTab = 'partner'">Partner</button>
     </div>
   </div>
-</div>
+  <div class="dlg-body">
 
-<!-- Candidate Add Modal -->
-<div class="modal fade" id="candidateAddModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-lg">
-    <div class="modal-content">
-      <div class="modal-header">
-        <span class="modal-title">Add Candidates</span>
-        <button type="button" class="modal-close-btn ms-auto" data-bs-dismiss="modal" aria-label="Close">
-          <i data-feather="x" style="width:18px;height:18px;"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <!-- Mode selector -->
-        <div class="pill-group mb-3">
-          <button class="pill-btn pill-btn-sm" :class="{'pill-active': candidateAddMode === 'search'}" @click="candidateAddMode = 'search'">
-            <i data-feather="search" style="width:12px;height:12px;"></i> Existing Users
-          </button>
-          <button class="pill-btn pill-btn-sm" :class="{'pill-active': candidateAddMode === 'email'}" @click="candidateAddMode = 'email'">
-            <i data-feather="mail" style="width:12px;height:12px;"></i> By Email
-          </button>
-          <button class="pill-btn pill-btn-sm" :class="{'pill-active': candidateAddMode === 'batch'}" @click="candidateAddMode = 'batch'">
-            <i data-feather="layers" style="width:12px;height:12px;"></i> By Batch
-          </button>
+    <!-- Details -->
+    <div x-show="examModalTab === 'details'">
+      <div class="row">
+        <div class="col-8" data-field>
+          <label class="req" for="exam-title">Title</label>
+          <input id="exam-title" type="text" x-model="examForm.title" placeholder="Exam title">
         </div>
-
-        <!-- Search existing users -->
-        <div x-show="candidateAddMode === 'search'">
-          <div class="control-group">
-            <label class="control-label">Search users by name or email</label>
-            <input type="text" class="form-control form-control-sm" x-model="candidateSearchQuery" @input.debounce.300ms="searchUsers()" placeholder="Type to search...">
-          </div>
-
-          <div class="candidate-search-results" x-show="candidateSearchResults.length > 0">
-            <template x-for="(user, ui) in candidateSearchResults" :key="'usr-' + user.name">
-              <div class="candidate-search-item" @click="toggleUserSelection(user)">
-                <input type="checkbox" class="form-check-input" :checked="selectedUsers.includes(user.name)" @click.stop="toggleUserSelection(user)">
-                <div>
-                  <div style="font-size:0.85rem;font-weight:600;" x-text="user.full_name"></div>
-                  <div class="text-muted" style="font-size:0.78rem;" x-text="user.name"></div>
-                </div>
-              </div>
+        <div class="col-4" data-field>
+          <label>Mode</label>
+          <div class="seg" role="group" aria-label="Mode">
+            <template x-for="m in ['Exam', 'Training']" :key="'em-' + m">
+              <button type="button" :aria-pressed="examForm.exam_mode === m" @click="examForm.exam_mode = m" x-text="m"></button>
             </template>
           </div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col-3" data-field>
+          <label class="req" for="exam-duration">Duration (minutes)</label>
+          <input id="exam-duration" type="number" x-model.number="examForm.duration" min="1">
+        </div>
+        <div class="col-3" data-field>
+          <label for="exam-pass">Pass percentage</label>
+          <input id="exam-pass" type="number" x-model.number="examForm.pass_percentage" min="0" max="100" step="0.01">
+        </div>
+        <div class="col-6" data-field>
+          <label>Question type</label>
+          <div class="seg" role="group" aria-label="Question type">
+            <template x-for="t in ['Choices', 'User Input', 'Mixed']" :key="'eqt-' + t">
+              <button type="button" :aria-pressed="examForm.question_type === t" @click="examForm.question_type = t" x-text="t"></button>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div data-field>
+        <label class="req">Description</label>
+        <div class="rich">
+          {{ template "richbar" }}
+          <div class="rich-editor" contenteditable="true" x-ref="examDescriptionEditor"
+               @input="examForm.description = $event.target.innerHTML" data-placeholder="What the exam covers"></div>
+        </div>
+      </div>
+      <div data-field>
+        <label>Instructions (optional)</label>
+        <div class="rich">
+          {{ template "richbar" }}
+          <div class="rich-editor" contenteditable="true" x-ref="examInstructionsEditor"
+               @input="examForm.instructions = $event.target.innerHTML" data-placeholder="Instructions for candidates"></div>
+        </div>
+      </div>
+      <label><input type="checkbox" x-model="examForm.randomize_questions"> Randomize question order</label>
+    </div>
 
-          <template x-if="candidateSearchQuery && candidateSearchResults.length === 0">
-            <p class="text-muted" style="font-size:0.8rem;">No users found.</p>
+    <!-- Questions -->
+    <div x-show="examModalTab === 'questions'">
+      <div class="line mb-4">
+        <p class="muted" style="flex:1;margin:0">Which categories to pull questions from, and how many from each.</p>
+        <button class="outline small" @click="addExamCategory()">+ Add category</button>
+      </div>
+      <div class="empty" x-show="examForm.select_questions.length === 0"><strong>No categories added</strong>Add a category to pull questions into this exam.</div>
+
+      <template x-for="(cat, ci) in examForm.select_questions" :key="'ecat-' + ci">
+        <div class="line mb-2">
+          <select x-model="cat.question_category" aria-label="Category" style="flex:3">
+            <option value="">Select a category…</option>
+            <template x-for="c in allCategories" :key="'ecc-' + ci + '-' + c.name">
+              <option :value="c.name" x-text="c.title"></option>
+            </template>
+          </select>
+          <input type="number" x-model.number="cat.no_of_questions" min="1" placeholder="Questions" aria-label="Number of questions">
+          <input type="number" x-model.number="cat.mark_per_question" min="1" placeholder="Marks each" aria-label="Marks per question">
+          <button class="ghost small icon" @click="examForm.select_questions.splice(ci, 1)" aria-label="Remove category">&times;</button>
+        </div>
+      </template>
+
+      <p class="muted" x-show="examForm.select_questions.length > 0">
+        <strong x-text="examForm.select_questions.reduce(function(sum, c) { return sum + (c.no_of_questions || 0); }, 0)"></strong> questions ·
+        <strong x-text="examForm.select_questions.reduce(function(sum, c) { return sum + ((c.no_of_questions || 0) * (c.mark_per_question || 0)); }, 0)"></strong> marks
+      </p>
+    </div>
+
+    <!-- Proctoring -->
+    <div x-show="examModalTab === 'proctoring'">
+      <p class="muted" x-show="examForm.exam_mode !== 'Exam'">Proctoring settings apply to Exam mode only.</p>
+      <div x-show="examForm.exam_mode === 'Exam'">
+        <div class="checks col mb-4">
+          <label><input type="checkbox" x-model="examForm.enable_video_proctoring"> Video proctoring</label>
+          <label><input type="checkbox" x-model="examForm.enable_screen_recording"> Screen recording</label>
+          <label><input type="checkbox" x-model="examForm.enable_chat"> Chat with the proctor</label>
+          <label><input type="checkbox" x-model="examForm.enable_calculator"> Calculator</label>
+        </div>
+        <div data-field>
+          <label for="exam-warnings">Warnings before the exam is terminated</label>
+          <input id="exam-warnings" class="narrow" type="number" x-model.number="examForm.max_warning_count" min="1">
+        </div>
+      </div>
+      <label><input type="checkbox" x-model="examForm.disable_copy_paste"> Disable copy and paste during the exam</label>
+    </div>
+
+    <!-- Results -->
+    <div x-show="examModalTab === 'results'">
+      <div class="row">
+        <div class="col-6" data-field>
+          <label for="exam-show-result">Show result to candidates</label>
+          <select id="exam-show-result" x-model="examForm.show_result">
+            <option value="After Schedule Completion">After the schedule is completed</option>
+            <option value="After Exam Submission">Right after submission</option>
+            <option value="After Specific Date">After a specific date</option>
+            <option value="Do Not Show Score">Do not show the score</option>
+          </select>
+        </div>
+        <div class="col-6" data-field x-show="examForm.show_result === 'After Specific Date'">
+          <label class="req" for="exam-result-date">Show result after</label>
+          <input id="exam-result-date" type="datetime-local" x-model="examForm.show_result_after_date">
+        </div>
+      </div>
+      <div data-field x-show="examForm.question_type !== 'Choices'">
+        <label for="exam-eval-days">Evaluation ends in (days after the schedule)</label>
+        <input id="exam-eval-days" class="narrow" type="number" x-model.number="examForm.evaluation_ends_in_days" min="0">
+      </div>
+      <div class="row">
+        <div class="col-6" data-field>
+          <label for="exam-leaderboard">Leaderboard</label>
+          <select id="exam-leaderboard" x-model="examForm.leaderboard">
+            <option value="No Leaderboard">No leaderboard</option>
+            <option value="Exam Level">Across all schedules of the exam</option>
+            <option value="Schedule Level">Per schedule</option>
+          </select>
+        </div>
+        <div class="col-6" data-field x-show="examForm.leaderboard !== 'No Leaderboard'">
+          <label for="exam-leaderboard-rows">Leaderboard rows</label>
+          <input id="exam-leaderboard-rows" type="number" x-model.number="examForm.leaderboard_rows" min="1" max="100">
+        </div>
+      </div>
+      <div data-field>
+        <label for="exam-image">Exam image</label>
+        <div class="line">
+          <img class="thumb" x-show="examForm.image" :src="examForm.image" alt="">
+          <input id="exam-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" @change="uploadExamImage($event)">
+          <button type="button" class="outline small" x-show="examForm.image" @click="examForm.image = ''">Remove</button>
+        </div>
+        <small data-hint>Shown on exam cards. PNG, JPEG, GIF or WebP.</small>
+      </div>
+    </div>
+
+    <!-- Certificate -->
+    <div x-show="examModalTab === 'certificate'">
+      <div data-field>
+        <label><input type="checkbox" x-model="examForm.enable_certification"> Issue a certificate to candidates who pass</label>
+      </div>
+      <div class="row" x-show="examForm.enable_certification">
+        <div class="col-8" data-field>
+          <label for="exam-cert-template">Certificate template</label>
+          <select id="exam-cert-template" x-model="examForm.certificate_template">
+            <option value="">None</option>
+            <template x-for="t in allCertificateTemplates" :key="t.name">
+              <option :value="t.name" x-text="t.title || t.name"></option>
+            </template>
+          </select>
+        </div>
+        <div class="col-4" data-field>
+          <label for="exam-cert-expiry">Valid for (years)</label>
+          <input id="exam-cert-expiry" type="number" x-model.number="examForm.expiry" min="0">
+          <small data-hint>0 for no expiry.</small>
+        </div>
+      </div>
+      {{ if .IsAdmin }}<a href="/admin/certificates" target="_blank" rel="noopener">Manage certificate templates ↗</a>{{ end }}
+    </div>
+
+    <!-- Payment -->
+    <div x-show="examModalTab === 'payment'">
+      <div class="checks col">
+        <label><input type="checkbox" x-model="examForm.is_public"> Public exam, listed on the open exams page</label>
+        <label x-show="examForm.is_public"><input type="checkbox" x-model="examForm.enable_payment"> Require payment to register</label>
+      </div>
+      <div data-field class="mt-4" x-show="examForm.is_public && examForm.enable_payment">
+        <label for="exam-price">Price (₹)</label>
+        <input id="exam-price" class="narrow" type="number" x-model.number="examForm.price" min="0" step="0.01" placeholder="0.00">
+      </div>
+    </div>
+
+    <!-- Partner -->
+    <div x-show="examModalTab === 'partner'">
+      <div data-field>
+        <label for="exam-partner">Partner</label>
+        <select id="exam-partner" x-model="examForm.partner">
+          <option value="">None</option>
+          <template x-for="p in allPartners" :key="p.name">
+            <option :value="p.name" x-text="p.partner_name || p.name"></option>
           </template>
+        </select>
+      </div>
+      <div data-field x-show="examForm.partner">
+        <label><input type="checkbox" x-model="examForm.partner_manages_questions"> Partner manages the questions</label>
+      </div>
+      {{ if .IsAdmin }}<a href="/admin/partners" target="_blank" rel="noopener">Manage partners ↗</a>{{ end }}
+    </div>
 
-          <div class="mt-2" x-show="selectedUsers.length > 0">
-            <span class="text-muted" style="font-size:0.8rem;" x-text="selectedUsers.length + ' user(s) selected'"></span>
-          </div>
-        </div>
+  </div>
+  <div class="dlg-foot">
+    <button @click="saveExam()" :aria-busy="savingExam" data-spinner="small"
+            :disabled="savingExam || !examForm.title || !examForm.duration || !examForm.description"
+            x-text="examModalMode === 'create' ? 'Create exam' : 'Save exam'"></button>
+    <button type="button" class="outline push" data-dialog-close>Close</button>
+  </div>
+</dialog>
 
-        <!-- By email -->
-        <div x-show="candidateAddMode === 'email'">
-          <div class="control-group">
-            <label class="control-label">Email addresses (comma separated)</label>
-            <textarea class="form-control form-control-sm" rows="4" x-model="candidateEmails" placeholder="user1@example.com, user2@example.com"></textarea>
-          </div>
-          <p class="text-muted" style="font-size:0.78rem;">Only existing users will be added. Invalid or unregistered emails will be skipped.</p>
-        </div>
+<!-- Create or edit a schedule -->
+<dialog id="scheduleEditorModal">
+  <div class="dlg-head">
+    <h3 x-text="scheduleModalMode === 'create' ? 'New schedule' : 'Edit schedule'"></h3>
+    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <div data-field>
+      <label class="req" for="schedule-name">Schedule name</label>
+      <input id="schedule-name" type="text" x-model="scheduleForm.schedule_name" placeholder="e.g. Batch A - June 2026">
+    </div>
 
-        <!-- By batch -->
-        <div x-show="candidateAddMode === 'batch'">
-          <div class="control-group">
-            <label class="control-label">Select Batch</label>
-            <select class="form-select form-select-sm" x-model="candidateBatch">
-              <option value="">Select a batch...</option>
-              <template x-for="b in batches" :key="'batch-' + b.name">
-                <option :value="b.name" x-text="b.name"></option>
-              </template>
-            </select>
-          </div>
-          <p class="text-muted" style="font-size:0.78rem;">All users in the selected batch will be added as candidates.</p>
+    <div data-field>
+      <label class="req" for="schedule-datetime-picker">Start date and time</label>
+      <input type="datetime-local" id="schedule-datetime-picker" @change="setScheduleStart($event.target.value)">
+      <small data-hint x-show="loadingConflicts">Checking for conflicts…</small>
+      <small data-hint x-show="!loadingConflicts && conflictsChecked && conflictingSchedules.length === 0">No other exams are scheduled at this time.</small>
+    </div>
+    <div role="alert" data-variant="warning" class="mb-4" x-show="!loadingConflicts && conflictingSchedules.length > 0">
+      <div>
+        <strong x-text="conflictingSchedules.length + ' overlapping schedule' + (conflictingSchedules.length > 1 ? 's' : '')"></strong>
+        <template x-for="c in conflictingSchedules" :key="c.name">
+          <div x-text="c.exam_title + ' — ' + (c.start_date_time || '').substring(0, 16)"></div>
+        </template>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col-6" data-field>
+        <label>Schedule type</label>
+        <div class="seg" role="group" aria-label="Schedule type">
+          <template x-for="t in ['Fixed', 'Flexible']" :key="'st-' + t">
+            <button type="button" :aria-pressed="scheduleForm.schedule_type === t" @click="scheduleForm.schedule_type = t" x-text="t"></button>
+          </template>
         </div>
       </div>
-
-      <div class="modal-footer">
-        <div class="d-flex gap-2 w-100">
-          <button class="btn btn-sm btn-insert" @click="addCandidates()" :disabled="addingCandidates || (candidateAddMode === 'search' && selectedUsers.length === 0) || (candidateAddMode === 'email' && !candidateEmails.trim()) || (candidateAddMode === 'batch' && !candidateBatch)">
-            <template x-if="addingCandidates">
-              <span><span class="spinner-border spinner-border-sm me-1"></span> Adding...</span>
-            </template>
-            <template x-if="!addingCandidates">
-              <span>
-                <i data-feather="user-plus" style="width:14px;height:14px;"></i> Add Candidates
-              </span>
-            </template>
-          </button>
-          <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-bs-dismiss="modal">Close</button>
+      <template x-if="scheduleForm.schedule_type === 'Flexible'">
+        <div class="col-6" data-field>
+          <label for="schedule-expire">Expires in (days)</label>
+          <input id="schedule-expire" type="number" x-model.number="scheduleForm.schedule_expire_in_days" min="1">
         </div>
+      </template>
+    </div>
+
+    <div data-field>
+      <label for="schedule-badge">Badge (optional)</label>
+      <input id="schedule-badge" type="text" x-model="scheduleForm.badge" placeholder="e.g. BATCH A" maxlength="20">
+    </div>
+
+    <!-- Examiners and batches (staff only) -->
+    <div x-show="!currentPartner">
+      <div data-field>
+        <label for="schedule-examiner-search">Examiners</label>
+        <template x-for="(ex, ei) in scheduleExaminers" :key="'ex-' + ex.examiner">
+          <div class="line box">
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis" x-text="(ex.full_name || ex.examiner) + ' (' + ex.examiner + ')'"></span>
+            <label><input type="checkbox" x-model="ex.can_proctor"> Proctor</label>
+            <label><input type="checkbox" x-model="ex.can_evaluate"> Evaluate</label>
+            <button type="button" class="ghost small icon" @click="removeExaminer(ei)" aria-label="Remove examiner">&times;</button>
+          </div>
+        </template>
+        <input id="schedule-examiner-search" type="search" class="mt-2" x-model="examinerQuery" @input.debounce.300ms="searchExaminers()" placeholder="Search users by name or email to add">
+        <div class="results mt-2" x-show="examinerResults.length > 0">
+          <template x-for="u in examinerResults" :key="'exr-' + u.name">
+            <div class="item" @click="addExaminer(u)" x-text="(u.full_name || u.name) + ' (' + u.name + ')'"></div>
+          </template>
+        </div>
+        <small data-hint>Candidates are spread evenly across the examiners.</small>
+      </div>
+
+      <div data-field x-show="batches.length > 0">
+        <label>Batches</label>
+        <div class="seg" role="group" aria-label="Batches">
+          <template x-for="b in batches" :key="'sb-' + b.name">
+            <button type="button" :aria-pressed="scheduleBatches.indexOf(b.name) !== -1" @click="toggleScheduleBatch(b.name)" x-text="b.name"></button>
+          </template>
+        </div>
+        <small data-hint>Members of the chosen batches are registered for this schedule.</small>
+        <label class="mt-2" x-show="scheduleBatches.length > 0"><input type="checkbox" x-model="scheduleAutoAssign"> Also register people added to these batches later</label>
       </div>
     </div>
   </div>
-</div>
+  <div class="dlg-foot">
+    <button @click="saveSchedule()" :aria-busy="savingSchedule" data-spinner="small"
+            :disabled="savingSchedule || !scheduleForm.schedule_name || !scheduleForm.start_date_time"
+            x-text="scheduleModalMode === 'create' ? 'Create schedule' : 'Save schedule'"></button>
+    <button type="button" class="outline push" data-dialog-close>Close</button>
+  </div>
+</dialog>
+
+<!-- Add candidates to a schedule -->
+<dialog id="candidateAddModal">
+  <div class="dlg-head">
+    <h3>Add candidates</h3>
+    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <div class="seg mb-4" role="group" aria-label="How to add">
+      <button type="button" :aria-pressed="candidateAddMode === 'search'" @click="candidateAddMode = 'search'">Existing users</button>
+      <button type="button" :aria-pressed="candidateAddMode === 'email'" @click="candidateAddMode = 'email'">By email</button>
+      <button type="button" :aria-pressed="candidateAddMode === 'batch'" @click="candidateAddMode = 'batch'">By batch</button>
+    </div>
+
+    <div x-show="candidateAddMode === 'search'">
+      <div data-field>
+        <label for="candidate-search">Search users by name or email</label>
+        <input id="candidate-search" type="search" x-model="candidateSearchQuery" @input.debounce.300ms="searchUsers()" placeholder="Type to search">
+      </div>
+      <div class="results" x-show="candidateSearchResults.length > 0">
+        <template x-for="user in candidateSearchResults" :key="'usr-' + user.name">
+          <div class="item" @click="toggleUserSelection(user)">
+            <input type="checkbox" :checked="selectedUsers.includes(user.name)" @click.stop="toggleUserSelection(user)" :aria-label="'Select ' + user.name">
+            <div class="item-main">
+              <div class="item-title" x-text="user.full_name"></div>
+              <div class="item-sub" x-text="user.name"></div>
+            </div>
+          </div>
+        </template>
+      </div>
+      <p class="muted" x-show="candidateSearchQuery && candidateSearchResults.length === 0">No users found.</p>
+      <p class="muted mt-2" x-show="selectedUsers.length > 0" x-text="selectedUsers.length + ' user(s) selected'"></p>
+    </div>
+
+    <div x-show="candidateAddMode === 'email'" data-field>
+      <label for="candidate-emails">Email addresses, separated by commas</label>
+      <textarea id="candidate-emails" rows="4" x-model="candidateEmails" placeholder="user1@example.com, user2@example.com"></textarea>
+      <small data-hint>Only existing users are added. Invalid or unregistered emails are skipped.</small>
+    </div>
+
+    <div x-show="candidateAddMode === 'batch'" data-field>
+      <label for="candidate-batch">Batch</label>
+      <select id="candidate-batch" x-model="candidateBatch">
+        <option value="">Select a batch…</option>
+        <template x-for="b in batches" :key="'batch-' + b.name">
+          <option :value="b.name" x-text="b.name"></option>
+        </template>
+      </select>
+      <small data-hint>Everyone in the batch is added as a candidate.</small>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button @click="addCandidates()" :aria-busy="addingCandidates" data-spinner="small"
+            :disabled="addingCandidates || (candidateAddMode === 'search' && selectedUsers.length === 0) || (candidateAddMode === 'email' && !candidateEmails.trim()) || (candidateAddMode === 'batch' && !candidateBatch)">Add candidates</button>
+    <button type="button" class="outline push" data-dialog-close>Close</button>
+  </div>
+</dialog>

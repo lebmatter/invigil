@@ -1,108 +1,110 @@
-<!-- Overview tab -->
-<div x-show="tab === 'overview'" x-cloak>
-  <template x-if="overview">
+{{/* pager draws Previous / Next under a paged table. It is given the
+     names of the page, page-size and total fields and of the loader. */}}
+{{ define "pager" }}
+<div class="panel-foot" x-show="{{ .total }} > {{ .size }}">
+  <button class="outline small" :disabled="{{ .page }} <= 1" @click="{{ .load }}({{ .page }} - 1)">Previous</button>
+  <span x-text="'Page ' + {{ .page }} + ' of ' + Math.ceil({{ .total }} / {{ .size }})"></span>
+  <button class="outline small" :disabled="{{ .page }} * {{ .size }} >= {{ .total }}" @click="{{ .load }}({{ .page }} + 1)">Next</button>
+</div>
+{{ end }}
+
+<!-- Overview -->
+<section class="view" x-show="tab === 'overview'" x-cloak>
+  <div class="page-head">
     <div>
-      <div class="row g-3 mb-3">
+      <h1>Overview</h1>
+      <p>What is running now and how the last two weeks went.</p>
+    </div>
+  </div>
+
+  <template x-if="overview">
+    <div class="view">
+      <div class="stats">
         <template x-for="k in overviewTiles" :key="k.key">
-          <div class="col-6 col-md-3 col-xl-2">
-            <div class="question-list-card p-3">
-              <div class="text-muted" style="font-size:0.75rem;" x-text="k.label"></div>
-              <div style="font-size:1.5rem;font-weight:600;" x-text="overview[k.key]"></div>
-            </div>
-          </div>
+          <article class="card stat">
+            <small x-text="k.label"></small>
+            <strong class="num" x-text="overview[k.key]"></strong>
+          </article>
         </template>
       </div>
 
       <!-- Exams started per day: one series, so no legend. -->
-      <div class="question-list-card mb-3">
-        <div class="question-list-header">
-          <h6><i data-feather="bar-chart-2" style="width:14px;height:14px;"></i> Exams started, last 14 days</h6>
-          <button class="btn btn-sm btn-outline-secondary" @click="dailyAsTable = !dailyAsTable"
-                  x-text="dailyAsTable ? 'Show chart' : 'Show table'"></button>
+      <article class="panel">
+        <div class="panel-head">
+          <h2>Exams started, last 14 days</h2>
+          <button class="outline small" @click="dailyAsTable = !dailyAsTable" x-text="dailyAsTable ? 'Show chart' : 'Show table'"></button>
         </div>
-        <div class="p-3">
-          <template x-if="dailyMax === 0">
-            <p class="text-muted mb-0" style="font-size:0.85rem;">No exam was started in the last 14 days.</p>
-          </template>
+        <div class="panel-pad">
+          <p class="muted" x-show="dailyMax === 0">No exam was started in the last 14 days.</p>
           <div x-show="dailyMax > 0 && !dailyAsTable" role="img"
                :aria-label="'Bar chart of exams started per day. Most in a day: ' + dailyMax">
-            <div class="admin-bars">
+            <div class="bars">
               <template x-for="d in overview.daily" :key="d.day">
-                <div class="admin-bar-slot" :title="dayLabel(d.day) + ': ' + d.started + ' started'">
-                  <span class="admin-bar-value" x-text="d.started === dailyMax ? d.started : ''"></span>
-                  <div class="admin-bar" :style="'height:' + (d.started ? Math.max(2, Math.round(d.started / dailyMax * 100)) : 0) + '%'"></div>
+                <div class="bar-slot" :title="dayLabel(d.day) + ': ' + d.started + ' started'">
+                  <span class="bar-value num" x-text="d.started === dailyMax ? d.started : ''"></span>
+                  <div class="bar" :style="'height:' + (d.started ? Math.max(2, Math.round(d.started / dailyMax * 100)) : 0) + '%'"></div>
                 </div>
               </template>
             </div>
-            <div class="admin-bar-axis">
+            <div class="bar-axis">
               <template x-for="(d, i) in overview.daily" :key="d.day">
                 <span x-text="i % 2 === 1 ? dayLabel(d.day) : ''"></span>
               </template>
             </div>
-            <div class="text-muted mt-1" style="font-size:0.7rem;">Days are in UTC. Hover a bar for its count.</div>
+            <p class="muted small-text mt-2">Days are in UTC. Hover a bar for its count.</p>
           </div>
-          <div class="table-responsive" x-show="dailyMax > 0 && dailyAsTable">
-            <table class="table table-sm mb-0" style="font-size:0.8rem;max-width:320px;">
-              <thead><tr><th>Day (UTC)</th><th class="text-end">Started</th></tr></thead>
+          <div class="table" x-show="dailyMax > 0 && dailyAsTable" style="max-width:22rem">
+            <table>
+              <thead><tr><th>Day (UTC)</th><th class="align-right">Started</th></tr></thead>
               <tbody>
                 <template x-for="d in overview.daily" :key="d.day">
-                  <tr><td x-text="d.day"></td><td class="text-end" x-text="d.started"></td></tr>
+                  <tr><td x-text="d.day"></td><td class="align-right num" x-text="d.started"></td></tr>
                 </template>
               </tbody>
             </table>
           </div>
         </div>
-      </div>
+      </article>
 
-      <div class="row g-3">
-        <div class="col-lg-4">
-          <div class="question-list-card">
-            <div class="question-list-header">
-              <h6><i data-feather="play-circle" style="width:14px;height:14px;"></i> Running now</h6>
-            </div>
-            <div class="question-list-body">
-              <template x-if="overview.ongoing_schedules.length === 0">
-                <p class="text-muted p-3 mb-0" style="font-size:0.85rem;">No exam is running.</p>
-              </template>
-              <template x-for="s in overview.ongoing_schedules" :key="s.name">
-                <div class="question-item" @click="show('schedules'); openBoard(s.name)">
-                  <div class="question-item-body">
-                    <div class="question-preview" x-text="s.name"></div>
-                    <div class="text-muted" style="font-size:0.75rem;"
-                         x-text="s.exam_title + ' · ends ' + frappe.datetime.str_to_user(s.end_date_time)"></div>
-                  </div>
+      <div class="cols cols-2">
+        <article class="panel">
+          <div class="panel-head"><h2><span class="live-dot" x-show="overview.ongoing_schedules.length > 0"></span>Running now</h2></div>
+          <div class="panel-body">
+            <div class="empty" x-show="overview.ongoing_schedules.length === 0">No exam is running.</div>
+            <template x-for="s in overview.ongoing_schedules" :key="s.name">
+              <div class="item" @click="show('schedules'); openBoard(s.name)">
+                <div class="item-main">
+                  <div class="item-title" x-text="s.name"></div>
+                  <div class="item-sub" x-text="s.exam_title + ' · ends ' + frappe.datetime.str_to_user(s.end_date_time)"></div>
                 </div>
-              </template>
-            </div>
+              </div>
+            </template>
           </div>
-        </div>
-        <div class="col-lg-8">
-          <div class="question-list-card">
-            <div class="question-list-header">
-              <h6><i data-feather="clock" style="width:14px;height:14px;"></i> Latest submissions</h6>
-            </div>
-            <div class="table-responsive">
-              <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;">
-                <thead><tr><th>Candidate</th><th>Exam</th><th>Status</th><th>Result</th><th></th></tr></thead>
-                <tbody>
-                  <template x-if="overview.recent.length === 0">
-                    <tr><td colspan="5" class="text-center text-muted py-4">Nothing yet.</td></tr>
-                  </template>
-                  <template x-for="r in overview.recent" :key="r.name">
-                    <tr>
-                      <td x-text="r.candidate_name"></td>
-                      <td x-text="r.exam_title"></td>
-                      <td><span class="badge-type" x-text="r.status"></span></td>
-                      <td x-text="r.result_status"></td>
-                      <td class="text-end"><button class="btn btn-sm btn-outline-secondary" @click="openSubmission(r.name)">Open</button></td>
-                    </tr>
-                  </template>
-                </tbody>
-              </table>
-            </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head"><h2>Latest submissions</h2></div>
+          <div class="table">
+            <table>
+              <thead><tr><th>Candidate</th><th>Exam</th><th>Status</th><th>Result</th><th></th></tr></thead>
+              <tbody>
+                <template x-if="overview.recent.length === 0">
+                  <tr><td colspan="5" class="empty-row">Nothing yet.</td></tr>
+                </template>
+                <template x-for="r in overview.recent" :key="r.name">
+                  <tr>
+                    <td x-text="r.candidate_name"></td>
+                    <td x-text="r.exam_title"></td>
+                    <td><span class="badge" :data-variant="statusVariant(r.status)" x-text="r.status"></span></td>
+                    <td x-text="r.result_status"></td>
+                    <td class="align-right"><button class="outline small" @click="openSubmission(r.name)">Open</button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
           </div>
-        </div>
+        </article>
       </div>
     </div>
   </template>
-</div>
+</section>

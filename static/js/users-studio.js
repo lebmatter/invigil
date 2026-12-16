@@ -54,9 +54,9 @@ function usersStudioApp() {
       this.loadBatches();
       this.$nextTick(function() {
         var el = document.getElementById("batchCreateModal");
-        if (el) this._batchModal = new bootstrap.Modal(el);
+        if (el) this._batchModal = frappe.dialog(el);
         var el2 = document.getElementById("addExistingUsersModal");
-        if (el2) this._addExistingModal = new bootstrap.Modal(el2);
+        if (el2) this._addExistingModal = frappe.dialog(el2);
         if (typeof feather !== "undefined") feather.replace();
       }.bind(this));
     },

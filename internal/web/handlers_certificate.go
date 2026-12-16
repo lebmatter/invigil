@@ -19,21 +19,19 @@ const certificateCSP = "default-src 'none'; style-src 'unsafe-inline'; img-src '
 
 func (a *App) certificateRoutes(g *echo.Group) {
 	login := auth.RequireLogin
-	staff := auth.RequireRoles(models.RoleAdmin, models.RoleManager)
 	admin := auth.RequireRoles(models.RoleAdmin)
 
 	g.GET("/certificate/:id", a.pageCertificate, login)
 	g.GET("/verify-certificate", a.pageVerifyCertificate)
 	g.POST("/api/certificate/verify_certificate", a.certVerify, login)
 
-	s := g.Group("/api/admin", staff)
-	s.POST("/get_certificate_templates", a.adCertTemplates)
-	s.POST("/get_certificates", a.adCertificates)
-	s.POST("/resend_certificate", a.adResendCertificate)
-	s.POST("/get_certificate_verifications", a.adCertVerifications)
-	s.POST("/send_certificates", a.adSendCertificates)
-
+	// The certificates section of the admin page.
 	o := g.Group("/api/admin", admin)
+	o.POST("/get_certificate_templates", a.adCertTemplates)
+	o.POST("/get_certificates", a.adCertificates)
+	o.POST("/resend_certificate", a.adResendCertificate)
+	o.POST("/get_certificate_verifications", a.adCertVerifications)
+	o.POST("/send_certificates", a.adSendCertificates)
 	o.POST("/save_certificate_template", a.adSaveCertTemplate)
 	o.POST("/preview_certificate_template", a.adPreviewCertTemplate)
 	o.POST("/delete_certificate_template", a.adDeleteCertTemplate)

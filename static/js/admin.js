@@ -1,6 +1,5 @@
-// Admin page: partners for staff; users, settings and email templates for
-// admins. Everything shown comes through x-text, so nothing a user typed is
-// ever inserted as HTML.
+// Admin page, for admins only. Everything shown comes through x-text, so
+// nothing a user typed is ever inserted as HTML.
 function adminApp() {
   var data = window.adminData || {};
 
@@ -16,7 +15,6 @@ function adminApp() {
 
   return {
     tab: data.tab || "overview",
-    isAdmin: !!data.isAdmin,
     roles: data.roles || [],
     me: data.me,
     busy: false,
@@ -156,10 +154,13 @@ function adminApp() {
     init: function () {
       var self = this;
       self.show(self.tab, true);
+      // /admin/schedules/<name> and /admin/submissions/<id> open on that item.
+      if (data.item && self.tab === "schedules") self.openBoard(data.item);
+      if (data.item && self.tab === "submissions") self.openSubmission(data.item);
       // A running schedule's board keeps itself current while it is on screen.
       setInterval(function () {
         if (self.tab !== "schedules" || !self.board || self.board.schedule.status !== "Ongoing") return;
-        if (document.hidden || self.busy || self.terminating || document.querySelector(".modal.show")) return;
+        if (document.hidden || self.busy || self.terminating || document.querySelector("dialog[open]")) return;
         self.refreshBoard();
       }, 30000);
     },
@@ -183,6 +184,7 @@ function adminApp() {
 
     show: function (tab, initial) {
       this.tab = tab;
+      if (window.consoleNav) window.consoleNav.mark(tab);
       if (!initial) history.replaceState(null, "", "/admin/" + tab);
       if (this.loaded[tab]) return;
       this.loaded[tab] = true;
@@ -319,7 +321,7 @@ function adminApp() {
       self.currentVideo = "";
       self.run(call("get_submission", { submission: id })).then(function (d) {
         self.setDetail(d);
-        bootstrap.Modal.getOrCreateInstance(document.getElementById("adminSubmissionModal")).show();
+        frappe.dialog(document.getElementById("adminSubmissionModal")).show();
         self.loadDetailExtras(id);
       });
     },
@@ -619,7 +621,7 @@ function adminApp() {
       this.userForm = u
         ? { id: u.id, email: u.email, first_name: u.first_name, last_name: u.last_name, roles: (u.roles || []).slice(), enabled: u.enabled, was: u }
         : { id: 0, email: "", first_name: "", last_name: "", roles: ["candidate"], enabled: true, send_invite: true };
-      bootstrap.Modal.getOrCreateInstance(document.getElementById("adminUserModal")).show();
+      frappe.dialog(document.getElementById("adminUserModal")).show();
     },
 
     saveUser: function () {
@@ -642,7 +644,7 @@ function adminApp() {
         }
       }
       self.run(work).then(function () {
-        bootstrap.Modal.getOrCreateInstance(document.getElementById("adminUserModal")).hide();
+        frappe.dialog(document.getElementById("adminUserModal")).hide();
         alertOK("User saved");
         self.loadUsers(self.userPage);
       });
@@ -650,7 +652,7 @@ function adminApp() {
 
     openImportModal: function () {
       this.importResult = null;
-      bootstrap.Modal.getOrCreateInstance(document.getElementById("adminImportModal")).show();
+      frappe.dialog(document.getElementById("adminImportModal")).show();
     },
 
     importUsers: function (event) {

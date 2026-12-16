@@ -39,11 +39,11 @@ func newCertEnv(t *testing.T) *certEnv {
 
 func (e *certEnv) issue(t *testing.T) string {
 	t.Helper()
-	res := obj(t, must(t, e.mgr.ad("send_certificates", map[string]any{"schedule": e.sched})))
+	res := obj(t, must(t, e.adm().ad("send_certificates", map[string]any{"schedule": e.sched})))
 	if res["issued"] != float64(1) || res["emailed"] != float64(1) {
 		t.Fatalf("issued: %v", res)
 	}
-	list := obj(t, must(t, e.mgr.ad("get_certificates", map[string]any{})))
+	list := obj(t, must(t, e.adm().ad("get_certificates", map[string]any{})))
 	rows := arr(t, list["certificates"])
 	if list["total"] != float64(1) || len(rows) != 1 {
 		t.Fatalf("certificates: %v", list)
@@ -54,8 +54,8 @@ func (e *certEnv) issue(t *testing.T) string {
 func TestCertificateIssueAndView(t *testing.T) {
 	e := newCertEnv(t)
 
-	// Issuing and the lists are for staff.
-	for name, b := range map[string]*browser{"candidate": e.cand, "partner": e.acme, "proctor": e.proctor} {
+	// Issuing and the lists are for admins.
+	for name, b := range map[string]*browser{"candidate": e.cand, "partner": e.acme, "proctor": e.proctor, "manager": e.mgr} {
 		for _, fn := range []string{"send_certificates", "get_certificates", "resend_certificate", "get_certificate_verifications",
 			"get_certificate_templates", "save_certificate_template", "preview_certificate_template", "delete_certificate_template"} {
 			if r := b.ad(fn, map[string]any{"schedule": e.sched}); r.code != 403 {
@@ -64,10 +64,10 @@ func TestCertificateIssueAndView(t *testing.T) {
 		}
 	}
 	id := e.issue(t)
-	if again := obj(t, must(t, e.mgr.ad("send_certificates", map[string]any{"schedule": e.sched}))); again["issued"] != float64(0) {
+	if again := obj(t, must(t, e.adm().ad("send_certificates", map[string]any{"schedule": e.sched}))); again["issued"] != float64(0) {
 		t.Fatalf("issued twice: %v", again)
 	}
-	if r := e.mgr.ad("send_certificates", map[string]any{"schedule": "nope"}); r.code != 404 {
+	if r := e.adm().ad("send_certificates", map[string]any{"schedule": "nope"}); r.code != 404 {
 		t.Fatalf("unknown schedule: %d", r.code)
 	}
 
@@ -107,8 +107,8 @@ func TestCertificateIssueAndView(t *testing.T) {
 	clock.Advance(2 * time.Hour)
 	wantPage(t, "result", e.cand.get("/exam/"+e.sub), "Score Card", path)
 
-	must(t, e.mgr.ad("resend_certificate", map[string]any{"certificate": id}))
-	if r := e.mgr.ad("resend_certificate", map[string]any{"certificate": "CERT-NOPE"}); r.code != 404 {
+	must(t, e.adm().ad("resend_certificate", map[string]any{"certificate": id}))
+	if r := e.adm().ad("resend_certificate", map[string]any{"certificate": "CERT-NOPE"}); r.code != 404 {
 		t.Fatalf("resend of an unknown certificate: %d", r.code)
 	}
 	var mails int
@@ -120,13 +120,13 @@ func TestCertificateIssueAndView(t *testing.T) {
 func TestCertificateTemplatesAPI(t *testing.T) {
 	e := newCertEnv(t)
 
-	tpls := arr(t, must(t, e.mgr.ad("get_certificate_templates", map[string]any{})))
+	tpls := arr(t, must(t, e.adm().ad("get_certificate_templates", map[string]any{})))
 	if len(tpls) != 1 || tpls[0].(map[string]any)["name"] != core.DefaultCertificateTemplate {
 		t.Fatalf("templates: %v", tpls)
 	}
-	// A manager reads templates; only an admin writes them.
+	// Templates, like the rest of the admin API, are for admins only.
 	body := map[string]any{"name": "Mine", "html_template": `<h1>{{ .StudentName }}</h1><script>alert(1)</script>`}
-	for _, fn := range []string{"save_certificate_template", "preview_certificate_template", "delete_certificate_template"} {
+	for _, fn := range []string{"get_certificate_templates", "save_certificate_template", "preview_certificate_template", "delete_certificate_template"} {
 		if r := e.mgr.ad(fn, body); r.code != 403 {
 			t.Errorf("manager calls admin.%s: %d", fn, r.code)
 		}
@@ -159,11 +159,11 @@ func TestCertificateTemplatesAPI(t *testing.T) {
 	}
 	must(t, e.admin.ad("delete_certificate_template", map[string]any{"name": core.DefaultCertificateTemplate}))
 
-	// The admin page has the tab; the editor is read-only for managers.
-	wantPage(t, "admin tab", e.admin.get("/admin/certificates"), "Verification log", "Save template")
-	r = e.mgr.get("/admin/certificates")
-	wantPage(t, "manager tab", r, "Verification log", "Only an admin can change certificate templates")
-	wantNot(t, "manager tab", r, "Save template")
+	// The admin page has the section; a manager is sent away from it.
+	wantPage(t, "admin section", e.admin.get("/admin/certificates"), "Verification log", "Save template")
+	if r := e.mgr.get("/admin/certificates"); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+		t.Errorf("manager opens the certificates section: %d", r.code)
+	}
 }
 
 func TestVerifyCertificatePage(t *testing.T) {
@@ -200,7 +200,7 @@ func TestVerifyCertificatePage(t *testing.T) {
 		t.Fatalf("empty id: %d", r.code)
 	}
 
-	log := obj(t, must(t, e.mgr.ad("get_certificate_verifications", map[string]any{})))
+	log := obj(t, must(t, e.adm().ad("get_certificate_verifications", map[string]any{})))
 	rows := arr(t, log["verifications"])
 	if log["total"] != float64(3) || rows[0].(map[string]any)["result"] != "Not Found" ||
 		rows[0].(map[string]any)["verified_by"] != "other@example.com" {

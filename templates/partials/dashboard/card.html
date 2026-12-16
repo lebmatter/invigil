@@ -1,0 +1,30 @@
+{{- /* One live or upcoming card. The argument is a core.DashCard. */ -}}
+<article class="tile kind-{{ .Kind }}">
+  <div class="tile-tags">
+    <span class="badge" data-variant="secondary">{{ .BadgeLabel }}</span>
+    {{ if .RoleLabel }}<span class="badge outline">{{ .RoleLabel }}</span>{{ end }}
+    {{ if eq .ScheduleType "Flexible" }}<span class="badge outline">Flexible</span>{{ end }}
+    {{ if .Certificate }}<span class="badge outline">Certificate</span>{{ end }}
+  </div>
+  <div class="tile-body">
+    <h3>{{ .Title }}</h3>
+    {{ if .Description }}<p class="tile-desc">{{ .Description }}</p>{{ end }}
+    <p class="tile-meta">
+      <span>{{ .StartDisplay }}</span>
+      {{ if .Duration }}<span>{{ .Duration }}</span>{{ end }}
+    </p>
+    {{ if .FlexibleNote }}<p class="tile-meta">{{ .FlexibleNote }}</p>{{ end }}
+  </div>
+  {{ if or .StatusLabel .ActionText }}
+  <div class="tile-foot">
+    {{ if .StatusLabel }}
+    <span class="badge" data-status="{{ .StatusLabel }}" :data-variant="statusVariant($el.dataset.status)">{{ .StatusLabel }}</span>
+    {{ else if .ActionDisabled }}
+    <button class="small" disabled>{{ .ActionText }}</button>
+    <small class="muted">{{ .ActionDisabled }}</small>
+    {{ else }}
+    <a class="button small" href="{{ .ActionLink }}">{{ .ActionText }} →</a>
+    {{ end }}
+  </div>
+  {{ end }}
+</article>

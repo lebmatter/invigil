@@ -40,6 +40,7 @@ func (a *App) studio(h studioHandler) echo.HandlerFunc {
 func (a *App) studioRoutes(g *echo.Group) {
 	login := auth.RequireLogin
 	g.GET("/exam-studio", a.pageStudio, login)
+	g.GET("/exam-studio/:section", a.pageStudio, login)
 	g.GET("/uploads/:name", a.serveUpload)
 	g.POST("/api/upload", a.studio(a.apiUpload), login)
 
@@ -99,11 +100,22 @@ func (a *App) studioRoutes(g *echo.Group) {
 
 // --- page ------------------------------------------------------------------
 
+// studioSections are the studio's sections, as listed in the sidebar
+// (templates/console.html).
+var studioSections = map[string]bool{"exams": true, "questions": true, "quiz": true, "batches": true, "calendar": true}
+
 func (a *App) pageStudio(c echo.Context) error {
 	u := auth.User(c)
 	sc, err := core.ScopeFor(u)
 	if err != nil {
 		return err
+	}
+	section := c.Param("section")
+	if section == "" {
+		section = "exams"
+	}
+	if !studioSections[section] {
+		return c.Redirect(http.StatusFound, "/exam-studio")
 	}
 	limit := 10
 	if !sc.All {
@@ -130,6 +142,7 @@ func (a *App) pageStudio(c echo.Context) error {
 		"partners":             []any{},
 		"currentPartner":       sc.Partner,
 		"partnerName":          sc.Partner,
+		"section":              section,
 	}
 	if sc.All {
 		data["aiConfigured"] = a.cfg.AI.Enabled()

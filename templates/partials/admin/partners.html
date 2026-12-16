@@ -1,105 +1,88 @@
-<!-- Partners tab -->
-<div x-show="tab === 'partners'" x-cloak>
-  <div class="row g-3">
-    <div class="col-lg-5">
-      <div class="question-list-card">
-        <div class="question-list-header">
-          <h6>
-            <i data-feather="briefcase" style="width:14px;height:14px;"></i>
-            Partners
-            <span class="tab-count" x-text="partners.length" x-show="partners.length > 0"></span>
-          </h6>
-          <button class="btn btn-sm btn-generate-sm" @click="newPartner()">
-            <i data-feather="plus" style="width:14px;height:14px;"></i> New
-          </button>
-        </div>
-        <div class="question-list-body">
-          <template x-if="partners.length === 0">
-            <div class="empty-state">
-              <i data-feather="briefcase" style="width:2rem;height:2rem;"></i>
-              <h6>No partners yet</h6>
-              <p class="text-muted mb-0">A partner runs its own exams, questions and batches.</p>
-            </div>
-          </template>
-          <template x-for="p in partners" :key="p.name">
-            <div class="question-item" :class="{ 'exam-item-active': partner && partner.name === p.name }" @click="selectPartner(p)">
-              <div class="question-item-body">
-                <div class="question-preview" x-text="p.name"></div>
-                <div class="question-badges">
-                  <span class="badge-meta"><span x-text="p.user_count"></span>&nbsp;members</span>
-                  <span class="badge-type" x-show="!p.is_active">Inactive</span>
-                </div>
-              </div>
-            </div>
-          </template>
-        </div>
-      </div>
+<!-- Partners -->
+<section class="view" x-show="tab === 'partners'" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Partners</h1>
+      <p>A partner runs its own exams, questions and batches.</p>
     </div>
+    <button @click="newPartner()">+ New partner</button>
+  </div>
 
-    <div class="col-lg-7">
-      <div class="question-list-card" x-show="partner">
-        <div class="question-list-header">
-          <h6 x-text="partner && partner.name ? partner.name : 'New partner'"></h6>
-        </div>
-        <div class="p-3" x-show="partner">
-          <template x-if="partner">
-            <div>
-              <div class="control-group" x-show="!partner.name">
-                <label class="control-label" for="partner-name">Name <span class="text-danger">*</span></label>
-                <input id="partner-name" type="text" class="form-control form-control-sm" x-model="partnerForm.partner_name" maxlength="140">
-              </div>
-              <div class="control-group">
-                <label class="control-label" for="partner-desc">Description</label>
-                <textarea id="partner-desc" class="form-control form-control-sm" rows="2" x-model="partnerForm.description"></textarea>
-              </div>
-              <div class="control-group">
-                <label class="control-label" for="partner-logo">Logo</label>
-                <div class="d-flex align-items-center gap-2">
-                  <img x-show="partnerForm.logo" :src="partnerForm.logo" alt="Partner logo"
-                       style="max-height:40px;max-width:120px;border:1px solid var(--border-color, #e2e6e9);border-radius:4px;">
-                  <input id="partner-logo" type="file" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif"
-                         @change="uploadPartnerLogo($event)" :disabled="busy">
-                  <button class="btn btn-sm btn-outline-secondary" x-show="partnerForm.logo" @click="partnerForm.logo = ''">Remove</button>
-                </div>
-                <small class="text-muted">Shown on this partner's certificates.</small>
-              </div>
-              <div class="control-group">
-                <label class="d-flex align-items-center gap-2" style="font-size:0.85rem;">
-                  <input type="checkbox" x-model="partnerForm.is_active"> Active
-                </label>
-              </div>
-              <div class="d-flex gap-2">
-                <button class="btn btn-sm btn-generate" @click="savePartner()" :disabled="busy">Save</button>
-                <button class="btn btn-sm btn-outline-danger ms-auto" x-show="partner.name" @click="deletePartner()" :disabled="busy">Delete</button>
-              </div>
-
-              <div x-show="partner.name" class="mt-4">
-                <h6 style="font-size:0.85rem;">Members</h6>
-                <p class="text-muted" style="font-size:0.8rem;">Members get the partner role and manage only this partner's content.</p>
-                <div class="d-flex gap-2 mb-2">
-                  <input type="email" class="form-control form-control-sm" placeholder="user@example.com" aria-label="Member email"
-                         x-model="memberEmail" @keydown.enter="addMember()">
-                  <button class="btn btn-sm btn-generate-sm" @click="addMember()" :disabled="busy || !memberEmail.trim()">Add</button>
-                </div>
-                <template x-if="members.length === 0">
-                  <p class="text-muted mb-0" style="font-size:0.8rem;">No members.</p>
-                </template>
-                <template x-for="m in members" :key="m.id">
-                  <div class="question-item">
-                    <div class="question-item-body d-flex align-items-center">
-                      <div>
-                        <div class="question-preview" x-text="m.full_name || m.name"></div>
-                        <div class="text-muted" style="font-size:0.75rem;" x-text="m.name"></div>
-                      </div>
-                      <button class="btn btn-sm btn-outline-secondary ms-auto" @click="removeMember(m)" :disabled="busy">Remove</button>
-                    </div>
-                  </div>
-                </template>
+  <div class="cols cols-2">
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Partners <span class="count" x-text="partners.length" x-show="partners.length > 0"></span></h2>
+      </div>
+      <div class="panel-body">
+        <div class="empty" x-show="partners.length === 0"><strong>No partners yet</strong>Add the first one.</div>
+        <template x-for="p in partners" :key="p.name">
+          <div class="item" :class="{ active: partner && partner.name === p.name }" @click="selectPartner(p)">
+            <div class="item-main">
+              <div class="item-title" x-text="p.name"></div>
+              <div class="item-meta">
+                <span x-text="p.user_count + ' members'"></span>
+                <span class="badge" data-variant="secondary" x-show="!p.is_active">Inactive</span>
               </div>
             </div>
-          </template>
-        </div>
+          </div>
+        </template>
       </div>
+    </article>
+
+    <div>
+      <div class="panel" x-show="!partner"><div class="empty"><strong>Select a partner</strong>Its details and members show here.</div></div>
+      <template x-if="partner">
+        <article class="panel">
+          <div class="panel-head"><h2 x-text="partner.name ? partner.name : 'New partner'"></h2></div>
+          <div class="panel-pad">
+            <div data-field x-show="!partner.name">
+              <label for="partner-name" class="req">Name</label>
+              <input id="partner-name" type="text" x-model="partnerForm.partner_name" maxlength="140">
+            </div>
+            <div data-field>
+              <label for="partner-desc">Description</label>
+              <textarea id="partner-desc" rows="2" x-model="partnerForm.description"></textarea>
+            </div>
+            <div data-field>
+              <label for="partner-logo">Logo</label>
+              <div class="line">
+                <img class="thumb" x-show="partnerForm.logo" :src="partnerForm.logo" alt="Partner logo">
+                <input id="partner-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+                       @change="uploadPartnerLogo($event)" :disabled="busy">
+                <button class="outline small" x-show="partnerForm.logo" @click="partnerForm.logo = ''">Remove</button>
+              </div>
+              <small data-hint>Shown on this partner's certificates.</small>
+            </div>
+            <div data-field>
+              <label><input type="checkbox" role="switch" x-model="partnerForm.is_active"> Active</label>
+            </div>
+            <div class="actions">
+              <button @click="savePartner()" :disabled="busy">Save</button>
+              <button class="outline push" data-variant="danger" x-show="partner.name" @click="deletePartner()" :disabled="busy">Delete</button>
+            </div>
+
+            <div x-show="partner.name">
+              <h4 class="mt-6">Members</h4>
+              <p class="muted small-text">Members get the partner role and manage only this partner's content.</p>
+              <div class="line mb-2">
+                <input type="email" placeholder="user@example.com" aria-label="Member email"
+                       x-model="memberEmail" @keydown.enter="addMember()">
+                <button class="small" @click="addMember()" :disabled="busy || !memberEmail.trim()">Add</button>
+              </div>
+              <p class="muted small-text" x-show="members.length === 0">No members.</p>
+              <template x-for="m in members" :key="m.id">
+                <div class="item static" style="padding-inline:0">
+                  <div class="item-main">
+                    <div class="item-title" x-text="m.full_name || m.name"></div>
+                    <div class="item-sub" x-text="m.name"></div>
+                  </div>
+                  <button class="outline small" @click="removeMember(m)" :disabled="busy">Remove</button>
+                </div>
+              </template>
+            </div>
+          </div>
+        </article>
+      </template>
     </div>
   </div>
-</div>
+</section>

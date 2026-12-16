@@ -207,6 +207,7 @@ type pageData struct {
 	CSRF      string
 	User      *models.User
 	IsManager bool
+	IsAdmin   bool
 	IsPartner bool
 	Boot      map[string]any
 	Data      any
@@ -222,6 +223,7 @@ func (a *App) render(c echo.Context, code int, page string, data any) error {
 		CSRF:      csrf,
 		User:      u,
 		IsManager: u.IsStaff(),
+		IsAdmin:   u.HasRole(models.RoleAdmin),
 		IsPartner: u.HasRole(models.RolePartner),
 		Boot:      map[string]any{"csrf": csrf, "user": "Guest", "fullName": ""},
 		Data:      data,

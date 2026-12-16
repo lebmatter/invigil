@@ -58,7 +58,7 @@ function quizStudioApp() {
       this.loadCategories();
       this.$nextTick(() => {
         var el = document.getElementById("quizGenerateModal");
-        if (el) this._quizGenerateModal = new bootstrap.Modal(el);
+        if (el) this._quizGenerateModal = frappe.dialog(el);
       });
     },
 
@@ -83,16 +83,14 @@ function quizStudioApp() {
       this.replaceIcons();
       var el = document.getElementById("quizSettingsModal");
       if (el) {
-        var modal = bootstrap.Modal.getOrCreateInstance(el);
-        modal.show();
+        frappe.dialog(el).show();
       }
     },
 
     _hideModal() {
       var el = document.getElementById("quizSettingsModal");
       if (el) {
-        var modal = bootstrap.Modal.getInstance(el);
-        if (modal) modal.hide();
+        frappe.dialog(el).hide();
       }
     },
 
@@ -120,7 +118,7 @@ function quizStudioApp() {
 
     _positionDropdown(btnEl) {
       this.$nextTick(() => {
-        var menu = btnEl.closest('.quiz-dropdown-wrap').querySelector('.quiz-dropdown-menu');
+        var menu = btnEl.closest('.menu-wrap').querySelector('.menu');
         if (!menu) return;
         var rect = btnEl.getBoundingClientRect();
         menu.style.top = (rect.bottom + 2) + 'px';

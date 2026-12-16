@@ -1,5 +1,6 @@
 function examStudioApp() {
   return {
+    section: window.examStudioData?.section || "exams",
     currentPartner: window.examStudioData?.currentPartner || "",
     partnerName: window.examStudioData?.partnerName || "",
     aiConfigured: window.examStudioData?.aiConfigured || false,
@@ -140,21 +141,30 @@ function examStudioApp() {
     init() {
       this.restoreState();
       this.loadOngoingSchedules();
+      this.show(this.section, true);
       this.$nextTick(() => {
         if (typeof feather !== "undefined") feather.replace();
-        this._modal = new bootstrap.Modal(document.getElementById("questionEditorModal"));
+        this._modal = frappe.dialog(document.getElementById("questionEditorModal"));
         var generateModalEl = document.getElementById("generateQuestionsModal");
-        if (generateModalEl) this._generateModal = new bootstrap.Modal(generateModalEl);
+        if (generateModalEl) this._generateModal = frappe.dialog(generateModalEl);
 
         var examModalEl = document.getElementById("examEditorModal");
-        if (examModalEl) this._examModal = new bootstrap.Modal(examModalEl);
+        if (examModalEl) this._examModal = frappe.dialog(examModalEl);
         var scheduleModalEl = document.getElementById("scheduleEditorModal");
-        if (scheduleModalEl) this._scheduleModal = new bootstrap.Modal(scheduleModalEl);
+        if (scheduleModalEl) this._scheduleModal = frappe.dialog(scheduleModalEl);
         var candidateModalEl = document.getElementById("candidateAddModal");
-        if (candidateModalEl) this._candidateModal = new bootstrap.Modal(candidateModalEl);
+        if (candidateModalEl) this._candidateModal = frappe.dialog(candidateModalEl);
         var newCategoryModalEl = document.getElementById("newCategoryModal");
-        if (newCategoryModalEl) this._newCategoryModal = new bootstrap.Modal(newCategoryModalEl);
+        if (newCategoryModalEl) this._newCategoryModal = frappe.dialog(newCategoryModalEl);
       });
+    },
+
+    // show opens one of the studio's sections (the sidebar links).
+    show(section, initial) {
+      this.section = section;
+      if (window.consoleNav) window.consoleNav.mark(section);
+      if (!initial) history.replaceState(null, "", "/exam-studio/" + section);
+      if (section === "calendar") this.loadCalendarSchedules();
     },
 
     replaceIcons() {
@@ -926,7 +936,7 @@ function examStudioApp() {
       this.examDropdownOpen = examName;
       var btn = this.$event.currentTarget;
       this.$nextTick(() => {
-        var menu = btn.closest('.quiz-dropdown-wrap').querySelector('.quiz-dropdown-menu');
+        var menu = btn.closest('.menu-wrap').querySelector('.menu');
         if (!menu) return;
         var rect = btn.getBoundingClientRect();
         menu.style.top = (rect.bottom + 2) + 'px';
@@ -944,7 +954,7 @@ function examStudioApp() {
       this.scheduleDropdownOpen = scheduleName;
       var btn = this.$event.currentTarget;
       this.$nextTick(() => {
-        var menu = btn.closest('.quiz-dropdown-wrap').querySelector('.quiz-dropdown-menu');
+        var menu = btn.closest('.menu-wrap').querySelector('.menu');
         if (!menu) return;
         var rect = btn.getBoundingClientRect();
         menu.style.top = (rect.bottom + 2) + 'px';
@@ -1306,24 +1316,17 @@ function examStudioApp() {
       this.replaceIcons();
     },
 
+    // The start time is a native datetime-local input; the form keeps it as
+    // "YYYY-MM-DD HH:MM:SS".
     _initScheduleDatetime() {
       var el = document.getElementById("schedule-datetime-picker");
       if (!el) return;
-      if (this._scheduleDatetimePicker) this._scheduleDatetimePicker.destroy();
-      var self = this;
-      var defaultDate = this.scheduleForm.start_date_time
-        ? this.scheduleForm.start_date_time.replace("T", " ")
-        : null;
-      this._scheduleDatetimePicker = flatpickr(el, {
-        enableTime: true,
-        dateFormat: "Y-m-d H:i",
-        time_24hr: true,
-        defaultDate: defaultDate,
-        onChange: function (selectedDates, dateStr) {
-          self.scheduleForm.start_date_time = dateStr ? dateStr + ":00" : "";
-          self.checkConflicts(self.scheduleForm.start_date_time);
-        },
-      });
+      el.value = (this.scheduleForm.start_date_time || "").replace(" ", "T").slice(0, 16);
+    },
+
+    setScheduleStart(value) {
+      this.scheduleForm.start_date_time = value ? value.replace("T", " ") + ":00" : "";
+      this.checkConflicts(this.scheduleForm.start_date_time);
     },
 
     async checkConflicts(dateStr) {

@@ -1,176 +1,138 @@
-<!-- Users tab (admins only) -->
-<div x-show="tab === 'users'" x-cloak>
-  <div class="question-list-card">
-    <div class="question-list-header">
-      <h6>
-        <i data-feather="users" style="width:14px;height:14px;"></i>
-        Users
-        <span class="tab-count" x-text="userTotal" x-show="userTotal > 0"></span>
-      </h6>
-      <div class="d-flex gap-2">
-        <button class="btn btn-sm btn-outline-secondary" @click="openImportModal()">Import CSV</button>
-        <button class="btn btn-sm btn-generate-sm" @click="openUserModal()">
-          <i data-feather="plus" style="width:14px;height:14px;"></i> New
-        </button>
-      </div>
+<!-- Users -->
+<section class="view" x-show="tab === 'users'" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Users <span class="count" x-text="userTotal" x-show="userTotal > 0"></span></h1>
+      <p>Accounts, their roles and sign-in status.</p>
     </div>
+    <div class="actions">
+      <button class="outline" @click="openImportModal()">Import CSV</button>
+      <button @click="openUserModal()">+ New user</button>
+    </div>
+  </div>
 
-    <div class="exam-search-box d-flex gap-2">
-      <div class="exam-search-wrap flex-grow-1">
-        <i data-feather="search" class="exam-search-icon" style="width:13px;height:13px;"></i>
-        <input type="text" class="form-control form-control-sm exam-search-input" placeholder="Search by name or email..."
-               aria-label="Search users" x-model="userSearch" @input.debounce.300ms="loadUsers(1)">
-      </div>
-      <select class="form-select form-select-sm" style="max-width:160px" aria-label="Filter by role" x-model="userRole" @change="loadUsers(1)">
+  <article class="panel">
+    <div class="panel-tools">
+      <input type="search" placeholder="Search by name or email" aria-label="Search users"
+             x-model="userSearch" @input.debounce.300ms="loadUsers(1)">
+      <select aria-label="Filter by role" x-model="userRole" @change="loadUsers(1)">
         <option value="">All roles</option>
         <template x-for="r in roles" :key="r"><option :value="r" x-text="r"></option></template>
       </select>
     </div>
 
-    <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;">
+    <div class="table">
+      <table>
         <thead>
           <tr><th>Name</th><th>Email</th><th>Roles</th><th>Last login</th><th>Status</th><th></th></tr>
         </thead>
         <tbody>
           <template x-if="users.length === 0">
-            <tr><td colspan="6" class="text-center text-muted py-4">No users found.</td></tr>
+            <tr><td colspan="6" class="empty-row">No users found.</td></tr>
           </template>
           <template x-for="u in users" :key="u.id">
             <tr>
               <td x-text="u.full_name"></td>
               <td x-text="u.email"></td>
               <td>
-                <template x-for="r in u.roles" :key="r"><span class="badge-type me-1" x-text="r"></span></template>
+                <template x-for="r in u.roles" :key="r"><span class="badge" data-variant="secondary" x-text="r"></span></template>
               </td>
               <td x-text="u.last_login ? frappe.datetime.str_to_user(u.last_login) : 'Never'"></td>
-              <td>
-                <span class="badge-meta" x-text="u.enabled ? 'Active' : 'Disabled'"></span>
-              </td>
-              <td class="text-end">
-                <button class="btn btn-sm btn-outline-secondary" @click="openUserModal(u)">Edit</button>
-              </td>
+              <td><span class="badge" :data-variant="u.enabled ? 'success' : 'danger'" x-text="u.enabled ? 'Active' : 'Disabled'"></span></td>
+              <td class="align-right"><button class="outline small" @click="openUserModal(u)">Edit</button></td>
             </tr>
           </template>
         </tbody>
       </table>
     </div>
+    {{ template "pager" dict "page" "userPage" "size" "userPageSize" "total" "userTotal" "load" "loadUsers" }}
+  </article>
+</section>
 
-    <div class="d-flex align-items-center gap-2 p-2" x-show="userTotal > userPageSize">
-      <button class="btn btn-sm btn-outline-secondary" :disabled="userPage <= 1" @click="loadUsers(userPage - 1)">Previous</button>
-      <span class="text-muted" style="font-size:0.8rem;" x-text="'Page ' + userPage + ' of ' + Math.ceil(userTotal / userPageSize)"></span>
-      <button class="btn btn-sm btn-outline-secondary" :disabled="userPage * userPageSize >= userTotal" @click="loadUsers(userPage + 1)">Next</button>
+<!-- Create / edit user -->
+<dialog id="adminUserModal">
+  <div class="dlg-head">
+    <h3 x-text="userForm.id ? 'Edit user' : 'New user'"></h3>
+    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <div data-field>
+      <label for="user-email" class="req">Email</label>
+      <input id="user-email" type="email" x-model="userForm.email" :disabled="!!userForm.id">
+    </div>
+    <div class="row">
+      <div class="col-6" data-field>
+        <label for="user-first">First name</label>
+        <input id="user-first" type="text" x-model="userForm.first_name">
+      </div>
+      <div class="col-6" data-field>
+        <label for="user-last">Last name</label>
+        <input id="user-last" type="text" x-model="userForm.last_name">
+      </div>
+    </div>
+    <fieldset>
+      <legend>Roles</legend>
+      <div class="checks">
+        <template x-for="r in roles" :key="r">
+          <label><input type="checkbox" :value="r" x-model="userForm.roles"> <span x-text="r"></span></label>
+        </template>
+      </div>
+    </fieldset>
+    <div x-show="!userForm.id">
+      <label><input type="checkbox" x-model="userForm.send_invite"> Email a link to set a password</label>
+    </div>
+    <div x-show="userForm.id">
+      <label><input type="checkbox" role="switch" x-model="userForm.enabled" :disabled="userForm.id === me"> Account enabled</label>
     </div>
   </div>
+  <div class="dlg-foot">
+    <button @click="saveUser()" :disabled="busy">Save</button>
+    <button class="outline" x-show="userForm.id" @click="sendPasswordLink()" :disabled="busy">Send password link</button>
+    <button type="button" class="outline push" data-dialog-close>Close</button>
+  </div>
+</dialog>
 
-  <!-- Create / edit user -->
-  <div class="modal fade" id="adminUserModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <span class="modal-title" x-text="userForm.id ? 'Edit user' : 'New user'"></span>
-          <button type="button" class="modal-close-btn ms-auto" data-bs-dismiss="modal" aria-label="Close">
-            <i data-feather="x" style="width:18px;height:18px;"></i>
-          </button>
-        </div>
-        <div class="modal-body">
-          <div class="control-group">
-            <label class="control-label" for="user-email">Email <span class="text-danger">*</span></label>
-            <input id="user-email" type="email" class="form-control form-control-sm" x-model="userForm.email" :disabled="!!userForm.id">
-          </div>
-          <div class="row g-2">
-            <div class="col control-group">
-              <label class="control-label" for="user-first">First name</label>
-              <input id="user-first" type="text" class="form-control form-control-sm" x-model="userForm.first_name">
-            </div>
-            <div class="col control-group">
-              <label class="control-label" for="user-last">Last name</label>
-              <input id="user-last" type="text" class="form-control form-control-sm" x-model="userForm.last_name">
-            </div>
-          </div>
-          <div class="control-group">
-            <span class="control-label">Roles</span>
-            <div class="d-flex flex-wrap gap-3" style="font-size:0.85rem;">
-              <template x-for="r in roles" :key="r">
-                <label class="d-flex align-items-center gap-1">
-                  <input type="checkbox" :value="r" x-model="userForm.roles"> <span x-text="r"></span>
-                </label>
+<!-- Import users from CSV -->
+<dialog id="adminImportModal">
+  <div class="dlg-head">
+    <h3>Import users</h3>
+    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="muted">
+      A CSV file whose first row names the columns. <code>email</code> is required;
+      <code>first_name</code>, <code>last_name</code> and <code>roles</code> are optional.
+      Separate several roles with a space. Without roles a user is a candidate.
+      Up to 1000 users at a time; accounts that already exist are left as they are.
+    </p>
+    <div data-field>
+      <label><input type="checkbox" x-model="importInvite"> Email each new user a link to set a password</label>
+    </div>
+    <div data-field>
+      <label for="import-file">CSV file</label>
+      <input id="import-file" type="file" accept=".csv,text/csv" @change="importUsers($event)" :disabled="busy">
+    </div>
+    <template x-if="importResult">
+      <div>
+        <p>
+          <strong x-text="importResult.created"></strong> created,
+          <strong x-text="importResult.existing"></strong> already existed,
+          <strong x-text="importResult.failed.length"></strong> not imported.
+        </p>
+        <div class="table log" x-show="importResult.failed.length">
+          <table>
+            <thead><tr><th>Line</th><th>Email</th><th>Reason</th></tr></thead>
+            <tbody>
+              <template x-for="f in importResult.failed" :key="f.line">
+                <tr><td class="num" x-text="f.line"></td><td x-text="f.email"></td><td x-text="f.error"></td></tr>
               </template>
-            </div>
-          </div>
-          <div class="control-group" x-show="!userForm.id">
-            <label class="d-flex align-items-center gap-2" style="font-size:0.85rem;">
-              <input type="checkbox" x-model="userForm.send_invite"> Email a link to set a password
-            </label>
-          </div>
-          <div class="control-group" x-show="userForm.id">
-            <label class="d-flex align-items-center gap-2" style="font-size:0.85rem;">
-              <input type="checkbox" x-model="userForm.enabled" :disabled="userForm.id === me"> Account enabled
-            </label>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <div class="d-flex gap-2 w-100">
-            <button class="btn btn-sm btn-generate" @click="saveUser()" :disabled="busy">Save</button>
-            <button class="btn btn-sm btn-outline-secondary" x-show="userForm.id" @click="sendPasswordLink()" :disabled="busy">
-              Send password link
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-bs-dismiss="modal">Close</button>
-          </div>
+            </tbody>
+          </table>
         </div>
       </div>
-    </div>
+    </template>
   </div>
-  <!-- Import users from CSV -->
-  <div class="modal fade" id="adminImportModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <span class="modal-title">Import users</span>
-          <button type="button" class="modal-close-btn ms-auto" data-bs-dismiss="modal" aria-label="Close">
-            <i data-feather="x" style="width:18px;height:18px;"></i>
-          </button>
-        </div>
-        <div class="modal-body">
-          <p class="text-muted" style="font-size:0.8rem;">
-            A CSV file whose first row names the columns. <code>email</code> is required;
-            <code>first_name</code>, <code>last_name</code> and <code>roles</code> are optional.
-            Separate several roles with a space. Without roles a user is a candidate.
-            Up to 1000 users at a time; accounts that already exist are left as they are.
-          </p>
-          <div class="control-group">
-            <label class="d-flex align-items-center gap-2" style="font-size:0.85rem;">
-              <input type="checkbox" x-model="importInvite"> Email each new user a link to set a password
-            </label>
-          </div>
-          <div class="control-group">
-            <label class="control-label" for="import-file">CSV file</label>
-            <input id="import-file" type="file" class="form-control form-control-sm" accept=".csv,text/csv" @change="importUsers($event)" :disabled="busy">
-          </div>
-          <template x-if="importResult">
-            <div style="font-size:0.85rem;">
-              <p class="mb-2">
-                <strong x-text="importResult.created"></strong> created,
-                <strong x-text="importResult.existing"></strong> already existed,
-                <strong x-text="importResult.failed.length"></strong> not imported.
-              </p>
-              <div class="table-responsive" x-show="importResult.failed.length" style="max-height:220px;overflow:auto;">
-                <table class="table table-sm mb-0" style="font-size:0.8rem;">
-                  <thead><tr><th>Line</th><th>Email</th><th>Reason</th></tr></thead>
-                  <tbody>
-                    <template x-for="f in importResult.failed" :key="f.line">
-                      <tr><td x-text="f.line"></td><td x-text="f.email"></td><td x-text="f.error"></td></tr>
-                    </template>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </template>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-bs-dismiss="modal">Close</button>
-        </div>
-      </div>
-    </div>
+  <div class="dlg-foot">
+    <button type="button" class="outline push" data-dialog-close>Close</button>
   </div>
-</div>
+</dialog>

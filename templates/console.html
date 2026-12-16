@@ -1,0 +1,99 @@
+{{- /* One icon of the vendored Tabler sprite; the argument is its name. */ -}}
+{{ define "icon" }}<svg class="icon" aria-hidden="true"><use href="/static/vendor/tabler-icons-3.59.0.svg#{{ . }}"></use></svg>{{ end }}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ .CSRF }}">
+  <title>{{ block "title" . }}{{ .SiteName }}{{ end }}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg">
+  <script>
+    // Light unless dark was chosen with the toggle; set before the first paint.
+    (function () {
+      var t = "light";
+      try { if (localStorage.getItem("invigil-theme") === "dark") t = "dark"; } catch (e) {}
+      document.documentElement.style.colorScheme = t;
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/vendor/oat-1.1.0.min.css">
+  <link rel="stylesheet" href="/static/css/invigil-oat-theme.css">
+  <link rel="stylesheet" href="/static/css/console.css">
+  <script src="/static/vendor/jquery-3.7.0.min.js"></script>
+  <script>
+    window.invigilBoot = {{ json .Boot }};
+  </script>
+  <script src="/static/js/invigil.js"></script>
+  <script src="/static/vendor/oat-1.1.0.min.js"></script>
+  <script src="/static/js/console.js"></script>
+  <script defer src="/static/vendor/alpine-3.14.9.min.js"></script>
+  {{ block "head" . }}{{ end }}
+</head>
+<body data-sidebar-layout data-path="{{ .Path }}" data-app="{{ block "app" . }}{{ end }}">
+
+<header data-topnav>
+  <button data-sidebar-toggle aria-label="Toggle menu" class="ghost small">☰</button>
+  <a href="{{ if or .IsManager .IsPartner }}/exam-studio{{ else }}/dashboard{{ end }}" aria-label="{{ .SiteName }} home">
+    <svg class="logo" viewBox="-4 -4.87 283.06 123.9" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{{ .SiteName }}">
+      <text x="0" y="92" font-family="Inter, sans-serif" font-weight="800" font-size="96" letter-spacing="-1.9" fill="var(--brand-ink)">ınvıgıl</text>
+      <g fill="var(--brand-indigo)"><circle cx="12.65" cy="24.8" r="8.16"/><circle cx="152.38" cy="24.8" r="8.16"/><circle cx="237.12" cy="24.8" r="8.16"/></g>
+    </svg>
+  </a>
+  <span class="grow"></span>
+  <ot-dropdown>
+    <button class="ghost small user-button" popovertarget="user-menu" aria-label="Account menu">
+      <figure data-variant="avatar" class="small" aria-hidden="true">{{ initials .User.FullName }}</figure>
+      <span class="user-email">{{ .User.Email }}</span>
+    </button>
+    <div popover id="user-menu">
+      <a role="menuitem" href="/profile">Profile</a>
+      <button role="menuitem" type="button" data-theme-toggle>Dark mode</button>
+      <hr>
+      <a role="menuitem" href="/login" id="navbarLogout">Log out</a>
+    </div>
+  </ot-dropdown>
+</header>
+
+<aside data-sidebar>
+  <nav aria-label="Sections">
+    {{/* A partner-only account has no exams of its own, so no dashboard. */}}
+    {{ if not (and .IsPartner (not .IsManager)) }}
+    <ul>
+      <li><a href="/dashboard" data-home>{{ template "icon" "layout-dashboard" }} Dashboard</a></li>
+    </ul>
+    {{ end }}
+    {{/* Candidates, proctors and evaluators have the dashboard only. */}}
+    {{ if or .IsManager .IsPartner }}
+    <h6>Studio</h6>
+    <ul>
+      <li><a href="/exam-studio/exams" data-nav="studio" data-section="exams">{{ template "icon" "clipboard-list" }} Exams</a></li>
+      <li><a href="/exam-studio/questions" data-nav="studio" data-section="questions">{{ template "icon" "help-circle" }} Questions</a></li>
+      <li><a href="/exam-studio/quiz" data-nav="studio" data-section="quiz">{{ template "icon" "bolt" }} Quick quiz</a></li>
+      <li><a href="/exam-studio/batches" data-nav="studio" data-section="batches">{{ template "icon" "users-group" }} Batches</a></li>
+      <li><a href="/exam-studio/calendar" data-nav="studio" data-section="calendar">{{ template "icon" "calendar" }} Calendar</a></li>
+    </ul>
+    {{ end }}
+    {{ if .IsAdmin }}
+    <h6>Admin</h6>
+    <ul>
+      <li><a href="/admin/overview" data-nav="admin" data-section="overview">{{ template "icon" "chart-bar" }} Overview</a></li>
+      <li><a href="/admin/schedules" data-nav="admin" data-section="schedules">{{ template "icon" "calendar-clock" }} Schedules</a></li>
+      <li><a href="/admin/submissions" data-nav="admin" data-section="submissions">{{ template "icon" "inbox" }} Submissions</a></li>
+      <li><a href="/admin/certificates" data-nav="admin" data-section="certificates">{{ template "icon" "certificate" }} Certificates</a></li>
+      <li><a href="/admin/payments" data-nav="admin" data-section="payments">{{ template "icon" "credit-card" }} Payments</a></li>
+      <li><a href="/admin/partners" data-nav="admin" data-section="partners">{{ template "icon" "building" }} Partners</a></li>
+      <li><a href="/admin/users" data-nav="admin" data-section="users">{{ template "icon" "users" }} Users</a></li>
+      <li><a href="/admin/settings" data-nav="admin" data-section="settings">{{ template "icon" "settings" }} Settings</a></li>
+      <li><a href="/admin/email" data-nav="admin" data-section="email">{{ template "icon" "mail" }} Email templates</a></li>
+    </ul>
+    {{ end }}
+  </nav>
+</aside>
+
+<main class="page">
+{{ block "content" . }}{{ end }}
+</main>
+
+{{ block "scripts" . }}{{ end }}
+</body>
+</html>

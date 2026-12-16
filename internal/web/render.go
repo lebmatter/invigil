@@ -12,10 +12,15 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// renderer holds one parsed template set per page. Each set is the base
-// layout plus the shared partials plus that page's block definitions.
+// renderer holds one parsed template set per page. Each set is the two
+// layouts plus the shared partials plus that page's block definitions.
+//
+// A page is drawn in the "base" layout unless it names another one:
+//
+//	{{ define "layout" }}console{{ end }}
 type renderer struct {
-	pages map[string]*template.Template
+	pages   map[string]*template.Template
+	layouts map[string]string
 }
 
 var funcs = template.FuncMap{
@@ -28,6 +33,15 @@ var funcs = template.FuncMap{
 	// the open_exam_card partial.
 	"card": func(exam any, loggedIn bool) map[string]any {
 		return map[string]any{"Exam": exam, "LoggedIn": loggedIn}
+	},
+	// dict builds a map from key, value pairs, to pass several values to a
+	// partial.
+	"dict": func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
 	},
 	"lower": strings.ToLower,
 	"upper": strings.ToUpper,
@@ -79,6 +93,10 @@ func newRenderer(fs stuffbin.FileSystem) (*renderer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading base template: %w", err)
 	}
+	console, err := fs.Read("/templates/console.html")
+	if err != nil {
+		return nil, fmt.Errorf("reading console template: %w", err)
+	}
 	partials, err := fs.Glob("/templates/partials/*.html")
 	if err != nil {
 		return nil, err
@@ -91,12 +109,15 @@ func newRenderer(fs stuffbin.FileSystem) (*renderer, error) {
 		return nil, fmt.Errorf("no page templates found")
 	}
 
-	r := &renderer{pages: map[string]*template.Template{}}
+	r := &renderer{pages: map[string]*template.Template{}, layouts: map[string]string{}}
 	for _, p := range pages {
 		name := strings.TrimSuffix(path.Base(p), ".html")
 		t, err := template.New("base").Funcs(funcs).Parse(string(base))
 		if err != nil {
 			return nil, fmt.Errorf("parsing base template: %w", err)
+		}
+		if _, err := t.New("console").Parse(string(console)); err != nil {
+			return nil, fmt.Errorf("parsing console template: %w", err)
 		}
 		// A page's own partials live in /templates/partials/<page>/ and are
 		// parsed only for that page, under their full path as the name.
@@ -115,6 +136,18 @@ func newRenderer(fs stuffbin.FileSystem) (*renderer, error) {
 			}
 		}
 		r.pages[name] = t
+		r.layouts[name] = "base"
+		if l := t.Lookup("layout"); l != nil {
+			var b bytes.Buffer
+			if err := l.Execute(&b, nil); err != nil {
+				return nil, fmt.Errorf("reading the layout of %s: %w", p, err)
+			}
+			layout := strings.TrimSpace(b.String())
+			if t.Lookup(layout) == nil {
+				return nil, fmt.Errorf("%s asks for unknown layout %q", p, layout)
+			}
+			r.layouts[name] = layout
+		}
 	}
 	return r, nil
 }
@@ -127,7 +160,7 @@ func (r *renderer) render(c echo.Context, code int, page string, data any) error
 		return fmt.Errorf("unknown page template %q", page)
 	}
 	var buf bytes.Buffer
-	if err := t.ExecuteTemplate(&buf, "base", data); err != nil {
+	if err := t.ExecuteTemplate(&buf, r.layouts[page], data); err != nil {
 		return fmt.Errorf("rendering %s: %w", page, err)
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")

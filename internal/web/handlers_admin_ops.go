@@ -11,9 +11,9 @@ import (
 	"github.com/lebmatter/invigil/internal/core"
 )
 
-// Schedules and submissions tabs of the admin page: for admins and
-// managers. Messages, recordings and screenshots of a submission come from
-// the submission API, which already lets staff read them.
+// Overview, schedules, submissions and payments of the admin page.
+// Messages, recordings and screenshots of a submission come from the
+// submission API.
 func (a *App) adminOpsRoutes(staff *echo.Group, pages *echo.Group, guard echo.MiddlewareFunc) {
 	staff.POST("/get_overview", a.adOverview)
 	staff.POST("/get_payments", a.adPayments)
