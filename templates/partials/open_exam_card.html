@@ -1,57 +1,36 @@
 {{- /* A public exam with a date picker. Arguments: .Exam (core.OpenExam) and .LoggedIn. */ -}}
-<div class="dashboard-card public-exam-card" x-data="{ selectedSchedule: '' }">
-  <div class="dashboard-card-header">
-    <div class="dashboard-badges">
-      {{ if .Exam.Paid }}
-      <span class="dashboard-badge badge-paid">₹{{ printf "%.0f" .Exam.Price }}</span>
-      {{ else }}
-      <span class="dashboard-badge badge-free">Free</span>
-      {{ end }}
-      {{ if .Exam.QuestionType }}
-      <span class="dashboard-badge badge-exam">{{ .Exam.QuestionType }}</span>
-      {{ end }}
-    </div>
-  </div>
-  {{ if .Exam.Image }}
-  <div class="public-exam-image">
-    <img src="{{ .Exam.Image }}" alt="{{ .Exam.Title }}" />
-  </div>
-  {{ end }}
-  <div class="dashboard-card-body">
-    <h5 class="dashboard-card-title">{{ .Exam.Title }}</h5>
-    {{ if .Exam.Description }}
-    <p class="dashboard-card-desc">{{ .Exam.Description }}</p>
+<article class="tile" x-data="{ selectedSchedule: '' }">
+  {{ if .Exam.Image }}<img class="tile-image" src="{{ .Exam.Image }}" alt="">{{ end }}
+  <div class="tile-tags">
+    {{ if .Exam.Paid }}
+    <span class="badge badge-paid" data-variant="warning">₹{{ printf "%.0f" .Exam.Price }}</span>
+    {{ else }}
+    <span class="badge badge-free" data-variant="success">Free</span>
     {{ end }}
-    <ul class="dashboard-meta">
-      <li>
-        <i data-feather="clock"></i>
-        <span>{{ .Exam.Duration }} min</span>
-      </li>
-      <li>
-        <i data-feather="calendar"></i>
-        <span>{{ len .Exam.Schedules }} schedule{{ if gt (len .Exam.Schedules) 1 }}s{{ end }}</span>
-      </li>
-    </ul>
+    {{ if .Exam.QuestionType }}<span class="badge" data-variant="secondary">{{ .Exam.QuestionType }}</span>{{ end }}
   </div>
-  <div class="dashboard-card-footer open-exam-footer">
-    <select class="form-select form-select-sm" x-model="selectedSchedule" aria-label="Choose a date for {{ .Exam.Title }}">
-      <option value="">-- Choose a date --</option>
+  <div class="tile-body">
+    <h3>{{ .Exam.Title }}</h3>
+    {{ if .Exam.Description }}<p class="tile-desc">{{ .Exam.Description }}</p>{{ end }}
+    <p class="tile-meta">
+      <span>{{ .Exam.Duration }} min</span>
+      <span>{{ len .Exam.Schedules }} schedule{{ if gt (len .Exam.Schedules) 1 }}s{{ end }}</span>
+    </p>
+  </div>
+  <div class="tile-foot">
+    <select x-model="selectedSchedule" aria-label="Choose a date for {{ .Exam.Title }}">
+      <option value="">Choose a date</option>
       {{ range .Exam.Schedules }}
       <option value="{{ .ShortUUID }}">{{ .Start }}{{ if eq .ScheduleType "Flexible" }} (Flexible){{ end }}</option>
       {{ end }}
     </select>
-    <a
-      class="btn btn-sm btn-primary dashboard-action"
-      {{ if .LoggedIn }}
-      :href="selectedSchedule ? '/exams/register/' + selectedSchedule : '#'"
-      {{ else }}
-      :href="selectedSchedule ? '/login?redirect-to=' + encodeURIComponent('/exams/register/' + selectedSchedule) : '#'"
-      {{ end }}
-      :class="{ 'disabled': !selectedSchedule }"
-      :aria-disabled="!selectedSchedule"
-    >
-      {{ if .LoggedIn }}Register{{ else }}Login to Register{{ end }}
-      <i data-feather="arrow-right"></i>
-    </a>
+    {{ if .LoggedIn }}
+    <button class="small" :disabled="!selectedSchedule"
+            @click="location.href = '/exams/register/' + selectedSchedule">Register</button>
+    {{ else }}
+    {{/* A guest signs in first and comes back to the registration page. */}}
+    <button class="small" :disabled="!selectedSchedule"
+            @click="location.href = '/login?redirect-to=' + encodeURIComponent('/exams/register/' + selectedSchedule)">Login to Register</button>
+    {{ end }}
   </div>
-</div>
+</article>

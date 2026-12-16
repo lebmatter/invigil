@@ -159,7 +159,9 @@ func TestOpenExamsPage(t *testing.T) {
 
 	// No login needed.
 	r := s.guest.get("/open-exams")
-	wantPage(t, "empty", r, "Public Exams", "No public exams available")
+	// Guests get the studio's header with a way to log in, and no sidebar.
+	wantPage(t, "empty", r, "Public Exams", "No public exams available", "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`)
+	wantNot(t, "empty", r, "data-sidebar>", "/exam-studio", `href="/admin`, "user-menu", "bootstrap")
 
 	_, code := s.publicExam("Open Finals", true, 0)
 	_, paidCode := s.publicExam("Paid <i>Finals</i>", true, 499)
@@ -171,8 +173,9 @@ func TestOpenExamsPage(t *testing.T) {
 	wantNot(t, "guest", r, "Private Finals", privateCode, "<i>Finals</i>", "2 schedules")
 
 	r = s.cand.get("/open-exams")
-	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule")
-	wantNot(t, "candidate", r, "Login to Register")
+	// Signed in, the page still has the header only: account menu, no sidebar.
+	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule", "user-menu")
+	wantNot(t, "candidate", r, "Login to Register", "data-sidebar>", "data-home")
 
 	if r := s.guest.get("/exams"); r.code != 302 || r.hdr.Get("Location") != "/open-exams" {
 		t.Fatalf("/exams: %d", r.code)
@@ -193,7 +196,7 @@ func TestDashboardPage(t *testing.T) {
 
 	// Registered for a sitting that opens in an hour.
 	r := s.cand.get("/dashboard")
-	wantPage(t, "upcoming", r, "Open exams", "/static/css/console.css", `data-app="dashboard"`, `value="`+openCode+`"`, "Your live and upcoming exams.", "Nothing live right now",
+	wantPage(t, "upcoming", r, "Open exams", "/static/css/console.css", `data-app="dashboard"`, `<a href="/open-exams">`, `value="`+openCode+`"`, "Your live and upcoming exams.", "Nothing live right now",
 		"Finals", "No completed exams yet", `id="live-tab"`)
 	// A candidate has no studio or admin, so the sidebar does not offer them.
 	wantNot(t, "upcoming", r, "liveExamBanner", "Start Exam", "dashboard.js", "/exam-studio", `href="/admin`, "bootstrap")

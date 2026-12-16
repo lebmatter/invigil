@@ -1,33 +1,28 @@
+{{ define "layout" }}console{{ end }}
+{{/* Public page: the header only, for guests and signed-in users alike. */}}
+{{ define "sidebar" }}<!-- no sidebar -->{{ end }}
 {{ define "title" }}Public Exams - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
 <meta name="description" content="Browse and register for upcoming public exams.">
-<link rel="stylesheet" href="/static/css/dashboard.css" />
-<link rel="stylesheet" href="/static/css/public-exams.css" />
 {{ end }}
 
 {{ define "content" }}
-<div class="container dashboard-page">
-  <div class="dashboard-header mb-4">
-    <h4 class="dashboard-title">Public Exams</h4>
-    <p class="text-muted">Browse available exams and register for a schedule.</p>
+<div class="view" x-data>
+  <div class="page-head">
+    <div>
+      <h1>Public Exams</h1>
+      <p>Pick a date to register for an exam that is open to everyone.</p>
+    </div>
   </div>
 
   {{ if .Data.Exams }}
-  <div class="row g-4">
+  <div class="tiles">
     {{ $in := .Data.LoggedIn }}
-    {{ range .Data.Exams }}
-    <div class="col-md-6 col-lg-4">
-      {{ template "/templates/partials/open_exam_card.html" (card . $in) }}
-    </div>
-    {{ end }}
+    {{ range .Data.Exams }}{{ template "/templates/partials/open_exam_card.html" (card . $in) }}{{ end }}
   </div>
   {{ else }}
-  <div class="empty-state text-center py-5">
-    <i data-feather="inbox" style="width:48px;height:48px;" class="text-muted mb-3"></i>
-    <h5 class="text-muted">No public exams available</h5>
-    <p class="text-muted">Check back later for upcoming exams.</p>
-  </div>
+  <div class="panel empty"><strong>No public exams available</strong>Check back later for upcoming exams.</div>
   {{ end }}
 </div>
 {{ end }}
