@@ -4,14 +4,14 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 ## Phase 1: Skeleton
 
-- [ ] Go module, Makefile (`build`, `test`, `cover`), `.gitignore`
+- [x] Go module, Makefile (`build`, `test`, `cover`), `.gitignore`
 - [ ] Config loading (koanf: `config.toml` + `INVIGIL_*` env), `config.sample.toml`, `--new-config`
 - [ ] stuffbin embedding of `static/`, `templates/`, `queries.sql`, `schema.sql`
 - [ ] `schema.sql` (full data model) and `--install`
 - [ ] `queries.sql` loader; every named query prepared at startup
 - [ ] Test harness: `internal/testutil` (Postgres test DB, factories, fake clock, fakes)
 - [ ] CI workflow (`go vet`, `make test` with Postgres service)
-- [ ] `internal/cache`: TTL cache and rate limiter
+- [x] `internal/cache`: TTL cache and rate limiter
 - [ ] Auth: bcrypt passwords, sessions in Postgres, CSRF, role middleware
 - [ ] Auth: set/reset password tokens and emails
 - [ ] Auth: OIDC login

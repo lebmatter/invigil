@@ -1,0 +1,509 @@
+-- Invigil schema (PostgreSQL).
+-- Text primary keys mirror the identifiers the frontend already uses
+-- (exam slug, schedule name, category title, batch name, random ids).
+
+-- ---------------------------------------------------------------------------
+-- Users and auth
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS users (
+    id            BIGSERIAL PRIMARY KEY,
+    email         TEXT NOT NULL,
+    first_name    TEXT NOT NULL DEFAULT '',
+    last_name     TEXT NOT NULL DEFAULT '',
+    full_name     TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL DEFAULT '',
+    oidc_subject  TEXT NOT NULL DEFAULT '',
+    enabled       BOOLEAN NOT NULL DEFAULT TRUE,
+    last_login    TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (LOWER(email));
+
+CREATE TABLE IF NOT EXISTS user_roles (
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role    TEXT NOT NULL CHECK (role IN ('admin', 'manager', 'partner', 'proctor', 'evaluator', 'candidate')),
+    PRIMARY KEY (user_id, role)
+);
+
+-- Server-side sessions (shape required by the simplesessions Postgres store).
+CREATE TABLE IF NOT EXISTS sessions (
+    id         TEXT NOT NULL PRIMARY KEY,
+    data       JSONB NOT NULL DEFAULT '{}'::JSONB,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_sessions ON sessions (id, created_at);
+
+-- Set-password / reset-password tokens. Only the SHA-256 of the token is stored.
+CREATE TABLE IF NOT EXISTS password_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at    TIMESTAMPTZ
+);
+
+-- ---------------------------------------------------------------------------
+-- Partners (tenants)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS partners (
+    id          TEXT PRIMARY KEY,
+    logo        TEXT NOT NULL DEFAULT '',
+    is_active   BOOLEAN NOT NULL DEFAULT TRUE,
+    description TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- A user belongs to at most one partner.
+CREATE TABLE IF NOT EXISTS partner_users (
+    partner_id TEXT NOT NULL REFERENCES partners(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    user_id    BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (partner_id, user_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- Question bank
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS question_categories (
+    id                        TEXT PRIMARY KEY,
+    help_minimum_reading_time INT NOT NULL DEFAULT 15,
+    partner_id                TEXT REFERENCES partners(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS questions (
+    id                 TEXT PRIMARY KEY,
+    question           TEXT NOT NULL,
+    type               TEXT NOT NULL DEFAULT 'Choices' CHECK (type IN ('Choices', 'User Input')),
+    option_1           TEXT NOT NULL DEFAULT '',
+    option_2           TEXT NOT NULL DEFAULT '',
+    option_3           TEXT NOT NULL DEFAULT '',
+    option_4           TEXT NOT NULL DEFAULT '',
+    is_correct_1       BOOLEAN NOT NULL DEFAULT FALSE,
+    is_correct_2       BOOLEAN NOT NULL DEFAULT FALSE,
+    is_correct_3       BOOLEAN NOT NULL DEFAULT FALSE,
+    is_correct_4       BOOLEAN NOT NULL DEFAULT FALSE,
+    explanation_1      TEXT NOT NULL DEFAULT '',
+    explanation_2      TEXT NOT NULL DEFAULT '',
+    explanation_3      TEXT NOT NULL DEFAULT '',
+    explanation_4      TEXT NOT NULL DEFAULT '',
+    possibility_1      TEXT NOT NULL DEFAULT '',
+    possibility_2      TEXT NOT NULL DEFAULT '',
+    possibility_3      TEXT NOT NULL DEFAULT '',
+    possibility_4      TEXT NOT NULL DEFAULT '',
+    multiple           BOOLEAN NOT NULL DEFAULT FALSE,
+    description_image  TEXT NOT NULL DEFAULT '',
+    option_1_image     TEXT NOT NULL DEFAULT '',
+    option_2_image     TEXT NOT NULL DEFAULT '',
+    option_3_image     TEXT NOT NULL DEFAULT '',
+    option_4_image     TEXT NOT NULL DEFAULT '',
+    category_id        TEXT NOT NULL REFERENCES question_categories(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    difficulty         TEXT NOT NULL DEFAULT '' CHECK (difficulty IN ('', 'Simple', 'Medium', 'Hard')),
+    mark               INT NOT NULL DEFAULT 1,
+    help_show          TEXT NOT NULL DEFAULT 'Do not show'
+                       CHECK (help_show IN ('Do not show', 'Before question', 'After wrong answer', 'After any answer')),
+    help_type          TEXT NOT NULL DEFAULT 'Text' CHECK (help_type IN ('Text', 'YouTube Video', 'Google Slides')),
+    help_link          TEXT NOT NULL DEFAULT '',
+    help_text          TEXT NOT NULL DEFAULT '',
+    helper_text_image  TEXT NOT NULL DEFAULT '',
+    created_by         BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_questions_category ON questions (category_id, type, mark);
+
+CREATE TABLE IF NOT EXISTS question_help_quiz (
+    id             BIGSERIAL PRIMARY KEY,
+    question_id    TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    idx            INT NOT NULL DEFAULT 0,
+    quiz_question  TEXT NOT NULL,
+    choice_1       TEXT NOT NULL,
+    choice_2       TEXT NOT NULL,
+    choice_3       TEXT NOT NULL DEFAULT '',
+    correct_choice INT NOT NULL CHECK (correct_choice IN (1, 2, 3))
+);
+CREATE INDEX IF NOT EXISTS idx_help_quiz_question ON question_help_quiz (question_id, idx);
+
+-- ---------------------------------------------------------------------------
+-- Certificate templates (referenced by exams)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS certificate_templates (
+    id            TEXT PRIMARY KEY,
+    html_template TEXT NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ---------------------------------------------------------------------------
+-- Exams
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS exams (
+    id                        TEXT PRIMARY KEY,
+    title                     TEXT NOT NULL,
+    short_uuid                TEXT NOT NULL UNIQUE,
+    exam_mode                 TEXT NOT NULL DEFAULT 'Exam' CHECK (exam_mode IN ('Exam', 'Training')),
+    image                     TEXT NOT NULL DEFAULT '',
+    description               TEXT NOT NULL DEFAULT '',
+    instructions              TEXT NOT NULL DEFAULT '',
+    enable_certification      BOOLEAN NOT NULL DEFAULT FALSE,
+    expiry                    INT NOT NULL DEFAULT 0,
+    is_public                 BOOLEAN NOT NULL DEFAULT FALSE,
+    enable_payment            BOOLEAN NOT NULL DEFAULT FALSE,
+    price                     NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (price >= 0),
+    evaluation_required       BOOLEAN NOT NULL DEFAULT FALSE,
+    evaluation_ends_in_days   INT NOT NULL DEFAULT 3,
+    question_type             TEXT NOT NULL DEFAULT 'Choices' CHECK (question_type IN ('Choices', 'User Input', 'Mixed')),
+    total_questions           INT NOT NULL DEFAULT 0,
+    total_marks               INT NOT NULL DEFAULT 0,
+    randomize_questions       BOOLEAN NOT NULL DEFAULT FALSE,
+    pass_percentage           DOUBLE PRECISION NOT NULL DEFAULT 50 CHECK (pass_percentage >= 0 AND pass_percentage <= 100),
+    show_result               TEXT NOT NULL DEFAULT 'After Schedule Completion'
+                              CHECK (show_result IN ('After Schedule Completion', 'After Exam Submission', 'After Specific Date', 'Do Not Show Score')),
+    show_result_after_date    TIMESTAMPTZ,
+    duration                  INT NOT NULL CHECK (duration > 0),
+    enable_calculator         BOOLEAN NOT NULL DEFAULT TRUE,
+    disable_copy_paste        BOOLEAN NOT NULL DEFAULT TRUE,
+    enable_video_proctoring   BOOLEAN NOT NULL DEFAULT FALSE,
+    enable_screen_recording   BOOLEAN NOT NULL DEFAULT FALSE,
+    max_warning_count         INT NOT NULL DEFAULT 3,
+    certificate_template_id   TEXT REFERENCES certificate_templates(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    partner_id                TEXT REFERENCES partners(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    partner_manages_questions BOOLEAN NOT NULL DEFAULT FALSE,
+    enable_chat               BOOLEAN NOT NULL DEFAULT FALSE,
+    leaderboard               TEXT NOT NULL DEFAULT 'No Leaderboard'
+                              CHECK (leaderboard IN ('No Leaderboard', 'Exam Level', 'Schedule Level')),
+    leaderboard_rows          INT NOT NULL DEFAULT 10,
+    created_by                BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_exams_partner ON exams (partner_id);
+
+-- "select_questions": how many questions of which mark to draw from a category.
+CREATE TABLE IF NOT EXISTS exam_category_settings (
+    id                BIGSERIAL PRIMARY KEY,
+    exam_id           TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    idx               INT NOT NULL DEFAULT 0,
+    category_id       TEXT NOT NULL REFERENCES question_categories(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    no_of_questions   INT NOT NULL CHECK (no_of_questions > 0),
+    mark_per_question INT NOT NULL CHECK (mark_per_question > 0),
+    UNIQUE (exam_id, category_id, mark_per_question)
+);
+
+-- "added_questions": the concrete questions picked for the exam.
+CREATE TABLE IF NOT EXISTS exam_questions (
+    exam_id     TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    idx         INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (exam_id, question_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- Batches
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS batches (
+    id          TEXT PRIMARY KEY,
+    description TEXT NOT NULL DEFAULT '',
+    partner_id  TEXT REFERENCES partners(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS batch_users (
+    batch_id   TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (batch_id, user_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- Schedules
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS schedules (
+    id                      TEXT PRIMARY KEY,
+    exam_id                 TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    short_uuid              TEXT NOT NULL UNIQUE,
+    badge                   TEXT NOT NULL DEFAULT 'Exam',
+    start_date_time         TIMESTAMPTZ NOT NULL,
+    schedule_type           TEXT NOT NULL DEFAULT 'Fixed' CHECK (schedule_type IN ('Fixed', 'Flexible')),
+    schedule_expire_in_days INT NOT NULL DEFAULT 7,
+    auto_assign_batch_users BOOLEAN NOT NULL DEFAULT FALSE,
+    created_by              BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_schedules_exam ON schedules (exam_id);
+CREATE INDEX IF NOT EXISTS idx_schedules_start ON schedules (start_date_time);
+
+CREATE TABLE IF NOT EXISTS schedule_examiners (
+    schedule_id  TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    user_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    can_proctor  BOOLEAN NOT NULL DEFAULT TRUE,
+    can_evaluate BOOLEAN NOT NULL DEFAULT TRUE,
+    PRIMARY KEY (schedule_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS schedule_batches (
+    schedule_id TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    batch_id    TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    PRIMARY KEY (schedule_id, batch_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- Submissions
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS submissions (
+    id                     TEXT PRIMARY KEY,
+    schedule_id            TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    exam_id                TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    candidate_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    short_uuid             TEXT NOT NULL UNIQUE,
+    status                 TEXT NOT NULL DEFAULT 'Registered'
+                           CHECK (status IN ('Registered', 'Registration Cancelled', 'Started', 'Submitted', 'Terminated', 'Not Attempted')),
+    exam_started_time      TIMESTAMPTZ,
+    exam_submitted_time    TIMESTAMPTZ,
+    additional_time_given  INT NOT NULL DEFAULT 0,
+    total_marks            DOUBLE PRECISION NOT NULL DEFAULT 0,
+    result_status          TEXT NOT NULL DEFAULT 'NA' CHECK (result_status IN ('NA', 'Passed', 'Failed')),
+    evaluation_status      TEXT NOT NULL DEFAULT 'NA' CHECK (evaluation_status IN ('NA', 'Pending', 'Finished')),
+    assigned_proctor_id    BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    assigned_evaluator_id  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    batch_id               TEXT REFERENCES batches(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    warning_count          INT NOT NULL DEFAULT 0,
+    face_count_changes     INT NOT NULL DEFAULT 0,
+    total_away_time        DOUBLE PRECISION NOT NULL DEFAULT 0,
+    total_distracted_time  DOUBLE PRECISION NOT NULL DEFAULT 0,
+    attention_score        INT NOT NULL DEFAULT 0,
+    created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_submissions_schedule ON submissions (schedule_id, status);
+CREATE INDEX IF NOT EXISTS idx_submissions_candidate ON submissions (candidate_id, status);
+CREATE INDEX IF NOT EXISTS idx_submissions_exam ON submissions (exam_id);
+CREATE INDEX IF NOT EXISTS idx_submissions_proctor ON submissions (assigned_proctor_id);
+CREATE INDEX IF NOT EXISTS idx_submissions_evaluator ON submissions (assigned_evaluator_id);
+-- One active submission per candidate per schedule. A terminated or submitted
+-- attempt does not block a new registration.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_submissions_active ON submissions (candidate_id, schedule_id)
+    WHERE status NOT IN ('Terminated', 'Submitted');
+
+CREATE TABLE IF NOT EXISTS answers (
+    id                 BIGSERIAL PRIMARY KEY,
+    submission_id      TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+    question_id        TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    seq_no             INT NOT NULL,
+    marked_for_later   BOOLEAN NOT NULL DEFAULT FALSE,
+    answer             TEXT NOT NULL DEFAULT '',
+    is_correct         BOOLEAN NOT NULL DEFAULT FALSE,
+    evaluation_status  TEXT NOT NULL DEFAULT 'Not Attempted'
+                       CHECK (evaluation_status IN ('Not Attempted', 'Pending', 'Auto', 'Done')),
+    evaluator_id       BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    evaluator_response TEXT NOT NULL DEFAULT '',
+    mark               DOUBLE PRECISION NOT NULL DEFAULT 0,
+    updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (submission_id, seq_no)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id              BIGSERIAL PRIMARY KEY,
+    submission_id   TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+    sender          TEXT NOT NULL CHECK (sender IN ('Candidate', 'Proctor', 'System')),
+    from_user_id    BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    message         TEXT NOT NULL,
+    type_of_message TEXT NOT NULL DEFAULT 'General' CHECK (type_of_message IN ('General', 'Warning', 'Critical')),
+    warning_type    TEXT NOT NULL DEFAULT 'other'
+                    CHECK (warning_type IN ('tabchange', 'monitorchange', 'nowebcam', 'noface', 'nofacetimeout',
+                                            'nowebcamtimeout', 'fullscreenexit', 'other')),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_messages_submission ON messages (submission_id, warning_type);
+CREATE INDEX IF NOT EXISTS idx_messages_created ON messages (submission_id, created_at);
+
+-- Gaze samples posted by the exam page (replaces the retina_location_log JSON blob).
+CREATE TABLE IF NOT EXISTS gaze_samples (
+    id            BIGSERIAL PRIMARY KEY,
+    submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+    samples       JSONB NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_gaze_submission ON gaze_samples (submission_id, id);
+
+-- ---------------------------------------------------------------------------
+-- Certificates
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS certificates (
+    id                      TEXT PRIMARY KEY,
+    exam_id                 TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    schedule_id             TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    submission_id           TEXT NOT NULL UNIQUE REFERENCES submissions(id) ON DELETE CASCADE,
+    candidate_id            BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    candidate_name          TEXT NOT NULL DEFAULT '',
+    issue_date              DATE NOT NULL,
+    expiry_date             DATE,
+    certificate_template_id TEXT REFERENCES certificate_templates(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    saved_params            JSONB NOT NULL DEFAULT '{}',
+    email_sent_at           TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_certificates_candidate ON certificates (candidate_id);
+
+CREATE TABLE IF NOT EXISTS certificate_verifications (
+    id                BIGSERIAL PRIMARY KEY,
+    certificate_id    TEXT NOT NULL,
+    verified_by_id    BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    result            TEXT NOT NULL CHECK (result IN ('Valid', 'Expired', 'Not Found')),
+    ip_address        TEXT NOT NULL DEFAULT '',
+    candidate_name    TEXT NOT NULL DEFAULT '',
+    exam_title        TEXT NOT NULL DEFAULT '',
+    issue_date        DATE,
+    expiry_date       DATE,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ---------------------------------------------------------------------------
+-- Payments (Razorpay)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS payments (
+    id                  TEXT PRIMARY KEY,
+    candidate_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    schedule_id         TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    exam_id             TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    submission_id       TEXT REFERENCES submissions(id) ON DELETE SET NULL,
+    razorpay_order_id   TEXT NOT NULL UNIQUE,
+    razorpay_payment_id TEXT NOT NULL DEFAULT '',
+    razorpay_signature  TEXT NOT NULL DEFAULT '',
+    amount              NUMERIC(12, 2) NOT NULL,
+    currency            TEXT NOT NULL DEFAULT 'INR',
+    status              TEXT NOT NULL DEFAULT 'Created' CHECK (status IN ('Created', 'Paid', 'Failed')),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ---------------------------------------------------------------------------
+-- Quick quiz
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS quizzes (
+    id                        TEXT PRIMARY KEY,
+    title                     TEXT NOT NULL,
+    partner_id                TEXT REFERENCES partners(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    short_uuid                TEXT NOT NULL UNIQUE,
+    quiz_mode                 TEXT NOT NULL DEFAULT 'Simple' CHECK (quiz_mode IN ('Kahoot', 'Simple')),
+    status                    TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Published', 'Archived')),
+    access_type               TEXT NOT NULL DEFAULT 'PIN' CHECK (access_type IN ('Auth', 'PIN')),
+    pin_code                  TEXT NOT NULL DEFAULT '',
+    image                     TEXT NOT NULL DEFAULT '',
+    timer_enabled             BOOLEAN NOT NULL DEFAULT FALSE,
+    timer_seconds             INT NOT NULL DEFAULT 30,
+    theme                     TEXT NOT NULL DEFAULT 'Default' CHECK (theme IN ('Default', 'Fun Neon', 'Dark Mode', 'Pastel')),
+    marks_per_question        INT NOT NULL DEFAULT 1,
+    randomize_questions       BOOLEAN NOT NULL DEFAULT FALSE,
+    show_correct_after_answer BOOLEAN NOT NULL DEFAULT TRUE,
+    allow_multiple_attempts   BOOLEAN NOT NULL DEFAULT FALSE,
+    show_leaderboard          BOOLEAN NOT NULL DEFAULT FALSE,
+    description               TEXT NOT NULL DEFAULT '',
+    total_questions           INT NOT NULL DEFAULT 0,
+    created_by                BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS quiz_questions (
+    id             BIGSERIAL PRIMARY KEY,
+    quiz_id        TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    idx            INT NOT NULL,
+    question       TEXT NOT NULL,
+    question_image TEXT NOT NULL DEFAULT '',
+    option_1       TEXT NOT NULL,
+    option_2       TEXT NOT NULL,
+    option_3       TEXT NOT NULL DEFAULT '',
+    option_4       TEXT NOT NULL DEFAULT '',
+    is_correct_1   BOOLEAN NOT NULL DEFAULT FALSE,
+    is_correct_2   BOOLEAN NOT NULL DEFAULT FALSE,
+    is_correct_3   BOOLEAN NOT NULL DEFAULT FALSE,
+    is_correct_4   BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE (quiz_id, idx)
+);
+
+CREATE TABLE IF NOT EXISTS quiz_submissions (
+    id                 BIGSERIAL PRIMARY KEY,
+    quiz_id            TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    short_uuid         TEXT NOT NULL UNIQUE,
+    -- SHA-256 of the participant token handed out at join time.
+    token_hash         TEXT NOT NULL DEFAULT '',
+    quiz_mode          TEXT NOT NULL DEFAULT 'Simple',
+    status             TEXT NOT NULL DEFAULT 'Waiting'
+                       CHECK (status IN ('Waiting', 'In Progress', 'Completed', 'Abandoned')),
+    archived           BOOLEAN NOT NULL DEFAULT FALSE,
+    participant_name   TEXT NOT NULL DEFAULT '',
+    participant_email  TEXT NOT NULL DEFAULT '',
+    user_id            BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    score              INT NOT NULL DEFAULT 0,
+    total_points       INT NOT NULL DEFAULT 0,
+    correct_count      INT NOT NULL DEFAULT 0,
+    total_questions    INT NOT NULL DEFAULT 0,
+    started_at         TIMESTAMPTZ,
+    completed_at       TIMESTAMPTZ,
+    time_taken_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_quiz_submissions_quiz ON quiz_submissions (quiz_id, archived, status);
+
+CREATE TABLE IF NOT EXISTS quiz_answers (
+    submission_id   BIGINT NOT NULL REFERENCES quiz_submissions(id) ON DELETE CASCADE,
+    question_idx    INT NOT NULL,
+    selected_option INT NOT NULL DEFAULT 0,
+    is_correct      BOOLEAN NOT NULL DEFAULT FALSE,
+    points_earned   INT NOT NULL DEFAULT 0,
+    time_taken_ms   INT NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (submission_id, question_idx)
+);
+
+-- ---------------------------------------------------------------------------
+-- Settings, email, uploads, drafts
+-- ---------------------------------------------------------------------------
+-- Non-secret settings only. Credentials live in the config file / environment.
+CREATE TABLE IF NOT EXISTS settings (
+    key        TEXT PRIMARY KEY,
+    value      JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS email_templates (
+    id         TEXT PRIMARY KEY,
+    subject    TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS email_outbox (
+    id         BIGSERIAL PRIMARY KEY,
+    recipient  TEXT NOT NULL,
+    subject    TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Sent', 'Failed')),
+    attempts   INT NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    sent_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_outbox_pending ON email_outbox (id) WHERE status = 'Pending';
+
+CREATE TABLE IF NOT EXISTS uploads (
+    id           BIGSERIAL PRIMARY KEY,
+    filename     TEXT NOT NULL UNIQUE,
+    content_type TEXT NOT NULL,
+    size_bytes   BIGINT NOT NULL,
+    provider     TEXT NOT NULL,
+    created_by   BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Per-user studio draft state (replaces the Redis exam_studio_state key).
+CREATE TABLE IF NOT EXISTS studio_drafts (
+    user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL,
+    state      JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, kind)
+);

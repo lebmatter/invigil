@@ -1,0 +1,106 @@
+package cache
+
+import (
+	"testing"
+	"time"
+)
+
+type clock struct{ t time.Time }
+
+func (c *clock) now() time.Time          { return c.t }
+func (c *clock) advance(d time.Duration) { c.t = c.t.Add(d) }
+
+func TestCacheSetGetExpire(t *testing.T) {
+	ck := &clock{t: time.Unix(1000, 0)}
+	c := New(ck.now)
+
+	if _, ok := c.Get("a"); ok {
+		t.Fatal("empty cache returned a value")
+	}
+	c.Set("a", 42, 10*time.Second)
+	if v, ok := c.Get("a"); !ok || v.(int) != 42 {
+		t.Fatalf("got %v %v, want 42 true", v, ok)
+	}
+	ck.advance(9 * time.Second)
+	if _, ok := c.Get("a"); !ok {
+		t.Fatal("value expired early")
+	}
+	ck.advance(time.Second)
+	if _, ok := c.Get("a"); ok {
+		t.Fatal("value did not expire at its TTL")
+	}
+	if c.Len() != 0 {
+		t.Fatalf("expired entry not removed on Get, len=%d", c.Len())
+	}
+}
+
+func TestCacheDeleteAndPrune(t *testing.T) {
+	ck := &clock{t: time.Unix(1000, 0)}
+	c := New(ck.now)
+	c.Set("short", 1, time.Second)
+	c.Set("long", 2, time.Hour)
+	c.Set("gone", 3, time.Hour)
+	c.Delete("gone")
+	if _, ok := c.Get("gone"); ok {
+		t.Fatal("deleted key still present")
+	}
+	ck.advance(2 * time.Second)
+	if n := c.Prune(); n != 1 {
+		t.Fatalf("pruned %d, want 1", n)
+	}
+	if c.Len() != 1 {
+		t.Fatalf("len=%d, want 1", c.Len())
+	}
+}
+
+func TestCacheDefaultClock(t *testing.T) {
+	c := New(nil)
+	c.Set("k", "v", time.Minute)
+	if v, ok := c.Get("k"); !ok || v.(string) != "v" {
+		t.Fatal("default clock cache failed")
+	}
+}
+
+func TestLimiter(t *testing.T) {
+	ck := &clock{t: time.Unix(1000, 0)}
+	l := NewLimiter(ck.now)
+
+	for i := 0; i < 3; i++ {
+		if !l.Allow("k", 3, time.Minute) {
+			t.Fatalf("event %d rejected within limit", i+1)
+		}
+	}
+	if l.Allow("k", 3, time.Minute) {
+		t.Fatal("4th event allowed over a limit of 3")
+	}
+	if !l.Allow("other", 3, time.Minute) {
+		t.Fatal("a different key shared the window")
+	}
+	ck.advance(time.Minute)
+	if !l.Allow("k", 3, time.Minute) {
+		t.Fatal("window did not reset after the period")
+	}
+	l.Reset("k")
+	for i := 0; i < 3; i++ {
+		if !l.Allow("k", 3, time.Minute) {
+			t.Fatal("reset did not clear the window")
+		}
+	}
+	if l.Allow("zero", 0, time.Minute) {
+		t.Fatal("a limit of zero allowed an event")
+	}
+}
+
+func TestLimiterPrune(t *testing.T) {
+	ck := &clock{t: time.Unix(1000, 0)}
+	l := NewLimiter(ck.now)
+	l.Allow("old", 1, time.Minute)
+	ck.advance(10 * time.Minute)
+	l.Allow("new", 1, time.Minute)
+	if n := l.Prune(5 * time.Minute); n != 1 {
+		t.Fatalf("pruned %d, want 1", n)
+	}
+	if NewLimiter(nil) == nil {
+		t.Fatal("nil limiter")
+	}
+}
