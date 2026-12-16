@@ -1,0 +1,10 @@
+.git
+.github
+.env
+config.toml
+/invigil
+/uploads
+/dist
+coverage.out
+*.test
+loadtest/candidates.csv

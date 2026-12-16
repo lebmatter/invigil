@@ -5,3 +5,4 @@
 coverage.out
 *.test
 .env
+loadtest/candidates.csv

@@ -118,7 +118,10 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 ## Phase 8: Hardening and release
 
-- [ ] Coverage gate green (80% on `internal/core`, `internal/auth`)
-- [ ] Load test retargeted
-- [ ] Dockerfile
-- [ ] README and deployment notes
+- [x] Coverage gate green (80% on `internal/core`, `internal/auth`)
+- [x] Load test retargeted: `loadtest/` rewritten as a Go tool (`seed`, `run`), tried locally with 40 candidates
+- [x] Dockerfile (scratch image, unprivileged user; built and started locally)
+- [x] Deployment notes (`docs/deployment.md`) and overview (`docs/overview.md`)
+- [x] Login limit counts failed attempts only; `X-Forwarded-For` believed only from `app.trusted_proxies`
+- [ ] Root `README.md` (the empty file there is not mine; `docs/overview.md` is written to go in it)
+- [ ] `--upgrade` with versioned migrations (planned; not needed until a release changes existing tables)
