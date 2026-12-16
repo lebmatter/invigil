@@ -443,6 +443,17 @@ INSERT INTO submissions (id, schedule_id, exam_id, candidate_id, short_uuid, sta
                          assigned_proctor_id, assigned_evaluator_id)
 VALUES ($1, $2, $3, $4, $5, 'Registered', $6, $7, $8);
 
+-- name: query-public-schedules
+-- Schedules of public exams that have not closed at $1, earliest first.
+SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.certificate_template_id, e.evaluation_required,
+       0 AS candidate_count
+FROM schedules s JOIN exams e ON e.id = s.exam_id
+WHERE e.is_public
+  AND s.start_date_time + make_interval(
+        days => CASE WHEN s.schedule_type = 'Flexible' THEN s.schedule_expire_in_days ELSE 0 END,
+        mins => e.duration) >= $1
+ORDER BY s.start_date_time, s.id;
+
 -- name: get-candidate-registrations
 -- A candidate's submissions for a schedule, newest first.
 SELECT id, status FROM submissions WHERE schedule_id = $1 AND candidate_id = $2 ORDER BY created_at DESC, id;

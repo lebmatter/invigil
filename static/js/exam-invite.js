@@ -1,34 +1,23 @@
-function acceptInvitation(scheduleName) {
+// Invitation page: accept the invite behind the button's code.
+$(function () {
   var $btn = $("#accept-invite");
-  $btn
-    .prop("disabled", true)
-    .html('<i data-feather="refresh-cw"></i>Processing...');
+  var label = $btn.html();
 
-  frappe.call({
-    method: "exampro.www.exam.invite.accept_invitation",
-    args: {
-      schedule_name: scheduleName,
-    },
-    callback: function (r) {
-      if (r.message && r.message.success) {
-        frappe.show_alert({
-          message: r.message.message,
-          indicator: "green",
-        });
+  $btn.on("click", function () {
+    $btn.prop("disabled", true).text("Processing...");
+
+    frappe.call({
+      method: "schedule.accept_invitation",
+      args: { invite_code: $btn.data("invite-code") },
+      callback: function (r) {
+        frappe.show_alert({ message: r.message.message, indicator: "green" });
         setTimeout(function () {
-          window.location.href = "/dashboard?tab=completed";
+          window.location.href = "/dashboard?tab=upcoming";
         }, 1500);
-      } else {
-        $btn
-          .prop("disabled", false)
-          .html('<i data-feather="check-circle"></i>Accept Invitation');
-        frappe.show_alert({
-          message: r.message
-            ? r.message.message
-            : "Something went wrong. Please try again.",
-          indicator: "red",
-        });
-      }
-    },
+      },
+      error: function () {
+        $btn.prop("disabled", false).html(label);
+      },
+    });
   });
-}
+});

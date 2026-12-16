@@ -46,10 +46,6 @@ func (a *App) pageProfile(c echo.Context) error {
 	})
 }
 
-func (a *App) pageDashboard(c echo.Context) error {
-	return a.render(c, http.StatusOK, "dashboard", nil)
-}
-
 func (a *App) oidcCallback(c echo.Context) error {
 	next, err := a.auth.OIDCCallback(c)
 	if err != nil {

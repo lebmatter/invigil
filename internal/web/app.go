@@ -130,8 +130,6 @@ func (a *App) routes(g *echo.Group) {
 	g.POST("/api/auth/update_profile", a.apiUpdateProfile, login)
 	g.POST("/api/auth/change_password", a.apiChangePassword, login)
 
-	g.GET("/dashboard", a.pageDashboard, login)
-
 	a.studioRoutes(g)
 	a.submissionRoutes(g)
 	a.examRoutes(g)

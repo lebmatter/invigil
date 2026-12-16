@@ -23,7 +23,12 @@ var funcs = template.FuncMap{
 	// already encodes values as JSON; the name just documents the intent.
 	"json": func(v any) any { return v },
 	// safe marks trusted, already-sanitised HTML.
-	"safe":  func(s string) template.HTML { return template.HTML(s) },
+	"safe": func(s string) template.HTML { return template.HTML(s) },
+	// card bundles an open exam with whether the viewer is logged in, for
+	// the open_exam_card partial.
+	"card": func(exam any, loggedIn bool) map[string]any {
+		return map[string]any{"Exam": exam, "LoggedIn": loggedIn}
+	},
 	"lower": strings.ToLower,
 	"upper": strings.ToUpper,
 	"add":   func(a, b int) int { return a + b },

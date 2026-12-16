@@ -66,8 +66,9 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Pages: `/exam`, `/exam/:submission` (result, show-result policy); `/my-exams` redirects
 - [x] Image fields accept only uploaded files; option text and explanations sanitised
 - [ ] Certificate link on the result page (with phase 6)
-- [ ] Pages: `/exam/invite/:code`, `/exams/register/:id`, `/open-exams`
-- [ ] `/dashboard` candidate cards and completed exams
+- [x] Pages: `/exam/invite/:code`, `/exams/register/:id`, `/open-exams`; `schedule.accept_invitation`, `payment.register_for_free`
+- [x] `/dashboard` candidate cards and completed exams
+- [ ] Dashboard: certificate and leaderboard links need their pages (phase 6)
 
 ## Phase 4: Proctor and evaluate
 
@@ -98,7 +99,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [ ] Notification emails (exam assignment, certificate)
 - [ ] Leaderboard
 - [ ] API group `analytics`; page `/exam-analytics`
-- [ ] Razorpay: order, verify, free registration
+- [ ] Razorpay: order, verify (free registration done in phase 3; the register page hides Pay until `PayEnabled`)
 
 ## Phase 7: Quick Quiz and partner pages
 

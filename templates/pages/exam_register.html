@@ -1,0 +1,121 @@
+{{ define "title" }}Register{{ if .Data.Offer.Valid }} — {{ .Data.Offer.Exam.Title }}{{ end }} - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/dashboard.css" />
+<link rel="stylesheet" href="/static/css/exam-result.css" />
+<link rel="stylesheet" href="/static/css/exam-invite.css" />
+<link rel="stylesheet" href="/static/css/public-exams.css" />
+{{ end }}
+
+{{ define "content" }}
+{{ $o := .Data.Offer }}
+<div class="container dashboard-page">
+  {{ if $o.Valid }}
+  {{ $s := $o.Schedule }}
+  <div class="result-card result-scorecard invite-card register-card">
+    <div class="result-card-title">
+      <i data-feather="clipboard"></i>Exam Registration
+    </div>
+    <div class="result-card-subtitle">{{ $o.Exam.Title }}</div>
+
+    <div class="result-meta">
+      <div class="meta-row">
+        <span class="meta-label">Exam</span>
+        <span class="meta-value">{{ $o.Exam.Title }}</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Duration</span>
+        <span class="meta-value">{{ $s.Duration }} min</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Schedule</span>
+        <span class="meta-value">{{ .Data.Start }}</span>
+      </div>
+      {{ if eq $s.ScheduleType "Flexible" }}
+      <div class="meta-row">
+        <span class="meta-label">Type</span>
+        <span class="meta-value">
+          <span class="schedule-pill schedule-flexible">Flexible</span>
+          — {{ $s.ScheduleExpireInDays }} days
+        </span>
+      </div>
+      {{ end }}
+      <div class="meta-row">
+        <span class="meta-label">Status</span>
+        <span class="meta-value">
+          <span class="status-pill {{ if eq $o.Status "Ongoing" }}status-passed{{ else }}status-pending{{ end }}">{{ $o.Status }}</span>
+        </span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Price</span>
+        <span class="meta-value">
+          {{ if .Data.Paid }}
+          <span class="price-display">₹{{ printf "%.0f" $o.Exam.Price }}</span>
+          {{ else }}
+          <span class="price-display free">Free</span>
+          {{ end }}
+        </span>
+      </div>
+    </div>
+
+    {{ if $o.Registered }}
+    <div class="result-message">
+      <p class="mb-0">You are already registered for this exam.</p>
+    </div>
+    <div class="result-actions register-actions">
+      <a href="/dashboard" class="btn btn-primary">
+        <i data-feather="arrow-left"></i>Dashboard
+      </a>
+      <a href="/open-exams" class="btn btn-outline-secondary">
+        <i data-feather="list"></i>Browse Exams
+      </a>
+    </div>
+    {{ else }}
+    {{ if and .Data.Paid (not .Data.PayEnabled) }}
+    <div class="result-message">
+      <p class="mb-0">Online payment is not available on this site yet. Please contact the organiser to register.</p>
+    </div>
+    {{ end }}
+    <div class="result-actions register-actions">
+      {{ if not .Data.Paid }}
+      <button id="register-btn" class="btn btn-primary" data-schedule-id="{{ $s.ShortUUID }}">
+        <i data-feather="check-circle"></i>Register
+      </button>
+      {{ else if .Data.PayEnabled }}
+      <button id="pay-btn" class="btn btn-primary" data-schedule-id="{{ $s.ShortUUID }}">
+        <i data-feather="credit-card"></i>Pay ₹{{ printf "%.0f" $o.Exam.Price }}
+      </button>
+      {{ end }}
+      <a href="/open-exams" class="btn btn-outline-secondary">
+        <i data-feather="arrow-left"></i>Back
+      </a>
+    </div>
+    {{ end }}
+  </div>
+
+  {{ else }}
+  <div class="result-card result-terminated register-card">
+    <div class="result-card-title">
+      <i data-feather="alert-triangle"></i>Registration Unavailable
+    </div>
+    <div class="result-hero">
+      <div class="hero-icon hero-icon-failed">
+        <i data-feather="alert-triangle"></i>
+      </div>
+    </div>
+    <div class="result-message">
+      <p class="mb-0">{{ $o.Message }}</p>
+    </div>
+    <div class="result-actions register-actions">
+      <a href="/open-exams" class="btn btn-primary">
+        <i data-feather="arrow-left"></i>Browse Exams
+      </a>
+    </div>
+  </div>
+  {{ end }}
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script type="text/javascript" src="/static/js/public-exams.js"></script>
+{{ end }}

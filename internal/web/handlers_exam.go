@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/labstack/echo/v4"
 
@@ -42,11 +43,127 @@ var dashboardActions = []alertAction{
 
 func (a *App) examRoutes(g *echo.Group) {
 	login := auth.RequireLogin
+	g.GET("/dashboard", a.pageDashboard, login)
 	g.GET("/exam", a.pageExam, login)
 	g.GET("/exam/:submission", a.pageExamResult, login)
+	g.GET("/exam/invite/:code", a.pageInvite, login)
+	g.GET("/exams/register/:code", a.pageRegister, login)
+	g.GET("/open-exams", a.pageOpenExams)
+	g.GET("/exams", func(c echo.Context) error { return c.Redirect(http.StatusFound, "/open-exams") })
 	g.GET("/my-exams", func(c echo.Context) error {
 		return c.Redirect(http.StatusFound, "/dashboard?tab=completed")
 	})
+
+	g.POST("/api/schedule/accept_invitation", a.apiAcceptInvitation, login)
+	g.POST("/api/payment/register_for_free", a.apiRegisterFree, login)
+}
+
+type dashboardPage struct {
+	Dash       *core.Dashboard
+	Open       []core.OpenExam
+	Tab        string
+	Subheading string
+}
+
+// pageDashboard is everyone's landing page: exams open for registration,
+// and the user's own live, upcoming and finished exams.
+func (a *App) pageDashboard(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	page, _ := strconv.Atoi(c.QueryParam("completed_page"))
+	dash, err := a.core.CandidateDashboard(auth.User(c), page)
+	if err != nil {
+		return err
+	}
+	open, err := a.core.OpenExams()
+	if err != nil {
+		return err
+	}
+	tab := c.QueryParam("tab")
+	if tab != "upcoming" && tab != "completed" {
+		tab = "live"
+	}
+	return a.render(c, http.StatusOK, "dashboard", dashboardPage{
+		Dash: dash, Open: open, Tab: tab, Subheading: "Your live and upcoming exams.",
+	})
+}
+
+type offerPage struct {
+	Offer *core.Offer
+	Start string
+	Paid  bool
+	// PayEnabled is true when the site can take payments online.
+	PayEnabled bool
+}
+
+func newOfferPage(o *core.Offer) offerPage {
+	p := offerPage{Offer: o}
+	if o.Valid {
+		p.Start = o.Schedule.StartDateTime.Local().Format("02 Jan 2006, 03:04 PM")
+		p.Paid = o.Exam.EnablePayment && o.Exam.Price > 0
+	}
+	return p
+}
+
+// pageInvite is where an invite link lands. Whoever holds the link may
+// join the schedule.
+func (a *App) pageInvite(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	o, err := a.core.Invitation(auth.User(c), c.Param("code"))
+	if err != nil {
+		return err
+	}
+	return a.render(c, http.StatusOK, "exam_invite", newOfferPage(o))
+}
+
+// pageRegister is the registration page of one schedule of a public exam.
+func (a *App) pageRegister(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	o, err := a.core.Registration(auth.User(c), c.Param("code"))
+	if err != nil {
+		return err
+	}
+	return a.render(c, http.StatusOK, "exam_register", newOfferPage(o))
+}
+
+// pageOpenExams lists public exams; it needs no login.
+func (a *App) pageOpenExams(c echo.Context) error {
+	open, err := a.core.OpenExams()
+	if err != nil {
+		return err
+	}
+	return a.render(c, http.StatusOK, "open_exams", map[string]any{"Exams": open, "LoggedIn": auth.User(c) != nil})
+}
+
+func (a *App) apiAcceptInvitation(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	added, err := a.core.AcceptInvitation(auth.User(c), in.str("invite_code"))
+	if err != nil {
+		return err
+	}
+	msg := "Invitation accepted successfully."
+	if !added {
+		msg = "You have already accepted this invitation."
+	}
+	return ok(c, map[string]any{"success": true, "message": msg})
+}
+
+func (a *App) apiRegisterFree(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	added, err := a.core.RegisterFree(auth.User(c), in.str("schedule_id"))
+	if err != nil {
+		return err
+	}
+	msg := "Registration complete."
+	if !added {
+		msg = "You are already registered for this exam."
+	}
+	return ok(c, map[string]any{"success": true, "message": msg})
 }
 
 // pageExam is where a candidate takes their exam: the one under way, or

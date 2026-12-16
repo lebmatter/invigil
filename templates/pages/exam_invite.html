@@ -1,0 +1,114 @@
+{{ define "title" }}Exam Invitation - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/dashboard.css" />
+<link rel="stylesheet" href="/static/css/exam-result.css" />
+<link rel="stylesheet" href="/static/css/exam-invite.css" />
+{{ end }}
+
+{{ define "content" }}
+{{ $o := .Data.Offer }}
+<div class="container dashboard-page">
+
+  {{ if $o.Valid }}
+  {{ $s := $o.Schedule }}
+  <div class="result-card result-scorecard invite-card">
+    <div class="result-card-title">
+      <i data-feather="mail"></i>Exam Invitation
+    </div>
+    <div class="result-card-subtitle">You are invited to take an exam.</div>
+
+    <div class="result-meta">
+      <div class="meta-row">
+        <span class="meta-label">Exam</span>
+        <span class="meta-value">{{ $o.Exam.Title }}</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Duration</span>
+        <span class="meta-value">{{ $s.Duration }} min</span>
+      </div>
+      {{ if eq $s.ScheduleType "Fixed" }}
+      <div class="meta-row">
+        <span class="meta-label">Start Time</span>
+        <span class="meta-value">{{ .Data.Start }}</span>
+      </div>
+      {{ else }}
+      <div class="meta-row">
+        <span class="meta-label">Available From</span>
+        <span class="meta-value">{{ .Data.Start }}</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Available For</span>
+        <span class="meta-value">{{ $s.ScheduleExpireInDays }} days</span>
+      </div>
+      {{ end }}
+      <div class="meta-row">
+        <span class="meta-label">Schedule Status</span>
+        <span class="meta-value">
+          <span class="status-pill {{ if eq $o.Status "Ongoing" }}status-passed{{ else }}status-pending{{ end }}">{{ $o.Status }}</span>
+        </span>
+      </div>
+    </div>
+
+    {{ if $o.Registered }}
+    <div class="result-message">
+      <p class="mb-0">You have already accepted this invitation.</p>
+    </div>
+    <div class="result-actions">
+      <a href="/dashboard" class="btn btn-primary">
+        <i data-feather="arrow-left"></i>Dashboard
+      </a>
+      <a href="/dashboard?tab=completed" class="btn btn-outline-secondary">
+        <i data-feather="clipboard"></i>My Exams
+      </a>
+    </div>
+    {{ else if .Data.Paid }}
+    <div class="result-message">
+      <p class="mb-0">This exam requires payment to register.</p>
+    </div>
+    <div class="result-actions">
+      {{ if $o.Exam.IsPublic }}
+      <a href="/exams/register/{{ $s.ShortUUID }}" class="btn btn-primary">
+        <i data-feather="credit-card"></i>Register
+      </a>
+      {{ end }}
+      <a href="/dashboard" class="btn btn-outline-secondary">
+        <i data-feather="arrow-left"></i>Dashboard
+      </a>
+    </div>
+    {{ else }}
+    <div class="result-actions">
+      <button id="accept-invite" class="btn btn-primary" data-invite-code="{{ $s.ShortUUID }}">
+        <i data-feather="check-circle"></i>Accept Invitation
+      </button>
+    </div>
+    {{ end }}
+  </div>
+
+  {{ else }}
+  <div class="result-card result-terminated">
+    <div class="result-card-title">
+      <i data-feather="alert-triangle"></i>Invalid Invitation
+    </div>
+    <div class="result-hero">
+      <div class="hero-icon hero-icon-failed">
+        <i data-feather="alert-triangle"></i>
+      </div>
+      <span class="status-pill status-failed">Invalid</span>
+    </div>
+    <div class="result-message">
+      <p class="mb-0">{{ $o.Message }}</p>
+    </div>
+    <div class="result-actions">
+      <a href="/dashboard" class="btn btn-primary">
+        <i data-feather="arrow-left"></i>Dashboard
+      </a>
+    </div>
+  </div>
+  {{ end }}
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script type="text/javascript" src="/static/js/exam-invite.js"></script>
+{{ end }}
