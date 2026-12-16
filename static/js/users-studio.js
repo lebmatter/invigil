@@ -70,7 +70,7 @@ function usersStudioApp() {
     loadBatches() {
       var self = this;
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.get_batches_with_counts",
+        method: "studio.get_batches_with_counts",
         callback: function(r) {
           self.batches = r.message || [];
           self.replaceIcons();
@@ -91,7 +91,7 @@ function usersStudioApp() {
       var self = this;
       self.loadingUsers = true;
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.get_batch_users",
+        method: "studio.get_batch_users",
         args: { batch_name: batchName },
         callback: function(r) {
           self.batchUsers = r.message || [];
@@ -116,7 +116,7 @@ function usersStudioApp() {
       if (!self.batchForm.batch_name.trim()) return;
       self.creatingBatch = true;
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.create_batch",
+        method: "studio.create_batch",
         args: {
           batch_name: self.batchForm.batch_name.trim(),
           description: self.batchForm.description.trim(),
@@ -143,7 +143,7 @@ function usersStudioApp() {
         return;
       }
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.search_users",
+        method: "studio.search_users",
         args: { query: self.searchQuery },
         callback: function(r) {
           self.searchResults = r.message || [];
@@ -166,7 +166,7 @@ function usersStudioApp() {
       if (self.selectedEmails.length === 0 || !self.selectedBatch) return;
       self.addingUsers = true;
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.add_users_to_batch",
+        method: "studio.add_users_to_batch",
         args: {
           batch_name: self.selectedBatch.name,
           emails: self.selectedEmails.join(","),
@@ -216,7 +216,7 @@ function usersStudioApp() {
 
       self.addingUsers = true;
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.add_users_to_batch",
+        method: "studio.add_users_to_batch",
         args: {
           batch_name: self.selectedBatch.name,
           emails: emails,
@@ -248,7 +248,7 @@ function usersStudioApp() {
       if (!self.newUserForm.email || !self.newUserForm.first_name || !self.selectedBatch) return;
       self.creatingUser = true;
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.create_users_and_add_to_batch",
+        method: "studio.create_users_and_add_to_batch",
         args: {
           batch_name: self.selectedBatch.name,
           users_data: JSON.stringify([{
@@ -283,7 +283,7 @@ function usersStudioApp() {
       var self = this;
       self.removingUser = user.candidate;
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.remove_user_from_batch",
+        method: "studio.remove_user_from_batch",
         args: {
           batch_name: self.selectedBatch.name,
           email: user.candidate,
@@ -391,7 +391,7 @@ function usersStudioApp() {
       if (self.csvParsed.length === 0 || !self.selectedBatch) return;
       self.importingCsv = true;
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.create_users_and_add_to_batch",
+        method: "studio.create_users_and_add_to_batch",
         args: {
           batch_name: self.selectedBatch.name,
           users_data: JSON.stringify(self.csvParsed),

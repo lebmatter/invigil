@@ -97,10 +97,10 @@ func (c *Core) DeleteCategory(sc Scope, id string) error {
 
 // QuestionOption is one choice in the studio's question payload.
 type QuestionOption struct {
-	Text        string `json:"text"`
-	IsCorrect   bool   `json:"is_correct"`
-	Explanation string `json:"explanation"`
-	Image       string `json:"image"`
+	Text        string   `json:"text"`
+	IsCorrect   FlexBool `json:"is_correct"`
+	Explanation string   `json:"explanation"`
+	Image       string   `json:"image"`
 }
 
 // QuestionInput is the studio's question payload. Pointer fields are
@@ -109,7 +109,7 @@ type QuestionInput struct {
 	Question         *string          `json:"question"`
 	Category         string           `json:"category"`
 	Type             string           `json:"type"`
-	Mark             *int             `json:"mark"`
+	Mark             *FlexInt         `json:"mark"`
 	Difficulty       *string          `json:"difficulty"`
 	Options          []QuestionOption `json:"options"`
 	PossibleAnswers  []string         `json:"possible_answers"`
@@ -148,7 +148,7 @@ func (in *QuestionInput) apply(q *models.Question) {
 		q.Question = SanitizeHTML(*in.Question)
 	}
 	if in.Mark != nil {
-		q.Mark = *in.Mark
+		q.Mark = int(*in.Mark)
 	}
 	if in.Difficulty != nil {
 		q.Difficulty = *in.Difficulty
@@ -179,7 +179,7 @@ func (in *QuestionInput) apply(q *models.Question) {
 			if i >= 4 {
 				break
 			}
-			text[i], correct[i] = strings.TrimSpace(o.Text), o.IsCorrect
+			text[i], correct[i] = strings.TrimSpace(o.Text), bool(o.IsCorrect)
 			expl[i], img[i] = strings.TrimSpace(o.Explanation), strings.TrimSpace(o.Image)
 		}
 		q.Option1, q.Option2, q.Option3, q.Option4 = text[0], text[1], text[2], text[3]

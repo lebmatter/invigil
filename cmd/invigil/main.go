@@ -16,10 +16,12 @@ import (
 	"github.com/knadh/stuffbin"
 	flag "github.com/spf13/pflag"
 
+	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/config"
 	"github.com/lebmatter/invigil/internal/core"
 	"github.com/lebmatter/invigil/internal/mailer"
+	"github.com/lebmatter/invigil/internal/media"
 	"github.com/lebmatter/invigil/internal/store"
 	"github.com/lebmatter/invigil/internal/web"
 	"github.com/lebmatter/invigil/models"
@@ -81,7 +83,11 @@ func main() {
 	if err != nil {
 		lo.Fatalf("%v (has the schema been installed? run with --install)", err)
 	}
-	co := core.New(db, q, core.Opt{RootURL: cfg.App.RootURL})
+	uploads, err := media.NewFS(cfg.Uploads.Path)
+	if err != nil {
+		lo.Fatal(err)
+	}
+	co := core.New(db, q, core.Opt{RootURL: cfg.App.RootURL, Uploads: uploads})
 
 	if *install {
 		if err := runInstall(co, cfg, *adminEmail, lo); err != nil {
@@ -118,10 +124,15 @@ func main() {
 	go mailer.Run(ctx, co, sender, 5*time.Second, lo)
 	go pruneSessions(ctx, au, lo)
 
+	aiClient, err := ai.New(cfg.AI)
+	if err != nil {
+		lo.Fatal(err)
+	}
 	app, err := web.New(co, au, fs, web.Config{
 		SiteName:      cfg.App.SiteName,
 		RootURL:       cfg.App.RootURL,
 		SecureCookies: cfg.Session.SecureCookies,
+		AI:            aiClient,
 	}, lo)
 	if err != nil {
 		lo.Fatalf("templates: %v", err)

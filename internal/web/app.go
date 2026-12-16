@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 
+	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
 	"github.com/lebmatter/invigil/models"
@@ -25,6 +26,8 @@ type Config struct {
 	RootURL  string
 	// SecureCookies marks cookies HTTPS-only.
 	SecureCookies bool
+	// AI generates content in the studio. Nil or keyless disables it.
+	AI *ai.Client
 }
 
 // App wires the HTTP handlers to the domain layer.
@@ -121,6 +124,8 @@ func (a *App) routes(g *echo.Group) {
 	g.POST("/api/auth/change_password", a.apiChangePassword, login)
 
 	g.GET("/dashboard", a.pageDashboard, login)
+
+	a.studioRoutes(g)
 }
 
 // ok writes a successful API response in the `{message: ...}` envelope the

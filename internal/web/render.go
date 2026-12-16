@@ -93,7 +93,14 @@ func newRenderer(fs stuffbin.FileSystem) (*renderer, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parsing base template: %w", err)
 		}
-		for _, f := range append(append([]string{}, partials...), p) {
+		// A page's own partials live in /templates/partials/<page>/ and are
+		// parsed only for that page, under their full path as the name.
+		own, err := fs.Glob("/templates/partials/" + name + "/*.html")
+		if err != nil {
+			return nil, err
+		}
+		files := append(append(append([]string{}, partials...), own...), p)
+		for _, f := range files {
 			b, err := fs.Read(f)
 			if err != nil {
 				return nil, err

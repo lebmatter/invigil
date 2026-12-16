@@ -42,6 +42,23 @@ from = "Invigil <noreply@example.com>"
 # none, starttls or tls
 tls = "starttls"
 
+[uploads]
+# Where images uploaded in the studio (question and exam images) are kept.
+provider = "filesystem"
+# Directory for the filesystem provider. Back it up with the database.
+path = "uploads"
+
+[ai]
+# AI generation in the studio (questions, help text, images) is off until an
+# API key is set. When it is on, the prompts and any reference file a studio
+# user provides are sent to this provider, so enable it only if that is
+# acceptable for your content. Set the key with INVIGIL_AI__API_KEY.
+api_key = ""
+base_url = "https://openrouter.ai/api/v1"
+# Used unless a model is chosen in Admin > Settings.
+text_model = ""
+image_model = ""
+
 [oidc]
 enabled = false
 provider_url = ""

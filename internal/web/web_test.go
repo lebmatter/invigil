@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
 	"github.com/lebmatter/invigil/internal/testutil"
@@ -42,6 +43,12 @@ type env struct {
 	core *core.Core
 	srv  *httptest.Server
 	logs *bytes.Buffer
+	// files is the in-memory upload store.
+	files *testutil.Uploads
+	// aiReply is the chat message the fake AI provider answers with;
+	// aiCalls counts the requests it received.
+	aiReply string
+	aiCalls int
 }
 
 func newEnv(t *testing.T) *env {
@@ -52,7 +59,18 @@ func newEnv(t *testing.T) *env {
 	tdb.Reset(t)
 	clock.Set(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
 
-	co := core.New(tdb.DB, tdb.Queries, core.Opt{RootURL: "http://invigil.test", Now: clock.Now, BcryptCost: bcrypt.MinCost})
+	e := &env{t: t, files: testutil.NewUploads()}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.aiCalls++
+		io.WriteString(w, `{"choices":[{"message":`+e.aiReply+`}]}`)
+	}))
+	t.Cleanup(provider.Close)
+	aiClient, err := ai.New(ai.Config{APIKey: "test-key", BaseURL: provider.URL, TextModel: "text", ImageModel: "image"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	co := core.New(tdb.DB, tdb.Queries, core.Opt{RootURL: "http://invigil.test", Now: clock.Now, BcryptCost: bcrypt.MinCost, Uploads: e.files})
 	if err := co.InstallDefaultEmailTemplates(); err != nil {
 		t.Fatal(err)
 	}
@@ -61,13 +79,14 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	logs := &bytes.Buffer{}
-	app, err := web.New(co, au, tdb.FS, web.Config{SiteName: "Invigil", RootURL: "http://invigil.test"}, log.New(logs, "", 0))
+	app, err := web.New(co, au, tdb.FS, web.Config{SiteName: "Invigil", RootURL: "http://invigil.test", AI: aiClient}, log.New(logs, "", 0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(app.Echo())
 	t.Cleanup(srv.Close)
-	return &env{t: t, core: co, srv: srv, logs: logs}
+	e.core, e.srv, e.logs = co, srv, logs
+	return e
 }
 
 // browser is a cookie-keeping client that sends the CSRF token like the

@@ -42,12 +42,12 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Batches and batch users (bulk add, create users)
 - [x] Submission registration (add candidates, auto-assign from batches)
 - [x] Uploads core (images only, by content) and filesystem provider
-- [ ] Uploads: `/api/upload` and `/uploads/:name` endpoints
+- [x] Uploads: `/api/upload` and `/uploads/:name` endpoints
 - [ ] Uploads: s3 provider (with the phase 3 media presigner, same SDK)
 - [x] AI: OpenRouter client, question / help text / image generation
 - [x] Studio drafts
-- [ ] API group `studio`
-- [ ] Page: `/exam-studio` (questions, exams, users, calendar tabs)
+- [x] API group `studio`
+- [x] Page: `/exam-studio` (exams, questions, users, calendar tabs; Quick Quiz tab comes with phase 7)
 - [ ] Studio gaps: exam image, show_result, leaderboard, examiners, batch assignments, import/export
 
 ## Phase 3: Exam taking

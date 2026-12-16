@@ -133,6 +133,9 @@ type Queries struct {
 	SetDraft     *sqlx.Stmt `query:"set-draft"`
 	DeleteDraft  *sqlx.Stmt `query:"delete-draft"`
 
+	// Certificate templates.
+	QueryCertificateTemplateIDs *sqlx.Stmt `query:"query-certificate-template-ids"`
+
 	// names of every query found in queries.sql.
 	names map[string]struct{}
 }

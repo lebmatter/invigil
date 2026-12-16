@@ -158,7 +158,7 @@ function examStudioApp() {
 
     loadOngoingSchedules() {
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.get_ongoing_schedules",
+        method: "studio.get_ongoing_schedules",
         callback: (r) => {
           this.ongoingSchedules = r.message || [];
           this.replaceIcons();
@@ -174,7 +174,7 @@ function examStudioApp() {
       clearTimeout(this._cacheTimer);
       this._cacheTimer = setTimeout(() => {
         frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.set_cached_state",
+          method: "studio.set_cached_state",
           args: {
             state: JSON.stringify({
               generatedQuestions: this.generatedQuestions,
@@ -195,7 +195,7 @@ function examStudioApp() {
     async restoreState() {
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.get_cached_state",
+          method: "studio.get_cached_state",
         });
         if (r.message && Object.keys(r.message).length > 0) {
           var s = r.message;
@@ -229,7 +229,7 @@ function examStudioApp() {
       }
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.search_categories",
+          method: "studio.search_categories",
           args: { query: q },
         });
         this.categories = r.message || [];
@@ -264,7 +264,7 @@ function examStudioApp() {
       this.loadingExisting = true;
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.get_category_questions",
+          method: "studio.get_category_questions",
           args: { category: this.category },
         });
         if (r.message && r.message.questions) {
@@ -381,7 +381,7 @@ function examStudioApp() {
         }
 
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.generate_help_text",
+          method: "studio.generate_help_text",
           args: args,
         });
 
@@ -448,10 +448,10 @@ function examStudioApp() {
       formData.append("folder", "Home");
 
       try {
-        const r = await fetch("/api/method/upload_file", {
+        const r = await fetch("/api/upload", {
           method: "POST",
           body: formData,
-          headers: { "X-Frappe-CSRF-Token": frappe.csrf_token },
+          headers: { "X-CSRF-Token": frappe.csrf_token },
         });
         const data = await r.json();
         if (data.message && data.message.file_url) {
@@ -480,10 +480,10 @@ function examStudioApp() {
         formData.append("is_private", "0");
         formData.append("folder", "Home");
 
-        fetch("/api/method/upload_file", {
+        fetch("/api/upload", {
           method: "POST",
           body: formData,
-          headers: { "X-Frappe-CSRF-Token": frappe.csrf_token },
+          headers: { "X-CSRF-Token": frappe.csrf_token },
         })
           .then(function(r) { return r.json(); })
           .then(function(data) {
@@ -507,7 +507,7 @@ function examStudioApp() {
 
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.generate_image",
+          method: "studio.generate_image",
           args: {
             prompt: this.stripHtml(textPrompt),
             style: this.imageStyle,
@@ -611,7 +611,7 @@ function examStudioApp() {
         }
 
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.generate_questions",
+          method: "studio.generate_questions",
           args: args,
         });
 
@@ -645,7 +645,7 @@ function examStudioApp() {
 
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.generate_questions",
+          method: "studio.generate_questions",
           args: {
             category: original.category || this.category,
             count: 1,
@@ -686,7 +686,7 @@ function examStudioApp() {
         this.updating = true;
         try {
           await frappe.call({
-            method: "exampro.exam_pro.api.exam_studio.update_question",
+            method: "studio.update_question",
             args: { name: q.name, data: JSON.stringify(q) },
           });
           frappe.show_alert({ message: "Question updated", indicator: "green" });
@@ -721,7 +721,7 @@ function examStudioApp() {
 
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.create_category",
+          method: "studio.create_category",
           args: { title: name },
         });
 
@@ -796,7 +796,7 @@ function examStudioApp() {
 
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.save_questions",
+          method: "studio.save_questions",
           args: {
             questions: JSON.stringify(newQuestions),
           },
@@ -849,7 +849,7 @@ function examStudioApp() {
       this.loadingSchedules = true;
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.get_exam_schedules",
+          method: "studio.get_exam_schedules",
           args: { exam: examName },
         });
         this.schedules = r.message || [];
@@ -871,7 +871,7 @@ function examStudioApp() {
       this.loadingCandidates = true;
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.get_schedule_candidates",
+          method: "studio.get_schedule_candidates",
           args: { schedule: scheduleName },
         });
         this.candidates = r.message || [];
@@ -893,7 +893,7 @@ function examStudioApp() {
       }
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.search_exams",
+          method: "studio.search_exams",
           args: { query: q },
         });
         this.exams = r.message || [];
@@ -963,7 +963,7 @@ function examStudioApp() {
     async openCertificatePdf(certificateName) {
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.doctype.exam_certificate.exam_certificate.download_certificate_pdf",
+          method: "certificate.download_certificate_pdf",
           args: { certificate_name: certificateName },
         });
         if (r.message) {
@@ -985,7 +985,7 @@ function examStudioApp() {
         async () => {
           try {
             const r = await frappe.call({
-              method: "exampro.exam_pro.doctype.exam_schedule.exam_schedule.send_certificates",
+              method: "schedule.send_certificates",
               args: { docname: sch.name },
             });
             frappe.show_alert({ message: "Certificates sent successfully.", indicator: "green" });
@@ -1000,7 +1000,7 @@ function examStudioApp() {
       try {
         frappe.show_alert({ message: "Preparing CSV export...", indicator: "blue" });
         const r = await frappe.call({
-          method: "exampro.exam_pro.doctype.exam_schedule.exam_schedule.export_results_csv",
+          method: "schedule.export_results_csv",
           args: { schedule_name: sch.name },
         });
         if (r.message) {
@@ -1022,7 +1022,7 @@ function examStudioApp() {
     async duplicateExam(exam) {
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.duplicate_exam",
+          method: "studio.duplicate_exam",
           args: { name: exam.name },
         });
         if (r.message) {
@@ -1068,7 +1068,7 @@ function examStudioApp() {
 
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.get_exam_detail",
+          method: "studio.get_exam_detail",
           args: { name: exam.name },
         });
         if (r.message) {
@@ -1233,7 +1233,7 @@ function examStudioApp() {
         }
 
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.save_exam",
+          method: "studio.save_exam",
           args: { data: JSON.stringify(payload) },
         });
 
@@ -1327,7 +1327,7 @@ function examStudioApp() {
         var startDt = dateStr.replace("T", " ");
         if (startDt.length === 16) startDt += ":00";
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.get_conflicting_schedules",
+          method: "studio.get_conflicting_schedules",
           args: {
             start_date_time: startDt,
             duration_minutes: this.selectedExam.duration || 0,
@@ -1380,7 +1380,7 @@ function examStudioApp() {
         }
 
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.save_schedule",
+          method: "studio.save_schedule",
           args: { data: JSON.stringify(payload) },
         });
 
@@ -1421,7 +1421,7 @@ function examStudioApp() {
 
       try {
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.search_users",
+          method: "studio.search_users",
           args: { query: q },
         });
         this.candidateSearchResults = r.message || [];
@@ -1455,7 +1455,7 @@ function examStudioApp() {
         }
 
         const r = await frappe.call({
-          method: "exampro.exam_pro.api.exam_studio.add_candidates_to_schedule",
+          method: "studio.add_candidates_to_schedule",
           args: args,
         });
 
@@ -1491,7 +1491,7 @@ function examStudioApp() {
     loadCalendarSchedules() {
       if (this.calendarLoaded) return;
       frappe.call({
-        method: "exampro.exam_pro.api.exam_studio.get_all_schedules",
+        method: "studio.get_all_schedules",
         callback: (r) => {
           this.calendarSchedules = r.message || [];
           this.calendarLoaded = true;

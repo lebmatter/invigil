@@ -516,3 +516,9 @@ ON CONFLICT (user_id, kind) DO UPDATE SET state = EXCLUDED.state, updated_at = N
 
 -- name: delete-draft
 DELETE FROM studio_drafts WHERE user_id = $1 AND kind = $2;
+
+-- ---------------------------------------------------------------------------
+-- certificate templates
+-- ---------------------------------------------------------------------------
+-- name: query-certificate-template-ids
+SELECT id FROM certificate_templates ORDER BY id;

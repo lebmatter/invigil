@@ -14,8 +14,8 @@ import (
 
 var staff = core.Scope{All: true}
 
-func sp(s string) *string { return &s }
-func ip(i int) *int       { return &i }
+func sp(s string) *string    { return &s }
+func ip(i int) *core.FlexInt { v := core.FlexInt(i); return &v }
 
 func fi(i int) *core.FlexInt       { v := core.FlexInt(i); return &v }
 func fb(b bool) *core.FlexBool     { v := core.FlexBool(b); return &v }

@@ -524,6 +524,13 @@ type CategoryBreakdown struct {
 	Count    int    `db:"count" json:"count"`
 }
 
+// CertificateTemplateIDs lists the certificate templates an exam can use.
+func (c *Core) CertificateTemplateIDs() ([]string, error) {
+	out := []string{}
+	err := c.q.QueryCertificateTemplateIDs.Select(&out)
+	return out, err
+}
+
 // QuestionBreakdown returns the breakdown for the caller's categories.
 func (c *Core) QuestionBreakdown(sc Scope) ([]CategoryBreakdown, error) {
 	out := []CategoryBreakdown{}

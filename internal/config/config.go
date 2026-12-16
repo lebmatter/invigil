@@ -14,6 +14,7 @@ import (
 	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
 
+	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/mailer"
 )
@@ -44,6 +45,15 @@ type Config struct {
 
 	SMTP mailer.Config   `koanf:"smtp"`
 	OIDC auth.OIDCConfig `koanf:"oidc"`
+
+	Uploads struct {
+		// Provider is "filesystem" (the only one so far).
+		Provider string `koanf:"provider"`
+		// Path is the directory uploaded images are kept in.
+		Path string `koanf:"path"`
+	} `koanf:"uploads"`
+
+	AI ai.Config `koanf:"ai"`
 }
 
 const envPrefix = "INVIGIL_"
@@ -107,6 +117,12 @@ func (c *Config) defaults() {
 	if c.Session.TTL <= 0 {
 		c.Session.TTL = 24 * time.Hour
 	}
+	if c.Uploads.Provider == "" {
+		c.Uploads.Provider = "filesystem"
+	}
+	if c.Uploads.Path == "" {
+		c.Uploads.Path = "uploads"
+	}
 }
 
 func (c *Config) validate() error {
@@ -116,6 +132,9 @@ func (c *Config) validate() error {
 	}
 	if c.DB.User == "" || c.DB.Database == "" {
 		return fmt.Errorf("db.user and db.database are required")
+	}
+	if c.Uploads.Provider != "filesystem" {
+		return fmt.Errorf("uploads.provider %q is not supported (use \"filesystem\")", c.Uploads.Provider)
 	}
 	switch c.DB.SSLMode {
 	case "disable", "require", "verify-ca", "verify-full":
