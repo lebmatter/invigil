@@ -32,11 +32,11 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 ## Phase 2: Content and Studio
 
 - [x] Users core (create, roles, allowed email domains)
-- [ ] Partners core and tenant scope (`auth.Scope`)
-- [ ] Question categories
-- [ ] Questions (validation, help section, help quiz)
-- [ ] Exams (validation, question picking, totals)
-- [ ] Exam import/export JSON v1.0, duplicate
+- [x] Partners core and tenant scope (`core.Scope`)
+- [x] Question categories
+- [x] Questions (validation, help section, help quiz)
+- [x] Exams (validation, question picking, totals, duplicate)
+- [ ] Exam import/export JSON v1.0
 - [ ] Schedules (status, end time, conflicts, invite link)
 - [ ] Schedule examiners and batch assignments
 - [ ] Batches and batch users (bulk add, create users, CSV)

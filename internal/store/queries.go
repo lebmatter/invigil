@@ -45,6 +45,50 @@ type Queries struct {
 	MarkOutboxFailed           *sqlx.Stmt `query:"mark-outbox-failed"`
 	GetOutbox                  *sqlx.Stmt `query:"get-outbox"`
 
+	// Partners.
+	InsertPartner     *sqlx.Stmt `query:"insert-partner"`
+	UpdatePartner     *sqlx.Stmt `query:"update-partner"`
+	GetPartner        *sqlx.Stmt `query:"get-partner"`
+	QueryPartners     *sqlx.Stmt `query:"query-partners"`
+	DeletePartner     *sqlx.Stmt `query:"delete-partner"`
+	GetPartnerUserIDs *sqlx.Stmt `query:"get-partner-user-ids"`
+	AddPartnerUser    *sqlx.Stmt `query:"add-partner-user"`
+	RemovePartnerUser *sqlx.Stmt `query:"remove-partner-user"`
+
+	// Question categories.
+	InsertCategory  *sqlx.Stmt `query:"insert-category"`
+	GetCategory     *sqlx.Stmt `query:"get-category"`
+	QueryCategories *sqlx.Stmt `query:"query-categories"`
+	UpdateCategory  *sqlx.Stmt `query:"update-category"`
+	DeleteCategory  *sqlx.Stmt `query:"delete-category"`
+
+	// Questions.
+	InsertQuestion         *sqlx.NamedStmt `query:"insert-question"`
+	UpdateQuestion         *sqlx.NamedStmt `query:"update-question"`
+	GetQuestion            *sqlx.Stmt      `query:"get-question"`
+	QueryCategoryQuestions *sqlx.Stmt      `query:"query-category-questions"`
+	DeleteQuestion         *sqlx.Stmt      `query:"delete-question"`
+	GetHelpQuiz            *sqlx.Stmt      `query:"get-help-quiz"`
+	DeleteHelpQuiz         *sqlx.Stmt      `query:"delete-help-quiz"`
+	InsertHelpQuiz         *sqlx.Stmt      `query:"insert-help-quiz"`
+	PickQuestionIDs        *sqlx.Stmt      `query:"pick-question-ids"`
+	QueryCategoryBreakdown *sqlx.Stmt      `query:"query-category-breakdown"`
+
+	// Exams.
+	InsertExam                 *sqlx.NamedStmt `query:"insert-exam"`
+	UpdateExam                 *sqlx.NamedStmt `query:"update-exam"`
+	GetExam                    *sqlx.Stmt      `query:"get-exam"`
+	ExamIDExists               *sqlx.Stmt      `query:"exam-id-exists"`
+	QueryExams                 *sqlx.Stmt      `query:"query-exams"`
+	DeleteExam                 *sqlx.Stmt      `query:"delete-exam"`
+	GetExamCategorySettings    *sqlx.Stmt      `query:"get-exam-category-settings"`
+	DeleteExamCategorySettings *sqlx.Stmt      `query:"delete-exam-category-settings"`
+	InsertExamCategorySetting  *sqlx.Stmt      `query:"insert-exam-category-setting"`
+	GetExamQuestions           *sqlx.Stmt      `query:"get-exam-questions"`
+	DeleteExamQuestions        *sqlx.Stmt      `query:"delete-exam-questions"`
+	InsertExamQuestion         *sqlx.Stmt      `query:"insert-exam-question"`
+	DeleteExamQuestion         *sqlx.Stmt      `query:"delete-exam-question"`
+
 	// names of every query found in queries.sql.
 	names map[string]struct{}
 }
