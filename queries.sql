@@ -671,6 +671,41 @@ UPDATE submissions SET assigned_proctor_id = $2, updated_at = NOW() WHERE id = $
 UPDATE submissions SET assigned_evaluator_id = $2, updated_at = NOW() WHERE id = $1;
 
 -- ---------------------------------------------------------------------------
+-- evaluation
+-- ---------------------------------------------------------------------------
+-- name: query-evaluator-pending
+-- Submitted papers waiting for this evaluator, while the exam's evaluation
+-- window (3 days unless set) is open at $2. Oldest first.
+SELECT sub.id AS submission_id, sub.exam_id, e.title, sub.status, sub.evaluation_status,
+       sub.schedule_id, s.badge, sub.exam_submitted_time
+FROM submissions sub
+JOIN exams e ON e.id = sub.exam_id
+JOIN schedules s ON s.id = sub.schedule_id
+WHERE sub.assigned_evaluator_id = $1 AND sub.candidate_id <> $1
+  AND sub.status = 'Submitted' AND sub.evaluation_status = 'Pending'
+  AND sub.exam_submitted_time + make_interval(
+        days => CASE WHEN e.evaluation_ends_in_days > 0 THEN e.evaluation_ends_in_days ELSE 3 END) >= $2
+ORDER BY sub.exam_submitted_time, sub.id;
+
+-- name: query-evaluation-answers
+SELECT a.id, a.seq_no, a.question_id, q.question, q.type AS question_type, q.mark AS max_marks,
+       a.answer, a.is_correct, a.evaluation_status, a.evaluator_response, a.mark
+FROM answers a JOIN questions q ON q.id = a.question_id
+WHERE a.submission_id = $1
+ORDER BY a.seq_no;
+
+-- name: set-answer-mark
+-- Only answers that need an evaluator: never an auto-graded or blank one.
+UPDATE answers
+SET mark = $2, evaluator_response = $3, evaluator_id = $4, evaluation_status = 'Done', updated_at = NOW()
+WHERE id = $1 AND evaluation_status IN ('Pending', 'Done');
+
+-- name: set-submission-score
+UPDATE submissions
+SET total_marks = $2, evaluation_status = $3, result_status = $4, updated_at = NOW()
+WHERE id = $1 AND status = 'Submitted';
+
+-- ---------------------------------------------------------------------------
 -- uploads
 -- ---------------------------------------------------------------------------
 -- name: insert-upload

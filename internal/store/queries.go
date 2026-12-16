@@ -120,6 +120,10 @@ type Queries struct {
 	QueryProctorSubmissions   *sqlx.Stmt `query:"query-proctor-submissions"`
 	QueryProctorUpcoming      *sqlx.Stmt `query:"query-proctor-upcoming"`
 	QueryArchiveSubmissions   *sqlx.Stmt `query:"query-archive-submissions"`
+	QueryEvaluatorPending     *sqlx.Stmt `query:"query-evaluator-pending"`
+	QueryEvaluationAnswers    *sqlx.Stmt `query:"query-evaluation-answers"`
+	SetAnswerMark             *sqlx.Stmt `query:"set-answer-mark"`
+	SetSubmissionScore        *sqlx.Stmt `query:"set-submission-score"`
 	SetSubmissionProctor      *sqlx.Stmt `query:"set-submission-proctor"`
 	SetSubmissionEvaluator    *sqlx.Stmt `query:"set-submission-evaluator"`
 	GetCandidateRegistrations *sqlx.Stmt `query:"get-candidate-registrations"`
