@@ -1,0 +1,211 @@
+// Package auth handles browser sessions, login state and access control for
+// the HTTP layer. Passwords and tokens themselves live in internal/core.
+package auth
+
+import (
+	"database/sql"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/labstack/echo/v4"
+	"github.com/zerodha/simplesessions/stores/postgres/v3"
+	"github.com/zerodha/simplesessions/v3"
+
+	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/models"
+)
+
+const (
+	userKey     = "user"
+	sessUserID  = "user_id"
+	sessState   = "oidc_state"
+	sessNonce   = "oidc_nonce"
+	sessNext    = "next"
+	defaultNext = "/dashboard"
+)
+
+// Users is the part of core the auth layer needs.
+type Users interface {
+	GetUser(id int64) (*models.User, error)
+	GetUserByEmail(email string) (*models.User, error)
+	GetUserByOIDCSubject(sub string) (*models.User, error)
+	CreateUser(in core.NewUser) (*models.User, error)
+	LinkOIDCSubject(id int64, sub string) error
+	RecordLogin(id int64) error
+}
+
+// Opt configures session cookies.
+type Opt struct {
+	CookieName string
+	// Secure marks cookies HTTPS-only. Enable whenever the site is served over TLS.
+	Secure bool
+	TTL    time.Duration
+}
+
+// Auth manages sessions.
+type Auth struct {
+	users Users
+	mgr   *simplesessions.Manager
+	store *postgres.Store
+	oidc  *OIDC
+	opt   Opt
+}
+
+// New builds the session manager over the sessions table.
+func New(db *sql.DB, users Users, opt Opt) (*Auth, error) {
+	if opt.CookieName == "" {
+		opt.CookieName = "invigil_session"
+	}
+	if opt.TTL <= 0 {
+		opt.TTL = 24 * time.Hour
+	}
+	st, err := postgres.New(postgres.Opt{Table: "sessions", TTL: opt.TTL}, db)
+	if err != nil {
+		return nil, err
+	}
+	mgr := simplesessions.New(simplesessions.Options{
+		EnableAutoCreate: false,
+		Cookie: simplesessions.CookieOptions{
+			Name:       opt.CookieName,
+			Path:       "/",
+			IsHTTPOnly: true,
+			IsSecure:   opt.Secure,
+			SameSite:   http.SameSiteLaxMode,
+			MaxAge:     opt.TTL,
+		},
+	})
+	mgr.UseStore(st)
+	mgr.SetCookieHooks(
+		func(name string, r interface{}) (*http.Cookie, error) {
+			return r.(echo.Context).Cookie(name)
+		},
+		func(ck *http.Cookie, w interface{}) error {
+			w.(echo.Context).SetCookie(ck)
+			return nil
+		},
+	)
+	return &Auth{users: users, mgr: mgr, store: st, opt: opt}, nil
+}
+
+// SetOIDC attaches a configured OIDC provider.
+func (a *Auth) SetOIDC(o *OIDC) { a.oidc = o }
+
+// OIDCEnabled reports whether single sign-on is available.
+func (a *Auth) OIDCEnabled() bool { return a.oidc != nil }
+
+// Prune deletes expired sessions. Call it periodically.
+func (a *Auth) Prune() error { return a.store.Prune() }
+
+// Login starts a fresh session for the user. Any existing session is
+// destroyed first, so a session id issued before login is never reused.
+func (a *Auth) Login(c echo.Context, userID int64) error {
+	a.destroy(c)
+	sess, err := a.mgr.NewSession(c, c)
+	if err != nil {
+		return err
+	}
+	return sess.Set(sessUserID, userID)
+}
+
+// Logout destroys the current session and clears its cookie.
+func (a *Auth) Logout(c echo.Context) {
+	a.destroy(c)
+	c.Set(userKey, nil)
+}
+
+func (a *Auth) destroy(c echo.Context) {
+	if sess, err := a.mgr.Acquire(nil, c, c); err == nil {
+		sess.Destroy()
+		sess.ClearCookie()
+	}
+}
+
+// Load is middleware that resolves the session cookie to a user and stores
+// it in the context. It never rejects a request; RequireLogin and
+// RequireRoles do that.
+func (a *Auth) Load(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		if u := a.sessionUser(c); u != nil {
+			c.Set(userKey, u)
+		}
+		return next(c)
+	}
+}
+
+func (a *Auth) sessionUser(c echo.Context) *models.User {
+	sess, err := a.mgr.Acquire(nil, c, c)
+	if err != nil {
+		return nil
+	}
+	id, err := sess.Int64(sess.Get(sessUserID))
+	if err != nil || id == 0 {
+		return nil
+	}
+	u, err := a.users.GetUser(id)
+	if err != nil || !u.Enabled {
+		// The account was removed or disabled after login.
+		sess.Destroy()
+		sess.ClearCookie()
+		return nil
+	}
+	return u
+}
+
+// User returns the logged-in user, or nil for a guest.
+func User(c echo.Context) *models.User {
+	u, _ := c.Get(userKey).(*models.User)
+	return u
+}
+
+// IsAPI reports whether the request is an API call (JSON errors) rather than
+// a page (redirects).
+func IsAPI(c echo.Context) bool {
+	return strings.HasPrefix(c.Request().URL.Path, "/api/")
+}
+
+// RequireLogin rejects guests: 401 for API calls, a redirect to the login
+// page (remembering the destination) for pages.
+func RequireLogin(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		if User(c) != nil {
+			return next(c)
+		}
+		if IsAPI(c) {
+			return echo.NewHTTPError(http.StatusUnauthorized, "You must be logged in")
+		}
+		return c.Redirect(http.StatusFound, "/login?redirect-to="+url.QueryEscape(c.Request().URL.RequestURI()))
+	}
+}
+
+// RequireRoles allows only users holding at least one of the roles. Other
+// logged-in users get 403 on the API and are sent to their dashboard on pages.
+func RequireRoles(roles ...string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return RequireLogin(func(c echo.Context) error {
+			if User(c).HasRole(roles...) {
+				return next(c)
+			}
+			if IsAPI(c) {
+				return echo.NewHTTPError(http.StatusForbidden, "You do not have permission to do this")
+			}
+			return c.Redirect(http.StatusFound, defaultNext)
+		})
+	}
+}
+
+// SafeNext returns next if it is a local path, otherwise the default
+// landing page. It blocks open redirects such as //evil.example or
+// /\evil.example.
+func SafeNext(next string) string {
+	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") ||
+		strings.HasPrefix(next, "/\\") || strings.ContainsAny(next, "\r\n") {
+		return defaultNext
+	}
+	u, err := url.Parse(next)
+	if err != nil || u.Host != "" || u.Scheme != "" {
+		return defaultNext
+	}
+	return next
+}

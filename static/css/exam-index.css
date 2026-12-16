@@ -1,0 +1,834 @@
+.web-footer {
+  display: none;
+}
+
+/* Common styling from examform.html */
+.bold-heading {
+  font-weight: 600;
+  font-size: 1.25rem;
+  margin-bottom: 0.75rem;
+  color: #212529;
+}
+
+.common-card-style {
+  background-color: #fff;
+  border-radius: 5px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  margin-bottom: 1.25rem;
+}
+
+.column-card {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Zerodha-style chat container with updated styling */
+#messages {
+  max-height: 380px;
+  border-radius: 5px;
+  background-color: #f9f9f9;
+  padding: 8px;
+  font-size: 13px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+/* Chat bubble styling */
+.chat-bubble {
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 4px;
+  max-width: 85%;
+  word-wrap: break-word;
+}
+
+.chat-left {
+  background-color: #e6f3ff;
+  align-self: flex-start;
+}
+
+.chat-right {
+  background-color: #f0f0f0;
+  align-self: flex-end;
+  margin-left: auto;
+}
+
+.chat-timestamp-right {
+  font-size: 10px;
+  color: #6c757d;
+  margin-bottom: 1px;
+  align-self: flex-end;
+  margin-left: auto;
+}
+
+/* Timestamp styling */
+.chat-timestamp {
+  font-size: 10px;
+  color: #6c757d;
+  margin-bottom: 1px;
+}
+
+/* Chat container styles */
+.chat-container {
+  height: 280px;
+  overflow-y: auto;
+  border-radius: 4px;
+  background-color: #f9f9f9;
+  padding: 8px;
+  margin-bottom: 8px;
+}
+
+/* Chat input container styles */
+.chat-input-container {
+  position: sticky;
+  bottom: 0;
+  background-color: #f9f9f9;
+  padding-top: 6px;
+}
+
+/* Input box styling */
+#chat-input {
+  border: 1px solid #dee2e6;
+  border-radius: 4px 0 0 4px;
+  padding: 6px;
+  font-size: 13px;
+  height: 32px;
+}
+
+/* Send button styling */
+#send-message {
+  background-color: #0d6efd;
+  color: white;
+  border: none;
+  border-radius: 0 4px 4px 0;
+  padding: 6px 10px;
+  font-size: 13px;
+  height: 32px;
+  line-height: 20px;
+  transition: all 0.2s ease;
+}
+
+/* Adjust input group */
+.input-group {
+  display: flex;
+}
+
+.input-group .form-control {
+  flex: 1;
+}
+
+.input-group-append {
+  display: flex;
+}
+
+#send-message:hover {
+  background-color: #0b5ed7;
+}
+
+.focus-ring {
+  outline: 2px solid #0d6efd;
+  outline-offset: 2px;
+}
+
+/* Navigation tabs styling */
+.nav-tabs {
+  border-bottom: 1px solid #dee2e6;
+  overflow-x: hidden;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+
+.nav-tabs .nav-item {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.nav-tabs .nav-item .nav-link {
+  border: none;
+  color: #495057;
+  font-weight: 500;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s ease;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-tabs .nav-item .nav-link.active {
+  color: #0d6efd;
+  background-color: transparent;
+  border-bottom: 2px solid #0d6efd;
+}
+
+.tab-content {
+  padding: 1rem 0;
+}
+
+/* Badge styling */
+.badge {
+  font-weight: 500;
+  padding: 0.35em 0.5em;
+  font-size: 0.75rem;
+}
+
+.badge-pill {
+  border-radius: 50rem;
+}
+
+.badge-warning {
+  background-color: #ffc107;
+  color: #212529;
+}
+
+/* Button styling */
+.btn {
+  font-weight: 500;
+  padding: 0.25rem 0.6rem;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+  font-size: 0.875rem;
+}
+
+.btn-sm {
+  padding: 0.2rem 0.4rem;
+  font-size: 0.8125rem;
+}
+
+.btn-info {
+  background-color: #0dcaf0;
+  border-color: #0dcaf0;
+  color: #000;
+}
+
+.btn-info:hover {
+  background-color: #31d2f2;
+  border-color: #25cff2;
+}
+
+.btn-light {
+  background-color: #f8f9fa;
+  border-color: #f8f9fa;
+  color: #212529;
+}
+
+.btn-light:hover {
+  background-color: #e2e6ea;
+  border-color: #dae0e5;
+}
+
+.btn-primary {
+  background-color: #0d6efd;
+  border-color: #0d6efd;
+}
+
+.text-primary {
+  color: #0d6efd !important;
+}
+
+.btn-primary:hover {
+  background-color: #0b5ed7;
+  border-color: #0a58ca;
+}
+
+.btn-outline-info {
+  color: #0dcaf0;
+  border-color: #0dcaf0;
+}
+
+.btn-outline-info:hover {
+  background-color: #0dcaf0;
+  color: #000;
+}
+
+/* Alert styling */
+.alert-info {
+  color: #055160;
+  background-color: #cff4fc;
+  border-color: #b6effb;
+  border-left: 4px solid #0dcaf0;
+}
+
+/* Card styling */
+.card {
+  border: none;
+  border-radius: 5px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  margin-bottom: 1rem;
+}
+
+.card-header {
+  background-color: #f8f9fa;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  padding: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.card-body {
+  padding: 1rem;
+  font-size: 0.9rem;
+}
+
+.card-footer {
+  background-color: #f8f9fa;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  padding: 0.5rem 1rem;
+}
+
+/* When the page only contains an alert, vertically centre it in the viewport. */
+.container:has(> .alert-card) {
+  min-height: calc(100vh - 160px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Alert card — styled like a dashboard card, tuned for alerts. */
+.alert-card {
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 8px;
+  width: 100%;
+  max-width: 720px;
+  margin: 2rem auto;
+  padding: 2rem 2.25rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.alert-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 1.25rem;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+.alert-card-header h4 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8a6100;
+  background: #fff3cd;
+  padding: 0.4rem 0.8rem;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.alert-card-header h4 svg,
+.alert-card-header h4 i {
+  margin-right: 0.45rem;
+  color: inherit;
+  font-size: 0.95rem;
+}
+
+.alert-card-body {
+  padding: 0;
+  text-align: left;
+}
+
+.alert-icon-section {
+  display: none;
+}
+
+.alert-status {
+  font-size: 1.4rem;
+  font-weight: 600;
+  color: #212529;
+  margin: 0 0 0.75rem;
+  line-height: 1.3;
+}
+
+.alert-message-box {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0 0 1.75rem;
+}
+
+.alert-message-box p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #495057;
+}
+
+.alert-actions {
+  margin-top: auto;
+  padding-top: 1.1rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.alert-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.55rem 1.1rem;
+  border-radius: 5px;
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+}
+
+.alert-button i {
+  margin-right: 0.45rem;
+}
+
+.alert-button-primary {
+  background: #0d6efd;
+  color: #fff;
+  border-color: #0d6efd;
+}
+
+.alert-button-primary:hover {
+  background: #0b5ed7;
+  border-color: #0a58ca;
+  color: #fff;
+  text-decoration: none;
+}
+
+.alert-button-secondary {
+  background: #fff;
+  color: #495057;
+  border-color: rgba(0, 0, 0, 0.15);
+}
+
+.alert-button-secondary:hover {
+  background: #f1f3f5;
+  color: #212529;
+  text-decoration: none;
+}
+
+@media (max-width: 575px) {
+  .alert-card {
+    margin: 1rem 0.5rem;
+  }
+  .alert-actions {
+    justify-content: stretch;
+    flex-direction: column;
+  }
+  .alert-button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Additional helper classes */
+.me-2 {
+  margin-right: 0.5rem !important;
+}
+
+.ms-2 {
+  margin-left: 0.5rem !important;
+}
+
+.d-flex {
+  display: flex !important;
+}
+
+.align-items-center {
+  align-items: center !important;
+}
+
+.justify-content-end {
+  justify-content: flex-end !important;
+}
+
+.justify-content-start {
+  justify-content: flex-start !important;
+}
+
+/* Custom calculator styling - these override the default Bootstrap classes */
+.calculator-wrapper .calc-display {
+  /* background-color: #4a5568; */
+  /* color: #e2e8f0; */
+  border: 1px solid #4a5568;
+  font-family: "Courier New", monospace;
+  font-size: 1.25rem;
+  font-weight: bold;
+}
+
+.calculator-wrapper .calc-btn {
+  height: 40px;
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 2px;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.calculator-wrapper .calc-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.calculator-wrapper .calc-btn:active {
+  transform: translateY(0);
+}
+
+.calculator-wrapper .number-btn {
+  background-color: #f7fafc;
+  border-color: #e2e8f0;
+  color: #2d3748;
+}
+
+.calculator-wrapper .number-btn:hover {
+  background-color: #edf2f7;
+  border-color: #cbd5e0;
+}
+
+.calculator-wrapper .card {
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+}
+
+/* ── Accessibility utilities ─────────────────────────────────── */
+
+.visually-hidden,
+.visually-hidden-focusable:not(:focus):not(:focus-within) {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* ── Font scale variable ─────────────────────────────────────── */
+
+.question-text,
+.option-item,
+.option-text,
+.question-number,
+.quiz-footer,
+.bold-heading,
+.help-panel-body,
+#instruction,
+.help-text-content,
+.chat-container,
+#exam-summary,
+.form-check-label,
+.explanation,
+.help-quiz-row,
+.help-quiz-question {
+  font-size: calc(var(--exam-font-scale, 1) * 1em);
+}
+
+/* ── Accessibility toolbar ───────────────────────────────────── */
+
+.a11y-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.a11y-toolbar .btn {
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.a11y-toolbar .a11y-font-label {
+  min-width: 2.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Reduced motion ──────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── High contrast mode ──────────────────────────────────────── */
+
+[data-high-contrast="true"] {
+  --hc-bg: #000;
+  --hc-text: #fff;
+  --hc-card-bg: #1a1a1a;
+  --hc-border: #fff;
+  --hc-accent: #ffff00;
+  --hc-link: #ffff00;
+  --hc-focus: #fff;
+  --hc-muted: #ccc;
+}
+
+[data-high-contrast="true"] body {
+  background-color: var(--hc-bg) !important;
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .container {
+  color: var(--hc-text);
+}
+
+[data-high-contrast="true"] .common-card-style,
+[data-high-contrast="true"] .card {
+  background-color: var(--hc-card-bg) !important;
+  border-color: var(--hc-border) !important;
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .card-header {
+  background-color: #111 !important;
+  border-color: var(--hc-border) !important;
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .card-body {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .bold-heading,
+[data-high-contrast="true"] .card-title,
+[data-high-contrast="true"] h5,
+[data-high-contrast="true"] .text-dark {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .text-muted,
+[data-high-contrast="true"] .small {
+  color: var(--hc-muted) !important;
+}
+
+[data-high-contrast="true"] .question-text,
+[data-high-contrast="true"] .question-number,
+[data-high-contrast="true"] .question-number-text {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .question-instruction {
+  color: var(--hc-muted) !important;
+}
+
+[data-high-contrast="true"] #question {
+  background-color: var(--hc-card-bg) !important;
+}
+
+[data-high-contrast="true"] .option-item {
+  background-color: #222 !important;
+  border-color: #666 !important;
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .option-item:hover {
+  border-color: var(--hc-accent) !important;
+  background-color: #333 !important;
+}
+
+[data-high-contrast="true"] .option-item.selected {
+  border-color: var(--hc-accent) !important;
+  background-color: #333 !important;
+  box-shadow: 0 0 0 2px var(--hc-accent) !important;
+}
+
+[data-high-contrast="true"] .option-text {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .btn-primary {
+  background-color: var(--hc-accent) !important;
+  border-color: var(--hc-accent) !important;
+  color: #000 !important;
+}
+
+[data-high-contrast="true"] .btn-primary:hover {
+  background-color: #e6e600 !important;
+  border-color: #e6e600 !important;
+  color: #000 !important;
+}
+
+[data-high-contrast="true"] .btn-outline-secondary {
+  border-color: var(--hc-border) !important;
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .btn-outline-secondary:hover {
+  background-color: #333 !important;
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .btn-warning {
+  background-color: var(--hc-accent) !important;
+  border-color: var(--hc-accent) !important;
+  color: #000 !important;
+}
+
+[data-high-contrast="true"] .btn-success {
+  background-color: #00ff00 !important;
+  border-color: #00ff00 !important;
+  color: #000 !important;
+}
+
+[data-high-contrast="true"] .timer {
+  color: #00ff00 !important;
+}
+
+[data-high-contrast="true"] a {
+  color: var(--hc-link) !important;
+}
+
+[data-high-contrast="true"] .nav-tabs {
+  border-color: var(--hc-border) !important;
+}
+
+[data-high-contrast="true"] .nav-tabs .nav-link {
+  color: var(--hc-muted) !important;
+}
+
+[data-high-contrast="true"] .nav-tabs .nav-link.active {
+  color: var(--hc-accent) !important;
+  border-bottom-color: var(--hc-accent) !important;
+}
+
+[data-high-contrast="true"] #button-grid .btn {
+  border-color: #888 !important;
+  color: var(--hc-text) !important;
+  background-color: #222 !important;
+}
+
+[data-high-contrast="true"] #button-grid .current-question-btn {
+  border-color: var(--hc-accent) !important;
+  background-color: #333 !important;
+}
+
+[data-high-contrast="true"] .help-card {
+  background-color: var(--hc-card-bg) !important;
+  border-color: var(--hc-accent) !important;
+  border-left-color: var(--hc-accent) !important;
+}
+
+[data-high-contrast="true"] .help-panel-header {
+  border-color: var(--hc-accent) !important;
+}
+
+[data-high-contrast="true"] .help-panel-title,
+[data-high-contrast="true"] .help-text-content {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .chat-container,
+[data-high-contrast="true"] #messages {
+  background-color: #111 !important;
+}
+
+[data-high-contrast="true"] .chat-bubble.chat-left {
+  background-color: #003366 !important;
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .chat-bubble.chat-right {
+  background-color: #333 !important;
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .form-control,
+[data-high-contrast="true"] textarea {
+  background-color: #222 !important;
+  border-color: var(--hc-border) !important;
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .form-check-label {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .badge {
+  color: var(--hc-text) !important;
+  background-color: #333 !important;
+}
+
+[data-high-contrast="true"] .alert-card {
+  background-color: var(--hc-card-bg) !important;
+  border-color: var(--hc-border) !important;
+}
+
+[data-high-contrast="true"] .alert-status {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .alert-message-box p {
+  color: var(--hc-muted) !important;
+}
+
+[data-high-contrast="true"] .navbar {
+  background-color: #111 !important;
+  border-color: var(--hc-border) !important;
+}
+
+[data-high-contrast="true"] .navbar .nav-link {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .dropdown-menu {
+  background-color: #222 !important;
+  border-color: var(--hc-border) !important;
+}
+
+[data-high-contrast="true"] .dropdown-item {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .dropdown-item:hover {
+  background-color: #333 !important;
+}
+
+[data-high-contrast="true"] *:focus-visible {
+  outline: 3px solid var(--hc-focus) !important;
+  outline-offset: 2px !important;
+}
+
+[data-high-contrast="true"] .quiz-footer {
+  color: var(--hc-text) !important;
+}
+
+[data-high-contrast="true"] .quiz-footer .current-question,
+[data-high-contrast="true"] .quiz-footer #question-length {
+  color: var(--hc-accent) !important;
+}
+
+[data-high-contrast="true"] .text-primary {
+  color: var(--hc-accent) !important;
+}
+
+/* Auto-apply high contrast from OS preference */
+@media (prefers-contrast: more) {
+  :root:not([data-high-contrast="false"]) {
+    --hc-bg: #000;
+    --hc-text: #fff;
+    --hc-card-bg: #1a1a1a;
+    --hc-border: #fff;
+    --hc-accent: #ffff00;
+    --hc-link: #ffff00;
+    --hc-focus: #fff;
+    --hc-muted: #ccc;
+  }
+
+  :root:not([data-high-contrast="false"]) body {
+    background-color: #000 !important;
+    color: #fff !important;
+  }
+}
