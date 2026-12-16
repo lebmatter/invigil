@@ -52,6 +52,12 @@
               <span class="badge-meta" x-text="configured[i.key] ? 'Configured' : 'Not configured'"></span>
             </div>
           </template>
+          <div class="mt-3" x-show="configured.storage">
+            <button class="btn btn-sm btn-outline-secondary" @click="testStorage()" :disabled="busy">Test recordings bucket</button>
+            <span class="ms-2" style="font-size:0.8rem;" x-show="storageCheck"
+                  :class="storageCheck && storageCheck.ok ? 'text-success' : 'text-danger'"
+                  x-text="storageCheck ? storageCheck.message : ''"></span>
+          </div>
         </div>
       </div>
     </div>

@@ -53,6 +53,22 @@ func (c *Core) media() (MediaStore, error) {
 	return c.opt.Media, nil
 }
 
+// CheckStorage makes one real call to the recordings bucket, to find out
+// whether it is reachable with the configured keys. Admins only.
+func (c *Core) CheckStorage(ctx context.Context, u *models.User) error {
+	if u == nil || !u.HasRole(models.RoleAdmin) {
+		return Forbidden("")
+	}
+	if c.opt.Media == nil {
+		return Invalid("No recordings bucket is configured")
+	}
+	if p, ok := c.opt.Media.(interface{ Ping(context.Context) error }); ok {
+		return p.Ping(ctx)
+	}
+	_, err := c.opt.Media.List(ctx, "invigil-connectivity-check/")
+	return err
+}
+
 // HasMedia reports whether a recordings bucket is configured.
 func (c *Core) HasMedia() bool { return c.opt.Media != nil }
 

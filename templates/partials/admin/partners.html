@@ -53,6 +53,17 @@
                 <textarea id="partner-desc" class="form-control form-control-sm" rows="2" x-model="partnerForm.description"></textarea>
               </div>
               <div class="control-group">
+                <label class="control-label" for="partner-logo">Logo</label>
+                <div class="d-flex align-items-center gap-2">
+                  <img x-show="partnerForm.logo" :src="partnerForm.logo" alt="Partner logo"
+                       style="max-height:40px;max-width:120px;border:1px solid var(--border-color, #e2e6e9);border-radius:4px;">
+                  <input id="partner-logo" type="file" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif"
+                         @change="uploadPartnerLogo($event)" :disabled="busy">
+                  <button class="btn btn-sm btn-outline-secondary" x-show="partnerForm.logo" @click="partnerForm.logo = ''">Remove</button>
+                </div>
+                <small class="text-muted">Shown on this partner's certificates.</small>
+              </div>
+              <div class="control-group">
                 <label class="d-flex align-items-center gap-2" style="font-size:0.85rem;">
                   <input type="checkbox" x-model="partnerForm.is_active"> Active
                 </label>

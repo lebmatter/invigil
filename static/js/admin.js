@@ -25,7 +25,7 @@ function adminApp() {
     // partners
     partners: [],
     partner: null,
-    partnerForm: { partner_name: "", description: "", is_active: true },
+    partnerForm: { partner_name: "", description: "", logo: "", is_active: true },
     members: [],
     memberEmail: "",
 
@@ -37,6 +37,8 @@ function adminApp() {
     userSearch: "",
     userRole: "",
     userForm: { id: 0, email: "", first_name: "", last_name: "", roles: [], enabled: true, send_invite: true },
+    importInvite: true,
+    importResult: null,
 
     // settings
     settingsForm: {
@@ -47,6 +49,7 @@ function adminApp() {
       default_image_model: "",
     },
     configured: {},
+    storageCheck: null,
     integrations: [
       { key: "smtp", label: "Outgoing email (SMTP)" },
       { key: "storage", label: "Recordings bucket (S3)" },
@@ -482,14 +485,14 @@ function adminApp() {
 
     newPartner: function () {
       this.partner = { name: "" };
-      this.partnerForm = { partner_name: "", description: "", is_active: true };
+      this.partnerForm = { partner_name: "", description: "", logo: "", is_active: true };
       this.members = [];
     },
 
     selectPartner: function (p) {
       var self = this;
       self.partner = p;
-      self.partnerForm = { partner_name: p.name, description: p.description || "", is_active: !!p.is_active };
+      self.partnerForm = { partner_name: p.name, description: p.description || "", logo: p.logo || "", is_active: !!p.is_active };
       self.members = [];
       self.run(call("get_partner_users", { partner: p.name })).then(function (list) {
         self.members = list;
@@ -504,6 +507,27 @@ function adminApp() {
         return self.loadPartners().then(function () {
           self.selectPartner(p);
         });
+      });
+    },
+
+    // The logo is uploaded first; it is kept once the partner is saved.
+    uploadPartnerLogo: function (event) {
+      var self = this;
+      var file = event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+      var form = new FormData();
+      form.append("file", file);
+      var work = fetch("/api/upload", { method: "POST", body: form, headers: { "X-CSRF-Token": frappe.csrf_token } })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (d) {
+            if (r.ok && d.message && d.message.file_url) return d.message.file_url;
+            throw new Error(typeof d.message === "string" ? d.message : "Upload failed");
+          });
+        });
+      self.run(work).then(function (url) {
+        self.partnerForm.logo = url;
+        alertOK("Logo uploaded. Save to keep it.");
       });
     },
 
@@ -579,6 +603,29 @@ function adminApp() {
       });
     },
 
+    openImportModal: function () {
+      this.importResult = null;
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("adminImportModal")).show();
+    },
+
+    importUsers: function (event) {
+      var self = this;
+      var file = event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+      if (file.size > 1024 * 1024) {
+        frappe.msgprint({ title: "Error", message: "The file is larger than 1 MB." });
+        return;
+      }
+      var work = file.text().then(function (text) {
+        return call("import_users", { csv: text, send_invite: self.importInvite ? 1 : 0 });
+      });
+      self.run(work).then(function (r) {
+        self.importResult = r;
+        self.loadUsers(1);
+      });
+    },
+
     sendPasswordLink: function () {
       this.run(call("send_password_link", { user: this.userForm.id })).then(function () {
         alertOK("Password link sent");
@@ -599,6 +646,14 @@ function adminApp() {
           default_image_model: s.default_image_model || "",
         };
         self.configured = r.configured || {};
+      });
+    },
+
+    testStorage: function () {
+      var self = this;
+      self.storageCheck = null;
+      self.run(call("test_storage")).then(function (r) {
+        self.storageCheck = r;
       });
     },
 

@@ -88,13 +88,13 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Submissions tab (search/filter, detail, extra time, reassign, terminate, messages, video, screenshots)
   - [ ] gaze charts in the detail view
 - [x] Users tab (list/search, create + invite, roles, enable/disable, password link)
-  - [ ] CSV import
+  - [x] CSV import (email, first_name, last_name, roles; up to 1000; failures reported per line)
 - [x] Partners tab (CRUD, members)
-  - [ ] logo upload control
+  - [x] logo upload control
 - [x] Certificates tab (templates with sandboxed preview, issued, verification log); templates are admin-only
 - [x] Payments tab: read-only ledger with search and status filter
 - [x] Settings tab (site settings, integration status without values)
-  - [ ] storage connectivity test
+  - [x] storage connectivity test (reason for a failure goes to the server log only)
 - [x] Email templates tab
 
 ## Phase 6: Certificates, email, analytics, payments

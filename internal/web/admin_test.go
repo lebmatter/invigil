@@ -26,7 +26,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 // Calls only an admin may make, and those managers may make too.
 var (
 	adminOnlyCalls = []string{"get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
-		"send_password_link", "get_settings", "save_settings", "get_email_templates", "save_email_template"}
+		"send_password_link", "import_users", "get_settings", "test_storage", "save_settings", "get_email_templates", "save_email_template"}
 	staffCalls = []string{"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user"}
 )
 
@@ -308,5 +308,86 @@ func TestAdminSettingsAndEmail(t *testing.T) {
 		if r := e.admin.ad("save_email_template", body); r.code != 400 && r.code != 404 {
 			t.Errorf("save_email_template with %s: %d", name, r.code)
 		}
+	}
+}
+
+func TestAdminImportUsers(t *testing.T) {
+	e := newAdminEnv(t)
+	before := obj(t, must(t, e.admin.ad("get_users", map[string]any{})))["total"].(float64)
+
+	for name, text := range map[string]string{
+		"empty":     "",
+		"no rows":   "email,first_name\n",
+		"no email":  "name,first_name\nA,B\n",
+		"bad quote": "email\n\"open@example.com\n",
+		"too many":  "email\n" + strings.Repeat("x@example.com\n", 1001),
+	} {
+		if r := e.admin.ad("import_users", map[string]any{"csv": text}); r.code != 400 {
+			t.Errorf("%s: %d %s", name, r.code, r.body)
+		}
+	}
+
+	text := "\ufeffEmail, First_Name ,last_name,roles\n" +
+		"Asha@Example.com,Asha,Rao,proctor evaluator\n" +
+		"plain@example.com\n" +
+		"\n" +
+		"mgr@example.com,Someone,Else,admin\n" +
+		"not-an-address,X,Y,\n" +
+		"wiz@example.com,W,Z,wizard\n"
+	r := obj(t, must(t, e.admin.ad("import_users", map[string]any{"csv": text})))
+	failed := arr(t, r["failed"])
+	if r["created"] != float64(2) || r["existing"] != float64(1) || len(failed) != 2 {
+		t.Fatalf("import: %v", r)
+	}
+	if f := obj(t, failed[0]); f["line"] != float64(6) || f["email"] != "not-an-address" || f["error"] == "" {
+		t.Fatalf("first failure: %v", f)
+	}
+	if obj(t, failed[1])["line"] != float64(7) {
+		t.Fatalf("second failure: %v", failed[1])
+	}
+	if got := obj(t, must(t, e.admin.ad("get_users", map[string]any{})))["total"]; got != before+2 {
+		t.Fatalf("users after import: %v, before %v", got, before)
+	}
+	u, err := e.core.GetUserByEmail("asha@example.com")
+	if err != nil || u.FullName != "Asha Rao" || len(u.Roles) != 2 {
+		t.Fatalf("imported user: %+v %v", u, err)
+	}
+	if p, _ := e.core.GetUserByEmail("plain@example.com"); p == nil || len(p.Roles) != 1 || p.Roles[0] != models.RoleCandidate {
+		t.Fatalf("a user without roles is not a candidate: %+v", p)
+	}
+	// An existing account keeps its roles: the import did not make the manager an admin.
+	if m, _ := e.core.GetUserByEmail("mgr@example.com"); m.HasRole(models.RoleAdmin) {
+		t.Fatal("import changed an existing user's roles")
+	}
+	// Each new user is invited; with send_invite off, nobody is.
+	var mails []models.OutboxMail
+	if _, _, err := e.core.ProcessOutbox(50, func(m models.OutboxMail) error { mails = append(mails, m); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(mails) != 2 {
+		t.Fatalf("invites sent: %d", len(mails))
+	}
+	must(t, e.admin.ad("import_users", map[string]any{"csv": "email\nquiet@example.com\n", "send_invite": 0}))
+	mails = nil
+	e.core.ProcessOutbox(50, func(m models.OutboxMail) error { mails = append(mails, m); return nil })
+	if len(mails) != 0 {
+		t.Fatalf("invite sent with send_invite off: %d", len(mails))
+	}
+}
+
+func TestAdminTestStorage(t *testing.T) {
+	e := newAdminEnv(t)
+	r := obj(t, must(t, e.admin.ad("test_storage", map[string]any{})))
+	if r["ok"] != true {
+		t.Fatalf("storage check: %v", r)
+	}
+	e.bucket.Fail = true
+	r = obj(t, must(t, e.admin.ad("test_storage", map[string]any{})))
+	if r["ok"] != false || strings.Contains(r["message"].(string), "testutil") {
+		t.Fatalf("failed storage check: %v", r)
+	}
+	// The reason is in the server log, not in the answer.
+	if !strings.Contains(e.logs.String(), "storage check") {
+		t.Fatal("the failure was not logged")
 	}
 }
