@@ -89,6 +89,42 @@ type Queries struct {
 	InsertExamQuestion         *sqlx.Stmt      `query:"insert-exam-question"`
 	DeleteExamQuestion         *sqlx.Stmt      `query:"delete-exam-question"`
 
+	// Schedules.
+	InsertSchedule                   *sqlx.Stmt `query:"insert-schedule"`
+	UpdateSchedule                   *sqlx.Stmt `query:"update-schedule"`
+	GetSchedule                      *sqlx.Stmt `query:"get-schedule"`
+	GetScheduleByUUID                *sqlx.Stmt `query:"get-schedule-by-uuid"`
+	QuerySchedules                   *sqlx.Stmt `query:"query-schedules"`
+	DeleteSchedule                   *sqlx.Stmt `query:"delete-schedule"`
+	GetScheduleExaminers             *sqlx.Stmt `query:"get-schedule-examiners"`
+	DeleteScheduleExaminers          *sqlx.Stmt `query:"delete-schedule-examiners"`
+	InsertScheduleExaminer           *sqlx.Stmt `query:"insert-schedule-examiner"`
+	GetScheduleBatches               *sqlx.Stmt `query:"get-schedule-batches"`
+	DeleteScheduleBatches            *sqlx.Stmt `query:"delete-schedule-batches"`
+	InsertScheduleBatch              *sqlx.Stmt `query:"insert-schedule-batch"`
+	QueryAutoAssignSchedulesForBatch *sqlx.Stmt `query:"query-auto-assign-schedules-for-batch"`
+
+	// Batches.
+	InsertBatch     *sqlx.Stmt `query:"insert-batch"`
+	UpdateBatch     *sqlx.Stmt `query:"update-batch"`
+	GetBatch        *sqlx.Stmt `query:"get-batch"`
+	QueryBatches    *sqlx.Stmt `query:"query-batches"`
+	DeleteBatch     *sqlx.Stmt `query:"delete-batch"`
+	GetBatchUsers   *sqlx.Stmt `query:"get-batch-users"`
+	AddBatchUser    *sqlx.Stmt `query:"add-batch-user"`
+	RemoveBatchUser *sqlx.Stmt `query:"remove-batch-user"`
+
+	// Submissions: registration.
+	InsertSubmission          *sqlx.Stmt `query:"insert-submission"`
+	GetCandidateRegistrations *sqlx.Stmt `query:"get-candidate-registrations"`
+	ReactivateSubmission      *sqlx.Stmt `query:"reactivate-submission"`
+	QueryScheduleCandidates   *sqlx.Stmt `query:"query-schedule-candidates"`
+	CountProctorAssignments   *sqlx.Stmt `query:"count-proctor-assignments"`
+	CountEvaluatorAssignments *sqlx.Stmt `query:"count-evaluator-assignments"`
+	GetScheduleSubmissionIDs  *sqlx.Stmt `query:"get-schedule-submission-ids"`
+	SetSubmissionExaminers    *sqlx.Stmt `query:"set-submission-examiners"`
+	SearchCandidates          *sqlx.Stmt `query:"search-candidates"`
+
 	// names of every query found in queries.sql.
 	names map[string]struct{}
 }

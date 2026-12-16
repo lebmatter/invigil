@@ -37,10 +37,10 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Questions (validation, help section, help quiz)
 - [x] Exams (validation, question picking, totals, duplicate)
 - [ ] Exam import/export JSON v1.0
-- [ ] Schedules (status, end time, conflicts, invite link)
-- [ ] Schedule examiners and batch assignments
-- [ ] Batches and batch users (bulk add, create users, CSV)
-- [ ] Submission registration (add candidates, auto-assign from batches)
+- [x] Schedules (status, end time, conflicts, invite link)
+- [x] Schedule examiners and batch assignments
+- [x] Batches and batch users (bulk add, create users)
+- [x] Submission registration (add candidates, auto-assign from batches)
 - [ ] Uploads (`/api/upload`, filesystem + s3 providers)
 - [ ] AI: OpenRouter client, question / help text / image generation
 - [ ] Studio drafts

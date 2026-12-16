@@ -342,3 +342,152 @@ INSERT INTO exam_questions (exam_id, question_id, idx) VALUES ($1, $2, $3);
 
 -- name: delete-exam-question
 DELETE FROM exam_questions WHERE exam_id = $1 AND question_id = $2;
+
+-- ---------------------------------------------------------------------------
+-- schedules
+-- ---------------------------------------------------------------------------
+-- name: insert-schedule
+INSERT INTO schedules (id, exam_id, short_uuid, badge, start_date_time, schedule_type,
+                       schedule_expire_in_days, auto_assign_batch_users, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: update-schedule
+UPDATE schedules SET badge = $2, start_date_time = $3, schedule_type = $4,
+    schedule_expire_in_days = $5, auto_assign_batch_users = $6, updated_at = NOW()
+WHERE id = $1;
+
+-- name: get-schedule
+SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.certificate_template_id, e.evaluation_required,
+       (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
+FROM schedules s JOIN exams e ON e.id = s.exam_id
+WHERE s.id = $1;
+
+-- name: get-schedule-by-uuid
+SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.certificate_template_id, e.evaluation_required,
+       (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
+FROM schedules s JOIN exams e ON e.id = s.exam_id
+WHERE s.short_uuid = $1;
+
+-- name: query-schedules
+-- $1 partner scope ('' = all), $2 exam ('' = all). Earliest first.
+SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.certificate_template_id, e.evaluation_required,
+       (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
+FROM schedules s JOIN exams e ON e.id = s.exam_id
+WHERE ($1 = '' OR e.partner_id = $1) AND ($2 = '' OR s.exam_id = $2)
+ORDER BY s.start_date_time, s.id;
+
+-- name: delete-schedule
+DELETE FROM schedules WHERE id = $1;
+
+-- name: get-schedule-examiners
+SELECT se.user_id, u.email, u.full_name, se.can_proctor, se.can_evaluate
+FROM schedule_examiners se JOIN users u ON u.id = se.user_id
+WHERE se.schedule_id = $1 ORDER BY se.user_id;
+
+-- name: delete-schedule-examiners
+DELETE FROM schedule_examiners WHERE schedule_id = $1;
+
+-- name: insert-schedule-examiner
+INSERT INTO schedule_examiners (schedule_id, user_id, can_proctor, can_evaluate) VALUES ($1, $2, $3, $4);
+
+-- name: get-schedule-batches
+SELECT batch_id FROM schedule_batches WHERE schedule_id = $1 ORDER BY batch_id;
+
+-- name: delete-schedule-batches
+DELETE FROM schedule_batches WHERE schedule_id = $1;
+
+-- name: insert-schedule-batch
+INSERT INTO schedule_batches (schedule_id, batch_id) VALUES ($1, $2);
+
+-- name: query-auto-assign-schedules-for-batch
+-- Schedules that enrol a batch's new members automatically.
+SELECT sb.schedule_id FROM schedule_batches sb JOIN schedules s ON s.id = sb.schedule_id
+WHERE sb.batch_id = $1 AND s.auto_assign_batch_users ORDER BY sb.schedule_id;
+
+-- ---------------------------------------------------------------------------
+-- batches
+-- ---------------------------------------------------------------------------
+-- name: insert-batch
+INSERT INTO batches (id, description, partner_id) VALUES ($1, $2, $3);
+
+-- name: update-batch
+UPDATE batches SET description = $2 WHERE id = $1;
+
+-- name: get-batch
+SELECT b.*, (SELECT COUNT(*) FROM batch_users bu WHERE bu.batch_id = b.id) AS user_count
+FROM batches b WHERE b.id = $1;
+
+-- name: query-batches
+SELECT b.*, (SELECT COUNT(*) FROM batch_users bu WHERE bu.batch_id = b.id) AS user_count
+FROM batches b WHERE ($1 = '' OR b.partner_id = $1) ORDER BY b.id;
+
+-- name: delete-batch
+DELETE FROM batches WHERE id = $1;
+
+-- name: get-batch-users
+SELECT bu.user_id, u.email, u.full_name, u.enabled
+FROM batch_users bu JOIN users u ON u.id = bu.user_id
+WHERE bu.batch_id = $1 ORDER BY u.full_name, u.email;
+
+-- name: add-batch-user
+INSERT INTO batch_users (batch_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+
+-- name: remove-batch-user
+DELETE FROM batch_users WHERE batch_id = $1 AND user_id = $2;
+
+-- ---------------------------------------------------------------------------
+-- submissions: registration
+-- ---------------------------------------------------------------------------
+-- name: insert-submission
+INSERT INTO submissions (id, schedule_id, exam_id, candidate_id, short_uuid, status, batch_id,
+                         assigned_proctor_id, assigned_evaluator_id)
+VALUES ($1, $2, $3, $4, $5, 'Registered', $6, $7, $8);
+
+-- name: get-candidate-registrations
+-- A candidate's submissions for a schedule, newest first.
+SELECT id, status FROM submissions WHERE schedule_id = $1 AND candidate_id = $2 ORDER BY created_at DESC, id;
+
+-- name: reactivate-submission
+UPDATE submissions SET status = 'Registered', updated_at = NOW()
+WHERE id = $1 AND status = 'Registration Cancelled';
+
+-- name: query-schedule-candidates
+SELECT sub.id, u.email AS candidate, u.full_name AS candidate_name, sub.status, sub.total_marks,
+       sub.result_status, e.total_marks AS exam_total_marks, sub.batch_id,
+       (SELECT c.id FROM certificates c WHERE c.submission_id = sub.id) AS issued_certificate,
+       (SELECT p.email FROM users p WHERE p.id = sub.assigned_proctor_id) AS assigned_proctor,
+       (SELECT v.email FROM users v WHERE v.id = sub.assigned_evaluator_id) AS assigned_evaluator
+FROM submissions sub
+JOIN users u ON u.id = sub.candidate_id
+JOIN exams e ON e.id = sub.exam_id
+WHERE sub.schedule_id = $1
+ORDER BY u.full_name, u.email, sub.created_at;
+
+-- name: count-proctor-assignments
+SELECT assigned_proctor_id AS user_id, COUNT(*) AS count FROM submissions
+WHERE schedule_id = $1 AND assigned_proctor_id IS NOT NULL GROUP BY assigned_proctor_id;
+
+-- name: count-evaluator-assignments
+SELECT assigned_evaluator_id AS user_id, COUNT(*) AS count FROM submissions
+WHERE schedule_id = $1 AND assigned_evaluator_id IS NOT NULL GROUP BY assigned_evaluator_id;
+
+-- name: get-schedule-submission-ids
+SELECT id FROM submissions WHERE schedule_id = $1 ORDER BY created_at, id;
+
+-- name: set-submission-examiners
+UPDATE submissions SET assigned_proctor_id = $2, assigned_evaluator_id = $3, updated_at = NOW() WHERE id = $1;
+
+-- name: search-candidates
+-- $1 search text, $2 partner scope ('' = all), $3 limit. A partner finds only
+-- people in its own batches or registered for its own exams.
+SELECT u.id, u.email, u.full_name FROM users u
+WHERE u.enabled
+  AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'candidate')
+  AND (u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%')
+  AND ($2 = ''
+       OR EXISTS (SELECT 1 FROM batch_users bu JOIN batches b ON b.id = bu.batch_id
+                  WHERE bu.user_id = u.id AND b.partner_id = $2)
+       OR EXISTS (SELECT 1 FROM submissions sub JOIN exams e ON e.id = sub.exam_id
+                  WHERE sub.candidate_id = u.id AND e.partner_id = $2))
+ORDER BY u.full_name, u.email
+LIMIT $3;
