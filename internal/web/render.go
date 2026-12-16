@@ -1,0 +1,129 @@
+package web
+
+import (
+	"bytes"
+	"fmt"
+	"html/template"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/knadh/stuffbin"
+	"github.com/labstack/echo/v4"
+)
+
+// renderer holds one parsed template set per page. Each set is the base
+// layout plus the shared partials plus that page's block definitions.
+type renderer struct {
+	pages map[string]*template.Template
+}
+
+var funcs = template.FuncMap{
+	// json passes a value through unchanged. Inside <script>, html/template
+	// already encodes values as JSON; the name just documents the intent.
+	"json": func(v any) any { return v },
+	// safe marks trusted, already-sanitised HTML.
+	"safe":  func(s string) template.HTML { return template.HTML(s) },
+	"lower": strings.ToLower,
+	"upper": strings.ToUpper,
+	"add":   func(a, b int) int { return a + b },
+	"sub":   func(a, b int) int { return a - b },
+	// seq returns from..to inclusive, for pagination loops.
+	"seq": func(from, to int) []int {
+		out := []int{}
+		for i := from; i <= to; i++ {
+			out = append(out, i)
+		}
+		return out
+	},
+	// initials returns up to two uppercase initials of a name.
+	"initials": func(name string) string {
+		out := ""
+		for _, p := range strings.Fields(name) {
+			if len(out) >= 2 {
+				break
+			}
+			out += strings.ToUpper(string([]rune(p)[:1]))
+		}
+		return out
+	},
+	// fmtDate formats a time with a Go layout; a nil or zero time is empty.
+	"fmtDate": func(layout string, t any) string {
+		switch v := t.(type) {
+		case time.Time:
+			if v.IsZero() {
+				return ""
+			}
+			return v.Format(layout)
+		case *time.Time:
+			if v == nil || v.IsZero() {
+				return ""
+			}
+			return v.Format(layout)
+		}
+		return ""
+	},
+	// num prints a float without trailing zeros (Python's %g).
+	"num": func(f float64) string {
+		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", f), "0"), ".")
+	},
+}
+
+func newRenderer(fs stuffbin.FileSystem) (*renderer, error) {
+	base, err := fs.Read("/templates/base.html")
+	if err != nil {
+		return nil, fmt.Errorf("reading base template: %w", err)
+	}
+	partials, err := fs.Glob("/templates/partials/*.html")
+	if err != nil {
+		return nil, err
+	}
+	pages, err := fs.Glob("/templates/pages/*.html")
+	if err != nil {
+		return nil, err
+	}
+	if len(pages) == 0 {
+		return nil, fmt.Errorf("no page templates found")
+	}
+
+	r := &renderer{pages: map[string]*template.Template{}}
+	for _, p := range pages {
+		name := strings.TrimSuffix(path.Base(p), ".html")
+		t, err := template.New("base").Funcs(funcs).Parse(string(base))
+		if err != nil {
+			return nil, fmt.Errorf("parsing base template: %w", err)
+		}
+		for _, f := range append(append([]string{}, partials...), p) {
+			b, err := fs.Read(f)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := t.New(f).Parse(string(b)); err != nil {
+				return nil, fmt.Errorf("parsing %s: %w", f, err)
+			}
+		}
+		r.pages[name] = t
+	}
+	return r, nil
+}
+
+// render executes a page into a buffer first, so a template error never
+// produces a half-written response.
+func (r *renderer) render(c echo.Context, code int, page string, data any) error {
+	t, found := r.pages[page]
+	if !found {
+		return fmt.Errorf("unknown page template %q", page)
+	}
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, "base", data); err != nil {
+		return fmt.Errorf("rendering %s: %w", page, err)
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.HTMLBlob(code, buf.Bytes())
+}
+
+// has reports whether a page template exists.
+func (r *renderer) has(page string) bool {
+	_, found := r.pages[page]
+	return found
+}

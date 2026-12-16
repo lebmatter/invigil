@@ -1,0 +1,209 @@
+// Package web is Invigil's HTTP layer: routing, rendering and the JSON API.
+package web
+
+import (
+	"errors"
+	"log"
+	"net/http"
+	"path"
+	"strings"
+
+	"github.com/knadh/stuffbin"
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
+
+	"github.com/lebmatter/invigil/internal/auth"
+	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/models"
+)
+
+const csrfKey = "csrf"
+
+// Config holds the HTTP layer's settings.
+type Config struct {
+	SiteName string
+	RootURL  string
+	// SecureCookies marks cookies HTTPS-only.
+	SecureCookies bool
+}
+
+// App wires the HTTP handlers to the domain layer.
+type App struct {
+	core *core.Core
+	auth *auth.Auth
+	fs   stuffbin.FileSystem
+	tpl  *renderer
+	cfg  Config
+	lo   *log.Logger
+}
+
+// New builds the App and parses its templates.
+func New(co *core.Core, au *auth.Auth, fs stuffbin.FileSystem, cfg Config, lo *log.Logger) (*App, error) {
+	if cfg.SiteName == "" {
+		cfg.SiteName = "Invigil"
+	}
+	tpl, err := newRenderer(fs)
+	if err != nil {
+		return nil, err
+	}
+	return &App{core: co, auth: au, fs: fs, tpl: tpl, cfg: cfg, lo: lo}, nil
+}
+
+// Echo returns the configured server.
+func (a *App) Echo() *echo.Echo {
+	e := echo.New()
+	e.HideBanner = true
+	e.HidePort = true
+	e.HTTPErrorHandler = a.handleError
+
+	e.Use(middleware.Recover())
+	e.Use(middleware.BodyLimit("25M"))
+	e.Use(middleware.SecureWithConfig(middleware.SecureConfig{
+		XSSProtection:      "0",
+		ContentTypeNosniff: "nosniff",
+		XFrameOptions:      "SAMEORIGIN",
+		ReferrerPolicy:     "strict-origin-when-cross-origin",
+	}))
+
+	// Static assets come straight from the embedded filesystem and need
+	// neither a session nor a CSRF token.
+	// The embedded filesystem also holds schema.sql, queries.sql and the
+	// templates, so the cleaned path must stay under /static/.
+	static := a.fs.FileServer()
+	e.GET("/static/*", func(c echo.Context) error {
+		p := path.Clean("/" + c.Request().URL.Path)
+		if !strings.HasPrefix(p, "/static/") {
+			return echo.NewHTTPError(http.StatusNotFound, "Not found")
+		}
+		r := c.Request().Clone(c.Request().Context())
+		r.URL.Path = p
+		c.Response().Header().Set("Cache-Control", "public, max-age=3600")
+		static.ServeHTTP(c.Response(), r)
+		return nil
+	})
+
+	g := e.Group("")
+	g.Use(middleware.CSRFWithConfig(middleware.CSRFConfig{
+		TokenLookup:    "header:X-CSRF-Token",
+		ContextKey:     csrfKey,
+		CookieName:     "invigil_csrf",
+		CookiePath:     "/",
+		CookieHTTPOnly: true,
+		CookieSecure:   a.cfg.SecureCookies,
+		CookieSameSite: http.SameSiteLaxMode,
+	}))
+	g.Use(a.auth.Load)
+
+	a.routes(g)
+	return e
+}
+
+func (a *App) routes(g *echo.Group) {
+	login := auth.RequireLogin
+
+	g.GET("/", func(c echo.Context) error { return c.Redirect(http.StatusFound, "/dashboard") })
+	g.GET("/api/ping", func(c echo.Context) error { return ok(c, "pong") })
+
+	// Auth pages.
+	g.GET("/login", a.pageLogin)
+	g.GET("/forgot-password", a.pageForgotPassword)
+	g.GET("/set-password", a.pageSetPassword)
+	g.GET("/profile", a.pageProfile, login)
+	g.GET("/auth/oidc/login", a.auth.OIDCStart)
+	g.GET("/auth/oidc/callback", a.oidcCallback)
+
+	// Auth API.
+	g.POST("/api/auth/login", a.apiLogin)
+	g.POST("/api/auth/logout", a.apiLogout)
+	g.POST("/api/auth/forgot_password", a.apiForgotPassword)
+	g.POST("/api/auth/set_password", a.apiSetPassword)
+	g.POST("/api/auth/update_profile", a.apiUpdateProfile, login)
+	g.POST("/api/auth/change_password", a.apiChangePassword, login)
+
+	g.GET("/dashboard", a.pageDashboard, login)
+}
+
+// ok writes a successful API response in the `{message: ...}` envelope the
+// frontend expects.
+func ok(c echo.Context, data any) error {
+	return c.JSON(http.StatusOK, map[string]any{"message": data})
+}
+
+// handleError turns any error into a response: JSON for the API, an error
+// page otherwise. Internal errors are logged and never shown.
+func (a *App) handleError(err error, c echo.Context) {
+	if c.Response().Committed {
+		return
+	}
+	code, msg := http.StatusInternalServerError, "Something went wrong. Please try again"
+
+	var ce *core.Error
+	var he *echo.HTTPError
+	switch {
+	case errors.As(err, &ce):
+		code, msg = ce.Code, ce.Message
+	case errors.As(err, &he):
+		code = he.Code
+		if s, isStr := he.Message.(string); isStr && code < 500 {
+			msg = s
+		} else if code < 500 {
+			msg = http.StatusText(code)
+		}
+		// Echo reports a failed CSRF check with its own wording.
+		if code == http.StatusForbidden && strings.Contains(strings.ToLower(msg), "csrf") {
+			msg = "Your session has expired. Reload the page and try again"
+		}
+	}
+	if code >= 500 {
+		a.lo.Printf("error: %s %s: %v", c.Request().Method, c.Request().URL.Path, err)
+	}
+
+	if auth.IsAPI(c) || c.Request().Method != http.MethodGet {
+		c.JSON(code, map[string]any{"message": msg})
+		return
+	}
+	title := http.StatusText(code)
+	if code == http.StatusNotFound {
+		msg = "The page you are looking for does not exist"
+	}
+	if rerr := a.render(c, code, "error", map[string]any{"Title": title, "Message": msg}); rerr != nil {
+		a.lo.Printf("error: rendering error page: %v", rerr)
+		c.String(code, msg)
+	}
+}
+
+// pageData is what every template receives.
+type pageData struct {
+	SiteName  string
+	Path      string
+	CSRF      string
+	User      *models.User
+	IsManager bool
+	IsPartner bool
+	Boot      map[string]any
+	Data      any
+}
+
+// render executes a page template inside the base layout.
+func (a *App) render(c echo.Context, code int, page string, data any) error {
+	u := auth.User(c)
+	csrf, _ := c.Get(csrfKey).(string)
+	pd := pageData{
+		SiteName:  a.cfg.SiteName,
+		Path:      c.Request().URL.Path,
+		CSRF:      csrf,
+		User:      u,
+		IsManager: u.IsStaff(),
+		IsPartner: u.HasRole(models.RolePartner),
+		Boot:      map[string]any{"csrf": csrf, "user": "Guest", "fullName": ""},
+		Data:      data,
+	}
+	if u != nil {
+		pd.Boot["user"] = u.Email
+		pd.Boot["fullName"] = u.FullName
+	}
+	return a.tpl.render(c, code, page, pd)
+}
+
+// clientIP is the address used for rate limiting.
+func clientIP(c echo.Context) string { return c.RealIP() }

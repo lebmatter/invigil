@@ -1,0 +1,54 @@
+# Invigil configuration.
+#
+# Every value can also be set from the environment: prefix with INVIGIL_ and
+# use a double underscore for the section, e.g. INVIGIL_DB__PASSWORD.
+# Keep credentials in the environment or a secret store, not in this file.
+
+[app]
+# Address the HTTP server listens on. Put a TLS-terminating proxy
+# (TLS 1.2 or newer) in front of it.
+address = "127.0.0.1:9000"
+
+# Public URL of the site, without a trailing slash. Used in emailed links
+# and as the OIDC redirect base.
+root_url = "http://localhost:9000"
+
+site_name = "Invigil"
+
+[db]
+host = "127.0.0.1"
+port = 5432
+user = "invigil"
+password = ""
+database = "invigil"
+# disable, require, verify-ca or verify-full. Use verify-full for a remote database.
+ssl_mode = "disable"
+max_open = 25
+max_idle = 10
+
+[session]
+# How long a login lasts.
+ttl = "24h"
+# Mark cookies HTTPS-only. Set to true whenever root_url is https.
+secure_cookies = false
+
+[smtp]
+# Leave host empty to log outgoing mail instead of sending it (development).
+host = ""
+port = 587
+username = ""
+password = ""
+from = "Invigil <noreply@example.com>"
+# none, starttls or tls
+tls = "starttls"
+
+[oidc]
+enabled = false
+provider_url = ""
+client_id = ""
+client_secret = ""
+# Label on the login button.
+provider_name = "SSO"
+# Create a candidate account the first time someone signs in. When false,
+# only users that already exist can sign in with SSO.
+auto_create = false

@@ -1,0 +1,121 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func write(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestSampleConfigLoads(t *testing.T) {
+	c, err := Load(filepath.Join("..", "..", "config.sample.toml"))
+	if err != nil {
+		t.Fatalf("config.sample.toml does not load: %v", err)
+	}
+	if c.App.Address != "127.0.0.1:9000" || c.DB.Database != "invigil" || c.Session.TTL != 24*time.Hour {
+		t.Fatalf("unexpected values: %+v", c)
+	}
+	if c.SMTP.Enabled() || c.OIDC.Enabled {
+		t.Fatal("sample config should not enable smtp or oidc")
+	}
+}
+
+func TestDefaultsAndEnvOverride(t *testing.T) {
+	p := write(t, `
+[app]
+root_url = "http://exams.test/"
+[db]
+user = "u"
+database = "d"
+`)
+	t.Setenv("INVIGIL_DB__PASSWORD", "from-env")
+	t.Setenv("INVIGIL_APP__SITE_NAME", "My Exams")
+	t.Setenv("INVIGIL_SESSION__TTL", "2h")
+
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DB.Password != "from-env" || c.App.SiteName != "My Exams" || c.Session.TTL != 2*time.Hour {
+		t.Fatalf("env override failed: %+v", c)
+	}
+	if c.App.RootURL != "http://exams.test" {
+		t.Fatalf("trailing slash not trimmed: %q", c.App.RootURL)
+	}
+	if c.DB.Port != 5432 || c.DB.SSLMode != "disable" || c.DB.MaxOpen != 25 {
+		t.Fatalf("defaults not applied: %+v", c.DB)
+	}
+	dsn := c.DSN()
+	if !strings.HasPrefix(dsn, "postgres://u:from-env@127.0.0.1:5432/d") || !strings.Contains(dsn, "sslmode=disable") {
+		t.Fatalf("unexpected DSN shape")
+	}
+}
+
+func TestDSNEscapesPassword(t *testing.T) {
+	t.Setenv("INVIGIL_DB__USER", "u")
+	t.Setenv("INVIGIL_DB__DATABASE", "d")
+	t.Setenv("INVIGIL_DB__PASSWORD", "p@ss/w:rd?x")
+	c, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(c.DSN(), "p@ss/w:rd?x") {
+		t.Fatal("password with URL characters was not escaped in the DSN")
+	}
+}
+
+func TestValidation(t *testing.T) {
+	bad := map[string]string{
+		"missing db": `[app]
+root_url = "http://x.test"`,
+		"bad root url": `[app]
+root_url = "ftp://x"
+[db]
+user = "u"
+database = "d"`,
+		"bad ssl mode": `[db]
+user = "u"
+database = "d"
+ssl_mode = "sometimes"`,
+		"https without secure cookies": `[app]
+root_url = "https://x.test"
+[db]
+user = "u"
+database = "d"`,
+		"malformed toml": `[app`,
+	}
+	for name, body := range bad {
+		if _, err := Load(write(t, body)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+
+	okCfg := write(t, `[app]
+root_url = "https://x.test"
+[db]
+user = "u"
+database = "d"
+ssl_mode = "verify-full"
+[session]
+secure_cookies = true`)
+	if _, err := Load(okCfg); err != nil {
+		t.Fatalf("valid https config rejected: %v", err)
+	}
+
+	// A missing file is fine when the environment supplies the config.
+	t.Setenv("INVIGIL_DB__USER", "u")
+	t.Setenv("INVIGIL_DB__DATABASE", "d")
+	if _, err := Load(filepath.Join(t.TempDir(), "absent.toml")); err != nil {
+		t.Fatalf("missing file with env config: %v", err)
+	}
+}

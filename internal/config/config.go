@@ -1,0 +1,143 @@
+// Package config loads Invigil's configuration from a TOML file and the
+// environment.
+package config
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/knadh/koanf/parsers/toml"
+	"github.com/knadh/koanf/providers/env"
+	"github.com/knadh/koanf/providers/file"
+	"github.com/knadh/koanf/v2"
+
+	"github.com/lebmatter/invigil/internal/auth"
+	"github.com/lebmatter/invigil/internal/mailer"
+)
+
+// Config is the full application configuration.
+type Config struct {
+	App struct {
+		Address  string `koanf:"address"`
+		RootURL  string `koanf:"root_url"`
+		SiteName string `koanf:"site_name"`
+	} `koanf:"app"`
+
+	DB struct {
+		Host     string `koanf:"host"`
+		Port     int    `koanf:"port"`
+		User     string `koanf:"user"`
+		Password string `koanf:"password"`
+		Database string `koanf:"database"`
+		SSLMode  string `koanf:"ssl_mode"`
+		MaxOpen  int    `koanf:"max_open"`
+		MaxIdle  int    `koanf:"max_idle"`
+	} `koanf:"db"`
+
+	Session struct {
+		TTL           time.Duration `koanf:"ttl"`
+		SecureCookies bool          `koanf:"secure_cookies"`
+	} `koanf:"session"`
+
+	SMTP mailer.Config   `koanf:"smtp"`
+	OIDC auth.OIDCConfig `koanf:"oidc"`
+}
+
+const envPrefix = "INVIGIL_"
+
+// Load reads the TOML file at path (if it exists) and then overlays
+// INVIGIL_* environment variables. INVIGIL_DB__PASSWORD maps to db.password.
+func Load(path string) (*Config, error) {
+	k := koanf.New(".")
+	if path != "" {
+		if _, err := os.Stat(path); err == nil {
+			if err := k.Load(file.Provider(path), toml.Parser()); err != nil {
+				return nil, fmt.Errorf("reading %s: %w", path, err)
+			}
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
+	}
+	if err := k.Load(env.Provider(envPrefix, ".", func(s string) string {
+		return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(s, envPrefix)), "__", ".")
+	}), nil); err != nil {
+		return nil, fmt.Errorf("reading environment: %w", err)
+	}
+
+	var c Config
+	if err := k.Unmarshal("", &c); err != nil {
+		return nil, fmt.Errorf("parsing config: %w", err)
+	}
+	c.defaults()
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+func (c *Config) defaults() {
+	if c.App.Address == "" {
+		c.App.Address = "127.0.0.1:9000"
+	}
+	if c.App.SiteName == "" {
+		c.App.SiteName = "Invigil"
+	}
+	c.App.RootURL = strings.TrimRight(c.App.RootURL, "/")
+	if c.App.RootURL == "" {
+		c.App.RootURL = "http://localhost:9000"
+	}
+	if c.DB.Host == "" {
+		c.DB.Host = "127.0.0.1"
+	}
+	if c.DB.Port == 0 {
+		c.DB.Port = 5432
+	}
+	if c.DB.SSLMode == "" {
+		c.DB.SSLMode = "disable"
+	}
+	if c.DB.MaxOpen == 0 {
+		c.DB.MaxOpen = 25
+	}
+	if c.DB.MaxIdle == 0 {
+		c.DB.MaxIdle = 10
+	}
+	if c.Session.TTL <= 0 {
+		c.Session.TTL = 24 * time.Hour
+	}
+}
+
+func (c *Config) validate() error {
+	u, err := url.Parse(c.App.RootURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("app.root_url must be an http(s) URL, got %q", c.App.RootURL)
+	}
+	if c.DB.User == "" || c.DB.Database == "" {
+		return fmt.Errorf("db.user and db.database are required")
+	}
+	switch c.DB.SSLMode {
+	case "disable", "require", "verify-ca", "verify-full":
+	default:
+		return fmt.Errorf("db.ssl_mode %q is not valid", c.DB.SSLMode)
+	}
+	if u.Scheme == "https" && !c.Session.SecureCookies {
+		return fmt.Errorf("session.secure_cookies must be true when app.root_url is https")
+	}
+	return nil
+}
+
+// DSN returns the PostgreSQL connection string.
+func (c *Config) DSN() string {
+	u := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(c.DB.User, c.DB.Password),
+		Host:   fmt.Sprintf("%s:%d", c.DB.Host, c.DB.Port),
+		Path:   "/" + c.DB.Database,
+	}
+	q := u.Query()
+	q.Set("sslmode", c.DB.SSLMode)
+	u.RawQuery = q.Encode()
+	return u.String()
+}

@@ -1,0 +1,526 @@
+package web_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/lebmatter/invigil/internal/auth"
+	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/testutil"
+	"github.com/lebmatter/invigil/internal/web"
+	"github.com/lebmatter/invigil/models"
+)
+
+var (
+	tdb   *testutil.DB
+	clock = testutil.NewClock(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if tdb != nil {
+		tdb.Close()
+	}
+	os.Exit(code)
+}
+
+// env is a running Invigil server over a clean database.
+type env struct {
+	t    *testing.T
+	core *core.Core
+	srv  *httptest.Server
+	logs *bytes.Buffer
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	if tdb == nil {
+		tdb = testutil.NewDB(t)
+	}
+	tdb.Reset(t)
+	clock.Set(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
+
+	co := core.New(tdb.DB, tdb.Queries, core.Opt{RootURL: "http://invigil.test", Now: clock.Now, BcryptCost: bcrypt.MinCost})
+	if err := co.InstallDefaultEmailTemplates(); err != nil {
+		t.Fatal(err)
+	}
+	au, err := auth.New(tdb.DB.DB, co, auth.Opt{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := &bytes.Buffer{}
+	app, err := web.New(co, au, tdb.FS, web.Config{SiteName: "Invigil", RootURL: "http://invigil.test"}, log.New(logs, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(app.Echo())
+	t.Cleanup(srv.Close)
+	return &env{t: t, core: co, srv: srv, logs: logs}
+}
+
+// browser is a cookie-keeping client that sends the CSRF token like the
+// frontend does.
+type browser struct {
+	e  *env
+	cl *http.Client
+}
+
+func (e *env) browser() *browser {
+	jar, _ := cookiejar.New(nil)
+	return &browser{e: e, cl: &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}}
+}
+
+type resp struct {
+	code int
+	body string
+	hdr  http.Header
+	msg  any // the decoded `message` field of a JSON response
+}
+
+func (b *browser) do(req *http.Request) resp {
+	b.e.t.Helper()
+	r, err := b.cl.Do(req)
+	if err != nil {
+		b.e.t.Fatal(err)
+	}
+	defer r.Body.Close()
+	raw, _ := io.ReadAll(r.Body)
+	out := resp{code: r.StatusCode, body: string(raw), hdr: r.Header}
+	var env map[string]any
+	if json.Unmarshal(raw, &env) == nil {
+		out.msg = env["message"]
+	}
+	return out
+}
+
+func (b *browser) get(path string) resp {
+	req, _ := http.NewRequest("GET", b.e.srv.URL+path, nil)
+	return b.do(req)
+}
+
+// csrf returns the token from the CSRF cookie, fetching a page first if needed.
+func (b *browser) csrf() string {
+	u, _ := url.Parse(b.e.srv.URL)
+	find := func() string {
+		for _, ck := range b.cl.Jar.Cookies(u) {
+			if ck.Name == "invigil_csrf" {
+				return ck.Value
+			}
+		}
+		return ""
+	}
+	if tok := find(); tok != "" {
+		return tok
+	}
+	b.get("/api/ping")
+	return find()
+}
+
+// post sends a JSON API call with the CSRF header.
+func (b *browser) post(path string, body any) resp {
+	return b.postWith(path, body, b.csrf())
+}
+
+func (b *browser) postWith(path string, body any, csrf string) resp {
+	raw, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", b.e.srv.URL+path, bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	if csrf != "" {
+		req.Header.Set("X-CSRF-Token", csrf)
+	}
+	return b.do(req)
+}
+
+// user creates an account with a password.
+func (e *env) user(email, password string, roles ...string) *models.User {
+	e.t.Helper()
+	u, err := e.core.CreateUser(core.NewUser{Email: email, FirstName: "Test", LastName: "User", Roles: roles})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if password != "" {
+		if err := e.core.SetPassword(u.ID, password); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	return u
+}
+
+// login returns a browser logged in as the user.
+func (e *env) login(email, password string) *browser {
+	e.t.Helper()
+	b := e.browser()
+	r := b.post("/api/auth/login", map[string]string{"email": email, "password": password})
+	if r.code != 200 {
+		e.t.Fatalf("login as %s failed: %d %s", email, r.code, r.body)
+	}
+	return b
+}
+
+const pw = "correct horse battery"
+
+func TestStaticAndPing(t *testing.T) {
+	e := newEnv(t)
+	b := e.browser()
+
+	r := b.get("/api/ping")
+	if r.code != 200 || r.msg != "pong" {
+		t.Fatalf("ping: %d %q", r.code, r.body)
+	}
+	for _, h := range []string{"X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"} {
+		if r.hdr.Get(h) == "" {
+			t.Errorf("missing security header %s", h)
+		}
+	}
+
+	for _, p := range []string{"/static/js/invigil.js", "/static/css/dashboard.css", "/static/vendor/frappe-website.css", "/static/img/favicon.svg"} {
+		if r := b.get(p); r.code != 200 || len(r.body) == 0 {
+			t.Errorf("static %s: %d", p, r.code)
+		}
+	}
+	if r := b.get("/static/nope.js"); r.code != 404 {
+		t.Errorf("missing static file: %d, want 404", r.code)
+	}
+	// Static files must not be able to escape the embedded tree.
+	if r := b.get("/static/../schema.sql"); r.code == 200 && strings.Contains(r.body, "CREATE TABLE") {
+		t.Error("path traversal out of /static served schema.sql")
+	}
+	if r := b.get("/schema.sql"); r.code != 404 {
+		t.Errorf("/schema.sql is reachable: %d", r.code)
+	}
+}
+
+func TestPagesRender(t *testing.T) {
+	e := newEnv(t)
+	e.user("u@example.com", pw, models.RoleCandidate)
+	e.user("m@example.com", pw, models.RoleManager)
+	e.user("p@example.com", pw, models.RolePartner)
+
+	guest := e.browser()
+	for _, p := range []string{"/login", "/forgot-password", "/set-password", "/set-password?token=bogus"} {
+		r := guest.get(p)
+		if r.code != 200 || !strings.Contains(r.body, "</html>") {
+			t.Errorf("guest %s: %d", p, r.code)
+		}
+		if strings.Contains(r.body, "<no value>") || strings.Contains(r.body, "ZgotmplZ") {
+			t.Errorf("%s rendered a template placeholder", p)
+		}
+	}
+	if r := guest.get("/set-password?token=bogus"); !strings.Contains(r.body, "invalid or has expired") {
+		t.Error("bad token page does not say the link is invalid")
+	}
+	if r := guest.get("/"); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+		t.Errorf("/: %d %q", r.code, r.hdr.Get("Location"))
+	}
+	for _, p := range []string{"/dashboard", "/profile"} {
+		r := guest.get(p)
+		if r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login?redirect-to=") {
+			t.Errorf("guest %s: %d %q", p, r.code, r.hdr.Get("Location"))
+		}
+	}
+	if r := guest.get("/no-such-page"); r.code != 404 || !strings.Contains(r.body, "does not exist") {
+		t.Errorf("404 page: %d", r.code)
+	}
+
+	cases := []struct {
+		email            string
+		wantNav, missing string
+	}{
+		{"u@example.com", `href="/dashboard"`, `href="/admin"`},
+		{"m@example.com", `href="/admin"`, ``},
+		{"p@example.com", `href="/exam-studio"`, `href="/admin"`},
+	}
+	for _, tc := range cases {
+		b := e.login(tc.email, pw)
+		for _, p := range []string{"/dashboard", "/profile"} {
+			r := b.get(p)
+			if r.code != 200 {
+				t.Fatalf("%s %s: %d", tc.email, p, r.code)
+			}
+			if !strings.Contains(r.body, tc.email) || !strings.Contains(r.body, tc.wantNav) {
+				t.Errorf("%s %s: navbar is missing the user or %s", tc.email, p, tc.wantNav)
+			}
+			if tc.missing != "" && strings.Contains(r.body, tc.missing) {
+				t.Errorf("%s %s: navbar shows %s", tc.email, p, tc.missing)
+			}
+			if r.hdr.Get("Cache-Control") != "no-store" {
+				t.Errorf("%s is cacheable", p)
+			}
+		}
+		// A logged-in user is sent on from the login page.
+		if r := b.get("/login?redirect-to=/profile"); r.code != 302 || r.hdr.Get("Location") != "/profile" {
+			t.Errorf("login page for a logged-in user: %d %q", r.code, r.hdr.Get("Location"))
+		}
+	}
+}
+
+func TestTemplateEscaping(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("x@example.com", pw)
+	if err := e.core.UpdateUserProfile(u.ID, `<script>alert(1)</script>`, `"onmouseover="x`); err != nil {
+		t.Fatal(err)
+	}
+	b := e.login("x@example.com", pw)
+	for _, p := range []string{"/dashboard", "/profile"} {
+		r := b.get(p)
+		if strings.Contains(r.body, "<script>alert(1)</script>") {
+			t.Errorf("%s: user-supplied name rendered as HTML", p)
+		}
+		if strings.Contains(r.body, `value=""onmouseover="x"`) {
+			t.Errorf("%s: attribute injection", p)
+		}
+	}
+	// The redirect target is reflected into the login page; it must stay inert.
+	r := e.browser().get(`/login?redirect-to=` + url.QueryEscape(`/x"</script><script>alert(1)</script>`))
+	if strings.Contains(r.body, "<script>alert(1)</script>") {
+		t.Error("login page reflected the redirect target unescaped")
+	}
+}
+
+func TestLoginFlow(t *testing.T) {
+	e := newEnv(t)
+	e.user("u@example.com", pw, models.RoleCandidate)
+	b := e.browser()
+
+	r := b.post("/api/auth/login", map[string]string{"email": "u@example.com", "password": "wrong"})
+	if r.code != 401 || r.msg != "Invalid email or password" {
+		t.Fatalf("wrong password: %d %v", r.code, r.msg)
+	}
+	r = b.post("/api/auth/login", map[string]string{"email": "nobody@example.com", "password": "whatever1"})
+	if r.code != 401 || r.msg != "Invalid email or password" {
+		t.Fatalf("unknown user must look the same as a wrong password: %d %v", r.code, r.msg)
+	}
+
+	r = b.post("/api/auth/login", map[string]string{"email": " U@Example.com ", "password": pw, "next": "/profile"})
+	if r.code != 200 {
+		t.Fatalf("login: %d %s", r.code, r.body)
+	}
+	if got := r.msg.(map[string]any)["redirect"]; got != "/profile" {
+		t.Fatalf("redirect = %v", got)
+	}
+	if r := b.get("/dashboard"); r.code != 200 {
+		t.Fatalf("dashboard after login: %d", r.code)
+	}
+
+	// An off-site redirect target is replaced.
+	b2 := e.browser()
+	r = b2.post("/api/auth/login", map[string]string{"email": "u@example.com", "password": pw, "next": "https://evil.example"})
+	if got := r.msg.(map[string]any)["redirect"]; got != "/dashboard" {
+		t.Fatalf("open redirect: %v", got)
+	}
+
+	r = b.post("/api/auth/logout", nil)
+	if r.code != 200 {
+		t.Fatalf("logout: %d", r.code)
+	}
+	if r := b.get("/dashboard"); r.code != 302 {
+		t.Fatalf("still logged in after logout: %d", r.code)
+	}
+	// Protected API calls answer 401 JSON, not a redirect.
+	r = b.post("/api/auth/update_profile", map[string]string{"first_name": "X"})
+	if r.code != 401 || r.msg == nil {
+		t.Fatalf("guest api call: %d %s", r.code, r.body)
+	}
+}
+
+func TestCSRF(t *testing.T) {
+	e := newEnv(t)
+	e.user("u@example.com", pw)
+	b := e.login("u@example.com", pw)
+
+	body := map[string]string{"first_name": "Changed"}
+	if r := b.postWith("/api/auth/update_profile", body, ""); r.code == 200 {
+		t.Fatal("POST without a CSRF token was accepted")
+	}
+	if r := b.postWith("/api/auth/update_profile", body, "forged-token-value-0000000000000"); r.code != 403 {
+		t.Fatalf("POST with a forged CSRF token: %d, want 403", r.code)
+	}
+	u, _ := e.core.GetUserByEmail("u@example.com")
+	if u.FirstName == "Changed" {
+		t.Fatal("profile changed without a valid CSRF token")
+	}
+	if r := b.post("/api/auth/update_profile", body); r.code != 200 {
+		t.Fatalf("POST with a valid token: %d %s", r.code, r.body)
+	}
+
+	// Login itself is CSRF-protected too (prevents login CSRF).
+	if r := e.browser().postWith("/api/auth/login", map[string]string{"email": "u@example.com", "password": pw}, ""); r.code == 200 {
+		t.Fatal("login without a CSRF token was accepted")
+	}
+}
+
+func TestLoginRateLimit(t *testing.T) {
+	e := newEnv(t)
+	e.user("u@example.com", pw)
+	b := e.browser()
+
+	for i := 0; i < 10; i++ {
+		if r := b.post("/api/auth/login", map[string]string{"email": "u@example.com", "password": "bad"}); r.code != 401 {
+			t.Fatalf("attempt %d: %d", i+1, r.code)
+		}
+	}
+	// Locked now, even with the right password.
+	if r := b.post("/api/auth/login", map[string]string{"email": "U@example.com", "password": pw}); r.code != 429 {
+		t.Fatalf("11th attempt: %d, want 429", r.code)
+	}
+	clock.Advance(5*time.Minute + time.Second)
+	if r := b.post("/api/auth/login", map[string]string{"email": "u@example.com", "password": pw}); r.code != 200 {
+		t.Fatalf("after the window: %d", r.code)
+	}
+}
+
+func TestForgotAndSetPassword(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("u@example.com", pw)
+	off := e.user("off@example.com", pw)
+	if err := e.core.SetUserEnabled(off.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	b := e.browser()
+
+	// Same answer for a real, an unknown and a disabled account.
+	for _, email := range []string{"u@example.com", "ghost@example.com", "off@example.com"} {
+		if r := b.post("/api/auth/forgot_password", map[string]string{"email": email}); r.code != 200 || r.msg != "ok" {
+			t.Fatalf("forgot %s: %d %s", email, r.code, r.body)
+		}
+	}
+
+	var mails []models.OutboxMail
+	if _, _, err := e.core.ProcessOutbox(10, func(m models.OutboxMail) error { mails = append(mails, m); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(mails) != 1 || mails[0].Recipient != "u@example.com" {
+		t.Fatalf("expected exactly one mail, to the real enabled account; got %+v", mails)
+	}
+	i := strings.Index(mails[0].Body, "/set-password?token=")
+	tok := mails[0].Body[i+len("/set-password?token="):]
+	tok = tok[:strings.Index(tok, `"`)]
+
+	r := b.get("/set-password?token=" + tok)
+	if r.code != 200 || !strings.Contains(r.body, "u@example.com") || r.hdr.Get("Referrer-Policy") != "no-referrer" {
+		t.Fatalf("set-password page: %d referrer=%q", r.code, r.hdr.Get("Referrer-Policy"))
+	}
+
+	if r := b.post("/api/auth/set_password", map[string]string{"token": tok, "password": "short"}); r.code != 400 {
+		t.Fatalf("short password: %d", r.code)
+	}
+	if r := b.post("/api/auth/set_password", map[string]string{"token": "bogus", "password": "a new password 1"}); r.code != 400 {
+		t.Fatalf("bogus token: %d", r.code)
+	}
+	r = b.post("/api/auth/set_password", map[string]string{"token": tok, "password": "a new password 1"})
+	if r.code != 200 || r.msg.(map[string]any)["redirect"] != "/dashboard" {
+		t.Fatalf("set password: %d %s", r.code, r.body)
+	}
+	// Signed in afterwards, the old password is dead, the token is spent.
+	if r := b.get("/dashboard"); r.code != 200 {
+		t.Fatalf("not signed in after setting the password: %d", r.code)
+	}
+	if _, err := e.core.Authenticate("u@example.com", pw); err == nil {
+		t.Fatal("old password still works")
+	}
+	if r := e.browser().post("/api/auth/set_password", map[string]string{"token": tok, "password": "another password"}); r.code != 400 {
+		t.Fatalf("token reuse: %d", r.code)
+	}
+	if got, _ := e.core.GetUser(u.ID); got.LastLogin == nil {
+		t.Fatal("login not recorded")
+	}
+
+	// Per-account throttle.
+	b3 := e.browser()
+	for i := 0; i < 2; i++ {
+		b3.post("/api/auth/forgot_password", map[string]string{"email": "u@example.com"})
+	}
+	if r := b3.post("/api/auth/forgot_password", map[string]string{"email": "u@example.com"}); r.code != 429 {
+		t.Fatalf("forgot-password throttle: %d, want 429", r.code)
+	}
+}
+
+func TestSetPasswordForDisabledUserDoesNotLogIn(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("off@example.com", "")
+	tok, err := e.core.CreatePasswordToken(u.ID, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.core.SetUserEnabled(u.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	b := e.browser()
+	r := b.post("/api/auth/set_password", map[string]string{"token": tok, "password": "a new password 1"})
+	if r.code != 200 || r.msg.(map[string]any)["redirect"] != "/login" {
+		t.Fatalf("disabled user: %d %s", r.code, r.body)
+	}
+	if r := b.get("/dashboard"); r.code != 302 {
+		t.Fatal("disabled user was signed in")
+	}
+}
+
+func TestProfileAndChangePassword(t *testing.T) {
+	e := newEnv(t)
+	e.user("u@example.com", pw)
+	b := e.login("u@example.com", pw)
+
+	if r := b.post("/api/auth/update_profile", map[string]string{"first_name": "", "last_name": "x"}); r.code != 400 {
+		t.Fatalf("empty first name: %d", r.code)
+	}
+	if r := b.post("/api/auth/update_profile", map[string]string{"first_name": "Asha", "last_name": "Rao"}); r.code != 200 {
+		t.Fatalf("update profile: %d", r.code)
+	}
+	if r := b.get("/profile"); !strings.Contains(r.body, `value="Asha"`) {
+		t.Fatal("profile page does not show the new name")
+	}
+
+	if r := b.post("/api/auth/change_password", map[string]string{"current_password": "nope", "new_password": "brand new password"}); r.code != 400 {
+		t.Fatalf("wrong current password: %d", r.code)
+	}
+	if r := b.post("/api/auth/change_password", map[string]string{"current_password": pw, "new_password": "brand new password"}); r.code != 200 {
+		t.Fatalf("change password: %d %s", r.code, r.body)
+	}
+	// Still signed in on this browser, and the new password works.
+	if r := b.get("/dashboard"); r.code != 200 {
+		t.Fatalf("signed out after changing password: %d", r.code)
+	}
+	e.login("u@example.com", "brand new password")
+
+	if r := b.post("/api/auth/change_password", "not-an-object"); r.code != 400 {
+		t.Fatalf("malformed body: %d", r.code)
+	}
+}
+
+func TestBadBodiesAndErrors(t *testing.T) {
+	e := newEnv(t)
+	b := e.browser()
+	for _, p := range []string{"/api/auth/login", "/api/auth/forgot_password", "/api/auth/set_password"} {
+		if r := b.post(p, "not-an-object"); r.code != 400 || r.msg == nil {
+			t.Errorf("%s with a malformed body: %d %s", p, r.code, r.body)
+		}
+	}
+	// Unknown API routes answer JSON.
+	r := b.get("/api/nope")
+	if r.code != 404 || r.msg == nil {
+		t.Fatalf("unknown api route: %d %s", r.code, r.body)
+	}
+	if r := b.get("/auth/oidc/login"); r.code != 404 {
+		t.Fatalf("oidc when disabled: %d", r.code)
+	}
+	if r := b.get("/auth/oidc/callback"); r.code != 404 {
+		t.Fatalf("oidc callback when disabled: %d", r.code)
+	}
+	if r := b.get("/login"); strings.Contains(r.body, "Login with") {
+		t.Fatal("login page offers SSO when it is disabled")
+	}
+}

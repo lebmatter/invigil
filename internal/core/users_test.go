@@ -306,6 +306,25 @@ func TestPasswordAndAuthenticate(t *testing.T) {
 	}
 }
 
+func TestChangePassword(t *testing.T) {
+	c := setup(t)
+	u := mkUser(t, c, "chg@example.com")
+
+	// No password yet: the current password is not required.
+	noErr(t, c.ChangePassword(u.ID, "", "first password 1"))
+	wantCode(t, c.ChangePassword(u.ID, "", "second password 2"), 400)
+	wantCode(t, c.ChangePassword(u.ID, "wrong", "second password 2"), 400)
+	wantCode(t, c.ChangePassword(u.ID, string(make([]byte, 100)), "second password 2"), 400)
+	wantCode(t, c.ChangePassword(u.ID, "first password 1", "short"), 400)
+	noErr(t, c.ChangePassword(u.ID, "first password 1", "second password 2"))
+
+	_, err := c.Authenticate("chg@example.com", "first password 1")
+	wantCode(t, err, 401)
+	_, err = c.Authenticate("chg@example.com", "second password 2")
+	noErr(t, err)
+	wantCode(t, c.ChangePassword(424242, "x", "whatever pass"), 404)
+}
+
 func TestPasswordTokens(t *testing.T) {
 	c := setup(t)
 	u := mkUser(t, c, "tok@example.com")

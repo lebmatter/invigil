@@ -433,7 +433,6 @@ func (e *env) callback(cl *http.Client, state string) (int, string) {
 	return code, hdr.Get("Location")
 }
 
-
 func TestOIDCDisabled(t *testing.T) {
 	e := newEnv(t)
 	if e.auth.OIDCEnabled() || e.auth.OIDCName() != "" {

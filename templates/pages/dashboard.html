@@ -1,0 +1,14 @@
+{{ define "title" }}Dashboard - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/dashboard.css">
+{{ end }}
+
+{{ define "content" }}
+<div class="container dashboard-page">
+  <div class="dashboard-header">
+    <h1 class="dashboard-title">Dashboard</h1>
+  </div>
+  <p class="text-muted">Welcome, {{ .User.FullName }}.</p>
+</div>
+{{ end }}

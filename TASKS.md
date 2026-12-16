@@ -5,30 +5,33 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 ## Phase 1: Skeleton
 
 - [x] Go module, Makefile (`build`, `test`, `cover`), `.gitignore`
-- [ ] Config loading (koanf: `config.toml` + `INVIGIL_*` env), `config.sample.toml`, `--new-config`
-- [ ] stuffbin embedding of `static/`, `templates/`, `queries.sql`, `schema.sql`
+- [x] Config loading (koanf: `config.toml` + `INVIGIL_*` env), `config.sample.toml`, `--new-config`
+- [x] stuffbin embedding of `static/`, `templates/`, `queries.sql`, `schema.sql`
 - [x] `schema.sql` (full data model)
-- [ ] `--install` (schema, first admin, default templates)
+- [x] `--install` (schema, first admin, default templates)
 - [x] `queries.sql` loader; every named query prepared at startup
 - [x] Test harness: `internal/testutil` (Postgres test DB per package, fake clock)
 - [x] Core: users, roles, passwords, set/reset tokens, settings
-- [ ] CI workflow (`go vet`, `make test` with Postgres service)
+- [x] CI workflow (`go vet`, `make test` with Postgres service)
 - [x] `internal/cache`: TTL cache and rate limiter
-- [ ] Auth: bcrypt passwords, sessions in Postgres, CSRF, role middleware
-- [ ] Auth: set/reset password tokens and emails
-- [ ] Auth: OIDC login
+- [x] Auth: bcrypt passwords, sessions in Postgres, CSRF, role middleware
+- [x] Auth: set/reset password tokens and emails
+- [x] Auth: OIDC login
 - [x] Mailer: `email_outbox` + SMTP worker, editable email templates
-- [ ] HTTP: Echo server, `{message}` envelope, error handling, form + JSON binding
-- [ ] Templates: `base.html`, FuncMap, renderer
-- [ ] Vendored frontend assets (pinned), Frappe website CSS, Inter fonts
-- [ ] `static/js/invigil.js` (`frappe` shim: call, ready, alerts, session, realtime)
-- [ ] Existing CSS copied unchanged into `static/css/`
-- [ ] Pages: `/login`, `/forgot-password`, `/set-password`, `/profile`, `/logout`
-- [ ] Page: `/dashboard` shell
+- [x] HTTP: Echo server, `{message}` envelope, error handling, form + JSON binding
+- [x] Templates: `base.html`, FuncMap, renderer
+- [x] Vendored frontend assets (pinned), Frappe website CSS, Inter fonts
+- [x] `static/js/invigil.js` (`frappe` shim: call, ready, alerts, session, realtime)
+- [x] Existing CSS copied unchanged into `static/css/`
+- [x] Pages: `/login`, `/forgot-password`, `/set-password`, `/profile`, `/logout`
+- [x] Page: `/dashboard` shell
+
+- [ ] End a user's other sessions when their password changes (needs a per-user session index)
+- [ ] Vendor RecordRTC and MediaPipe (with phase 3)
 
 ## Phase 2: Content and Studio
 
-- [ ] Users core (create, roles, allowed email domains)
+- [x] Users core (create, roles, allowed email domains)
 - [ ] Partners core and tenant scope (`auth.Scope`)
 - [ ] Question categories
 - [ ] Questions (validation, help section, help quiz)

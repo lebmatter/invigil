@@ -1,0 +1,185 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/labstack/echo/v4"
+
+	"github.com/lebmatter/invigil/internal/auth"
+	"github.com/lebmatter/invigil/internal/core"
+)
+
+// --- pages -----------------------------------------------------------------
+
+func (a *App) pageLogin(c echo.Context) error {
+	next := auth.SafeNext(c.QueryParam("redirect-to"))
+	if auth.User(c) != nil {
+		return c.Redirect(http.StatusFound, next)
+	}
+	return a.render(c, http.StatusOK, "login", map[string]any{
+		"Next":     next,
+		"OIDCName": a.auth.OIDCName(),
+	})
+}
+
+func (a *App) pageForgotPassword(c echo.Context) error {
+	return a.render(c, http.StatusOK, "forgot_password", nil)
+}
+
+func (a *App) pageSetPassword(c echo.Context) error {
+	token := c.QueryParam("token")
+	data := map[string]any{"Valid": false, "Token": token, "Email": ""}
+	if u, err := a.core.PasswordTokenUser(token); err == nil {
+		data["Valid"] = true
+		data["Email"] = u.Email
+	}
+	// The token is in the URL; keep it out of the Referer header.
+	c.Response().Header().Set("Referrer-Policy", "no-referrer")
+	return a.render(c, http.StatusOK, "set_password", data)
+}
+
+func (a *App) pageProfile(c echo.Context) error {
+	return a.render(c, http.StatusOK, "profile", map[string]any{
+		"HasPassword": auth.User(c).PasswordHash != "",
+	})
+}
+
+func (a *App) pageDashboard(c echo.Context) error {
+	return a.render(c, http.StatusOK, "dashboard", nil)
+}
+
+func (a *App) oidcCallback(c echo.Context) error {
+	next, err := a.auth.OIDCCallback(c)
+	if err != nil {
+		return err
+	}
+	return c.Redirect(http.StatusFound, next)
+}
+
+// --- API -------------------------------------------------------------------
+
+func (a *App) apiLogin(c echo.Context) error {
+	var in struct {
+		Email    string `json:"email" form:"email"`
+		Password string `json:"password" form:"password"`
+		Next     string `json:"next" form:"next"`
+	}
+	if err := c.Bind(&in); err != nil {
+		return core.Invalid("Invalid request")
+	}
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+
+	// Throttle guessing per account and per address.
+	lim := a.core.Limiter()
+	if !lim.Allow("login:ip:"+clientIP(c), 50, 5*time.Minute) ||
+		!lim.Allow("login:acct:"+email, 10, 5*time.Minute) {
+		return core.TooMany()
+	}
+
+	u, err := a.core.Authenticate(email, in.Password)
+	if err != nil {
+		return err
+	}
+	lim.Reset("login:acct:" + email)
+	if err := a.auth.Login(c, u.ID); err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"redirect": auth.SafeNext(in.Next)})
+}
+
+func (a *App) apiLogout(c echo.Context) error {
+	a.auth.Logout(c)
+	return ok(c, "ok")
+}
+
+func (a *App) apiForgotPassword(c echo.Context) error {
+	var in struct {
+		Email string `json:"email" form:"email"`
+	}
+	if err := c.Bind(&in); err != nil {
+		return core.Invalid("Invalid request")
+	}
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+
+	lim := a.core.Limiter()
+	if !lim.Allow("forgot:ip:"+clientIP(c), 20, time.Hour) ||
+		!lim.Allow("forgot:acct:"+email, 3, time.Hour) {
+		return core.TooMany()
+	}
+
+	// The response is the same whether or not the account exists, so this
+	// endpoint cannot be used to find out which emails are registered.
+	if u, err := a.core.GetUserByEmail(email); err == nil && u.Enabled {
+		if err := a.core.SendPasswordLink(u, a.cfg.SiteName, false); err != nil {
+			a.lo.Printf("error: sending reset link: %v", err)
+		}
+	}
+	return ok(c, "ok")
+}
+
+func (a *App) apiSetPassword(c echo.Context) error {
+	var in struct {
+		Token    string `json:"token" form:"token"`
+		Password string `json:"password" form:"password"`
+	}
+	if err := c.Bind(&in); err != nil {
+		return core.Invalid("Invalid request")
+	}
+	if !a.core.Limiter().Allow("setpw:ip:"+clientIP(c), 30, time.Hour) {
+		return core.TooMany()
+	}
+	u, err := a.core.ResetPasswordWithToken(in.Token, in.Password)
+	if err != nil {
+		return err
+	}
+	if !u.Enabled {
+		return ok(c, map[string]any{"redirect": "/login"})
+	}
+	// Possessing the emailed token proves ownership, so sign the user in.
+	if err := a.auth.Login(c, u.ID); err != nil {
+		return err
+	}
+	if err := a.core.RecordLogin(u.ID); err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"redirect": "/dashboard"})
+}
+
+func (a *App) apiUpdateProfile(c echo.Context) error {
+	var in struct {
+		FirstName string `json:"first_name" form:"first_name"`
+		LastName  string `json:"last_name" form:"last_name"`
+	}
+	if err := c.Bind(&in); err != nil {
+		return core.Invalid("Invalid request")
+	}
+	if err := a.core.UpdateUserProfile(auth.User(c).ID, in.FirstName, in.LastName); err != nil {
+		return err
+	}
+	return ok(c, "ok")
+}
+
+func (a *App) apiChangePassword(c echo.Context) error {
+	var in struct {
+		Current string `json:"current_password" form:"current_password"`
+		New     string `json:"new_password" form:"new_password"`
+	}
+	if err := c.Bind(&in); err != nil {
+		return core.Invalid("Invalid request")
+	}
+	u := auth.User(c)
+	if !a.core.Limiter().Allow("chgpw:"+u.Email, 10, 15*time.Minute) {
+		return core.TooMany()
+	}
+	if err := a.core.ChangePassword(u.ID, in.Current, in.New); err != nil {
+		return err
+	}
+	// Rotate this browser's session id. Sessions on other devices are not
+	// ended here; that needs a per-user session index (tracked in TASKS.md).
+	if err := a.auth.Login(c, u.ID); err != nil {
+		return err
+	}
+	return ok(c, "ok")
+}

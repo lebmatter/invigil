@@ -317,6 +317,23 @@ func (c *Core) Authenticate(email, password string) (*models.User, error) {
 	return u, nil
 }
 
+// ChangePassword sets a new password after verifying the current one. A user
+// who has no password yet (created by an admin or through SSO) may set one
+// without supplying a current password.
+func (c *Core) ChangePassword(id int64, current, next string) error {
+	u, err := c.GetUser(id)
+	if err != nil {
+		return err
+	}
+	if u.PasswordHash != "" {
+		if len(current) > maxPasswordLen ||
+			bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(current)) != nil {
+			return Invalid("Current password is incorrect")
+		}
+	}
+	return c.SetPassword(id, next)
+}
+
 // RecordLogin stamps the user's last login time.
 func (c *Core) RecordLogin(id int64) error {
 	_, err := c.q.TouchUserLogin.Exec(id)
