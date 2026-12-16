@@ -358,7 +358,7 @@ class Gazer {
       // Initialize face detection
       this.faceDetection = new FaceDetection({
         locateFile: (file) => {
-          return `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`;
+          return `/static/vendor/mediapipe/face_detection/${file}`;
         },
       });
 
@@ -370,7 +370,7 @@ class Gazer {
       // Initialize face mesh
       this.faceMesh = new FaceMesh({
         locateFile: (file) => {
-          return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+          return `/static/vendor/mediapipe/face_mesh/${file}`;
         },
       });
 

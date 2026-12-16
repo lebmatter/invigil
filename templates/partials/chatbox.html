@@ -1,0 +1,22 @@
+{{- /* Reusable chat box. Pass the input placeholder as the argument, or "" for the default. */ -}}
+<div class="chat-container">
+    <div id="chat-messages" class="d-flex flex-column mb-3"></div>
+</div>
+<div class="chat-input-container">
+    <div class="input-group">
+        <input
+            type="text"
+            id="chat-input"
+            class="form-control"
+            placeholder="{{ or . "Message your proctor..." }}"
+        />
+        <div class="input-group-append">
+            <button class="btn" type="button" id="send-message">
+                <span class="d-flex align-items-center">
+                    Send
+                    <i data-feather="send" style="width:14px;height:14px;margin-left:5px;"></i>
+                </span>
+            </button>
+        </div>
+    </div>
+</div>

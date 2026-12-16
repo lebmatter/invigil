@@ -1,0 +1,134 @@
+{{ define "title" }}Exam Result - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/dashboard.css" />
+<link rel="stylesheet" href="/static/css/exam-result.css" />
+{{ end }}
+
+{{ define "content" }}
+{{ $r := .Data }}{{ $sub := $r.Submission }}
+<div class="container dashboard-page">
+
+  {{ if eq $r.Type "pending" }}
+  <div class="alert-card">
+    <div class="alert-card-header">
+      <h4><i data-feather="loader"></i>Result Pending</h4>
+    </div>
+    <div class="alert-card-body">
+      <div class="alert-status">Hang tight, your result isn't ready yet.</div>
+      <div class="alert-message-box">
+        <p>{{ $r.Message }}</p>
+      </div>
+      <div class="alert-actions">
+        <a href="/dashboard" class="alert-button alert-button-primary">
+          <i data-feather="arrow-left"></i> Dashboard
+        </a>
+        <a href="/dashboard?tab=completed" class="alert-button alert-button-secondary">
+          <i data-feather="book-open"></i> My Exams
+        </a>
+      </div>
+    </div>
+  </div>
+
+  {{ else }}
+  <div class="result-card result-{{ $r.Type }}">
+    <div class="result-card-title">
+      {{ if eq $r.Type "scorecard" }}
+        <i data-feather="award"></i>Score Card
+      {{ else }}
+        <i data-feather="alert-triangle"></i>Exam Terminated
+      {{ end }}
+    </div>
+    <div class="result-card-subtitle">{{ $r.ExamTitle }}</div>
+
+    {{ if eq $r.Type "scorecard" }}
+    {{ $passed := eq $sub.ResultStatus "Passed" }}
+    <div class="result-hero">
+      <div class="score-ring {{ if $passed }}ring-passed{{ else }}ring-failed{{ end }}">
+        <span class="score-value">{{ $sub.TotalMarks }}</span>
+      </div>
+      <span class="status-pill {{ if $passed }}status-passed{{ else }}status-failed{{ end }}">
+        {{ $sub.ResultStatus }}
+      </span>
+    </div>
+
+    <div class="result-meta">
+      <div class="meta-row">
+        <span class="meta-label">Exam</span>
+        <span class="meta-value">{{ $r.ExamTitle }}</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Candidate</span>
+        <span class="meta-value">{{ $sub.Candidate }}</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Total Marks</span>
+        <span class="meta-value">{{ $r.ExamTotalMarks }}</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Completed</span>
+        <span class="meta-value">{{ fmtDate "02 Jan 2006, 03:04 PM" $sub.UpdatedAt }}</span>
+      </div>
+      {{ if $r.Certificate }}
+      <div class="meta-row">
+        <span class="meta-label">Certificate</span>
+        <span class="meta-value">
+          <a class="btn btn-sm btn-success" href="/certificate/{{ $r.Certificate }}">
+            <i data-feather="award"></i> View Certificate
+          </a>
+        </span>
+      </div>
+      {{ end }}
+    </div>
+
+    <div class="share-section">
+      <div class="share-label">
+        <i data-feather="share-2"></i> Share your result
+      </div>
+      <div class="share-buttons">
+        <button class="share-btn share-linkedin" onclick="shareLinkedIn()">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+          LinkedIn
+        </button>
+        <button class="share-btn share-x" onclick="shareX()">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+          X (Twitter)
+        </button>
+      </div>
+    </div>
+
+    {{ else }}
+    <div class="result-hero">
+      <div class="hero-icon hero-icon-failed">
+        <i data-feather="alert-triangle"></i>
+      </div>
+      <span class="status-pill status-failed">Terminated</span>
+    </div>
+    <div class="result-message">
+      <p class="mb-1"><strong>Reason</strong></p>
+      <p class="mb-0">{{ $r.Message }}</p>
+    </div>
+    {{ end }}
+
+    <div class="result-actions">
+      <a href="/dashboard" class="alert-button alert-button-primary">
+        <i data-feather="arrow-left"></i> Dashboard
+      </a>
+      <a href="/dashboard?tab=completed" class="alert-button alert-button-secondary">
+        <i data-feather="book-open"></i> My Exams
+      </a>
+    </div>
+  </div>
+  {{ end }}
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+{{ if .Data.Share }}
+<script>
+const SHARE_DATA = {{ json .Data.Share }};
+SHARE_DATA.url = window.location.href;
+</script>
+<script type="text/javascript" src="/static/js/exam-result.js"></script>
+{{ end }}
+{{ end }}

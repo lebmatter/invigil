@@ -572,6 +572,12 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 SELECT id, sender, message, type_of_message, warning_type, created_at
 FROM messages WHERE submission_id = $1 ORDER BY created_at, id;
 
+-- name: get-termination-notice
+-- The system's last critical message: why the exam was terminated.
+SELECT message FROM messages
+WHERE submission_id = $1 AND sender = 'System' AND type_of_message = 'Critical'
+ORDER BY created_at DESC, id DESC LIMIT 1;
+
 -- name: count-warnings-of-type
 -- Warnings raised by the candidate's own browser, by kind.
 SELECT COUNT(*) FROM messages WHERE submission_id = $1 AND warning_type = $2 AND sender = 'Candidate';

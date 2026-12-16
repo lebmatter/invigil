@@ -1,0 +1,466 @@
+{{ define "title" }}{{ if .Data.Alert }}Alert!{{ else }}{{ .Data.Exam.Title }}{{ end }} - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/exam-index.css" />
+{{ end }}
+
+{{ define "content" }}
+{{ $exam := .Data.Exam }}{{ $alert := .Data.Alert }}
+
+<a href="#quiz-form" class="visually-hidden visually-hidden-focusable">Skip to exam questions</a>
+<div class="container mt-4 mb-4">
+  {{ if $alert }}
+  <div class="alert-card">
+    <div class="alert-card-header">
+      <h4 class="mb-0">
+        <i data-feather="alert-triangle"></i> Alert
+      </h4>
+    </div>
+    <div class="alert-card-body">
+      <div class="alert-icon-section">
+        <i data-feather="alert-triangle"></i>
+      </div>
+      <div class="alert-status">{{ $alert.Title }}</div>
+      <div class="alert-message-box">
+        <p>{{ $alert.Text }}</p>
+      </div>
+      <div class="alert-actions">
+        {{ range $alert.Actions }}
+        <a href="{{ .Href }}" class="alert-button {{ if .Primary }}alert-button-primary{{ else }}alert-button-secondary{{ end }}">
+          <i data-feather="{{ .Icon }}"></i>{{ .Label }}
+        </a>
+        {{ end }}
+      </div>
+    </div>
+  </div>
+  {{ else }}
+  <div class="row">
+    {{ if ne $exam.ExamMode "Training" }}
+    <div class="col-md-3" role="complementary" aria-label="Exam tools">
+      <!-- Sidebar content -->
+      <div class="bold-heading mb-3">{{ $exam.Title }}</div>
+      <!-- Bootstrap Navigation -->
+      <ul class="nav nav-tabs">
+        <li class="nav-item">
+          <a class="nav-link active" data-bs-toggle="tab" href="#messages">
+            <span class="d-flex align-items-center">
+              <i data-feather="message-circle" style="width:14px;height:14px;margin-right:5px;" aria-hidden="true"></i>
+              Chat {{ if $exam.EnableChat }}
+              <span
+                class="badge badge-pill badge-warning ms-2"
+                id="msgCount"
+              ></span>
+              {{ end }}
+            </span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" data-bs-toggle="tab" href="#calculator">
+            <span class="d-flex align-items-center">
+              <i data-feather="hash" style="width:14px;height:14px;margin-right:5px;" aria-hidden="true"></i>
+              Calculator
+            </span>
+          </a>
+        </li>
+      </ul>
+
+      <!-- Tab Content -->
+      <div class="tab-content mt-3">
+        <div id="messages" class="tab-pane fade show active">
+          {{ if $exam.EnableChat }}
+          {{ template "/templates/partials/chatbox.html" "" }}
+          {{ else }}
+          <p class="card-text">Chat disabled.</p>
+          {{ end }}
+        </div>
+        <div id="calculator" class="tab-pane fade">
+          {{ if $exam.EnableCalculator }}
+          <!-- Tab 2 Content Goes Here -->
+          <div class="tab-pane fade show active" id="exam-calculator"></div>
+          {{ else }}
+          <p class="card-text">Calculator disabled.</p>
+          {{ end }}
+        </div>
+      </div>
+      <!-- Updated Video Section with Alpine.js -->
+      <div class="card common-card-style mt-4" x-data="{ videoVisible: true }">
+        <div
+          class="card-header d-flex justify-content-between align-items-center"
+          @click="videoVisible = !videoVisible"
+          @keydown.enter="videoVisible = !videoVisible"
+          @keydown.space.prevent="videoVisible = !videoVisible"
+          tabindex="0"
+          role="button"
+          :aria-expanded="videoVisible"
+          aria-controls="video-content"
+        >
+          <span class="d-flex align-items-center text-dark fw-semibold" style="font-size: 1.1rem;">
+            <i data-feather="video" aria-hidden="true"></i>
+            <span class="visually-hidden">Video proctoring</span>
+          </span>
+          <span class="text-primary arrow-icon" style="font-size: 1.2rem">
+            <i x-show="videoVisible" data-feather="chevron-up" style="width:18px;height:18px;"></i>
+            <i x-show="!videoVisible" data-feather="chevron-down" style="width:18px;height:18px;"></i>
+          </span>
+        </div>
+        <div
+          class="card-body"
+          id="video-content"
+          x-show="videoVisible"
+          x-transition:enter="transition ease-out duration-300"
+          x-transition:enter-start="opacity-0 transform -translate-y-2"
+          x-transition:enter-end="opacity-100 transform translate-y-0"
+          x-transition:leave="transition ease-in duration-300"
+          x-transition:leave-start="opacity-100 transform translate-y-0"
+          x-transition:leave-end="opacity-0 transform -translate-y-2"
+        >
+          {{ if $exam.EnableVideoProctoring }}
+          <video
+            id="webcam-stream"
+            autoplay
+            aria-label="Your webcam feed"
+            style="max-width: 100%; border-radius: 4px"
+          ></video>
+          <!-- Hidden surfaces used to burn a timestamp watermark into the
+               recorded stream. The source <video> mirrors the raw webcam
+               feed; the <canvas> draws each frame with the timestamp
+               overlaid, and its captureStream() output is what RecordRTC
+               actually encodes and uploads. -->
+          <video
+            id="watermark-source"
+            autoplay
+            muted
+            playsinline
+            style="display: none"
+          ></video>
+          <canvas id="watermark-canvas" style="display: none"></canvas>
+          {{ else }}
+          <p class="card-text">Video proctoring disabled.</p>
+          {{ end }}
+        </div>
+      </div>
+    </div>
+    {{ end }}
+    <div class="{{ if ne $exam.ExamMode "Training" }}col-md-9{{ else }}col-md-12{{ end }}" role="main">
+      <!-- Main content -->
+      {{ if eq $exam.SubmissionStatus "Started" }}
+      <div class="row mb-3">
+        <div class="col-md-6">
+          {{ if eq $exam.ExamMode "Training" }}
+          <div class="d-flex justify-content-start align-items-center h-100 gap-3">
+            <div class="bold-heading mb-0">{{ $exam.Title }}</div>
+            <div class="a11y-toolbar" role="toolbar" aria-label="Accessibility controls">
+              <button type="button" onclick="examA11y.decreaseFontSize()" aria-label="Decrease font size" class="btn btn-sm btn-outline-secondary">
+                <i data-feather="minus" aria-hidden="true"></i>
+              </button>
+              <span class="small text-muted a11y-font-label" id="fontSizeLabel">100%</span>
+              <button type="button" onclick="examA11y.increaseFontSize()" aria-label="Increase font size" class="btn btn-sm btn-outline-secondary">
+                <i data-feather="plus" aria-hidden="true"></i>
+              </button>
+              <button type="button" onclick="examA11y.toggleHighContrast()" aria-label="Toggle high contrast" id="hcToggleBtn" class="btn btn-sm btn-outline-secondary">
+                <i data-feather="eye" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          {{ else }}
+          <div class="d-flex justify-content-start align-items-center h-100">
+            <div class="a11y-toolbar" role="toolbar" aria-label="Accessibility controls">
+              <button type="button" onclick="examA11y.decreaseFontSize()" aria-label="Decrease font size" class="btn btn-sm btn-outline-secondary">
+                <i data-feather="minus" aria-hidden="true"></i>
+              </button>
+              <span class="small text-muted a11y-font-label" id="fontSizeLabel">100%</span>
+              <button type="button" onclick="examA11y.increaseFontSize()" aria-label="Increase font size" class="btn btn-sm btn-outline-secondary">
+                <i data-feather="plus" aria-hidden="true"></i>
+              </button>
+              <button type="button" onclick="examA11y.toggleHighContrast()" aria-label="Toggle high contrast" id="hcToggleBtn" class="btn btn-sm btn-outline-secondary">
+                <i data-feather="eye" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          {{ end }}
+        </div>
+        <div class="col-md-6">
+            <!-- Updated Timer Section with Alpine.js -->
+            <div
+                class="d-flex justify-content-end align-items-center"
+                id="timerdiv"
+                x-data="{ timerVisible: true }"
+            >
+                <!-- Alpine.js confirmation dialog before calling endExam -->
+                <button class="btn btn-primary me-2 d-inline-block"
+                    @click="showSubmitConfirmPage()">
+                    <span class="d-flex align-items-center"> Submit </span>
+                </button>
+                <button
+                  type="button"
+                  @click="timerVisible = !timerVisible"
+                  class="btn btn-warning d-flex align-items-center"
+                  data-bs-toggle="tooltip"
+                  :title="timerVisible ? 'Hide Timer' : 'Show Timer'"
+                  style="cursor: pointer"
+                >
+                  <span x-show="timerVisible" class="timer" id="exam-timer" role="timer" aria-label="Exam time remaining" aria-live="off">--:--</span>
+                  <span x-show="!timerVisible">Show Timer</span>
+                  <span class="ms-2">
+                    <i x-show="timerVisible" data-feather="eye-off" style="width:16px;height:16px;" aria-label="Hide timer"></i>
+                    <i x-show="!timerVisible" data-feather="eye" style="width:16px;height:16px;" aria-label="Show timer"></i>
+                  </span>
+                </button>
+            </div>
+        </div>
+      </div>
+      {{ end }}
+
+      <div class="row">
+        <div class="col-md-12">
+        {{ if eq $exam.SubmissionStatus "Started" }}
+        <div class="card common-card-style" x-data="{ isCollapsed: true }">
+            <div
+            class="card-header d-flex justify-content-between align-items-center"
+            @click="isCollapsed = !isCollapsed"
+            @keydown.enter="isCollapsed = !isCollapsed"
+            @keydown.space.prevent="isCollapsed = !isCollapsed"
+            tabindex="0"
+            role="button"
+            :aria-expanded="!isCollapsed"
+            aria-controls="instruction"
+            >
+            <h5 class="card-title mb-0 fw-semibold text-dark">
+                Instructions
+            </h5>
+            <span class="text-primary arrow-icon" style="font-size: 1.2rem">
+                <i x-show="isCollapsed" data-feather="chevron-down" style="width:18px;height:18px;"></i>
+                <i x-show="!isCollapsed" data-feather="chevron-up" style="width:18px;height:18px;"></i>
+            </span>
+            </div>
+            <div
+            class="card-body"
+            id="instruction"
+            x-show="!isCollapsed"
+            x-transition:enter="transition ease-out duration-300"
+            x-transition:enter-start="opacity-0 transform -translate-y-2"
+            x-transition:enter-end="opacity-100 transform translate-y-0"
+            x-transition:leave="transition ease-in duration-300"
+            x-transition:leave-start="opacity-100 transform translate-y-0"
+            x-transition:leave-end="opacity-0 transform -translate-y-2"
+            >
+            {{ if $exam.Instructions }}
+                {{ $exam.Instructions | safe }}
+            {{ else }}
+                <p>Please read the following general instructions carefully before starting the exam:</p>
+                <ul>
+                    <li>Read each question carefully before answering</li>
+                    <li>Make sure you have a stable internet connection</li>
+                    <li>Do not refresh the page or navigate away during the exam</li>
+                    <li>Submit your answers before the time limit expires</li>
+                </ul>
+            {{ end }}
+            </div>
+        </div>
+        {{ else }}
+        <div class="card common-card-style">
+            <div class="card-header d-flex align-items-center">
+                <h5 class="card-title mb-0 fw-semibold text-dark">
+                    Instructions
+                </h5>
+            </div>
+            <div class="card-body" id="instruction">
+                {{ if $exam.Instructions }}
+                    {{ $exam.Instructions | safe }}
+                {{ else }}
+                    <p>Please read the following general instructions carefully before starting the exam:</p>
+                    <ul>
+                        <li>Read each question carefully before answering</li>
+                        <li>Make sure you have a stable internet connection</li>
+                        <li>Do not refresh the page or navigate away during the exam</li>
+                        <li>Submit your answers before the time limit expires</li>
+                        <li>If you encounter any technical issues, contact your proctor immediately</li>
+                    </ul>
+                {{ end }}
+                <!-- Start Exam Button -->
+                {{ if eq $exam.SubmissionStatus "Registered" }}
+                <div class="text-center my-3">
+                    <button
+                        class="btn-lg btn-primary btn-start-quiz m-4"
+                        id="quiz-btn"
+                        style="display: none"
+                    >{{ if eq $exam.ExamMode "Training" }}Start{{ else }}Start exam{{ end }}</button>
+                </div>
+                {{ end }}
+            </div>
+        </div>
+        {{ end }}
+        </div>
+        </div>
+        <div class="row">
+          {{ template "/templates/partials/exam/examform.html" $exam }}
+        </div>
+      </div>
+    </div>
+  </div>
+  {{ end }}
+  {{ if and $exam (ne $exam.ExamMode "Training") }}
+  <!-- Fullscreen exit warning banner -->
+  <div id="fullscreenBanner" role="alert" aria-live="assertive" style="display:none; position:fixed; top:0; left:0; right:0; z-index:9999; background:#dc3545; color:#fff; padding:15px 20px; text-align:center; font-weight:600; box-shadow:0 2px 6px rgba(0,0,0,0.3);">
+    <i data-feather="alert-triangle" aria-hidden="true"></i>
+    You have exited fullscreen mode. This has been reported to the proctor.
+  </div>
+  <!-- Fullscreen enforcement overlay -->
+  <div id="fullscreenOverlay" role="alertdialog" aria-modal="true" aria-labelledby="fullscreen-overlay-heading" style="display:none; position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,0.92); justify-content:center; align-items:center; flex-direction:column; color:#fff; text-align:center;">
+    <i data-feather="maximize" style="width:48px; height:48px; margin-bottom:16px;" aria-hidden="true"></i>
+    <h3 id="fullscreen-overlay-heading" style="margin-bottom:8px;">Fullscreen Required</h3>
+    <p style="margin-bottom:24px; max-width:400px; color:#ccc;">This exam must be taken in fullscreen mode. Exiting fullscreen is reported to the proctor.</p>
+    <button id="fullscreenEnterBtn" style="padding:12px 32px; font-size:1.1rem; font-weight:600; border:none; border-radius:8px; background:#0d6efd; color:#fff; cursor:pointer;">
+      Enter Fullscreen
+    </button>
+  </div>
+  {{ end }}
+  <!-- Webcam disconnection warning banner -->
+  <div id="webcamBanner" role="alert" aria-live="assertive" style="display:none; position:fixed; top:0; left:0; right:0; z-index:9999; background:#dc3545; color:#fff; padding:15px 20px; text-align:center; font-weight:600; box-shadow:0 2px 6px rgba(0,0,0,0.3);">
+    <i data-feather="alert-triangle" aria-hidden="true"></i>
+    Webcam disconnected. Please reconnect your camera to continue the exam.
+  </div>
+
+  <div id="screenCaptureBanner" role="alert" aria-live="assertive" style="display:none; position:fixed; top:0; left:0; right:0; z-index:9999; background:#dc3545; color:#fff; padding:15px 20px; text-align:center; font-weight:600; box-shadow:0 2px 6px rgba(0,0,0,0.3);">
+    <i data-feather="alert-triangle" aria-hidden="true"></i>
+    Screen recording stopped. Your exam will be terminated in <span class="countdown">60</span> seconds. Please re-share your screen.
+  </div>
+
+  <div id="screenCaptureOverlay" role="alertdialog" aria-modal="true" aria-labelledby="screen-capture-overlay-heading" style="display:none; position:fixed; inset:0; z-index:10001; background:rgba(0,0,0,0.92); justify-content:center; align-items:center; flex-direction:column; color:#fff; text-align:center;">
+    <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:16px" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+    <h3 id="screen-capture-overlay-heading" style="margin-bottom:8px;">Screen Recording Required</h3>
+    <p style="margin-bottom:24px; max-width:460px; color:#ccc;">
+      This exam requires screen recording. Please share your <strong>entire screen</strong> (not a window or tab).
+      If you have multiple monitors, please disconnect extra displays before proceeding.
+    </p>
+    <button id="screenCaptureStartBtn" style="padding:12px 32px; font-size:1.1rem; font-weight:600; border:none; border-radius:8px; background:#0d6efd; color:#fff; cursor:pointer;">
+      Share Screen
+    </button>
+    <p id="screenCaptureError" style="margin-top:16px; color:#ff6b6b; display:none;"></p>
+  </div>
+
+  <!-- Pre-exam permissions info modal -->
+  {{ if and $exam (eq $exam.SubmissionStatus "Registered") }}
+  <div class="modal" id="preExamModal" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content" style="border:1px solid rgba(0,0,0,0.08);border-radius:8px;overflow:hidden;">
+        <div class="modal-header" style="background:#fafbfc;border-bottom:1px solid rgba(0,0,0,0.06);padding:0.85rem 1.1rem;">
+          <h5 class="modal-title" style="font-weight:600;font-size:0.95rem;">
+            <i data-feather="shield" style="width:16px;height:16px;margin-right:6px;vertical-align:-2px;"></i>
+            Before you begin
+          </h5>
+        </div>
+        <div class="modal-body" style="padding:1.25rem 1.5rem;">
+          <p style="color:#495057;margin-bottom:1rem;">
+            This exam requires the following permissions. You will be prompted to grant them on the next screen.
+          </p>
+          <ul id="preExamPermissionList" style="list-style:none;padding:0;margin:0 0 0.75rem 0;">
+            {{ if ne $exam.ExamMode "Training" }}
+            <li style="display:flex;align-items:center;gap:10px;padding:0.6rem 0;border-bottom:1px solid rgba(0,0,0,0.05);">
+              <span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;background:#e7f1ff;flex-shrink:0;">
+                <i data-feather="maximize" style="width:16px;height:16px;color:#0d6efd;"></i>
+              </span>
+              <span>
+                <strong style="font-size:0.9rem;">Fullscreen Mode</strong>
+                <span style="display:block;font-size:0.8rem;color:#6c757d;">The exam must be taken in fullscreen. You cannot exit fullscreen during the exam.</span>
+              </span>
+            </li>
+            {{ end }}
+            {{ if $exam.EnableVideoProctoring }}
+            <li style="display:flex;align-items:center;gap:10px;padding:0.6rem 0;border-bottom:1px solid rgba(0,0,0,0.05);">
+              <span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;background:#e8f5e9;flex-shrink:0;">
+                <i data-feather="camera" style="width:16px;height:16px;color:#1b5e20;"></i>
+              </span>
+              <span>
+                <strong style="font-size:0.9rem;">Camera &amp; Microphone</strong>
+                <span style="display:block;font-size:0.8rem;color:#6c757d;">Your webcam and audio will be recorded throughout the exam for proctoring.</span>
+              </span>
+            </li>
+            {{ end }}
+            {{ if $exam.EnableScreenRecording }}
+            <li style="display:flex;align-items:center;gap:10px;padding:0.6rem 0;border-bottom:1px solid rgba(0,0,0,0.05);">
+              <span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;background:#fff3cd;flex-shrink:0;">
+                <i data-feather="monitor" style="width:16px;height:16px;color:#8a6100;"></i>
+              </span>
+              <span>
+                <strong style="font-size:0.9rem;">Screen Sharing</strong>
+                <span style="display:block;font-size:0.8rem;color:#6c757d;">You must share your entire screen (not a window or tab). Multiple monitors are not allowed.</span>
+              </span>
+            </li>
+            {{ end }}
+          </ul>
+          <div style="background:#fafbfc;border:1px solid rgba(0,0,0,0.06);border-radius:6px;padding:0.75rem 1rem;font-size:0.82rem;color:#6c757d;">
+            <i data-feather="info" style="width:14px;height:14px;vertical-align:-2px;margin-right:4px;"></i>
+            Make sure you have a stable internet connection, are in a quiet, well-lit environment, and your face is clearly visible on camera.
+          </div>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid rgba(0,0,0,0.06);padding:0.85rem 1.1rem;justify-content:flex-end;">
+          <button type="button" class="btn btn-primary" id="preExamContinueBtn" style="font-weight:600;">
+            Continue
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {{ end }}
+
+  <!-- Bootstrap Modal with updated styling -->
+  <div class="modal" id="examAlert">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="alertTitle"></h5>
+          <button type="button" class="btn" data-bs-dismiss="modal" aria-label="Close">
+            <i data-feather="x"></i>
+          </button>
+        </div>
+        <div class="modal-body" id="alertText"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" data-bs-dismiss="modal" id="alertCloseButton">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ end }}
+
+{{ define "scripts" }}
+{{ $exam := .Data.Exam }}
+{{ if not .Data.Alert }}
+<script type="text/javascript">
+  var exam = {{ json $exam }};
+</script>
+
+<script src="/static/vendor/recordrtc-5.6.2.min.js"></script>
+<script src="/static/js/bootstrap-calculator.js"></script>
+
+{{ if $exam.EnableVideoProctoring }}
+<!-- MediaPipe (vendored; gazer.js loads its models from /static/vendor/mediapipe/) -->
+<script src="/static/vendor/mediapipe/camera_utils/camera_utils.js"></script>
+<script src="/static/vendor/mediapipe/face_detection/face_detection.js"></script>
+<script src="/static/vendor/mediapipe/face_mesh/face_mesh.js"></script>
+<script type="text/javascript" src="/static/js/gazer.js"></script>
+{{ end }}
+<script type="text/javascript" src="/static/js/examutils.js"></script>
+<script type="text/javascript" src="/static/js/inactivityDetector.js"></script>
+{{ if $exam.EnableScreenRecording }}
+<script type="text/javascript" src="/static/js/screenCapture.js"></script>
+{{ end }}
+<script type="text/javascript" src="/static/js/examform.js"></script>
+<script type="text/javascript" src="/static/js/exam-index.js"></script>
+<script type="text/javascript" src="/static/js/chatbox.js"></script>
+<script type="text/javascript">
+  // Initialize chatbox for exam page
+  $(document).ready(function() {
+    if (exam.enable_chat) {
+      initializeChatbox({
+        sendFunction: sendChatMessage
+      });
+    }
+  });
+</script>
+{{ end }}
+{{ end }}

@@ -278,7 +278,7 @@ func TestQuestionCreateAndRead(t *testing.T) {
 		Question: sp(` <p>What is 2+2?</p><script>alert(1)</script> `), Category: "Cat", Type: models.TypeChoices,
 		Mark: ip(2), Difficulty: sp("Medium"),
 		Options: []core.QuestionOption{
-			{Text: " 4 ", IsCorrect: true, Explanation: "sum", Image: "/uploads/a.png"},
+			{Text: " 4 ", IsCorrect: true, Explanation: "sum", Image: "/uploads/abcdefghij0123456789.png"},
 			{Text: "5"}, {Text: "four", IsCorrect: true}, {Text: "6"}, {Text: "ignored fifth"},
 		},
 	}
@@ -293,7 +293,7 @@ func TestQuestionCreateAndRead(t *testing.T) {
 	if !q.Multiple {
 		t.Fatal("two correct options should set multiple")
 	}
-	if q.Explanation1 != "sum" || q.Option1Image != "/uploads/a.png" || q.Mark != 2 || q.Difficulty != "Medium" {
+	if q.Explanation1 != "sum" || q.Option1Image != "/uploads/abcdefghij0123456789.png" || q.Mark != 2 || q.Difficulty != "Medium" {
 		t.Fatalf("fields not saved: %+v", q)
 	}
 	if q.HelpShow != "Do not show" || q.HelpType != "Text" || q.HelpQuiz == nil {
@@ -305,7 +305,7 @@ func TestQuestionCreateAndRead(t *testing.T) {
 	if q.Options() != [4]string{"4", "5", "four", "6"} || q.Correct() != [4]bool{true, false, true, false} {
 		t.Fatal("option accessors wrong")
 	}
-	if q.OptionImages()[0] != "/uploads/a.png" || q.Explanations()[0] != "sum" {
+	if q.OptionImages()[0] != "/uploads/abcdefghij0123456789.png" || q.Explanations()[0] != "sum" {
 		t.Fatal("image/explanation accessors wrong")
 	}
 
@@ -553,6 +553,83 @@ func TestQuestionTenantIsolation(t *testing.T) {
 	if len(all) != 2 {
 		t.Fatalf("staff breakdown: %+v", all)
 	}
+}
+
+// Image fields are written into pages as image sources, so they may only
+// name an uploaded file.
+func TestImageFieldsTakeOnlyUploads(t *testing.T) {
+	c := setup(t)
+	mkCategory(t, c, staff, "Net")
+	const good = "/uploads/abcdefghij0123456789.png"
+
+	for _, tc := range []struct {
+		ref string
+		ok  bool
+	}{
+		{"", true},
+		{good, true},
+		{"/uploads/ABCDEFGHIJ0123456789.webp", true},
+		{"https://evil.example/x.png", false},
+		{"//evil.example/x.png", false},
+		{"javascript:alert(1)", false},
+		{"data:image/png;base64,AAAA", false},
+		{`/uploads/abcdefghij0123456789.png" onerror="alert(1)`, false},
+		{"/uploads/../static/js/invigil.js", false},
+		{"/uploads/short.png", false},
+		{"/uploads/abcdefghij0123456789.svg", false},
+		{"uploads/abcdefghij0123456789.png", false},
+	} {
+		if got := core.ValidImageRef(tc.ref); got != tc.ok {
+			t.Errorf("ValidImageRef(%q) = %v, want %v", tc.ref, got, tc.ok)
+		}
+	}
+
+	in := choiceQ("Net", "with images", 1)
+	in.DescriptionImage, in.HelperTextImage = sp(good), sp(good)
+	in.Options[0].Image = good
+	q, err := c.CreateQuestion(staff, in)
+	noErr(t, err)
+
+	const bad = `x" onerror="alert(1)`
+	for name, mutate := range map[string]func(*core.QuestionInput){
+		"description": func(in *core.QuestionInput) { in.DescriptionImage = sp(bad) },
+		"helper":      func(in *core.QuestionInput) { in.HelperTextImage = sp("https://evil.example/x.png") },
+		"option":      func(in *core.QuestionInput) { in.Options[1].Image = "javascript:alert(1)" },
+	} {
+		in := choiceQ("Net", "bad "+name, 1)
+		mutate(&in)
+		_, err := c.CreateQuestion(staff, in)
+		wantCode(t, err, 400)
+		// The same on update; the stored question keeps its images.
+		upd := choiceQ("Net", "with images", 1)
+		upd.Options[0].Image = good
+		mutate(&upd)
+		_, err = c.UpdateQuestion(staff, q.ID, upd)
+		wantCode(t, err, 400)
+	}
+	got, err := c.GetQuestion(staff, q.ID)
+	noErr(t, err)
+	if got.DescriptionImage != good || got.Option1Image != good {
+		t.Fatalf("images changed by a refused update: %+v", got)
+	}
+
+	// Option text and explanations are inserted as HTML on the exam page.
+	in = choiceQ("Net", "active options", 1)
+	in.Options[0].Text = `<b>4</b><script>alert(1)</script>`
+	in.Options[0].Explanation = `because <img src=x onerror=alert(2)>`
+	q, err = c.CreateQuestion(staff, in)
+	noErr(t, err)
+	if q.Option1 != "<b>4</b>" || strings.Contains(q.Explanation1, "onerror") || !strings.HasPrefix(q.Explanation1, "because") {
+		t.Fatalf("option not sanitised: %q / %q", q.Option1, q.Explanation1)
+	}
+
+	exam := examIn("Pictured", row("Net", 1, 1))
+	exam.Image = sp("https://evil.example/cover.png")
+	_, err = c.SaveExam(staff, "", exam)
+	wantCode(t, err, 400)
+	exam.Image = sp(good)
+	_, err = c.SaveExam(staff, "", exam)
+	noErr(t, err)
 }
 
 func TestSanitizeHTML(t *testing.T) {

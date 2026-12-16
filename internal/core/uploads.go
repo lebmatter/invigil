@@ -27,6 +27,14 @@ const UploadPrefix = "/uploads/"
 
 var uploadNameRe = regexp.MustCompile(`^[A-Za-z0-9]{20}\.(png|jpg|gif|webp)$`)
 
+// ValidImageRef reports whether s can be stored in an image field: empty,
+// or the URL of an upload ("/uploads/<name>"). Anything else (an external
+// URL, a javascript: or data: URL, markup) is refused, because these values
+// are written into pages as image sources.
+func ValidImageRef(s string) bool {
+	return s == "" || strings.HasPrefix(s, UploadPrefix) && uploadNameRe.MatchString(strings.TrimPrefix(s, UploadPrefix))
+}
+
 var imageExt = map[string]string{
 	"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
 }

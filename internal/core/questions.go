@@ -179,8 +179,9 @@ func (in *QuestionInput) apply(q *models.Question) {
 			if i >= 4 {
 				break
 			}
-			text[i], correct[i] = strings.TrimSpace(o.Text), bool(o.IsCorrect)
-			expl[i], img[i] = strings.TrimSpace(o.Explanation), strings.TrimSpace(o.Image)
+			// The exam page inserts option text and explanations as HTML.
+			text[i], correct[i] = SanitizeHTML(o.Text), bool(o.IsCorrect)
+			expl[i], img[i] = SanitizeHTML(o.Explanation), strings.TrimSpace(o.Image)
 		}
 		q.Option1, q.Option2, q.Option3, q.Option4 = text[0], text[1], text[2], text[3]
 		q.IsCorrect1, q.IsCorrect2, q.IsCorrect3, q.IsCorrect4 = correct[0], correct[1], correct[2], correct[3]
@@ -209,6 +210,14 @@ func validateQuestion(q *models.Question, quiz []models.HelpQuiz) error {
 	}
 	if q.Mark < 1 {
 		return Invalid("Mark must be at least 1")
+	}
+	// Image fields end up in src attributes on the exam page: they may only
+	// name a file uploaded here.
+	imgs := append([]string{q.DescriptionImage, q.HelperTextImage}, func() []string { o := q.OptionImages(); return o[:] }()...)
+	for _, img := range imgs {
+		if !ValidImageRef(img) {
+			return Invalid("Images must be uploaded files")
+		}
 	}
 	switch q.Difficulty {
 	case "", "Simple", "Medium", "Hard":

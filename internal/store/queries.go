@@ -140,6 +140,7 @@ type Queries struct {
 	LastAttemptedSeq          *sqlx.Stmt `query:"last-attempted-seq"`
 	InsertMessage             *sqlx.Stmt `query:"insert-message"`
 	QueryMessages             *sqlx.Stmt `query:"query-messages"`
+	GetTerminationNotice      *sqlx.Stmt `query:"get-termination-notice"`
 	CountWarningsOfType       *sqlx.Stmt `query:"count-warnings-of-type"`
 	BumpWarningCount          *sqlx.Stmt `query:"bump-warning-count"`
 	AddTracking               *sqlx.Stmt `query:"add-tracking"`

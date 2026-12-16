@@ -170,6 +170,9 @@ func validateExam(e *models.Exam) error {
 	if len(e.Title) > 140 {
 		return Invalid("Exam title is too long")
 	}
+	if !ValidImageRef(e.Image) {
+		return Invalid("The exam image must be an uploaded file")
+	}
 	if !oneOf(e.ExamMode, "Exam", "Training") {
 		return Invalid("Exam mode must be Exam or Training")
 	}

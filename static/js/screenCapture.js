@@ -216,7 +216,7 @@ class ScreenCapture {
     var self = this;
     return new Promise(function (resolve) {
       examCall({
-        method: "exampro.exam_pro.doctype.exam_submission.exam_submission.get_screenshot_upload_url",
+        method: "submission.get_screenshot_upload_url",
         type: "POST",
         args: {
           exam_submission: self.examSubmission,

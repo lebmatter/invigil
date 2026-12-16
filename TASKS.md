@@ -27,7 +27,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Page: `/dashboard` shell
 
 - [ ] End a user's other sessions when their password changes (needs a per-user session index)
-- [ ] Vendor RecordRTC and MediaPipe (with phase 3)
+- [x] Vendor RecordRTC and MediaPipe (with phase 3)
 
 ## Phase 2: Content and Studio
 
@@ -63,7 +63,9 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Realtime SSE hub (`/api/events`)
 - [x] Sweeper job (auto-submit expired, Not Attempted)
 - [x] API group `submission`
-- [ ] Pages: `/exam`, `/exam/:submission` (result)
+- [x] Pages: `/exam`, `/exam/:submission` (result, show-result policy); `/my-exams` redirects
+- [x] Image fields accept only uploaded files; option text and explanations sanitised
+- [ ] Certificate link on the result page (with phase 6)
 - [ ] Pages: `/exam/invite/:code`, `/exams/register/:id`, `/open-exams`
 - [ ] `/dashboard` candidate cards and completed exams
 

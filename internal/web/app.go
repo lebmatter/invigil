@@ -134,6 +134,7 @@ func (a *App) routes(g *echo.Group) {
 
 	a.studioRoutes(g)
 	a.submissionRoutes(g)
+	a.examRoutes(g)
 }
 
 // ok writes a successful API response in the `{message: ...}` envelope the

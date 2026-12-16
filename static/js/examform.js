@@ -329,7 +329,7 @@ let watermarkHandle = null;
 async function refreshServerTimeOffset() {
     try {
         const sentAt = Date.now();
-        const resp = await fetch("/api/method/ping", {
+        const resp = await fetch("/api/ping", {
             method: "GET",
             credentials: "same-origin",
             cache: "no-store",
@@ -360,7 +360,7 @@ async function sendVideoBlob(blob) {
     let mint;
     try {
         mint = await examCall({
-            method: "exampro.exam_pro.doctype.exam_submission.exam_submission.get_video_upload_url",
+            method: "submission.get_video_upload_url",
             type: "POST",
             args: {
                 exam_submission: exam["exam_submission"],
@@ -539,7 +539,7 @@ function startRecording() {
                             }
                             // Send tracking data to server
                             examCall({
-                                method: "exampro.exam_pro.doctype.exam_submission.exam_submission.post_tracking_info",
+                                method: "submission.post_tracking_info",
                                 type: "POST",
                                 args: {
                                     'info': JSON.stringify({
@@ -778,7 +778,7 @@ function terminateForNoScreenCapture() {
     cancelScreenCaptureCountdown();
 
     examCall({
-        method: "exampro.exam_pro.doctype.exam_submission.exam_submission.post_exam_message",
+        method: "submission.post_exam_message",
         type: "POST",
         args: {
             'exam_submission': exam["exam_submission"],
@@ -1010,7 +1010,7 @@ frappe.ready(() => {
 
 function updateOverviewMap() {
     examCall({
-        method: "exampro.exam_pro.doctype.exam_submission.exam_submission.exam_overview",
+        method: "submission.exam_overview",
         args: {
             "exam_submission": exam.exam_submission,
         },
@@ -1109,7 +1109,7 @@ function navigateToQuestion(qsno) {
         if ((textContent && textContent.trim() !== "") || mrkForLtr) {
             // Submit the current subjective answer before navigating
             examCall({
-                method: "exampro.exam_pro.doctype.exam_submission.exam_submission.submit_question_response",
+                method: "submission.submit_question_response",
                 type: "POST",
                 // Async: navigation happens in the callback below, which already
                 // guarantees the save completes first — without freezing the UI
@@ -1406,7 +1406,7 @@ function renderCurrentQuestion() {
 function sendMessage(message, messageType, warningType) {
     if (currentQsNo > 1) {
         examCall({
-            method: "exampro.exam_pro.doctype.exam_submission.exam_submission.post_exam_message",
+            method: "submission.post_exam_message",
             type: "POST",
             args: {
                 'exam_submission': exam["exam_submission"],
@@ -1426,7 +1426,7 @@ function sendChatMessage() {
     var message = $('#chat-input').val().trim();
     if(message) {
         examCall({
-            method: "exampro.exam_pro.doctype.exam_submission.exam_submission.post_exam_message",
+            method: "submission.post_exam_message",
             type: "POST",
             args: {
                 'exam_submission': exam["exam_submission"],
@@ -1463,7 +1463,7 @@ function endExam(isAutoSubmit) {
     if (!examEnded) {
         fullscreenExitedIntentionally = true;
         examCall({
-            method: "exampro.exam_pro.doctype.exam_submission.exam_submission.end_exam",
+            method: "submission.end_exam",
             type: "POST",
             args: {
                 "exam_submission": exam["exam_submission"],
@@ -1504,7 +1504,7 @@ function startExam() {
     }
 
     examCall({
-        method: "exampro.exam_pro.doctype.exam_submission.exam_submission.start_exam",
+        method: "submission.start_exam",
         type: "POST",
         args: {
             "exam_submission": exam["exam_submission"],
@@ -1530,7 +1530,7 @@ function getQuestion(qsno) {
     // Callers (Next click, navigateToQuestion, subjective branches) save the
     // current answer before invoking getQuestion, so no save is done here.
     examCall({
-        method: "exampro.exam_pro.doctype.exam_submission.exam_submission.get_question",
+        method: "submission.get_question",
         type: "POST",
         args: {
             "exam_submission": exam["exam_submission"],
@@ -1566,7 +1566,7 @@ function showSubmitConfirmPage() {
         // user wants to end the exam
         // Need to fetch the latest overview data to reflect changes from the last question
         examCall({
-            method: "exampro.exam_pro.doctype.exam_submission.exam_submission.exam_overview",
+            method: "submission.exam_overview",
             args: {
                 "exam_submission": exam.exam_submission,
             },
@@ -1672,7 +1672,7 @@ function submitAnswer(loadNext) {
 
     isSubmittingAnswer = true;
     examCall({
-        method: "exampro.exam_pro.doctype.exam_submission.exam_submission.submit_question_response",
+        method: "submission.submit_question_response",
         type: "POST",
         args: {
             'exam_submission': exam["exam_submission"],

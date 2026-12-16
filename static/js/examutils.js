@@ -1,14 +1,19 @@
 const existingMessages = {};
 
-// Wrapper around frappe.call that posts to /api/method/<dotted.path> instead of
-// the site root. The website frappe.call sends every request to "/", which
-// makes all exam traffic look like one URL to a CDN/WAF; a per-method URL lets
-// rate-limit rules be scoped per endpoint. Auth, CSRF and args are unchanged.
+// Every exam call goes to its own URL (POST /api/submission/<fn>), so
+// rate-limit rules at a proxy can be scoped per endpoint.
 function examCall(opts) {
-    if (opts && opts.method && !opts.url) {
-        opts.url = "/api/method/" + opts.method;
-    }
     return frappe.call(opts);
+}
+
+// Text from another person (a chat message) is never inserted as HTML.
+function escapeChatText(value) {
+    return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 
 // ---- Realtime helpers -------------------------------------------------------
@@ -224,13 +229,13 @@ const addChatBubble = (timestamp, message, messageType, messageFrom) => {
     var chatContainer = $('#chat-messages');
     var timestampDivClass = messageFrom === "Candidate" ? "chat-timestamp-right" : "chat-timestamp";
     // Store original timestamp as data-timestamp
-    var chatTimestamp = $('<div class="' + timestampDivClass + '"><span class="chat-time" data-timestamp="' + timestamp + '">' + timeAgo(timestamp) + '</span></div>');
+    var chatTimestamp = $('<div class="' + timestampDivClass + '"><span class="chat-time" data-timestamp="' + escapeChatText(timestamp) + '">' + timeAgo(timestamp) + '</span></div>');
 
-    var msgWithPill = message;
+    var msgWithPill = escapeChatText(message);
     if (messageType === "Warning") {
-        msgWithPill = '<span class="badge badge-warning mr-1">Warning</span>' + message;
+        msgWithPill = '<span class="badge badge-warning mr-1">Warning</span>' + msgWithPill;
     } else if (messageType === "Critical") {
-        msgWithPill = '<span class="badge badge-danger mr-1">Critical</span>' + message;
+        msgWithPill = '<span class="badge badge-danger mr-1">Critical</span>' + msgWithPill;
     }
     var chatBubble = $('<div class="' + (messageFrom === "Candidate" ? "chat-bubble chat-right" : "chat-bubble chat-left") + '">' + msgWithPill + '</div>');
 
@@ -246,7 +251,7 @@ const updateMessages = (exam_submission) => {
         existingMessages[exam_submission] = [];
     }
     examCall({
-        method: "exampro.exam_pro.doctype.exam_submission.exam_submission.exam_messages",
+        method: "submission.exam_messages",
         args: {
             'exam_submission': exam_submission,
         },
