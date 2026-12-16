@@ -82,11 +82,11 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 - [x] `/admin` shell and role gating (admin: everything; manager: no Users, Settings, Email templates)
 - [x] Overview tab (counts, running schedules, latest submissions)
-  - [ ] charts
+  - [x] chart: exams started per day, last 14 days (with a table view)
 - [x] Schedules tab (board with counts, bulk add, force terminate with typed confirmation, recompute, results CSV, invite link, archive link)
   - [x] 30s auto-refresh of a running schedule's board; export of all answers (CSV); send certificates
 - [x] Submissions tab (search/filter, detail, extra time, reassign, terminate, messages, video, screenshots)
-  - [ ] gaze charts in the detail view
+  - [x] gaze charts in the detail view (drawn on request)
 - [x] Users tab (list/search, create + invite, roles, enable/disable, password link)
   - [x] CSV import (email, first_name, last_name, roles; up to 1000; failures reported per line)
 - [x] Partners tab (CRUD, members)

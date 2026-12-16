@@ -2,6 +2,7 @@
 #
 #   podman compose up --build -d        (or: docker compose up --build -d)
 #   podman compose logs install         one-time link to set the admin password
+#   podman compose up --build -d --force-recreate    after changing code
 #   podman compose down                 stop; add -v to also drop the data
 #
 # The site is at http://localhost:9000. Outgoing mail is written to the app

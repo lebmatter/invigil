@@ -13,6 +13,47 @@
         </template>
       </div>
 
+      <!-- Exams started per day: one series, so no legend. -->
+      <div class="question-list-card mb-3">
+        <div class="question-list-header">
+          <h6><i data-feather="bar-chart-2" style="width:14px;height:14px;"></i> Exams started, last 14 days</h6>
+          <button class="btn btn-sm btn-outline-secondary" @click="dailyAsTable = !dailyAsTable"
+                  x-text="dailyAsTable ? 'Show chart' : 'Show table'"></button>
+        </div>
+        <div class="p-3">
+          <template x-if="dailyMax === 0">
+            <p class="text-muted mb-0" style="font-size:0.85rem;">No exam was started in the last 14 days.</p>
+          </template>
+          <div x-show="dailyMax > 0 && !dailyAsTable" role="img"
+               :aria-label="'Bar chart of exams started per day. Most in a day: ' + dailyMax">
+            <div class="admin-bars">
+              <template x-for="d in overview.daily" :key="d.day">
+                <div class="admin-bar-slot" :title="dayLabel(d.day) + ': ' + d.started + ' started'">
+                  <span class="admin-bar-value" x-text="d.started === dailyMax ? d.started : ''"></span>
+                  <div class="admin-bar" :style="'height:' + (d.started ? Math.max(2, Math.round(d.started / dailyMax * 100)) : 0) + '%'"></div>
+                </div>
+              </template>
+            </div>
+            <div class="admin-bar-axis">
+              <template x-for="(d, i) in overview.daily" :key="d.day">
+                <span x-text="i % 2 === 1 ? dayLabel(d.day) : ''"></span>
+              </template>
+            </div>
+            <div class="text-muted mt-1" style="font-size:0.7rem;">Days are in UTC. Hover a bar for its count.</div>
+          </div>
+          <div class="table-responsive" x-show="dailyMax > 0 && dailyAsTable">
+            <table class="table table-sm mb-0" style="font-size:0.8rem;max-width:320px;">
+              <thead><tr><th>Day (UTC)</th><th class="text-end">Started</th></tr></thead>
+              <tbody>
+                <template x-for="d in overview.daily" :key="d.day">
+                  <tr><td x-text="d.day"></td><td class="text-end" x-text="d.started"></td></tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <div class="row g-3">
         <div class="col-lg-4">
           <div class="question-list-card">

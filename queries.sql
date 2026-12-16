@@ -893,6 +893,13 @@ SELECT
   (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted' AND result_status = 'Failed') AS failed,
   (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted' AND evaluation_status = 'Pending') AS pending_evaluation;
 
+-- name: query-exams-started-per-day
+-- $1 first day (UTC). Exams started on each day since, days with none left out.
+SELECT TO_CHAR((exam_started_time AT TIME ZONE 'UTC')::DATE, 'YYYY-MM-DD') AS day, COUNT(*) AS started
+FROM submissions
+WHERE exam_started_time >= $1
+GROUP BY 1 ORDER BY 1;
+
 -- name: set-submission-extra-time
 -- Only an attempt that can still change takes extra time.
 UPDATE submissions SET additional_time_given = $2, updated_at = NOW()

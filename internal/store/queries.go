@@ -130,6 +130,7 @@ type Queries struct {
 	SetSubmissionScore        *sqlx.Stmt `query:"set-submission-score"`
 	QueryAdminSubmissions     *sqlx.Stmt `query:"query-admin-submissions"`
 	GetAdminOverview          *sqlx.Stmt `query:"get-admin-overview"`
+	QueryExamsStartedPerDay   *sqlx.Stmt `query:"query-exams-started-per-day"`
 	InsertPayment             *sqlx.Stmt `query:"insert-payment"`
 	GetPaymentByOrder         *sqlx.Stmt `query:"get-payment-by-order"`
 	MarkPaymentPaid           *sqlx.Stmt `query:"mark-payment-paid"`

@@ -194,6 +194,15 @@ func TestTerminateSchedule(t *testing.T) {
 		o.Exams != 1 || o.Questions != 2 || o.UpcomingSchedules != 0 || len(o.OngoingSchedules) != 1 || len(o.Recent) != 4 {
 		t.Fatalf("overview: %+v", o)
 	}
+	// Fourteen days, oldest first, ending today; every started exam is counted.
+	started := 0
+	for _, d := range o.Daily {
+		started += d.Started
+	}
+	if len(o.Daily) != 14 || o.Daily[13].Day != clock.Now().UTC().Format("2006-01-02") || o.Daily[0].Day >= o.Daily[13].Day ||
+		started == 0 || o.Daily[13].Started != started {
+		t.Fatalf("daily: %+v", o.Daily)
+	}
 
 	b, err := c.ScheduleBoard(mgr, w.s.ID)
 	noErr(t, err)

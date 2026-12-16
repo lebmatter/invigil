@@ -36,7 +36,19 @@ type SiteOverview struct {
 	// OngoingSchedules are the schedules running right now.
 	OngoingSchedules []models.Schedule `db:"-" json:"ongoing_schedules"`
 	Recent           []SubmissionRow   `db:"-" json:"recent"`
+	// Daily is the number of exams started on each of the last 14 days
+	// (UTC), oldest first, days with none included.
+	Daily []DayCount `db:"-" json:"daily"`
 }
+
+// DayCount is a count for one calendar day (UTC).
+type DayCount struct {
+	Day     string `db:"day" json:"day"`
+	Started int    `db:"started" json:"started"`
+}
+
+// overviewDays is how far back the overview's daily chart goes.
+const overviewDays = 14
 
 // AdminOverview counts what is on the site and lists what is running and
 // the latest submissions.
@@ -57,6 +69,20 @@ func (c *Core) AdminOverview(u *models.User) (*SiteOverview, error) {
 	}
 	if o.Recent, _, err = c.QuerySubmissions(u, SubmissionFilter{Limit: 10}); err != nil {
 		return nil, err
+	}
+	today := c.now().UTC().Truncate(24 * time.Hour)
+	first := today.AddDate(0, 0, -(overviewDays - 1))
+	var counted []DayCount
+	if err := c.q.QueryExamsStartedPerDay.Select(&counted, first); err != nil {
+		return nil, err
+	}
+	byDay := map[string]int{}
+	for _, d := range counted {
+		byDay[d.Day] = d.Started
+	}
+	for d := first; !d.After(today); d = d.AddDate(0, 0, 1) {
+		day := d.Format("2006-01-02")
+		o.Daily = append(o.Daily, DayCount{Day: day, Started: byDay[day]})
 	}
 	return o, nil
 }

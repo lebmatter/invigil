@@ -139,6 +139,31 @@
               </template>
             </div>
 
+            <h6 style="font-size:0.85rem;">Gaze metrics</h6>
+            <div class="mb-3">
+              <button class="btn btn-sm btn-outline-secondary" x-show="!detailGaze" @click="showGaze()" :disabled="busy">Show gaze metrics</button>
+              <p class="text-muted mb-0" x-show="detailGaze === 'none'">No gaze data was recorded.</p>
+              <div x-show="detailGaze === 'shown'">
+                <canvas id="admin-gaze-timeline" width="600" height="420" style="border:1px solid #ddd;border-radius:4px;max-width:100%;display:block;"></canvas>
+                <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:20px;font-size:12px;">
+                  <template x-for="l in GazeCharts.LANES" :key="l.key">
+                    <div style="display:flex;align-items:center;gap:5px;">
+                      <div style="width:12px;height:12px;border-radius:2px;" :style="'background-color:' + l.color"></div>
+                      <span x-text="l.label"></span>
+                    </div>
+                  </template>
+                </div>
+                <div id="admin-gaze-caption" class="text-muted" style="margin-top:6px;font-size:11px;"></div>
+                <div style="margin-top:20px;display:flex;align-items:center;gap:30px;flex-wrap:wrap;">
+                  <canvas id="admin-gaze-pie" width="240" height="240" style="flex:0 0 auto;"></canvas>
+                  <div style="flex:1 1 auto;min-width:220px;">
+                    <div id="admin-gaze-score"></div>
+                    <div id="admin-gaze-breakdown" style="font-size:13px;line-height:1.8;"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <h6 style="font-size:0.85rem;">Recordings</h6>
             <p class="text-muted" x-show="detailMediaNote" x-text="detailMediaNote"></p>
             <div class="mb-3" x-show="detailVideos.length > 0">

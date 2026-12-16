@@ -38,8 +38,9 @@ podman compose down             # stop; add -v to also drop the data
 
 The site is at <http://localhost:9000>, bound to this machine only. The
 admin is `admin@example.com` unless `INVIGIL_ADMIN_EMAIL` is set in a `.env`
-file. After changing code, run the `up --build -d` line again. This file is
-for development; for a real deployment see [deployment.md](deployment.md).
+file. After changing code, rebuild and replace the containers with
+`podman compose up --build -d --force-recreate` (the data is kept). This file
+is for development; for a real deployment see [deployment.md](deployment.md).
 
 `make run` runs from source without packing (it reads `static/`,
 `templates/` and the SQL files from the working directory).

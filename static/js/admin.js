@@ -64,6 +64,7 @@ function adminApp() {
 
     // overview
     overview: null,
+    dailyAsTable: false,
     overviewTiles: [
       { key: "in_progress", label: "Exams in progress" },
       { key: "pending_evaluation", label: "Awaiting evaluation" },
@@ -123,6 +124,7 @@ function adminApp() {
     detailVideos: [],
     detailScreenshots: [],
     detailMediaNote: "",
+    detailGaze: "",
     currentVideo: "",
     extraMinutes: 0,
     reassignProctor: "",
@@ -133,6 +135,17 @@ function adminApp() {
       return this.schedules.filter(function (s) {
         return !want || s.status === want;
       });
+    },
+
+    get dailyMax() {
+      var days = (this.overview && this.overview.daily) || [];
+      return days.reduce(function (m, d) { return Math.max(m, d.started); }, 0);
+    },
+
+    // "2026-01-15" as "15 Jan".
+    dayLabel: function (day) {
+      var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      return Number(day.slice(8, 10)) + " " + months[Number(day.slice(5, 7)) - 1];
     },
 
     get detailOpen() {
@@ -302,6 +315,7 @@ function adminApp() {
       self.detailVideos = [];
       self.detailScreenshots = [];
       self.detailMediaNote = "";
+      self.detailGaze = "";
       self.currentVideo = "";
       self.run(call("get_submission", { submission: id })).then(function (d) {
         self.setDetail(d);
@@ -332,6 +346,37 @@ function adminApp() {
         if (!self.detailVideos.length && !self.detailScreenshots.length) self.detailMediaNote = "No recordings or screenshots.";
       }).catch(function (err) {
         self.detailMediaNote = "Recordings are not available: " + err.message;
+      });
+    },
+
+    // Gaze charts are drawn on request: the canvas needs its final width,
+    // which it only has once the modal is on screen.
+    showGaze: function () {
+      var self = this;
+      var args = { exam_submission: self.detail.submission.name };
+      self.run(apiCall({ method: "proctor.get_submission_gaze_data", args: args })).then(function (r) {
+        var g = r.message || {};
+        if (!g.retina_location_log || !g.retina_location_log.length) {
+          self.detailGaze = "none";
+          return;
+        }
+        self.detailGaze = "shown";
+        self.$nextTick(function () {
+          var canvas = document.getElementById("admin-gaze-timeline");
+          canvas.width = Math.max(400, canvas.parentElement.clientWidth - 4);
+          canvas.height = 420;
+          GazeCharts.renderAll({
+            retinaLog: g.retina_location_log,
+            timelineCanvas: "admin-gaze-timeline",
+            captionEl: "admin-gaze-caption",
+            pieCanvas: "admin-gaze-pie",
+            breakdownEl: "admin-gaze-breakdown",
+            scoreEl: "admin-gaze-score",
+            faceCountChanges: g.face_count_changes || 0,
+            examStartedTime: g.exam_started_time,
+            examSubmittedTime: g.exam_submitted_time,
+          });
+        });
       });
     },
 
