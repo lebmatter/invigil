@@ -19,6 +19,7 @@ import (
 	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/realtime"
 	"github.com/lebmatter/invigil/internal/testutil"
 	"github.com/lebmatter/invigil/internal/web"
 	"github.com/lebmatter/invigil/models"
@@ -45,6 +46,9 @@ type env struct {
 	logs *bytes.Buffer
 	// files is the in-memory upload store.
 	files *testutil.Uploads
+	// bucket is the in-memory recordings bucket; hub carries realtime events.
+	bucket *testutil.Media
+	hub    *realtime.Hub
 	// aiReply is the chat message the fake AI provider answers with;
 	// aiCalls counts the requests it received.
 	aiReply string
@@ -70,7 +74,10 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 
-	co := core.New(tdb.DB, tdb.Queries, core.Opt{RootURL: "http://invigil.test", Now: clock.Now, BcryptCost: bcrypt.MinCost, Uploads: e.files})
+	e.bucket, e.hub = testutil.NewMedia(), realtime.New()
+	t.Cleanup(e.hub.Close)
+	co := core.New(tdb.DB, tdb.Queries, core.Opt{RootURL: "http://invigil.test", Now: clock.Now, BcryptCost: bcrypt.MinCost,
+		Uploads: e.files, Media: e.bucket, Notify: e.hub})
 	if err := co.InstallDefaultEmailTemplates(); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +86,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	logs := &bytes.Buffer{}
-	app, err := web.New(co, au, tdb.FS, web.Config{SiteName: "Invigil", RootURL: "http://invigil.test", AI: aiClient}, log.New(logs, "", 0))
+	app, err := web.New(co, au, tdb.FS, web.Config{SiteName: "Invigil", RootURL: "http://invigil.test", AI: aiClient,
+		Hub: e.hub, EventPing: 20 * time.Millisecond}, log.New(logs, "", 0))
 	if err != nil {
 		t.Fatal(err)
 	}

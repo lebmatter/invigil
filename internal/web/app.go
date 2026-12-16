@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/knadh/stuffbin"
 	"github.com/labstack/echo/v4"
@@ -15,6 +16,7 @@ import (
 	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/realtime"
 	"github.com/lebmatter/invigil/models"
 )
 
@@ -28,6 +30,11 @@ type Config struct {
 	SecureCookies bool
 	// AI generates content in the studio. Nil or keyless disables it.
 	AI *ai.Client
+	// Hub carries realtime events to open pages. Nil turns /api/events off;
+	// pages then rely on polling alone.
+	Hub *realtime.Hub
+	// EventPing is how often an idle event stream is pinged (default 25s).
+	EventPing time.Duration
 }
 
 // App wires the HTTP handlers to the domain layer.
@@ -126,6 +133,7 @@ func (a *App) routes(g *echo.Group) {
 	g.GET("/dashboard", a.pageDashboard, login)
 
 	a.studioRoutes(g)
+	a.submissionRoutes(g)
 }
 
 // ok writes a successful API response in the `{message: ...}` envelope the

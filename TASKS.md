@@ -60,9 +60,9 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Messages and warnings (auto-termination rules)
 - [x] Media: presigned video / screenshot upload, list, delete
 - [x] Tracking info and attention score
-- [ ] Realtime SSE hub (`/api/events`)
-- [ ] Sweeper job (auto-submit expired, Not Attempted)
-- [ ] API group `submission`
+- [x] Realtime SSE hub (`/api/events`)
+- [x] Sweeper job (auto-submit expired, Not Attempted)
+- [x] API group `submission`
 - [ ] Pages: `/exam`, `/exam/:submission` (result)
 - [ ] Pages: `/exam/invite/:code`, `/exams/register/:id`, `/open-exams`
 - [ ] `/dashboard` candidate cards and completed exams

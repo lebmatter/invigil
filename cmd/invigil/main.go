@@ -20,8 +20,10 @@ import (
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/config"
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/jobs"
 	"github.com/lebmatter/invigil/internal/mailer"
 	"github.com/lebmatter/invigil/internal/media"
+	"github.com/lebmatter/invigil/internal/realtime"
 	"github.com/lebmatter/invigil/internal/store"
 	"github.com/lebmatter/invigil/internal/web"
 	"github.com/lebmatter/invigil/models"
@@ -83,7 +85,8 @@ func main() {
 	if err != nil {
 		lo.Fatalf("%v (has the schema been installed? run with --install)", err)
 	}
-	opt := core.Opt{RootURL: cfg.App.RootURL}
+	hub := realtime.New()
+	opt := core.Opt{RootURL: cfg.App.RootURL, Notify: hub}
 	if cfg.Storage.Enabled() {
 		bucket, err := media.NewS3(cfg.Storage)
 		if err != nil {
@@ -139,6 +142,7 @@ func main() {
 	}
 	go mailer.Run(ctx, co, sender, 5*time.Second, lo)
 	go pruneSessions(ctx, au, lo)
+	go jobs.RunSweeper(ctx, co, 30*time.Second, lo)
 
 	aiClient, err := ai.New(cfg.AI)
 	if err != nil {
@@ -149,6 +153,7 @@ func main() {
 		RootURL:       cfg.App.RootURL,
 		SecureCookies: cfg.Session.SecureCookies,
 		AI:            aiClient,
+		Hub:           hub,
 	}, lo)
 	if err != nil {
 		lo.Fatalf("templates: %v", err)
@@ -170,6 +175,8 @@ func main() {
 
 	<-ctx.Done()
 	lo.Println("shutting down")
+	// Event streams never finish on their own; end them so Shutdown can.
+	hub.Close()
 	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(sctx); err != nil {

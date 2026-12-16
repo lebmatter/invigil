@@ -101,6 +101,19 @@ func (a args) int(key string, def int) (int, error) {
 	return int(n), nil
 }
 
+// flag returns a boolean argument sent as true/false, 1/0 or "1"/"0".
+// Absent or unreadable is false.
+func (a args) flag(key string) bool {
+	if !a.has(key) {
+		return false
+	}
+	var b core.FlexBool
+	if err := json.Unmarshal(a[key], &b); err != nil {
+		return false
+	}
+	return bool(b)
+}
+
 // decode reads a structured argument into v.
 func (a args) decode(key string, v any) error {
 	if !a.has(key) {
