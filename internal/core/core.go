@@ -1,0 +1,127 @@
+// Package core holds Invigil's domain logic. It knows nothing about HTTP.
+package core
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/jmoiron/sqlx"
+
+	"github.com/lebmatter/invigil/internal/cache"
+	"github.com/lebmatter/invigil/internal/store"
+)
+
+// Core is the entry point to all domain operations.
+type Core struct {
+	db    *sqlx.DB
+	q     *store.Queries
+	now   func() time.Time
+	cache *cache.Cache
+	limit *cache.Limiter
+	opt   Opt
+}
+
+// Opt configures a Core.
+type Opt struct {
+	// RootURL is the public base URL, without a trailing slash.
+	RootURL string
+	// Now is the clock. Defaults to time.Now.
+	Now func() time.Time
+	// BcryptCost overrides the password hashing cost (tests lower it).
+	BcryptCost int
+}
+
+// New returns a Core over an open database and its prepared queries.
+func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	return &Core{
+		db:    db,
+		q:     q,
+		now:   opt.Now,
+		cache: cache.New(opt.Now),
+		limit: cache.NewLimiter(opt.Now),
+		opt:   opt,
+	}
+}
+
+// Now returns the current time from the configured clock.
+func (c *Core) Now() time.Time { return c.now() }
+
+// Limiter exposes the shared rate limiter.
+func (c *Core) Limiter() *cache.Limiter { return c.limit }
+
+// RootURL returns the configured public base URL.
+func (c *Core) RootURL() string { return c.opt.RootURL }
+
+// Error is a domain error carrying the HTTP status it maps to. Message is
+// safe to show to the user.
+type Error struct {
+	Code    int
+	Message string
+}
+
+func (e *Error) Error() string { return e.Message }
+
+// Errorf builds an Error with a formatted message.
+func Errorf(code int, format string, args ...any) *Error {
+	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
+}
+
+// Invalid is a 400 for bad input.
+func Invalid(format string, args ...any) *Error {
+	return Errorf(http.StatusBadRequest, format, args...)
+}
+
+// NotFound is a 404.
+func NotFound(what string) *Error { return Errorf(http.StatusNotFound, "%s not found", what) }
+
+// Forbidden is a 403.
+func Forbidden(format string, args ...any) *Error {
+	if format == "" {
+		format = "You do not have permission to do this"
+	}
+	return Errorf(http.StatusForbidden, format, args...)
+}
+
+// Conflict is a 409.
+func Conflict(format string, args ...any) *Error {
+	return Errorf(http.StatusConflict, format, args...)
+}
+
+// TooMany is a 429.
+func TooMany() *Error {
+	return Errorf(http.StatusTooManyRequests, "Too many requests. Please wait and try again")
+}
+
+// ErrCode returns the HTTP status for err: the Error's code, or 500.
+func ErrCode(err error) int {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return http.StatusInternalServerError
+}
+
+const idAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+// NewID returns a random lowercase alphanumeric identifier of length n.
+func NewID(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic("core: reading random bytes: " + err.Error())
+	}
+	for i := range b {
+		// 36 does not divide 256; the bias is irrelevant for identifiers
+		// that are not secrets. Secrets use NewToken.
+		b[i] = idAlphabet[int(b[i])%len(idAlphabet)]
+	}
+	return string(b)
+}
+
+// NewShortUUID returns the 8-character public code used in share links.
+func NewShortUUID() string { return NewID(8) }
