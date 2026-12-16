@@ -23,6 +23,7 @@ import (
 	"github.com/lebmatter/invigil/internal/jobs"
 	"github.com/lebmatter/invigil/internal/mailer"
 	"github.com/lebmatter/invigil/internal/media"
+	"github.com/lebmatter/invigil/internal/payments"
 	"github.com/lebmatter/invigil/internal/realtime"
 	"github.com/lebmatter/invigil/internal/store"
 	"github.com/lebmatter/invigil/internal/web"
@@ -86,7 +87,14 @@ func main() {
 		lo.Fatalf("%v (has the schema been installed? run with --install)", err)
 	}
 	hub := realtime.New()
-	opt := core.Opt{RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub}
+	gateway, err := payments.New(cfg.Payments)
+	if err != nil {
+		lo.Fatal(err)
+	}
+	if !gateway.Enabled() {
+		lo.Println("payments: no gateway keys configured; paid exams cannot be registered for online")
+	}
+	opt := core.Opt{RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub, Payments: gateway}
 	if cfg.Storage.Enabled() {
 		bucket, err := media.NewS3(cfg.Storage)
 		if err != nil {
@@ -155,12 +163,11 @@ func main() {
 		AI:            aiClient,
 		Hub:           hub,
 		Configured: map[string]bool{
-			"smtp":    cfg.SMTP.Enabled(),
-			"storage": cfg.Storage.Enabled(),
-			"oidc":    cfg.OIDC.Enabled,
-			"ai":      aiClient.Enabled(),
-			// Online payments arrive with the Razorpay work.
-			"payments": false,
+			"smtp":     cfg.SMTP.Enabled(),
+			"storage":  cfg.Storage.Enabled(),
+			"oidc":     cfg.OIDC.Enabled,
+			"ai":       aiClient.Enabled(),
+			"payments": gateway.Enabled(),
 		},
 	}, lo)
 	if err != nil {

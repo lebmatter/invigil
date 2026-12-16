@@ -114,10 +114,16 @@ func TestRegisterPage(t *testing.T) {
 		t.Fatalf("registering for a private exam: %d %s", r.code, r.body)
 	}
 
-	// The price is shown; the place is not free for the asking.
+	// The price is shown; the place is not free for the asking. With no
+	// gateway configured there is nothing to pay with either.
+	s.gateway.Off = true
 	r = s.cand.get("/exams/register/" + paidCode)
 	wantPage(t, "paid", r, "₹499", "Online payment is not available")
-	wantNot(t, "paid", r, `id="register-btn"`)
+	wantNot(t, "paid", r, `id="register-btn"`, `id="pay-btn"`, "checkout.razorpay.com")
+	if r := s.cand.post("/api/payment/create_razorpay_order", map[string]any{"schedule_id": paidCode}); r.code != 400 {
+		t.Fatalf("order without a gateway: %d %s", r.code, r.body)
+	}
+	s.gateway.Off = false
 	if r := s.cand.post("/api/payment/register_for_free", map[string]any{"schedule_id": paidCode}); r.code != 403 {
 		t.Fatalf("free registration for a paid exam: %d %s", r.code, r.body)
 	}

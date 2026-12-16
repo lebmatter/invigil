@@ -40,6 +40,9 @@ type Opt struct {
 	// Media is the recordings bucket. Nil disables video proctoring and
 	// screen recording uploads.
 	Media MediaStore
+	// Payments is the payment gateway. Nil, or one that is not enabled,
+	// means paid exams cannot be registered for online.
+	Payments PaymentGateway
 	// Notify pushes realtime events to users' open pages. Nil drops them;
 	// every page also polls, so events are only ever a speed-up.
 	Notify Notifier

@@ -18,6 +18,7 @@ import (
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/mailer"
 	"github.com/lebmatter/invigil/internal/media"
+	"github.com/lebmatter/invigil/internal/payments"
 )
 
 // Config is the full application configuration.
@@ -58,6 +59,9 @@ type Config struct {
 	Storage media.S3Config `koanf:"storage"`
 
 	AI ai.Config `koanf:"ai"`
+
+	// Payments is the Razorpay gateway for paid public exams.
+	Payments payments.Config `koanf:"payments"`
 }
 
 const envPrefix = "INVIGIL_"

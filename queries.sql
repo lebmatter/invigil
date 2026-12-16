@@ -747,6 +747,45 @@ FROM submissions
 WHERE exam_id = $1 AND ($2 = '' OR schedule_id = $2) AND status = 'Submitted';
 
 -- ---------------------------------------------------------------------------
+-- payments
+-- ---------------------------------------------------------------------------
+-- name: insert-payment
+INSERT INTO payments (id, candidate_id, schedule_id, exam_id, razorpay_order_id, amount, currency, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8);
+
+-- name: get-payment-by-order
+SELECT p.id, p.candidate_id, p.schedule_id, p.exam_id, p.submission_id, p.razorpay_order_id, p.razorpay_payment_id,
+       p.amount, p.currency, p.status, p.created_at, p.updated_at,
+       u.email AS candidate, u.full_name AS candidate_name, e.title AS exam_title, 0 AS total
+FROM payments p
+JOIN users u ON u.id = p.candidate_id
+JOIN exams e ON e.id = p.exam_id
+WHERE p.razorpay_order_id = $1;
+
+-- name: mark-payment-paid
+-- Only an order still waiting can become paid.
+UPDATE payments
+SET status = 'Paid', razorpay_payment_id = $2, razorpay_signature = $3, submission_id = $4, updated_at = $5
+WHERE id = $1 AND status = 'Created';
+
+-- name: mark-payment-failed
+UPDATE payments SET status = 'Failed', updated_at = $2 WHERE id = $1 AND status = 'Created';
+
+-- name: query-payments
+-- $1 search (candidate, exam, order or payment id), $2 status ('' = any), $3 offset, $4 limit. Newest first.
+SELECT p.id, p.candidate_id, p.schedule_id, p.exam_id, p.submission_id, p.razorpay_order_id, p.razorpay_payment_id,
+       p.amount, p.currency, p.status, p.created_at, p.updated_at,
+       u.email AS candidate, u.full_name AS candidate_name, e.title AS exam_title, COUNT(*) OVER () AS total
+FROM payments p
+JOIN users u ON u.id = p.candidate_id
+JOIN exams e ON e.id = p.exam_id
+WHERE ($1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%' OR e.title ILIKE '%' || $1 || '%'
+       OR p.razorpay_order_id = $1 OR p.razorpay_payment_id = $1)
+  AND ($2 = '' OR p.status = $2)
+ORDER BY p.created_at DESC, p.id
+OFFSET $3 LIMIT $4;
+
+-- ---------------------------------------------------------------------------
 -- analytics: $1 exam, $2 schedule ('' = every schedule of the exam)
 -- ---------------------------------------------------------------------------
 -- name: get-analytics-summary

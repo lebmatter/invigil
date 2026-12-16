@@ -19,6 +19,8 @@ var (
 	tdb   *testutil.DB
 	clock = testutil.NewClock(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
 	files *testutil.Uploads
+	// gateway is the fake payment gateway of the current test.
+	gateway *testutil.Gateway
 )
 
 // setup returns a Core over a clean database with the clock reset.
@@ -32,7 +34,9 @@ func setup(t *testing.T) *core.Core {
 	files = testutil.NewUploads()
 	events = &recorder{}
 	bucket = testutil.NewMedia()
+	gateway = testutil.NewGateway()
 	return core.New(tdb.DB, tdb.Queries, core.Opt{
+		Payments:   gateway,
 		Notify:     events,
 		Media:      bucket,
 		Uploads:    files,

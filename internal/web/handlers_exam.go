@@ -59,6 +59,35 @@ func (a *App) examRoutes(g *echo.Group) {
 
 	g.POST("/api/schedule/accept_invitation", a.apiAcceptInvitation, login)
 	g.POST("/api/payment/register_for_free", a.apiRegisterFree, login)
+	g.POST("/api/payment/create_razorpay_order", a.apiCreateOrder, login)
+	g.POST("/api/payment/verify_payment", a.apiVerifyPayment, login)
+}
+
+// apiCreateOrder opens a payment order for a paid public exam.
+func (a *App) apiCreateOrder(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	o, err := a.core.CreatePaymentOrder(c.Request().Context(), auth.User(c), in.str("schedule_id"))
+	if err != nil {
+		return err
+	}
+	return ok(c, o)
+}
+
+// apiVerifyPayment checks what the checkout returned and registers the
+// payer. Which schedule that is comes from the order, not the request.
+func (a *App) apiVerifyPayment(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sub, err := a.core.VerifyPayment(auth.User(c), in.str("razorpay_order_id"), in.str("razorpay_payment_id"), in.str("razorpay_signature"))
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"success": true, "message": "Payment verified and registration complete.", "submission_id": sub})
 }
 
 type dashboardPage struct {
@@ -150,7 +179,9 @@ func (a *App) pageRegister(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return a.render(c, http.StatusOK, "exam_register", newOfferPage(o))
+	p := newOfferPage(o)
+	p.PayEnabled = a.core.PaymentsEnabled()
+	return a.render(c, http.StatusOK, "exam_register", p)
 }
 
 // pageOpenExams lists public exams; it needs no login.

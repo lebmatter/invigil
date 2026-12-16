@@ -23,7 +23,11 @@ func wantPage(t *testing.T, name string, r resp, has ...string) {
 	if m := jinjaRe.FindString(r.body); m != "" {
 		t.Errorf("%s: unconverted template syntax %q", name, m)
 	}
-	if m := remoteAssetRe.FindString(r.body); m != "" {
+	// The one exception is the payment gateway's checkout, which has to
+	// come from the gateway so that card details never touch this server.
+	// It is only on the registration page of a paid exam.
+	local := strings.ReplaceAll(r.body, `<script src="https://checkout.razorpay.com/v1/checkout.js"></script>`, "")
+	if m := remoteAssetRe.FindString(local); m != "" {
 		t.Errorf("%s: loads a remote asset: %q", name, m)
 	}
 	for _, old := range []string{"/assets/exampro", "/api/method/", "/my-exams", `data-toggle=`} {

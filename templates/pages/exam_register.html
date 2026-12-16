@@ -117,5 +117,9 @@
 {{ end }}
 
 {{ define "scripts" }}
+{{ if and .Data.Offer.Valid .Data.Paid .Data.PayEnabled (not .Data.Offer.Registered) }}
+<!-- The payment itself happens in the gateway's own checkout. -->
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+{{ end }}
 <script type="text/javascript" src="/static/js/public-exams.js"></script>
 {{ end }}

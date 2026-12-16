@@ -1,0 +1,62 @@
+<!-- Payments tab: a read-only ledger of orders opened with the payment gateway. -->
+<div x-show="tab === 'payments'" x-cloak>
+  <div class="question-list-card">
+    <div class="question-list-header">
+      <h6>
+        <i data-feather="credit-card" style="width:14px;height:14px;"></i> Payments
+        <span class="tab-count" x-text="payTotal" x-show="payTotal > 0"></span>
+      </h6>
+      <select class="form-select form-select-sm" style="width:auto;" aria-label="Payment status" x-model="payStatus" @change="loadPayments(1)">
+        <option value="">Any status</option>
+        <option value="Paid">Paid</option>
+        <option value="Created">Created (not completed)</option>
+        <option value="Failed">Failed</option>
+      </select>
+    </div>
+    <div class="exam-search-box">
+      <div class="exam-search-wrap">
+        <i data-feather="search" class="exam-search-icon" style="width:13px;height:13px;"></i>
+        <input type="text" class="form-control form-control-sm exam-search-input" placeholder="Candidate, exam, order id or payment id..."
+               aria-label="Search payments" x-model="paySearch" @input.debounce.300ms="loadPayments(1)">
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;">
+        <thead><tr><th>Date</th><th>Candidate</th><th>Exam</th><th class="text-end">Amount</th><th>Status</th><th>Order</th><th>Payment</th><th></th></tr></thead>
+        <tbody>
+          <template x-if="payments.length === 0">
+            <tr><td colspan="8" class="text-center text-muted py-4">No payments.</td></tr>
+          </template>
+          <template x-for="p in payments" :key="p.name">
+            <tr>
+              <td x-text="frappe.datetime.str_to_user(p.created_at)"></td>
+              <td>
+                <div x-text="p.candidate_name"></div>
+                <div class="text-muted" style="font-size:0.75rem;" x-text="p.candidate"></div>
+              </td>
+              <td x-text="p.exam_title"></td>
+              <td class="text-end" x-text="p.currency + ' ' + Number(p.amount).toFixed(2)"></td>
+              <td>
+                <span class="badge" :class="{ 'bg-success': p.status === 'Paid', 'bg-secondary': p.status === 'Created', 'bg-danger': p.status === 'Failed' }"
+                      x-text="p.status"></span>
+              </td>
+              <td style="font-family:monospace;font-size:0.75rem;" x-text="p.razorpay_order_id"></td>
+              <td style="font-family:monospace;font-size:0.75rem;" x-text="p.razorpay_payment_id || '—'"></td>
+              <td class="text-end">
+                <button class="btn btn-sm btn-outline-secondary" x-show="p.exam_submission" @click="openPaymentSubmission(p)">Submission</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <div class="d-flex align-items-center gap-2 p-2" x-show="payTotal > payPageSize">
+      <button class="btn btn-sm btn-outline-secondary" :disabled="payPage <= 1" @click="loadPayments(payPage - 1)">Previous</button>
+      <span class="text-muted" style="font-size:0.8rem;" x-text="'Page ' + payPage + ' of ' + Math.ceil(payTotal / payPageSize)"></span>
+      <button class="btn btn-sm btn-outline-secondary" :disabled="payPage * payPageSize >= payTotal" @click="loadPayments(payPage + 1)">Next</button>
+    </div>
+  </div>
+  <p class="text-muted mt-2" style="font-size:0.8rem;">
+    Refunds and settlements are handled in the payment gateway's own dashboard. An order left at “Created” was opened but never paid.
+  </p>
+</div>

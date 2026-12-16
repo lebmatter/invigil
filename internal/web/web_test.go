@@ -49,6 +49,8 @@ type env struct {
 	// bucket is the in-memory recordings bucket; hub carries realtime events.
 	bucket *testutil.Media
 	hub    *realtime.Hub
+	// gateway is the fake payment gateway.
+	gateway *testutil.Gateway
 	// aiReply is the chat message the fake AI provider answers with;
 	// aiCalls counts the requests it received.
 	aiReply string
@@ -74,10 +76,10 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 
-	e.bucket, e.hub = testutil.NewMedia(), realtime.New()
+	e.bucket, e.hub, e.gateway = testutil.NewMedia(), realtime.New(), testutil.NewGateway()
 	t.Cleanup(e.hub.Close)
 	co := core.New(tdb.DB, tdb.Queries, core.Opt{RootURL: "http://invigil.test", Now: clock.Now, BcryptCost: bcrypt.MinCost,
-		Uploads: e.files, Media: e.bucket, Notify: e.hub})
+		Uploads: e.files, Media: e.bucket, Notify: e.hub, Payments: e.gateway})
 	if err := co.InstallDefaultEmailTemplates(); err != nil {
 		t.Fatal(err)
 	}

@@ -52,6 +52,7 @@ var adminTabs = []struct {
 	{"schedules", "Schedules", "calendar", false},
 	{"submissions", "Submissions", "clipboard", false},
 	{"certificates", "Certificates", "award", false},
+	{"payments", "Payments", "credit-card", false},
 	{"partners", "Partners", "briefcase", false},
 	{"users", "Users", "users", true},
 	{"settings", "Settings", "settings", true},

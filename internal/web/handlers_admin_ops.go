@@ -16,6 +16,7 @@ import (
 // the submission API, which already lets staff read them.
 func (a *App) adminOpsRoutes(staff *echo.Group, pages *echo.Group, guard echo.MiddlewareFunc) {
 	staff.POST("/get_overview", a.adOverview)
+	staff.POST("/get_payments", a.adPayments)
 	staff.POST("/get_submissions", a.adSubmissions)
 	staff.POST("/get_submission", a.adSubmission)
 	staff.POST("/set_extra_time", a.adExtraTime)
@@ -34,6 +35,24 @@ func (a *App) adOverview(c echo.Context) error {
 		return err
 	}
 	return ok(c, o)
+}
+
+// adPayments is the read-only ledger of payment orders.
+func (a *App) adPayments(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	page, err := in.int("page", 1)
+	if err != nil {
+		return err
+	}
+	page = max(page, 1)
+	list, total, err := a.core.QueryPayments(auth.User(c), in.str("search"), in.str("status"), (page-1)*adminPageSize, adminPageSize)
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"payments": list, "total": total, "page": page, "page_size": adminPageSize})
 }
 
 func (a *App) adSubmissions(c echo.Context) error {

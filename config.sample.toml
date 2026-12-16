@@ -80,6 +80,15 @@ base_url = "https://openrouter.ai/api/v1"
 text_model = ""
 image_model = ""
 
+[payments]
+# Razorpay, for public exams that charge a fee. Off until both keys are set;
+# paid exams then show "payment is not available". Candidates pay in
+# Razorpay's own checkout: card details never reach this server, which
+# stores only the order id, payment id and amount.
+# Set these with INVIGIL_PAYMENTS__KEY_ID and INVIGIL_PAYMENTS__KEY_SECRET.
+key_id = ""
+key_secret = ""
+
 [oidc]
 enabled = false
 provider_url = ""

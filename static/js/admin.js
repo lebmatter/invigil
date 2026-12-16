@@ -74,6 +74,14 @@ function adminApp() {
       { key: "questions", label: "Questions" },
     ],
 
+    // payments
+    payments: [],
+    payTotal: 0,
+    payPage: 1,
+    payPageSize: 50,
+    paySearch: "",
+    payStatus: "",
+
     // certificates
     certView: "issued",
     certificates: [],
@@ -165,6 +173,7 @@ function adminApp() {
         this.loadCertificates(1);
         this.loadCertTemplates();
       }
+      if (tab === "payments") this.loadPayments(1);
       if (tab === "partners") this.loadPartners();
       if (tab === "users") this.loadUsers(1);
       if (tab === "settings") this.loadSettings();
@@ -354,6 +363,22 @@ function adminApp() {
         alertOK(r.issued ? r.issued + " certificate(s) issued and emailed" : "Nobody new to certify");
         if (self.loaded.certificates) self.loadCertificates(1);
       });
+    },
+
+    // ---- payments ----------------------------------------------------------
+    loadPayments: function (page) {
+      var self = this;
+      return self.run(call("get_payments", { search: self.paySearch, status: self.payStatus, page: page })).then(function (r) {
+        self.payments = r.payments;
+        self.payTotal = r.total;
+        self.payPage = r.page;
+        self.payPageSize = r.page_size;
+      });
+    },
+
+    openPaymentSubmission: function (p) {
+      this.show("submissions");
+      this.openSubmission(p.exam_submission);
     },
 
     loadCertificates: function (page) {
