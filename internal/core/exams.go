@@ -106,7 +106,7 @@ func (in *ExamInput) apply(e *models.Exam) error {
 		e.Description = SanitizeHTML(*in.Description)
 	}
 	if in.Instructions != nil {
-		e.Instructions = strings.TrimSpace(*in.Instructions)
+		e.Instructions = SanitizeHTML(*in.Instructions)
 	}
 	setBool(&e.EnableCertification, in.EnableCertification)
 	setInt(&e.Expiry, in.Expiry)
@@ -130,7 +130,8 @@ func (in *ExamInput) apply(e *models.Exam) error {
 			if err != nil {
 				return err
 			}
-			e.ShowResultAfterDate = &t
+			d := models.NewDateTime(t)
+			e.ShowResultAfterDate = &d
 		}
 	}
 	setInt(&e.Duration, in.Duration)

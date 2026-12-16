@@ -33,9 +33,15 @@
             Exams
             <span class="tab-count" x-text="exams.length" x-show="exams.length > 0"></span>
           </h6>
-          <button class="btn btn-sm btn-generate-sm" @click="openExamModal('create')" x-show="!currentPartner">
-            <i data-feather="plus" style="width:14px;height:14px;"></i> New
-          </button>
+          <div class="d-flex align-items-center gap-1" x-show="!currentPartner">
+            <button class="btn btn-sm btn-link p-1" title="Import an exam from a JSON export" @click="$refs.examImportFile.click()" :disabled="importingExam">
+              <i data-feather="upload" style="width:14px;height:14px;"></i>
+            </button>
+            <input type="file" accept="application/json,.json" x-ref="examImportFile" style="display:none" @change="importExam($event)">
+            <button class="btn btn-sm btn-generate-sm" @click="openExamModal('create')">
+              <i data-feather="plus" style="width:14px;height:14px;"></i> New
+            </button>
+          </div>
         </div>
 
         <!-- Search box -->
@@ -97,6 +103,9 @@
                     <button class="quiz-dropdown-item" @click.stop="duplicateExam(exam); examDropdownOpen = null">
                       <i data-feather="copy" style="width:13px;height:13px;"></i> Duplicate
                     </button>
+                    <a class="quiz-dropdown-item" :href="'/api/studio/export_exam?name=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">
+                      <i data-feather="download" style="width:13px;height:13px;"></i> Export JSON
+                    </a>
                     <a class="quiz-dropdown-item" :href="'/exam-analytics?exam=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">
                       <i data-feather="bar-chart-2" style="width:13px;height:13px;"></i> Analyse Exam
                     </a>
@@ -301,6 +310,11 @@
           <li class="nav-item">
             <button class="nav-link" :class="{'active': examModalTab === 'proctoring'}" @click="examModalTab = 'proctoring'">
               <i data-feather="eye" style="width:12px;height:12px;"></i> Proctoring
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" :class="{'active': examModalTab === 'results'}" @click="examModalTab = 'results'">
+              <i data-feather="award" style="width:12px;height:12px;"></i> Results
             </button>
           </li>
         </ul>
@@ -591,6 +605,71 @@
               <input type="number" class="form-control form-control-sm" x-model.number="examForm.max_warning_count" min="1">
             </div>
           </div>
+          <div class="control-group mt-2">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" x-model="examForm.disable_copy_paste" id="examDisableCopyPaste">
+              <label class="form-check-label" for="examDisableCopyPaste" style="font-size:0.85rem;">Disable copy and paste during the exam</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Results tab -->
+        <div class="modal-tab-content" x-show="examModalTab === 'results'">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="control-group">
+                <label class="control-label">Show result to candidates</label>
+                <select class="form-select form-select-sm" x-model="examForm.show_result">
+                  <option value="After Schedule Completion">After the schedule is completed</option>
+                  <option value="After Exam Submission">Right after submission</option>
+                  <option value="After Specific Date">After a specific date</option>
+                  <option value="Do Not Show Score">Do not show the score</option>
+                </select>
+              </div>
+            </div>
+            <div class="col-md-6" x-show="examForm.show_result === 'After Specific Date'">
+              <div class="control-group">
+                <label class="control-label">Show result after <span class="text-danger">*</span></label>
+                <input type="datetime-local" class="form-control form-control-sm" x-model="examForm.show_result_after_date">
+              </div>
+            </div>
+          </div>
+          <div class="row g-3" x-show="examForm.question_type !== 'Choices'">
+            <div class="col-md-6">
+              <div class="control-group">
+                <label class="control-label">Evaluation ends in (days after the schedule)</label>
+                <input type="number" class="form-control form-control-sm" x-model.number="examForm.evaluation_ends_in_days" min="0">
+              </div>
+            </div>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="control-group">
+                <label class="control-label">Leaderboard</label>
+                <select class="form-select form-select-sm" x-model="examForm.leaderboard">
+                  <option value="No Leaderboard">No leaderboard</option>
+                  <option value="Exam Level">Across all schedules of the exam</option>
+                  <option value="Schedule Level">Per schedule</option>
+                </select>
+              </div>
+            </div>
+            <div class="col-md-6" x-show="examForm.leaderboard !== 'No Leaderboard'">
+              <div class="control-group">
+                <label class="control-label">Leaderboard rows</label>
+                <input type="number" class="form-control form-control-sm" x-model.number="examForm.leaderboard_rows" min="1" max="100">
+              </div>
+            </div>
+          </div>
+          <div class="control-group">
+            <label class="control-label">Exam image <span class="text-muted" style="font-weight:400;">— shown on exam cards (PNG, JPEG, GIF or WebP)</span></label>
+            <div class="d-flex align-items-center gap-2">
+              <template x-if="examForm.image">
+                <img :src="examForm.image" alt="" style="height:56px;border-radius:6px;border:1px solid #e9ecef;">
+              </template>
+              <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="form-control form-control-sm" style="max-width:280px;" @change="uploadExamImage($event)">
+              <button type="button" class="btn btn-sm btn-link text-danger p-0" x-show="examForm.image" @click="examForm.image = ''">Remove</button>
+            </div>
+          </div>
         </div>
 
       </div>
@@ -680,6 +759,46 @@
         <div class="control-group">
           <label class="control-label">Badge (optional)</label>
           <input type="text" class="form-control form-control-sm" x-model="scheduleForm.badge" placeholder="e.g. BATCH A" maxlength="20">
+        </div>
+
+        <!-- Examiners and batches (staff only) -->
+        <div x-show="!currentPartner">
+          <div class="control-group">
+            <label class="control-label">Examiners <span class="text-muted" style="font-weight:400;">— candidates are spread evenly across them</span></label>
+            <template x-for="(ex, ei) in scheduleExaminers" :key="'ex-' + ex.examiner">
+              <div class="d-flex align-items-center gap-2 mb-1" style="font-size:0.85rem;">
+                <span class="flex-grow-1 text-truncate" x-text="(ex.full_name || ex.examiner) + ' (' + ex.examiner + ')'"></span>
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" x-model="ex.can_proctor" :id="'exProctor' + ei">
+                  <label class="form-check-label" :for="'exProctor' + ei">Proctor</label>
+                </div>
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" x-model="ex.can_evaluate" :id="'exEval' + ei">
+                  <label class="form-check-label" :for="'exEval' + ei">Evaluate</label>
+                </div>
+                <button type="button" class="btn btn-sm btn-link text-danger p-0" @click="removeExaminer(ei)" title="Remove">
+                  <i data-feather="x" style="width:14px;height:14px;"></i>
+                </button>
+              </div>
+            </template>
+            <input type="text" class="form-control form-control-sm" x-model="examinerQuery" @input.debounce.300ms="searchExaminers()" placeholder="Search users by name or email to add">
+            <template x-for="u in examinerResults" :key="'exr-' + u.name">
+              <button type="button" class="quiz-dropdown-item w-100 text-start" @click="addExaminer(u)" x-text="(u.full_name || u.name) + ' (' + u.name + ')'"></button>
+            </template>
+          </div>
+
+          <div class="control-group" x-show="batches.length > 0">
+            <label class="control-label">Batches <span class="text-muted" style="font-weight:400;">— members are registered for this schedule</span></label>
+            <div class="pill-group">
+              <template x-for="b in batches" :key="'sb-' + b.name">
+                <button type="button" class="pill-btn pill-btn-sm" :class="{'pill-active': scheduleBatches.indexOf(b.name) !== -1}" @click="toggleScheduleBatch(b.name)" x-text="b.name"></button>
+              </template>
+            </div>
+            <div class="form-check mt-2" x-show="scheduleBatches.length > 0">
+              <input class="form-check-input" type="checkbox" x-model="scheduleAutoAssign" id="scheduleAutoAssign">
+              <label class="form-check-label" for="scheduleAutoAssign" style="font-size:0.85rem;">Also register people added to these batches later</label>
+            </div>
+          </div>
         </div>
       </div>
 

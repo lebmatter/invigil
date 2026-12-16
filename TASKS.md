@@ -48,7 +48,9 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Studio drafts
 - [x] API group `studio`
 - [x] Page: `/exam-studio` (exams, questions, users, calendar tabs; Quick Quiz tab comes with phase 7)
-- [ ] Studio gaps: exam image, show_result, leaderboard, examiners, batch assignments, import/export
+- [x] Studio gaps: exam image, show_result, leaderboard, examiners, batch assignments, import/export
+- [ ] Studio: look over every tab in a real browser (not done yet; only HTTP and script syntax are tested)
+- [ ] Studio schedule menu: results CSV, send certificates, certificate PDF (endpoints arrive with phase 6)
 
 ## Phase 3: Exam taking
 
