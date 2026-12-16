@@ -80,16 +80,19 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 ## Phase 5: Admin
 
-- [ ] `/admin` shell and role gating
+- [x] `/admin` shell and role gating (admin: everything; manager: no Users, Settings, Email templates)
 - [ ] Overview tab
 - [ ] Schedules tab (live dashboard, bulk add, force terminate, recompute, exports)
 - [ ] Submissions tab (detail, extra time, reassign, video, screenshots, gaze)
-- [ ] Users tab
-- [ ] Partners tab
-- [ ] Certificates tab (templates, issued, verification log)
-- [ ] Payments tab
-- [ ] Settings tab
-- [ ] Email templates tab
+- [x] Users tab (list/search, create + invite, roles, enable/disable, password link)
+  - [ ] CSV import
+- [x] Partners tab (CRUD, members)
+  - [ ] logo upload control
+- [ ] Certificates tab (templates, issued, verification log) (with phase 6)
+- [ ] Payments tab (with phase 6)
+- [x] Settings tab (site settings, integration status without values)
+  - [ ] storage connectivity test
+- [x] Email templates tab
 
 ## Phase 6: Certificates, email, analytics, payments
 

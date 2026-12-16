@@ -1,0 +1,312 @@
+package web_test
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/lebmatter/invigil/models"
+)
+
+func (b *browser) ad(fn string, body any) resp { return b.post("/api/admin/"+fn, body) }
+
+type adminEnv struct {
+	*studioEnv
+	admin *browser
+	root  *models.User
+}
+
+func newAdminEnv(t *testing.T) *adminEnv {
+	t.Helper()
+	s := newStudioEnv(t)
+	root := s.user("root@example.com", pw, models.RoleAdmin)
+	return &adminEnv{studioEnv: s, admin: s.login("root@example.com", pw), root: root}
+}
+
+// Calls only an admin may make, and those managers may make too.
+var (
+	adminOnlyCalls = []string{"get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
+		"send_password_link", "get_settings", "save_settings", "get_email_templates", "save_email_template"}
+	staffCalls = []string{"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user"}
+)
+
+func TestAdminAccess(t *testing.T) {
+	e := newAdminEnv(t)
+
+	if r := e.guest.get("/admin"); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
+		t.Fatalf("guest: %d", r.code)
+	}
+	for name, b := range map[string]*browser{"candidate": e.cand, "partner": e.acme} {
+		for _, path := range []string{"/admin", "/admin/users"} {
+			if r := b.get(path); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+				t.Errorf("%s opens %s: %d", name, path, r.code)
+			}
+		}
+		for _, fn := range append(append([]string{}, adminOnlyCalls...), staffCalls...) {
+			if r := b.ad(fn, map[string]any{}); r.code != 403 {
+				t.Errorf("%s calls admin.%s: %d", name, fn, r.code)
+			}
+		}
+	}
+	if r := e.guest.ad("get_users", map[string]any{}); r.code != 401 {
+		t.Errorf("guest calls admin.get_users: %d", r.code)
+	}
+
+	// A manager gets the page without the admin-only tabs or calls.
+	r := e.mgr.get("/admin")
+	wantPage(t, "manager admin", r, "Partners", "/static/js/admin.js")
+	if !regexp.MustCompile(`isAdmin:\s*false`).MatchString(r.body) {
+		t.Errorf("manager is told they are an admin")
+	}
+	wantNot(t, "manager admin", r, "Email templates", "adminUserModal", "Site settings")
+	if r.hdr.Get("Cache-Control") != "no-store" {
+		t.Errorf("admin page is cacheable")
+	}
+	for _, tab := range []string{"users", "settings", "email", "nope"} {
+		if r := e.mgr.get("/admin/" + tab); r.code != 302 || r.hdr.Get("Location") != "/admin" {
+			t.Errorf("manager opens /admin/%s: %d", tab, r.code)
+		}
+	}
+	for _, fn := range adminOnlyCalls {
+		if r := e.mgr.ad(fn, map[string]any{}); r.code != 403 {
+			t.Errorf("manager calls admin.%s: %d", fn, r.code)
+		}
+	}
+	must(t, e.mgr.ad("get_partners", map[string]any{}))
+
+	r = e.admin.get("/admin/users")
+	wantPage(t, "admin", r, "Partners", "Email templates", "adminUserModal", "Site settings", `"candidate"`, `"evaluator"`)
+	if !regexp.MustCompile(`tab:\s*"users"`).MatchString(r.body) || !regexp.MustCompile(`isAdmin:\s*true`).MatchString(r.body) {
+		t.Errorf("admin page data: tab or isAdmin wrong")
+	}
+	if r := e.admin.get("/admin/nope"); r.code != 302 {
+		t.Errorf("unknown tab: %d", r.code)
+	}
+}
+
+func TestAdminUsers(t *testing.T) {
+	e := newAdminEnv(t)
+
+	list := obj(t, must(t, e.admin.ad("get_users", map[string]any{})))
+	if list["total"] != float64(5) || len(arr(t, list["users"])) != 5 || list["page"] != float64(1) {
+		t.Fatalf("users: %v", list)
+	}
+	if strings.Contains(e.admin.ad("get_users", map[string]any{}).body, "password") {
+		t.Fatal("user list carries password fields")
+	}
+	list = obj(t, must(t, e.admin.ad("get_users", map[string]any{"search": "mgr", "role": "manager"})))
+	if list["total"] != float64(1) {
+		t.Fatalf("search: %v", list)
+	}
+	if r := e.admin.ad("get_users", map[string]any{"role": "wizard"}); r.code != 400 {
+		t.Fatalf("unknown role filter: %d", r.code)
+	}
+
+	// Create: the invite mail goes out, the account has no password yet.
+	u := obj(t, must(t, e.admin.ad("create_user", map[string]any{
+		"email": "New.Proctor@Example.com", "first_name": "New", "last_name": "Proctor", "roles": []string{"proctor", "evaluator"},
+	})))
+	id := u["id"]
+	if u["email"] != "new.proctor@example.com" || u["full_name"] != "New Proctor" || len(arr(t, u["roles"])) != 2 {
+		t.Fatalf("created: %v", u)
+	}
+	var mails int
+	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'new.proctor@example.com'`); err != nil || mails != 1 {
+		t.Fatalf("invite mails: %d %v", mails, err)
+	}
+	must(t, e.admin.ad("create_user", map[string]any{"email": "quiet@example.com", "send_invite": 0}))
+	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'quiet@example.com'`); err != nil || mails != 0 {
+		t.Fatalf("mail sent without an invite: %d %v", mails, err)
+	}
+	for name, body := range map[string]map[string]any{
+		"duplicate":    {"email": "new.proctor@example.com"},
+		"bad email":    {"email": "not-an-address"},
+		"unknown role": {"email": "x@example.com", "roles": []string{"wizard"}},
+	} {
+		if r := e.admin.ad("create_user", body); r.code != 400 && r.code != 409 {
+			t.Errorf("create with %s: %d %s", name, r.code, r.body)
+		}
+	}
+
+	// Edit names and roles.
+	u = obj(t, must(t, e.admin.ad("update_user", map[string]any{"user": id, "first_name": "Renamed", "last_name": "Person"})))
+	if u["full_name"] != "Renamed Person" {
+		t.Fatalf("renamed: %v", u)
+	}
+	u = obj(t, must(t, e.admin.ad("set_user_roles", map[string]any{"user": id, "roles": []string{"manager"}})))
+	if rs := arr(t, u["roles"]); len(rs) != 1 || rs[0] != "manager" {
+		t.Fatalf("roles: %v", u)
+	}
+	if r := e.admin.ad("set_user_roles", map[string]any{"user": id, "roles": []string{"wizard"}}); r.code != 400 {
+		t.Fatalf("unknown role: %d", r.code)
+	}
+	for _, fn := range []string{"update_user", "set_user_roles", "set_user_enabled", "send_password_link"} {
+		if r := e.admin.ad(fn, map[string]any{"user": 999999, "roles": []string{}}); r.code != 404 {
+			t.Errorf("%s on an unknown user: %d", fn, r.code)
+		}
+		if r := e.admin.ad(fn, map[string]any{"roles": []string{}}); r.code != 400 {
+			t.Errorf("%s without a user: %d", fn, r.code)
+		}
+	}
+
+	// Disabling locks the account out; a disabled account gets no link.
+	proctor := e.env.browser()
+	must(t, e.admin.ad("send_password_link", map[string]any{"user": id}))
+	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'new.proctor@example.com'`); err != nil || mails != 2 {
+		t.Fatalf("password link mails: %d %v", mails, err)
+	}
+	must(t, e.admin.ad("set_user_enabled", map[string]any{"user": id, "enabled": 0}))
+	if r := e.admin.ad("send_password_link", map[string]any{"user": id}); r.code != 400 {
+		t.Fatalf("link for a disabled account: %d", r.code)
+	}
+	must(t, e.admin.ad("set_user_enabled", map[string]any{"user": id, "enabled": 1}))
+	_ = proctor
+
+	mgr, err := e.core.GetUserByEmail("mgr@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	must(t, e.admin.ad("set_user_enabled", map[string]any{"user": mgr.ID, "enabled": 0}))
+	if r := e.mgr.get("/admin"); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
+		t.Fatalf("a disabled manager still gets in: %d %s", r.code, r.hdr.Get("Location"))
+	}
+
+	// An admin cannot lock themselves out, and the last admin stays one.
+	if r := e.admin.ad("set_user_enabled", map[string]any{"user": e.root.ID, "enabled": 0}); r.code != 400 {
+		t.Fatalf("self-disable: %d", r.code)
+	}
+	if r := e.admin.ad("set_user_roles", map[string]any{"user": e.root.ID, "roles": []string{"manager"}}); r.code != 400 {
+		t.Fatalf("dropping own admin role: %d", r.code)
+	}
+	must(t, e.admin.ad("set_user_roles", map[string]any{"user": e.root.ID, "roles": []string{"admin", "manager"}}))
+	second := e.user("second@example.com", pw, models.RoleAdmin)
+	other := e.login("second@example.com", pw)
+	must(t, other.ad("set_user_roles", map[string]any{"user": e.root.ID, "roles": []string{"manager"}}))
+	if r := e.admin.ad("get_users", map[string]any{}); r.code != 403 {
+		t.Fatalf("a demoted admin still lists users: %d", r.code)
+	}
+	// second is now the only admin: nobody can remove or disable that.
+	third := e.user("third@example.com", pw, models.RoleAdmin)
+	must(t, other.ad("set_user_roles", map[string]any{"user": third.ID, "roles": []string{}}))
+	if err := e.core.SetUserRoles(second.ID, []string{}); err == nil {
+		t.Fatal("the last admin lost the role")
+	}
+}
+
+func TestAdminPartners(t *testing.T) {
+	e := newAdminEnv(t)
+
+	if n := len(arr(t, must(t, e.mgr.ad("get_partners", map[string]any{})))); n != 2 {
+		t.Fatalf("partners: %d", n)
+	}
+	p := obj(t, must(t, e.mgr.ad("save_partner", map[string]any{"partner_name": "Gamma", "description": "Third", "is_active": 1})))
+	if p["name"] != "Gamma" || p["is_active"] != true {
+		t.Fatalf("created: %v", p)
+	}
+	p = obj(t, must(t, e.mgr.ad("save_partner", map[string]any{"name": "Gamma", "partner_name": "Gamma", "description": "Edited", "is_active": 0})))
+	if p["description"] != "Edited" || p["is_active"] != false {
+		t.Fatalf("updated: %v", p)
+	}
+	for name, body := range map[string]map[string]any{
+		"no name":       {"partner_name": " "},
+		"duplicate":     {"partner_name": "Acme"},
+		"remote logo":   {"partner_name": "Delta", "logo": "https://example.com/x.png"},
+		"script logo":   {"partner_name": "Delta", "logo": "javascript:alert(1)"},
+		"unknown saved": {"name": "Nope", "partner_name": "Nope"},
+	} {
+		if r := e.mgr.ad("save_partner", body); r.code < 400 || r.code >= 500 {
+			t.Errorf("save_partner with %s: %d %s", name, r.code, r.body)
+		}
+	}
+
+	// Members: adding grants the partner role, removing takes it away.
+	e.user("joiner@example.com", pw)
+	m := obj(t, must(t, e.mgr.ad("add_partner_user", map[string]any{"partner": "Gamma", "email": "joiner@example.com"})))
+	joiner := e.login("joiner@example.com", pw)
+	if r := joiner.get("/exam-studio"); r.code != 200 {
+		t.Fatalf("a new member cannot open the studio: %d", r.code)
+	}
+	members := arr(t, must(t, e.mgr.ad("get_partner_users", map[string]any{"partner": "Gamma"})))
+	if len(members) != 1 || members[0].(map[string]any)["name"] != "joiner@example.com" {
+		t.Fatalf("members: %v", members)
+	}
+	if r := e.mgr.ad("add_partner_user", map[string]any{"partner": "Acme", "email": "joiner@example.com"}); r.code != 409 && r.code != 400 {
+		t.Fatalf("a user in two partners: %d", r.code)
+	}
+	if r := e.mgr.ad("add_partner_user", map[string]any{"partner": "Gamma", "email": "ghost@example.com"}); r.code != 404 {
+		t.Fatalf("unknown member: %d", r.code)
+	}
+	if r := e.mgr.ad("get_partner_users", map[string]any{"partner": "Nope"}); r.code != 404 {
+		t.Fatalf("unknown partner: %d", r.code)
+	}
+	must(t, e.mgr.ad("remove_partner_user", map[string]any{"partner": "Gamma", "user": m["id"]}))
+	if r := joiner.get("/exam-studio"); r.code == 200 {
+		t.Fatalf("a removed member still opens the studio: %d", r.code)
+	}
+
+	must(t, e.mgr.ad("delete_partner", map[string]any{"partner": "Gamma"}))
+	if r := e.mgr.ad("delete_partner", map[string]any{"partner": "Gamma"}); r.code != 404 {
+		t.Fatalf("deleting twice: %d", r.code)
+	}
+}
+
+func TestAdminSettingsAndEmail(t *testing.T) {
+	e := newAdminEnv(t)
+
+	got := obj(t, must(t, e.admin.ad("get_settings", map[string]any{})))
+	conf := obj(t, got["configured"])
+	if conf["ai"] != true || conf["smtp"] != false {
+		t.Fatalf("configured: %v", conf)
+	}
+	// Only yes/no flags: no key, password or secret ever reaches the page.
+	body := strings.ToLower(e.admin.ad("get_settings", map[string]any{}).body)
+	for _, bad := range []string{"test-key", "api_key", "password", "secret"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("settings response contains %q", bad)
+		}
+	}
+
+	s := obj(t, must(t, e.admin.ad("save_settings", map[string]any{
+		"allowed_email_domains": "Example.com, example.org", "x_share_text": " I passed {exam_name} ", "default_text_model": "some/model",
+	})))
+	if d := arr(t, s["allowed_email_domains"]); len(d) != 2 || d[0] != "example.com" || s["x_share_text"] != "I passed {exam_name}" {
+		t.Fatalf("saved: %v", s)
+	}
+	// The domain rule now applies to new accounts.
+	if r := e.admin.ad("create_user", map[string]any{"email": "x@elsewhere.net", "send_invite": 0}); r.code != 400 {
+		t.Fatalf("account outside the allowed domains: %d", r.code)
+	}
+	for name, body := range map[string]map[string]any{
+		"bad domain": {"allowed_email_domains": "a@b.com"},
+		"long text":  {"x_share_text": strings.Repeat("x", 1001)},
+	} {
+		if r := e.admin.ad("save_settings", body); r.code != 400 {
+			t.Errorf("save_settings with %s: %d", name, r.code)
+		}
+	}
+
+	tpls := arr(t, must(t, e.admin.ad("get_email_templates", map[string]any{})))
+	if len(tpls) < 2 {
+		t.Fatalf("templates: %v", tpls)
+	}
+	saved := obj(t, must(t, e.admin.ad("save_email_template", map[string]any{
+		"id": "reset-password", "subject": "Reset for {{ .SiteName }}", "body": "<p>Hello {{ .Name }}: {{ .Link }}</p>",
+	})))
+	if saved["subject"] != "Reset for {{ .SiteName }}" {
+		t.Fatalf("saved template: %v", saved)
+	}
+	subject, html, err := e.core.RenderEmail("reset-password", map[string]any{"SiteName": "Invigil", "Name": "<b>Ann</b>", "Link": "http://x"})
+	if err != nil || subject != "Reset for Invigil" || !strings.Contains(html, "&lt;b&gt;Ann") {
+		t.Fatalf("rendered: %q %q %v", subject, html, err)
+	}
+	for name, body := range map[string]map[string]any{
+		"unknown id":   {"id": "made-up", "subject": "s", "body": "b"},
+		"empty body":   {"id": "reset-password", "subject": "s", "body": ""},
+		"broken body":  {"id": "reset-password", "subject": "s", "body": "{{ .Name"},
+		"long subject": {"id": "reset-password", "subject": strings.Repeat("s", 301), "body": "b"},
+	} {
+		if r := e.admin.ad("save_email_template", body); r.code != 400 && r.code != 404 {
+			t.Errorf("save_email_template with %s: %d", name, r.code)
+		}
+	}
+}

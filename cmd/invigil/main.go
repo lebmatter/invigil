@@ -154,6 +154,14 @@ func main() {
 		SecureCookies: cfg.Session.SecureCookies,
 		AI:            aiClient,
 		Hub:           hub,
+		Configured: map[string]bool{
+			"smtp":    cfg.SMTP.Enabled(),
+			"storage": cfg.Storage.Enabled(),
+			"oidc":    cfg.OIDC.Enabled,
+			"ai":      aiClient.Enabled(),
+			// Online payments arrive with the Razorpay work.
+			"payments": false,
+		},
 	}, lo)
 	if err != nil {
 		lo.Fatalf("templates: %v", err)

@@ -1,0 +1,59 @@
+<!-- Settings tab (admins only) -->
+<div x-show="tab === 'settings'" x-cloak>
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="question-list-card">
+        <div class="question-list-header">
+          <h6><i data-feather="settings" style="width:14px;height:14px;"></i> Site settings</h6>
+        </div>
+        <div class="p-3">
+          <div class="control-group">
+            <label class="control-label" for="set-domains">Allowed email domains</label>
+            <input id="set-domains" type="text" class="form-control form-control-sm" x-model="settingsForm.allowed_email_domains"
+                   placeholder="example.com, example.org">
+            <small class="text-muted">New accounts must use one of these. Leave empty to allow any domain.</small>
+          </div>
+          <div class="control-group">
+            <label class="control-label" for="set-linkedin">LinkedIn share text</label>
+            <textarea id="set-linkedin" class="form-control form-control-sm" rows="2" x-model="settingsForm.linkedin_share_text"></textarea>
+          </div>
+          <div class="control-group">
+            <label class="control-label" for="set-x">X share text</label>
+            <textarea id="set-x" class="form-control form-control-sm" rows="2" x-model="settingsForm.x_share_text"></textarea>
+            <small class="text-muted">Placeholders: {candidate_name} {score} {max_score} {exam_name} {status}</small>
+          </div>
+          <div class="row g-2">
+            <div class="col control-group">
+              <label class="control-label" for="set-text-model">AI text model</label>
+              <input id="set-text-model" type="text" class="form-control form-control-sm" x-model="settingsForm.default_text_model">
+            </div>
+            <div class="col control-group">
+              <label class="control-label" for="set-image-model">AI image model</label>
+              <input id="set-image-model" type="text" class="form-control form-control-sm" x-model="settingsForm.default_image_model">
+            </div>
+          </div>
+          <button class="btn btn-sm btn-generate" @click="saveSettings()" :disabled="busy">Save settings</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="question-list-card">
+        <div class="question-list-header">
+          <h6><i data-feather="link" style="width:14px;height:14px;"></i> Integrations</h6>
+        </div>
+        <div class="p-3">
+          <p class="text-muted" style="font-size:0.8rem;">
+            Keys and passwords are set in the server's config file or environment, never here. This only shows what is set up.
+          </p>
+          <template x-for="i in integrations" :key="i.key">
+            <div class="d-flex align-items-center justify-content-between py-1" style="font-size:0.85rem;">
+              <span x-text="i.label"></span>
+              <span class="badge-meta" x-text="configured[i.key] ? 'Configured' : 'Not configured'"></span>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

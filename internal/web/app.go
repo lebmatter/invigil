@@ -35,6 +35,10 @@ type Config struct {
 	Hub *realtime.Hub
 	// EventPing is how often an idle event stream is pinged (default 25s).
 	EventPing time.Duration
+	// Configured says which integrations are set up in the config file
+	// (smtp, storage, oidc, ai, payments), for the admin settings tab. It
+	// never carries a value.
+	Configured map[string]bool
 }
 
 // App wires the HTTP handlers to the domain layer.
@@ -135,6 +139,7 @@ func (a *App) routes(g *echo.Group) {
 	a.examRoutes(g)
 	a.proctorRoutes(g)
 	a.evaluateRoutes(g)
+	a.adminRoutes(g)
 }
 
 // ok writes a successful API response in the `{message: ...}` envelope the
