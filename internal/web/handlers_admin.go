@@ -48,6 +48,7 @@ var adminTabs = []struct {
 	ID, Label, Icon string
 	AdminOnly       bool
 }{
+	{"overview", "Overview", "activity", false},
 	{"schedules", "Schedules", "calendar", false},
 	{"submissions", "Submissions", "clipboard", false},
 	{"partners", "Partners", "briefcase", false},

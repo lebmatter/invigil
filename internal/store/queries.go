@@ -125,6 +125,7 @@ type Queries struct {
 	SetAnswerMark             *sqlx.Stmt `query:"set-answer-mark"`
 	SetSubmissionScore        *sqlx.Stmt `query:"set-submission-score"`
 	QueryAdminSubmissions     *sqlx.Stmt `query:"query-admin-submissions"`
+	GetAdminOverview          *sqlx.Stmt `query:"get-admin-overview"`
 	SetSubmissionExtraTime    *sqlx.Stmt `query:"set-submission-extra-time"`
 	QueryOpenSubmissionIDs    *sqlx.Stmt `query:"query-open-submission-ids"`
 	QuerySubmittedSubIDs      *sqlx.Stmt `query:"query-submitted-submission-ids"`

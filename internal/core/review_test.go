@@ -24,6 +24,8 @@ func TestReviewIsForStaff(t *testing.T) {
 		wantCode(t, err, 403)
 		_, err = c.ExportResults(u, w.s.ID)
 		wantCode(t, err, 403)
+		_, err = c.AdminOverview(u)
+		wantCode(t, err, 403)
 		_, err = c.ScheduleBoard(u, w.s.ID)
 		if core.ErrCode(err) != 403 {
 			t.Errorf("%s opens the schedule board: %v", name, err)
@@ -181,6 +183,13 @@ func TestTerminateSchedule(t *testing.T) {
 	noErr(t, err)
 	if n != 0 {
 		t.Fatalf("second run ended %d", n)
+	}
+
+	o, err := c.AdminOverview(mgr)
+	noErr(t, err)
+	if o.Submissions != 4 || o.Terminated != 3 || o.Submitted != 1 || o.InProgress != 0 || o.Passed+o.Failed != 1 ||
+		o.Exams != 1 || o.Questions != 2 || o.UpcomingSchedules != 0 || len(o.OngoingSchedules) != 1 || len(o.Recent) != 4 {
+		t.Fatalf("overview: %+v", o)
 	}
 
 	b, err := c.ScheduleBoard(mgr, w.s.ID)

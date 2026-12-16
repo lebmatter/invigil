@@ -727,6 +727,21 @@ WHERE ($1 = '' OR sub.id = $1 OR u.email ILIKE '%' || $1 || '%' OR u.full_name I
 ORDER BY sub.created_at DESC, sub.id
 OFFSET $4 LIMIT $5;
 
+-- name: get-admin-overview
+-- $1 now. One row of site-wide counts for the admin overview.
+SELECT
+  (SELECT COUNT(*) FROM users WHERE enabled) AS users,
+  (SELECT COUNT(*) FROM exams) AS exams,
+  (SELECT COUNT(*) FROM questions) AS questions,
+  (SELECT COUNT(*) FROM schedules WHERE start_date_time > $1) AS upcoming_schedules,
+  (SELECT COUNT(*) FROM submissions) AS submissions,
+  (SELECT COUNT(*) FROM submissions WHERE status = 'Started') AS in_progress,
+  (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted') AS submitted,
+  (SELECT COUNT(*) FROM submissions WHERE status = 'Terminated') AS terminated,
+  (SELECT COUNT(*) FROM submissions WHERE result_status = 'Passed') AS passed,
+  (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted' AND result_status = 'Failed') AS failed,
+  (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted' AND evaluation_status = 'Pending') AS pending_evaluation;
+
 -- name: set-submission-extra-time
 -- Only an attempt that can still change takes extra time.
 UPDATE submissions SET additional_time_given = $2, updated_at = NOW()

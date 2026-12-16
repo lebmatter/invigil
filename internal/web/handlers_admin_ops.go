@@ -15,6 +15,7 @@ import (
 // managers. Messages, recordings and screenshots of a submission come from
 // the submission API, which already lets staff read them.
 func (a *App) adminOpsRoutes(staff *echo.Group, pages *echo.Group, guard echo.MiddlewareFunc) {
+	staff.POST("/get_overview", a.adOverview)
 	staff.POST("/get_submissions", a.adSubmissions)
 	staff.POST("/get_submission", a.adSubmission)
 	staff.POST("/set_extra_time", a.adExtraTime)
@@ -25,6 +26,14 @@ func (a *App) adminOpsRoutes(staff *echo.Group, pages *echo.Group, guard echo.Mi
 	staff.POST("/recompute_schedule", a.adRecomputeSchedule)
 	staff.POST("/add_candidates", a.adAddCandidates)
 	pages.GET("/admin/export/results", a.adExportResults, guard)
+}
+
+func (a *App) adOverview(c echo.Context) error {
+	o, err := a.core.AdminOverview(auth.User(c))
+	if err != nil {
+		return err
+	}
+	return ok(c, o)
 }
 
 func (a *App) adSubmissions(c echo.Context) error {

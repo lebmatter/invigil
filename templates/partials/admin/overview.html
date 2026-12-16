@@ -1,0 +1,67 @@
+<!-- Overview tab -->
+<div x-show="tab === 'overview'" x-cloak>
+  <template x-if="overview">
+    <div>
+      <div class="row g-3 mb-3">
+        <template x-for="k in overviewTiles" :key="k.key">
+          <div class="col-6 col-md-3 col-xl-2">
+            <div class="question-list-card p-3">
+              <div class="text-muted" style="font-size:0.75rem;" x-text="k.label"></div>
+              <div style="font-size:1.5rem;font-weight:600;" x-text="overview[k.key]"></div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <div class="question-list-card">
+            <div class="question-list-header">
+              <h6><i data-feather="play-circle" style="width:14px;height:14px;"></i> Running now</h6>
+            </div>
+            <div class="question-list-body">
+              <template x-if="overview.ongoing_schedules.length === 0">
+                <p class="text-muted p-3 mb-0" style="font-size:0.85rem;">No exam is running.</p>
+              </template>
+              <template x-for="s in overview.ongoing_schedules" :key="s.name">
+                <div class="question-item" @click="show('schedules'); openBoard(s.name)">
+                  <div class="question-item-body">
+                    <div class="question-preview" x-text="s.name"></div>
+                    <div class="text-muted" style="font-size:0.75rem;"
+                         x-text="s.exam_title + ' · ends ' + frappe.datetime.str_to_user(s.end_date_time)"></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-8">
+          <div class="question-list-card">
+            <div class="question-list-header">
+              <h6><i data-feather="clock" style="width:14px;height:14px;"></i> Latest submissions</h6>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;">
+                <thead><tr><th>Candidate</th><th>Exam</th><th>Status</th><th>Result</th><th></th></tr></thead>
+                <tbody>
+                  <template x-if="overview.recent.length === 0">
+                    <tr><td colspan="5" class="text-center text-muted py-4">Nothing yet.</td></tr>
+                  </template>
+                  <template x-for="r in overview.recent" :key="r.name">
+                    <tr>
+                      <td x-text="r.candidate_name"></td>
+                      <td x-text="r.exam_title"></td>
+                      <td><span class="badge-type" x-text="r.status"></span></td>
+                      <td x-text="r.result_status"></td>
+                      <td class="text-end"><button class="btn btn-sm btn-outline-secondary" @click="openSubmission(r.name)">Open</button></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>

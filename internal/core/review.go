@@ -19,6 +19,48 @@ func staffOnly(u *models.User) error {
 	return nil
 }
 
+// SiteOverview is the admin page's summary of the whole site.
+type SiteOverview struct {
+	Users             int `db:"users" json:"users"`
+	Exams             int `db:"exams" json:"exams"`
+	Questions         int `db:"questions" json:"questions"`
+	UpcomingSchedules int `db:"upcoming_schedules" json:"upcoming_schedules"`
+	Submissions       int `db:"submissions" json:"submissions"`
+	InProgress        int `db:"in_progress" json:"in_progress"`
+	Submitted         int `db:"submitted" json:"submitted"`
+	Terminated        int `db:"terminated" json:"terminated"`
+	Passed            int `db:"passed" json:"passed"`
+	Failed            int `db:"failed" json:"failed"`
+	PendingEvaluation int `db:"pending_evaluation" json:"pending_evaluation"`
+
+	// OngoingSchedules are the schedules running right now.
+	OngoingSchedules []models.Schedule `db:"-" json:"ongoing_schedules"`
+	Recent           []SubmissionRow   `db:"-" json:"recent"`
+}
+
+// AdminOverview counts what is on the site and lists what is running and
+// the latest submissions.
+func (c *Core) AdminOverview(u *models.User) (*SiteOverview, error) {
+	if err := staffOnly(u); err != nil {
+		return nil, err
+	}
+	o := &SiteOverview{}
+	if err := c.q.GetAdminOverview.Get(o, c.now()); err != nil {
+		return nil, err
+	}
+	var err error
+	if o.OngoingSchedules, err = c.OngoingSchedules(Scope{UserID: u.ID, All: true}); err != nil {
+		return nil, err
+	}
+	if o.OngoingSchedules == nil {
+		o.OngoingSchedules = []models.Schedule{}
+	}
+	if o.Recent, _, err = c.QuerySubmissions(u, SubmissionFilter{Limit: 10}); err != nil {
+		return nil, err
+	}
+	return o, nil
+}
+
 // SubmissionRow is one line of the admin submissions list.
 type SubmissionRow struct {
 	ID                  string     `db:"id" json:"name"`
