@@ -67,18 +67,23 @@ func (a *App) apiLogin(c echo.Context) error {
 	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 
-	// Throttle guessing per account and per address.
+	// Throttle guessing per account and per address. Only failed attempts
+	// are counted, so an exam hall signing in from one address is not
+	// locked out, but once either limit is reached every attempt waits.
 	lim := a.core.Limiter()
-	if !lim.Allow("login:ip:"+clientIP(c), 50, 5*time.Minute) ||
-		!lim.Allow("login:acct:"+email, 10, 5*time.Minute) {
+	ipKey, acctKey := "login:ip:"+clientIP(c), "login:acct:"+email
+	const window = 5 * time.Minute
+	if lim.Full(ipKey, 50, window) || lim.Full(acctKey, 10, window) {
 		return core.TooMany()
 	}
 
 	u, err := a.core.Authenticate(email, in.Password)
 	if err != nil {
+		lim.Allow(ipKey, 50, window)
+		lim.Allow(acctKey, 10, window)
 		return err
 	}
-	lim.Reset("login:acct:" + email)
+	lim.Reset(acctKey)
 	if err := a.auth.Login(c, u.ID); err != nil {
 		return err
 	}

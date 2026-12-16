@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -409,6 +410,23 @@ func TestLoginRateLimit(t *testing.T) {
 	clock.Advance(5*time.Minute + time.Second)
 	if r := b.post("/api/auth/login", map[string]string{"email": "u@example.com", "password": pw}); r.code != 200 {
 		t.Fatalf("after the window: %d", r.code)
+	}
+
+	// Good logins do not count: an exam hall behind one address gets in.
+	for i := 0; i < 60; i++ {
+		if r := e.browser().post("/api/auth/login", map[string]string{"email": "u@example.com", "password": pw}); r.code != 200 {
+			t.Fatalf("good login %d from the same address: %d", i+1, r.code)
+		}
+	}
+	// Guessing across many accounts from one address is still stopped.
+	for i := 0; i < 50; i++ {
+		who := fmt.Sprintf("guess%d@example.com", i)
+		if r := b.post("/api/auth/login", map[string]string{"email": who, "password": "bad"}); r.code != 401 {
+			t.Fatalf("guess %d: %d", i+1, r.code)
+		}
+	}
+	if r := e.browser().post("/api/auth/login", map[string]string{"email": "u@example.com", "password": pw}); r.code != 429 {
+		t.Fatalf("after 50 bad guesses from the address: %d, want 429", r.code)
 	}
 }
 
