@@ -313,7 +313,8 @@ CREATE TABLE IF NOT EXISTS messages (
     type_of_message TEXT NOT NULL DEFAULT 'General' CHECK (type_of_message IN ('General', 'Warning', 'Critical')),
     warning_type    TEXT NOT NULL DEFAULT 'other'
                     CHECK (warning_type IN ('tabchange', 'monitorchange', 'nowebcam', 'noface', 'nofacetimeout',
-                                            'nowebcamtimeout', 'fullscreenexit', 'other')),
+                                            'nowebcamtimeout', 'fullscreenexit', 'screencapturelost',
+                                            'noscreencapturetimeout', 'other')),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_messages_submission ON messages (submission_id, warning_type);

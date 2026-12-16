@@ -125,6 +125,28 @@ type Queries struct {
 	SetSubmissionExaminers    *sqlx.Stmt `query:"set-submission-examiners"`
 	SearchCandidates          *sqlx.Stmt `query:"search-candidates"`
 
+	// Submissions: taking the exam.
+	GetSubmission             *sqlx.Stmt `query:"get-submission"`
+	QueryCandidateSubmissions *sqlx.Stmt `query:"query-candidate-submissions"`
+	QueryDueSubmissionIDs     *sqlx.Stmt `query:"query-due-submission-ids"`
+	StartSubmission           *sqlx.Stmt `query:"start-submission"`
+	CloseSubmission           *sqlx.Stmt `query:"close-submission"`
+	InsertAnswers             *sqlx.Stmt `query:"insert-answers"`
+	CountAnswers              *sqlx.Stmt `query:"count-answers"`
+	GetAnswer                 *sqlx.Stmt `query:"get-answer"`
+	GetAnswerByQuestion       *sqlx.Stmt `query:"get-answer-by-question"`
+	QueryAnswers              *sqlx.Stmt `query:"query-answers"`
+	SaveAnswer                *sqlx.Stmt `query:"save-answer"`
+	LastAttemptedSeq          *sqlx.Stmt `query:"last-attempted-seq"`
+	InsertMessage             *sqlx.Stmt `query:"insert-message"`
+	QueryMessages             *sqlx.Stmt `query:"query-messages"`
+	CountWarningsOfType       *sqlx.Stmt `query:"count-warnings-of-type"`
+	BumpWarningCount          *sqlx.Stmt `query:"bump-warning-count"`
+	AddTracking               *sqlx.Stmt `query:"add-tracking"`
+	SetAttentionScore         *sqlx.Stmt `query:"set-attention-score"`
+	InsertGazeSamples         *sqlx.Stmt `query:"insert-gaze-samples"`
+	QueryGazeSamples          *sqlx.Stmt `query:"query-gaze-samples"`
+
 	// Uploads and studio drafts.
 	InsertUpload *sqlx.Stmt `query:"insert-upload"`
 	GetUpload    *sqlx.Stmt `query:"get-upload"`

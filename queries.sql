@@ -493,6 +493,111 @@ ORDER BY u.full_name, u.email
 LIMIT $3;
 
 -- ---------------------------------------------------------------------------
+-- submissions: taking the exam
+-- ---------------------------------------------------------------------------
+-- name: get-submission
+SELECT sub.*, u.email AS candidate, u.full_name AS candidate_name,
+       (SELECT p.email FROM users p WHERE p.id = sub.assigned_proctor_id) AS assigned_proctor,
+       (SELECT v.email FROM users v WHERE v.id = sub.assigned_evaluator_id) AS assigned_evaluator
+FROM submissions sub JOIN users u ON u.id = sub.candidate_id
+WHERE sub.id = $1;
+
+-- name: query-candidate-submissions
+-- $2: statuses to include.
+SELECT sub.*, u.email AS candidate, u.full_name AS candidate_name,
+       (SELECT p.email FROM users p WHERE p.id = sub.assigned_proctor_id) AS assigned_proctor,
+       (SELECT v.email FROM users v WHERE v.id = sub.assigned_evaluator_id) AS assigned_evaluator
+FROM submissions sub JOIN users u ON u.id = sub.candidate_id
+WHERE sub.candidate_id = $1 AND sub.status = ANY($2::text[])
+ORDER BY sub.created_at, sub.id;
+
+-- name: query-due-submission-ids
+-- Open submissions whose time is up at $1. This is only a prefilter for the
+-- sweeper: the rule itself lives in core (submissionEnd), which re-checks
+-- every row before closing it.
+SELECT sub.id FROM submissions sub
+JOIN schedules s ON s.id = sub.schedule_id
+JOIN exams e ON e.id = sub.exam_id
+WHERE sub.status IN ('Registered', 'Started')
+  AND (CASE WHEN s.schedule_type = 'Flexible' AND sub.status = 'Started' THEN sub.exam_started_time
+            WHEN s.schedule_type = 'Flexible' THEN s.start_date_time + make_interval(days => s.schedule_expire_in_days)
+            ELSE s.start_date_time END)
+      + make_interval(mins => e.duration + sub.additional_time_given) <= $1
+ORDER BY sub.id
+LIMIT $2;
+
+-- name: start-submission
+UPDATE submissions SET status = 'Started', exam_started_time = $2, updated_at = $2
+WHERE id = $1 AND status = 'Registered';
+
+-- name: close-submission
+-- $2 new status, $7 the statuses it may be closed from. Guarded so a
+-- submission is closed once, whoever gets there first.
+UPDATE submissions
+SET status = $2, exam_submitted_time = $3, total_marks = $4, evaluation_status = $5, result_status = $6,
+    updated_at = $3
+WHERE id = $1 AND status = ANY($7::text[]);
+
+-- name: insert-answers
+-- $2: question ids in the order this candidate gets them.
+INSERT INTO answers (submission_id, question_id, seq_no)
+SELECT $1, t.q, t.ord FROM unnest($2::text[]) WITH ORDINALITY AS t(q, ord)
+ON CONFLICT (submission_id, seq_no) DO NOTHING;
+
+-- name: count-answers
+SELECT COUNT(*) FROM answers WHERE submission_id = $1;
+
+-- name: get-answer
+SELECT * FROM answers WHERE submission_id = $1 AND seq_no = $2;
+
+-- name: get-answer-by-question
+SELECT * FROM answers WHERE submission_id = $1 AND question_id = $2;
+
+-- name: query-answers
+SELECT * FROM answers WHERE submission_id = $1 ORDER BY seq_no;
+
+-- name: save-answer
+UPDATE answers
+SET answer = $2, marked_for_later = $3, is_correct = $4, evaluation_status = $5, mark = $6, updated_at = NOW()
+WHERE id = $1;
+
+-- name: last-attempted-seq
+SELECT COALESCE(MAX(seq_no), 0) FROM answers WHERE submission_id = $1 AND evaluation_status <> 'Not Attempted';
+
+-- name: insert-message
+INSERT INTO messages (submission_id, sender, from_user_id, message, type_of_message, warning_type, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: query-messages
+SELECT id, sender, message, type_of_message, warning_type, created_at
+FROM messages WHERE submission_id = $1 ORDER BY created_at, id;
+
+-- name: count-warnings-of-type
+-- Warnings raised by the candidate's own browser, by kind.
+SELECT COUNT(*) FROM messages WHERE submission_id = $1 AND warning_type = $2 AND sender = 'Candidate';
+
+-- name: bump-warning-count
+UPDATE submissions SET warning_count = warning_count + 1 WHERE id = $1;
+
+-- name: add-tracking
+-- Counters accumulate in the row itself; concurrent posts cannot lose updates.
+UPDATE submissions
+SET face_count_changes = face_count_changes + $2,
+    total_away_time = total_away_time + $3,
+    total_distracted_time = total_distracted_time + $4,
+    attention_score = $5
+WHERE id = $1 AND status = 'Started';
+
+-- name: set-attention-score
+UPDATE submissions SET attention_score = $2 WHERE id = $1;
+
+-- name: insert-gaze-samples
+INSERT INTO gaze_samples (submission_id, samples) VALUES ($1, $2);
+
+-- name: query-gaze-samples
+SELECT samples FROM gaze_samples WHERE submission_id = $1 ORDER BY id;
+
+-- ---------------------------------------------------------------------------
 -- uploads
 -- ---------------------------------------------------------------------------
 -- name: insert-upload

@@ -34,6 +34,22 @@ type Opt struct {
 	BcryptCost int
 	// Uploads stores uploaded images. Nil disables uploads.
 	Uploads UploadStore
+	// Notify pushes realtime events to users' open pages. Nil drops them;
+	// every page also polls, so events are only ever a speed-up.
+	Notify Notifier
+}
+
+// Notifier delivers a realtime event to one user.
+type Notifier interface {
+	Publish(userID int64, event string, data any)
+}
+
+// notify sends an event to a user, if there is one and a Notifier is set.
+func (c *Core) notify(userID *int64, event string, data any) {
+	if userID == nil || c.opt.Notify == nil {
+		return
+	}
+	c.opt.Notify.Publish(*userID, event, data)
 }
 
 // New returns a Core over an open database and its prepared queries.

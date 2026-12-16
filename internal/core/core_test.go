@@ -2,7 +2,10 @@ package core_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,12 +30,44 @@ func setup(t *testing.T) *core.Core {
 	tdb.Reset(t)
 	clock.Set(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
 	files = testutil.NewUploads()
+	events = &recorder{}
 	return core.New(tdb.DB, tdb.Queries, core.Opt{
+		Notify:     events,
 		Uploads:    files,
 		RootURL:    "http://invigil.test",
 		Now:        clock.Now,
 		BcryptCost: bcrypt.MinCost,
 	})
+}
+
+// recorder is a core.Notifier that keeps what it was sent.
+type recorder struct {
+	mu   sync.Mutex
+	sent []string
+}
+
+var events *recorder
+
+func (r *recorder) Publish(userID int64, event string, data any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sent = append(r.sent, fmt.Sprintf("%d %s %v", userID, event, data))
+}
+
+// has reports whether an event containing every given part was sent.
+func (r *recorder) has(parts ...string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+next:
+	for _, s := range r.sent {
+		for _, p := range parts {
+			if !strings.Contains(s, p) {
+				continue next
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func TestMain(m *testing.M) {

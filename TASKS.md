@@ -54,12 +54,12 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 ## Phase 3: Exam taking
 
-- [ ] Submission state machine (start, end, terminate, expiry)
-- [ ] Answers: prepare, get question, submit response, auto-grading
-- [ ] Scoring (`evaluation_values`)
-- [ ] Messages and warnings (auto-termination rules)
+- [x] Submission state machine (start, end, terminate, expiry)
+- [x] Answers: prepare, get question, submit response, auto-grading
+- [x] Scoring (`evaluation_values`)
+- [x] Messages and warnings (auto-termination rules)
 - [ ] Media: presigned video / screenshot upload, list, delete
-- [ ] Tracking info and attention score
+- [x] Tracking info and attention score
 - [ ] Realtime SSE hub (`/api/events`)
 - [ ] Sweeper job (auto-submit expired, Not Attempted)
 - [ ] API group `submission`
