@@ -17,7 +17,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [ ] Auth: bcrypt passwords, sessions in Postgres, CSRF, role middleware
 - [ ] Auth: set/reset password tokens and emails
 - [ ] Auth: OIDC login
-- [ ] Mailer: `email_outbox` + SMTP worker
+- [x] Mailer: `email_outbox` + SMTP worker, editable email templates
 - [ ] HTTP: Echo server, `{message}` envelope, error handling, form + JSON binding
 - [ ] Templates: `base.html`, FuncMap, renderer
 - [ ] Vendored frontend assets (pinned), Frappe website CSS, Inter fonts
