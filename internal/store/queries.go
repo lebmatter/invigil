@@ -138,6 +138,7 @@ type Queries struct {
 	GetAnalyticsSummary       *sqlx.Stmt `query:"get-analytics-summary"`
 	QueryAnalyticsScores      *sqlx.Stmt `query:"query-analytics-scores"`
 	QueryAnalyticsAnswers     *sqlx.Stmt `query:"query-analytics-answers"`
+	QueryScheduleAnswers      *sqlx.Stmt `query:"query-schedule-answers"`
 	QueryAnalyticsIncidents   *sqlx.Stmt `query:"query-analytics-incidents"`
 	QueryAnalyticsSchedules   *sqlx.Stmt `query:"query-analytics-schedule-comparison"`
 	QueryLeaderboard          *sqlx.Stmt `query:"query-leaderboard"`

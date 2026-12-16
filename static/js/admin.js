@@ -138,7 +138,14 @@ function adminApp() {
     },
 
     init: function () {
-      this.show(this.tab, true);
+      var self = this;
+      self.show(self.tab, true);
+      // A running schedule's board keeps itself current while it is on screen.
+      setInterval(function () {
+        if (self.tab !== "schedules" || !self.board || self.board.schedule.status !== "Ongoing") return;
+        if (document.hidden || self.busy || self.terminating || document.querySelector(".modal.show")) return;
+        self.refreshBoard();
+      }, 30000);
     },
 
     // run wraps an action: one at a time, and an error is shown, not thrown.
@@ -210,6 +217,16 @@ function adminApp() {
       return self.run(call("get_schedule_board", { schedule: name })).then(function (b) {
         self.board = b;
       });
+    },
+
+    // refreshBoard reloads the open board quietly: no busy state, and a
+    // failure (a network blip, an ended session) waits for the next round.
+    refreshBoard: function () {
+      var self = this;
+      var name = self.board.schedule.name;
+      call("get_schedule_board", { schedule: name }).then(function (b) {
+        if (self.board && self.board.schedule.name === name) self.board = b;
+      }).catch(function () {});
     },
 
     recomputeSchedule: function () {

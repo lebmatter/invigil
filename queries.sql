@@ -595,6 +595,19 @@ SELECT * FROM answers WHERE submission_id = $1 AND question_id = $2;
 -- name: query-answers
 SELECT * FROM answers WHERE submission_id = $1 ORDER BY seq_no;
 
+-- name: query-schedule-answers
+-- Every answer of a schedule's attempts, with its question, for the export.
+SELECT sub.id AS submission, u.email AS candidate, u.full_name AS candidate_name, sub.status,
+       a.seq_no, a.question_id, q.question, q.type AS question_type, q.mark AS max_mark,
+       a.answer, a.is_correct, a.evaluation_status, a.mark, a.evaluator_response
+FROM answers a
+JOIN submissions sub ON sub.id = a.submission_id
+JOIN users u ON u.id = sub.candidate_id
+JOIN questions q ON q.id = a.question_id
+WHERE sub.schedule_id = $1
+ORDER BY u.email, sub.id, a.seq_no
+LIMIT $2 OFFSET $3;
+
 -- name: save-answer
 UPDATE answers
 SET answer = $2, marked_for_later = $3, is_correct = $4, evaluation_status = $5, mark = $6, updated_at = NOW()

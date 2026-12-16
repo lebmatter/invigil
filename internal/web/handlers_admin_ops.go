@@ -27,6 +27,7 @@ func (a *App) adminOpsRoutes(staff *echo.Group, pages *echo.Group, guard echo.Mi
 	staff.POST("/recompute_schedule", a.adRecomputeSchedule)
 	staff.POST("/add_candidates", a.adAddCandidates)
 	pages.GET("/admin/export/results", a.adExportResults, guard)
+	pages.GET("/admin/export/answers", a.adExportAnswers, guard)
 }
 
 func (a *App) adOverview(c echo.Context) error {
@@ -207,10 +208,26 @@ func (a *App) adExportResults(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	name := unsafeFilename.ReplaceAllString(schedule, "_")
+	return sendCSV(c, "results-"+schedule, rows)
+}
+
+// adExportAnswers downloads every answer given in a schedule as CSV.
+func (a *App) adExportAnswers(c echo.Context) error {
+	schedule := c.QueryParam("schedule")
+	rows, err := a.core.ExportAnswers(auth.User(c), schedule)
+	if err != nil {
+		return err
+	}
+	a.lo.Printf("admin: user %d exported the answers of schedule %q", auth.User(c).ID, schedule)
+	return sendCSV(c, "answers-"+schedule, rows)
+}
+
+// sendCSV writes rows as a CSV attachment that is never cached.
+func sendCSV(c echo.Context, name string, rows [][]string) error {
+	name = unsafeFilename.ReplaceAllString(name, "_")
 	h := c.Response().Header()
 	h.Set("Content-Type", "text/csv; charset=utf-8")
-	h.Set("Content-Disposition", `attachment; filename="results-`+name+`.csv"`)
+	h.Set("Content-Disposition", `attachment; filename="`+name+`.csv"`)
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
 	c.Response().WriteHeader(http.StatusOK)

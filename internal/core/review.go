@@ -326,6 +326,61 @@ func (c *Core) ExportResults(u *models.User, schedule string) ([][]string, error
 	return rows, nil
 }
 
+// ExportAnswers returns every answer of a schedule's attempts as rows for a
+// CSV download, header first: one row per candidate per question.
+func (c *Core) ExportAnswers(u *models.User, schedule string) ([][]string, error) {
+	if err := staffOnly(u); err != nil {
+		return nil, err
+	}
+	s, err := c.getSchedule(schedule)
+	if err != nil {
+		return nil, err
+	}
+	rows := [][]string{{"Submission", "Candidate", "Email", "Status", "No.", "Question ID", "Question", "Type",
+		"Answer", "Correct", "Evaluation", "Mark", "Out of", "Evaluator response"}}
+	const page = 1000
+	for offset := 0; ; offset += page {
+		var list []struct {
+			Submission        string  `db:"submission"`
+			Candidate         string  `db:"candidate"`
+			CandidateName     string  `db:"candidate_name"`
+			Status            string  `db:"status"`
+			SeqNo             int     `db:"seq_no"`
+			QuestionID        string  `db:"question_id"`
+			Question          string  `db:"question"`
+			QuestionType      string  `db:"question_type"`
+			MaxMark           float64 `db:"max_mark"`
+			Answer            string  `db:"answer"`
+			IsCorrect         bool    `db:"is_correct"`
+			EvaluationStatus  string  `db:"evaluation_status"`
+			Mark              float64 `db:"mark"`
+			EvaluatorResponse string  `db:"evaluator_response"`
+		}
+		if err := c.q.QueryScheduleAnswers.Select(&list, s.ID, page, offset); err != nil {
+			return nil, err
+		}
+		for _, r := range list {
+			correct := ""
+			// Right or wrong is known only once the answer has been marked.
+			if r.EvaluationStatus == "Auto" || r.EvaluationStatus == "Done" {
+				correct = "No"
+				if r.IsCorrect {
+					correct = "Yes"
+				}
+			}
+			rows = append(rows, []string{
+				r.Submission, csvCell(r.CandidateName), csvCell(r.Candidate), r.Status, strconv.Itoa(r.SeqNo),
+				r.QuestionID, csvCell(r.Question), r.QuestionType, csvCell(r.Answer), correct, r.EvaluationStatus,
+				strconv.FormatFloat(r.Mark, 'f', -1, 64), strconv.FormatFloat(r.MaxMark, 'f', -1, 64), csvCell(r.EvaluatorResponse),
+			})
+		}
+		if len(list) < page {
+			break
+		}
+	}
+	return rows, nil
+}
+
 func csvTime(t *time.Time) string {
 	if t == nil {
 		return ""

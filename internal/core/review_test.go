@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -23,6 +24,8 @@ func TestReviewIsForStaff(t *testing.T) {
 		_, err = c.RecomputeSchedule(u, w.s.ID)
 		wantCode(t, err, 403)
 		_, err = c.ExportResults(u, w.s.ID)
+		wantCode(t, err, 403)
+		_, err = c.ExportAnswers(u, w.s.ID)
 		wantCode(t, err, 403)
 		_, err = c.AdminOverview(u)
 		wantCode(t, err, 403)
@@ -252,5 +255,20 @@ func TestRecomputeAndExport(t *testing.T) {
 		t.Fatalf("export row: %v", mine)
 	}
 	_, err = c.ExportResults(mgr, "nope")
+	wantCode(t, err, 404)
+
+	// One row per question of the paper that was sat; the candidate who
+	// never started has no answers.
+	ans, err := c.ExportAnswers(mgr, s.ID)
+	noErr(t, err)
+	if len(ans) < 2 || ans[0][8] != "Answer" {
+		t.Fatalf("answers export: %v", ans)
+	}
+	for i, r := range ans[1:] {
+		if len(r) != len(ans[0]) || r[0] != id || r[2] != "'=cmd@example.com" || r[4] != strconv.Itoa(i+1) || r[6] == "" {
+			t.Fatalf("answers export row %d: %v", i, r)
+		}
+	}
+	_, err = c.ExportAnswers(mgr, "nope")
 	wantCode(t, err, 404)
 }

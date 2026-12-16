@@ -22,8 +22,10 @@ func TestAdminOpsAccess(t *testing.T) {
 				t.Errorf("%s calls admin.%s: %d", name, fn, r.code)
 			}
 		}
-		if r := b.get("/admin/export/results?schedule=" + s.sched); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
-			t.Errorf("%s downloads results: %d", name, r.code)
+		for _, what := range []string{"results", "answers"} {
+			if r := b.get("/admin/export/" + what + "?schedule=" + s.sched); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+				t.Errorf("%s downloads %s: %d", name, what, r.code)
+			}
 		}
 	}
 	for _, fn := range adminOpsCalls {
@@ -151,6 +153,18 @@ func TestAdminScheduleOperations(t *testing.T) {
 	rows, err := csv.NewReader(strings.NewReader(r.body)).ReadAll()
 	if err != nil || len(rows) != 4 || rows[0][2] != "Email" {
 		t.Fatalf("export rows: %v %v", rows, err)
+	}
+	// Answers: nobody has started, so only the header row.
+	r = s.mgr.get("/admin/export/answers?schedule=" + s.sched)
+	if r.code != 200 || !strings.HasPrefix(r.hdr.Get("Content-Disposition"), `attachment; filename="answers-`) || r.hdr.Get("Cache-Control") != "no-store" {
+		t.Fatalf("answers export: %d %v", r.code, r.hdr)
+	}
+	rows, err = csv.NewReader(strings.NewReader(r.body)).ReadAll()
+	if err != nil || len(rows) != 1 || rows[0][8] != "Answer" {
+		t.Fatalf("answers export rows: %v %v", rows, err)
+	}
+	if r := s.mgr.get("/admin/export/answers?schedule=nope"); r.code != 404 {
+		t.Fatalf("answers export of an unknown schedule: %d", r.code)
 	}
 	if r := s.mgr.get("/admin/export/results?schedule=nope"); r.code != 404 {
 		t.Fatalf("export of an unknown schedule: %d", r.code)
