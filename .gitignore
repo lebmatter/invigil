@@ -1,0 +1,7 @@
+/invigil
+/config.toml
+/uploads/
+/dist/
+coverage.out
+*.test
+.env
