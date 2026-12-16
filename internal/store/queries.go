@@ -174,6 +174,22 @@ type Queries struct {
 
 	// Certificate templates.
 	QueryCertificateTemplateIDs *sqlx.Stmt `query:"query-certificate-template-ids"`
+	QueryCertificateTemplates   *sqlx.Stmt `query:"query-certificate-templates"`
+	GetCertificateTemplate      *sqlx.Stmt `query:"get-certificate-template"`
+	UpsertCertificateTemplate   *sqlx.Stmt `query:"upsert-certificate-template"`
+	InsertCertTemplateIfMissing *sqlx.Stmt `query:"insert-certificate-template-if-missing"`
+	DeleteCertificateTemplate   *sqlx.Stmt `query:"delete-certificate-template"`
+
+	// Certificates.
+	QueryCertifiableSubmissions   *sqlx.Stmt `query:"query-certifiable-submissions"`
+	InsertCertificate             *sqlx.Stmt `query:"insert-certificate"`
+	GetCertificate                *sqlx.Stmt `query:"get-certificate"`
+	QueryCertificates             *sqlx.Stmt `query:"query-certificates"`
+	GetSubmissionCertificateID    *sqlx.Stmt `query:"get-submission-certificate-id"`
+	QueryCandidateCertificates    *sqlx.Stmt `query:"query-candidate-certificates"`
+	SetCertificateEmailed         *sqlx.Stmt `query:"set-certificate-emailed"`
+	InsertCertificateVerification *sqlx.Stmt `query:"insert-certificate-verification"`
+	QueryCertificateVerifications *sqlx.Stmt `query:"query-certificate-verifications"`
 
 	// names of every query found in queries.sql.
 	names map[string]struct{}

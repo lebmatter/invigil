@@ -117,6 +117,7 @@ func (c *Core) Result(u *models.User, id string) (*ResultView, error) {
 		return v, nil
 	}
 	v.Type = ResultScorecard
+	v.Certificate = c.submissionCertificate(sub.ID)
 	settings, err := c.GetSettings()
 	if err != nil {
 		return nil, err

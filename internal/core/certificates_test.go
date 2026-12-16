@@ -1,0 +1,332 @@
+package core_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/models"
+)
+
+// certified is a schedule of an exam that issues certificates (valid two
+// years), with one candidate who passed, one who failed and one who never
+// sat it.
+type certified struct {
+	c            *core.Core
+	mgr, admin   *models.User
+	s            *models.Schedule
+	passed       *models.User
+	passedID     string
+	failed       *models.User
+	failedID     string
+	stranger     *models.User
+	passedMarker string
+}
+
+func newCertified(t *testing.T) *certified {
+	t.Helper()
+	c := setup(t)
+	noErr(t, c.InstallDefaultEmailTemplates())
+	noErr(t, c.InstallDefaultCertificateTemplate())
+	x := &certified{c: c, mgr: boss(t, c), admin: mkUser(t, c, "root@example.com", models.RoleAdmin)}
+	e := paper(t, c, "Certified", func(in *core.ExamInput) {
+		in.EnableCertification, in.Expiry = fb(true), fi(2)
+		in.CertificateTemplate = sp(core.DefaultCertificateTemplate)
+		in.ShowResult = sp(models.ShowAfterSubmission)
+	})
+	x.s = mkSchedule(t, c, "certified", e.ID, 1)
+	clock.Advance(61 * time.Minute)
+
+	// One right answer of two is the 50% pass mark.
+	x.passed, x.passedID = sit(t, c, x.s.ID, "pass@example.com")
+	_, err := c.EndExam(x.passed, x.passedID)
+	noErr(t, err)
+	// A name with markup in it, to see it printed as text.
+	noErr(t, c.UpdateUserProfile(x.passed.ID, "<b>pass</b>", "Person"))
+	x.passed, err = c.GetUser(x.passed.ID)
+	noErr(t, err)
+	x.failed, x.failedID = enrol(t, c, x.s.ID, "fail@example.com")
+	_, err = c.StartExam(x.failed, x.failedID)
+	noErr(t, err)
+	_, err = c.EndExam(x.failed, x.failedID)
+	noErr(t, err)
+	enrol(t, c, x.s.ID, "absent@example.com")
+	x.stranger = mkUser(t, c, "stranger@example.com")
+	if got := sub(t, c, x.passedID).ResultStatus; got != models.ResultPassed {
+		t.Fatalf("fixture: %s", got)
+	}
+	return x
+}
+
+func (x *certified) certOf(t *testing.T, submission string) string {
+	t.Helper()
+	list, _, err := x.c.QueryCertificates(x.mgr, "", 0, 0)
+	noErr(t, err)
+	for _, ct := range list {
+		if ct.SubmissionID == submission {
+			return ct.ID
+		}
+	}
+	return ""
+}
+
+func TestIssueCertificates(t *testing.T) {
+	x := newCertified(t)
+	c := x.c
+
+	res, err := c.IssueCertificates(staff, x.s.ID)
+	noErr(t, err)
+	if res.Issued != 1 || res.Emailed != 1 {
+		t.Fatalf("issued: %+v", res)
+	}
+	// Running it again gives nobody a second certificate.
+	res, err = c.IssueCertificates(staff, x.s.ID)
+	noErr(t, err)
+	if res.Issued != 0 {
+		t.Fatalf("issued twice: %+v", res)
+	}
+
+	list, total, err := c.QueryCertificates(x.mgr, "", 0, 0)
+	noErr(t, err)
+	if total != 1 || list[0].SubmissionID != x.passedID || !strings.HasPrefix(list[0].ID, "CERT-") || len(list[0].ID) != 17 ||
+		list[0].ExamTitle != "Certified" || list[0].EmailSentAt == nil || list[0].ExpiryDate == nil {
+		t.Fatalf("certificates: %d %+v", total, list)
+	}
+	id := list[0].ID
+	if got := list[0].ExpiryDate.Format("2006-01-02"); got != "2028-01-15" {
+		t.Fatalf("expiry: %s", got)
+	}
+	if x.certOf(t, x.failedID) != "" {
+		t.Fatal("a failed paper got a certificate")
+	}
+	for _, q := range []string{id, "certified", "pass"} {
+		if _, n, err := c.QueryCertificates(x.mgr, q, 0, 0); err != nil || n != 1 {
+			t.Errorf("search %q: %d %v", q, n, err)
+		}
+	}
+	if _, n, _ := c.QueryCertificates(x.mgr, "nothing-like-this", 0, 0); n != 0 {
+		t.Errorf("search matched %d", n)
+	}
+
+	// The mail carries the link.
+	var mails []models.OutboxMail
+	_, _, err = c.ProcessOutbox(10, func(m models.OutboxMail) error { mails = append(mails, m); return nil })
+	noErr(t, err)
+	found := false
+	for _, m := range mails {
+		found = found || strings.Contains(m.Body, "http://invigil.test/certificate/"+id)
+	}
+	if !found {
+		t.Fatalf("no certificate mail among %d", len(mails))
+	}
+	noErr(t, c.ResendCertificate(x.mgr, id))
+	wantCode(t, c.ResendCertificate(x.passed, id), 403)
+	wantCode(t, c.ResendCertificate(x.mgr, "CERT-NOPE"), 404)
+
+	// The result page and the dashboard link to it.
+	r, err := c.Result(x.passed, x.passedID)
+	noErr(t, err)
+	if r.Certificate != id {
+		t.Fatalf("result certificate: %q", r.Certificate)
+	}
+	d, err := c.CandidateDashboard(x.passed, 1)
+	noErr(t, err)
+	if len(d.Past) != 1 || d.Past[0].Certificate != id {
+		t.Fatalf("dashboard: %+v", d.Past)
+	}
+	r, err = c.Result(x.failed, x.failedID)
+	noErr(t, err)
+	if r.Certificate != "" {
+		t.Fatal("certificate on a failed result")
+	}
+}
+
+func TestIssueCertificatesNeedsSetup(t *testing.T) {
+	c := setup(t)
+	noErr(t, c.InstallDefaultCertificateTemplate())
+	plain := paper(t, c, "Plain", nil)
+	s := mkSchedule(t, c, "plain", plain.ID, 1)
+	_, err := c.IssueCertificates(staff, s.ID)
+	wantCode(t, err, 400)
+
+	noTpl := paper(t, c, "No template", func(in *core.ExamInput) { in.EnableCertification = fb(true) })
+	s2 := mkSchedule(t, c, "no-template", noTpl.ID, 1)
+	_, err = c.IssueCertificates(staff, s2.ID)
+	wantCode(t, err, 400)
+
+	_, err = c.IssueCertificates(staff, "nope")
+	wantCode(t, err, 404)
+	// A partner cannot issue for a schedule that is not theirs.
+	acme := mkPartner(t, c, "Acme")
+	_, err = c.IssueCertificates(acme, s.ID)
+	if code := core.ErrCode(err); code != 403 && code != 404 {
+		t.Fatalf("partner issued for a staff schedule: %v", err)
+	}
+}
+
+func TestCertificatePage(t *testing.T) {
+	x := newCertified(t)
+	c := x.c
+	_, err := c.IssueCertificates(staff, x.s.ID)
+	noErr(t, err)
+	id := x.certOf(t, x.passedID)
+
+	for name, u := range map[string]*models.User{"holder": x.passed, "manager": x.mgr} {
+		html, err := c.CertificatePage(u, id)
+		noErr(t, err)
+		for _, want := range []string{"Certified", id, "15 Jan 2026", "50%", "1 / 2", "Invigil"} {
+			if !strings.Contains(html, want) {
+				t.Errorf("%s: certificate lacks %q", name, want)
+			}
+		}
+		// The name is text, whatever it contains.
+		if strings.Contains(html, "<b>pass</b>") {
+			t.Errorf("%s: candidate name went in as HTML", name)
+		}
+	}
+	// Someone else is not told the certificate exists.
+	_, err = c.CertificatePage(x.stranger, id)
+	wantCode(t, err, 404)
+	_, err = c.CertificatePage(x.failed, id)
+	wantCode(t, err, 404)
+	_, err = c.CertificatePage(nil, id)
+	wantCode(t, err, 403)
+	_, err = c.CertificatePage(x.mgr, "CERT-NOPE")
+	wantCode(t, err, 404)
+
+	// The certificate keeps the values it was issued with.
+	in := examIn("Renamed exam", row("Cat for Certified", 2, 1))
+	in.PassPercentage, in.EnableCertification = ff(50), fb(true)
+	in.CertificateTemplate = sp(core.DefaultCertificateTemplate)
+	_, err = c.SaveExam(staff, x.s.ExamID, in)
+	noErr(t, err)
+	html, err := c.CertificatePage(x.passed, id)
+	noErr(t, err)
+	if !strings.Contains(html, "Certified") || strings.Contains(html, "Renamed exam") {
+		t.Fatal("an issued certificate changed with its exam")
+	}
+}
+
+func TestCertificateTemplates(t *testing.T) {
+	x := newCertified(t)
+	c := x.c
+
+	list, err := c.CertificateTemplates(x.mgr)
+	noErr(t, err)
+	if len(list) != 1 || list[0].ID != core.DefaultCertificateTemplate || list[0].ExamCount != 1 || !strings.Contains(list[0].HTML, ".StudentName") {
+		t.Fatalf("templates: %+v", list)
+	}
+	_, err = c.CertificateTemplates(x.passed)
+	wantCode(t, err, 403)
+
+	// Writing templates is for admins: a manager cannot.
+	const mine = `<html><body><h1>{{ .StudentName }}</h1><p>{{ .ExamTitle }} {{ .CertificateID }}</p></body></html>`
+	_, err = c.SaveCertificateTemplate(x.mgr, "Mine", mine)
+	wantCode(t, err, 403)
+	_, err = c.PreviewCertificateTemplate(x.mgr, mine)
+	wantCode(t, err, 403)
+	wantCode(t, c.DeleteCertificateTemplate(x.mgr, core.DefaultCertificateTemplate), 403)
+
+	for name, tc := range map[string][2]string{
+		"no name":       {" ", mine},
+		"slash in name": {"a/b", mine},
+		"empty":         {"Mine", "  "},
+		"broken":        {"Mine", "<p>{{ .StudentName </p>"},
+		"unknown field": {"Mine", "<p>{{ .Password }}</p>"},
+		"too long":      {"Mine", strings.Repeat("x", 200_001)},
+	} {
+		_, err = c.SaveCertificateTemplate(x.admin, tc[0], tc[1])
+		if core.ErrCode(err) != 400 {
+			t.Errorf("save with %s: %v", name, err)
+		}
+	}
+	saved, err := c.SaveCertificateTemplate(x.admin, "Mine", mine)
+	noErr(t, err)
+	if saved.ID != "Mine" || saved.HTML != mine {
+		t.Fatalf("saved: %+v", saved)
+	}
+	out, err := c.PreviewCertificateTemplate(x.admin, mine)
+	noErr(t, err)
+	if !strings.Contains(out, "<h1>Asha Example</h1>") || !strings.Contains(out, "CERT-SAMPLE0000") {
+		t.Fatalf("preview: %s", out)
+	}
+
+	// A template in use stays; an unused one goes.
+	wantCode(t, c.DeleteCertificateTemplate(x.admin, core.DefaultCertificateTemplate), 409)
+	wantCode(t, c.DeleteCertificateTemplate(x.admin, "Nope"), 404)
+	noErr(t, c.DeleteCertificateTemplate(x.admin, "Mine"))
+
+	// Certificates issued from a template follow its edits, and survive a
+	// template that was broken or removed afterwards.
+	_, err = c.IssueCertificates(staff, x.s.ID)
+	noErr(t, err)
+	id := x.certOf(t, x.passedID)
+	_, err = c.SaveCertificateTemplate(x.admin, core.DefaultCertificateTemplate, `<p id="new">{{ .StudentName }}</p>`)
+	noErr(t, err)
+	html, err := c.CertificatePage(x.passed, id)
+	noErr(t, err)
+	if !strings.Contains(html, `<p id="new">`) {
+		t.Fatalf("edited template not used: %.200s", html)
+	}
+	_, err = tdb.DB.Exec(`UPDATE certificate_templates SET html_template = '{{ .Gone }}'`)
+	noErr(t, err)
+	html, err = c.CertificatePage(x.passed, id)
+	noErr(t, err)
+	if !strings.Contains(html, "Certificate of Achievement") || !strings.Contains(html, id) {
+		t.Fatalf("no fallback for a broken template: %.200s", html)
+	}
+}
+
+func TestVerifyCertificate(t *testing.T) {
+	x := newCertified(t)
+	c := x.c
+	_, err := c.IssueCertificates(staff, x.s.ID)
+	noErr(t, err)
+	id := x.certOf(t, x.passedID)
+
+	_, err = c.VerifyCertificate(nil, id, "10.0.0.1")
+	wantCode(t, err, 403)
+	for _, bad := range []string{"", "  ", strings.Repeat("A", 65)} {
+		_, err = c.VerifyCertificate(x.stranger, bad, "10.0.0.1")
+		wantCode(t, err, 400)
+	}
+
+	// Anyone signed in can verify; case and spaces do not matter.
+	v, err := c.VerifyCertificate(x.stranger, " "+strings.ToLower(id)+" ", "10.0.0.1")
+	noErr(t, err)
+	if !v.Found || v.ID != id || v.CandidateName != x.passed.FullName || v.ExamTitle != "Certified" ||
+		v.IssueDate != "15 Jan 2026" || v.ExpiryDate != "15 Jan 2028" || v.IsExpired {
+		t.Fatalf("valid: %+v", v)
+	}
+	v, err = c.VerifyCertificate(x.stranger, "CERT-NOPE", "10.0.0.1")
+	noErr(t, err)
+	if v.Found || v.Error == "" || v.CandidateName != "" {
+		t.Fatalf("unknown: %+v", v)
+	}
+	// Two years and a day on, it has expired.
+	clock.Advance(2*366*24*time.Hour + 24*time.Hour)
+	v, err = c.VerifyCertificate(x.stranger, id, "10.0.0.2")
+	noErr(t, err)
+	if !v.Found || !v.IsExpired {
+		t.Fatalf("expired: %+v", v)
+	}
+
+	logs, total, err := c.CertificateVerifications(x.mgr, 0, 0)
+	noErr(t, err)
+	if total != 3 || logs[0].Result != core.VerifyExpired || logs[0].IPAddress != "10.0.0.2" ||
+		logs[0].VerifiedBy != "stranger@example.com" || logs[1].Result != core.VerifyNotFound || logs[2].Result != core.VerifyValid {
+		t.Fatalf("log: %d %+v", total, logs)
+	}
+	_, _, err = c.CertificateVerifications(x.stranger, 0, 0)
+	wantCode(t, err, 403)
+	_, _, err = c.QueryCertificates(x.stranger, "", 0, 0)
+	wantCode(t, err, 403)
+
+	// Guessing ids in bulk is cut off.
+	var last error
+	for i := 0; i < 25; i++ {
+		_, last = c.VerifyCertificate(x.failed, "CERT-GUESS", "10.0.0.3")
+	}
+	wantCode(t, last, 429)
+}

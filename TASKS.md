@@ -91,7 +91,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
   - [ ] CSV import
 - [x] Partners tab (CRUD, members)
   - [ ] logo upload control
-- [ ] Certificates tab (templates, issued, verification log) (with phase 6)
+- [x] Certificates tab (templates with sandboxed preview, issued, verification log); templates are admin-only
 - [ ] Payments tab (with phase 6)
 - [x] Settings tab (site settings, integration status without values)
   - [ ] storage connectivity test
@@ -99,10 +99,11 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 ## Phase 6: Certificates, email, analytics, payments
 
-- [ ] Certificate templates and rendering (`/certificate/:id`, optional PDF command)
-- [ ] Certificate issue, email, download
-- [ ] `/verify-certificate`
-- [ ] Notification emails (exam assignment, certificate)
+- [x] Certificate templates and rendering (`/certificate/:id`, printable HTML under a no-script CSP)
+  - [ ] optional `pdf_command` to attach a real PDF
+- [x] Certificate issue (per schedule), email with link, resend; links on result page and dashboard
+- [x] `/verify-certificate` (signed-in, logged, rate limited)
+- [x] Notification emails (exam assignment, certificate)
 - [ ] Leaderboard
 - [ ] API group `analytics`; page `/exam-analytics`
 - [ ] Razorpay: order, verify (free registration done in phase 3; the register page hides Pay until `PayEnabled`)

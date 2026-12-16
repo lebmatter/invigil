@@ -1,0 +1,66 @@
+{{ define "title" }}Verify Certificate - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="/static/css/exam-result.css" />
+{{ end }}
+
+{{ define "content" }}
+<div class="container dashboard-page" id="verify-page">
+
+  {{ if not .User }}
+  <!-- Guest landing -->
+  <div class="result-card" style="max-width:560px;text-align:center;">
+    <div style="margin-bottom:1.5rem;">
+      <div style="width:72px;height:72px;border-radius:50%;background:#e8f5e9;display:inline-flex;align-items:center;justify-content:center;margin-bottom:1rem;">
+        <i data-feather="shield" style="width:32px;height:32px;color:#198754;"></i>
+      </div>
+      <h3 style="font-weight:600;margin-bottom:0.5rem;">Certificate Verification</h3>
+      <p class="text-muted" style="max-width:380px;margin:0 auto;">
+        Verify the authenticity of a {{ .SiteName }} certificate by entering its ID.
+        Please log in to continue.
+      </p>
+    </div>
+    <a href="/login?redirect-to=/verify-certificate" class="btn btn-primary">
+      <i data-feather="log-in"></i> Log in to Verify
+    </a>
+  </div>
+
+  {{ else }}
+  <!-- Logged in: search form, result rendered by verify-certificate.js -->
+  <div class="result-card" id="verify-card" style="max-width:720px;">
+
+    <div class="result-card-title">
+      <i data-feather="shield"></i> Verify Certificate
+    </div>
+    <div class="result-card-subtitle">Enter a certificate ID to check its authenticity.</div>
+
+    <form id="verify-form" class="d-flex gap-2 mb-4">
+      <input
+        type="text"
+        id="cert-id-input"
+        class="form-control"
+        placeholder="e.g. CERT-ABCD2345EFGH"
+        aria-label="Certificate ID"
+        autocomplete="off"
+        maxlength="64"
+        value="{{ .Data.ID }}"
+        required
+      >
+      <button type="submit" class="btn btn-primary" style="white-space:nowrap;" id="verify-btn">
+        <i data-feather="search"></i> Verify
+      </button>
+    </form>
+
+    <div id="verify-result" aria-live="polite"></div>
+
+  </div>
+  {{ end }}
+
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+{{ if .User }}
+<script type="text/javascript" src="/static/js/verify-certificate.js"></script>
+{{ end }}
+{{ end }}

@@ -86,7 +86,7 @@ func main() {
 		lo.Fatalf("%v (has the schema been installed? run with --install)", err)
 	}
 	hub := realtime.New()
-	opt := core.Opt{RootURL: cfg.App.RootURL, Notify: hub}
+	opt := core.Opt{RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub}
 	if cfg.Storage.Enabled() {
 		bucket, err := media.NewS3(cfg.Storage)
 		if err != nil {
@@ -231,7 +231,10 @@ func runInstall(co *core.Core, cfg *config.Config, adminEmail string, lo *log.Lo
 	if err := co.InstallDefaultEmailTemplates(); err != nil {
 		return err
 	}
-	lo.Println("schema and default email templates installed")
+	if err := co.InstallDefaultCertificateTemplate(); err != nil {
+		return err
+	}
+	lo.Println("schema, default email templates and certificate template installed")
 
 	if adminEmail == "" {
 		lo.Println("no --admin-email given: skipping admin creation")

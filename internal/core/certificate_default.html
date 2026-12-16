@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: #fff;
+    width: 297mm;
+    height: 210mm;
+    display: flex;
+    align-items: stretch;
+  }
+
+  .page {
+    width: 100%;
+    height: 100%;
+    padding: 14mm;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Outer border */
+  .page::before {
+    content: '';
+    position: absolute;
+    inset: 8mm;
+    border: 2.5pt solid #1a3a5c;
+  }
+
+  /* Inner border */
+  .page::after {
+    content: '';
+    position: absolute;
+    inset: 11mm;
+    border: 0.75pt solid #1a3a5c;
+  }
+
+  .header {
+    text-align: center;
+    padding-top: 4mm;
+    z-index: 1;
+  }
+
+  .logo-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    width: 100%;
+    padding: 0 14mm;
+  }
+
+  .partner-logo-wrap {
+    display: flex;
+    align-items: center;
+    min-width: 32mm;
+  }
+
+  .partner-logo-wrap img {
+    max-height: 14mm;
+    max-width: 40mm;
+    object-fit: contain;
+  }
+
+  .cert-label {
+    font-size: 9pt;
+    letter-spacing: 3.5pt;
+    text-transform: uppercase;
+    color: #1a3a5c;
+    margin-bottom: 1.5mm;
+  }
+
+  .cert-title {
+    font-size: 26pt;
+    color: #1a3a5c;
+    letter-spacing: 1.5pt;
+    font-weight: normal;
+    line-height: 1.15;
+  }
+
+  .divider {
+    width: 48mm;
+    height: 1.2pt;
+    background: #c9a84c;
+    margin: 3mm auto;
+  }
+
+  .body {
+    text-align: center;
+    z-index: 1;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 18mm;
+  }
+
+  .presented-to {
+    font-size: 9pt;
+    letter-spacing: 2pt;
+    text-transform: uppercase;
+    color: #555;
+    margin-bottom: 3mm;
+  }
+
+  .candidate-name {
+    font-size: 30pt;
+    color: #1a1a1a;
+    font-style: italic;
+    line-height: 1.2;
+    margin-bottom: 4mm;
+  }
+
+  .achievement-text {
+    font-size: 10pt;
+    color: #444;
+    line-height: 1.7;
+    margin-bottom: 2mm;
+  }
+
+  .exam-title {
+    font-size: 13pt;
+    color: #1a3a5c;
+    font-weight: bold;
+    margin-bottom: 4mm;
+  }
+
+  .score-row {
+    display: flex;
+    gap: 10mm;
+    justify-content: center;
+    font-size: 8.5pt;
+    color: #555;
+  }
+
+  .score-row span {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5mm;
+  }
+
+  .score-row strong {
+    font-size: 12pt;
+    color: #1a3a5c;
+  }
+
+  .footer {
+    width: 100%;
+    padding: 0 18mm 4mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    z-index: 1;
+  }
+
+  .footer-item {
+    text-align: center;
+  }
+
+  .footer-label {
+    font-size: 7pt;
+    letter-spacing: 1.5pt;
+    text-transform: uppercase;
+    color: #888;
+    margin-top: 1.5mm;
+  }
+
+  .footer-value {
+    font-size: 9pt;
+    color: #333;
+    margin-bottom: 1mm;
+  }
+
+  .footer-line {
+    width: 40mm;
+    height: 0.5pt;
+    background: #aaa;
+    margin: 0 auto;
+  }
+
+  .cert-id {
+    font-size: 7pt;
+    color: #aaa;
+    letter-spacing: 0.5pt;
+    font-family: 'Courier New', monospace;
+  }
+
+  .seal {
+    width: 18mm;
+    height: 18mm;
+    border-radius: 50%;
+    border: 2pt solid #c9a84c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 6pt;
+    letter-spacing: 1pt;
+    text-transform: uppercase;
+    color: #c9a84c;
+    text-align: center;
+    padding: 2mm;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Top row: partner logo (left) + cert header (centre) + seal (right) -->
+  <div class="logo-row">
+    <div class="partner-logo-wrap">
+      {{ if .PartnerLogo }}
+      <img src="{{ .PartnerLogo }}" alt="{{ .PartnerName }}">
+      {{ end }}
+    </div>
+
+    <div class="header">
+      <div class="cert-label">{{ .SiteName }}</div>
+      <div class="cert-title">Certificate of Achievement</div>
+      <div class="divider"></div>
+    </div>
+
+    <div style="min-width:32mm;display:flex;justify-content:flex-end;">
+      <div class="seal">Certified<br>Passed</div>
+    </div>
+  </div>
+
+  <!-- Body -->
+  <div class="body">
+    <div class="presented-to">This certificate is presented to</div>
+    <div class="candidate-name">{{ .StudentName }}</div>
+    <div class="achievement-text">
+      for successfully completing the examination
+    </div>
+    <div class="exam-title">{{ .ExamTitle }}</div>
+    <div class="score-row">
+      <span><strong>{{ .Score }}%</strong>Score</span>
+      <span><strong>{{ .MarksObtained }} / {{ .TotalMarks }}</strong>Marks</span>
+      <span><strong>{{ .ExamDuration }}</strong>Duration</span>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    <div class="footer-item">
+      <div class="footer-line"></div>
+      <div class="footer-label">Authorised Signature</div>
+    </div>
+    <div style="text-align:center;">
+      <div class="cert-id">ID: {{ .CertificateID }}</div>
+      <div style="font-size:7.5pt;color:#999;margin-top:0.5mm;">Issued {{ .IssueDate }}</div>
+    </div>
+    <div class="footer-item">
+      <div class="footer-value">{{ .CompletionDate }}</div>
+      <div class="footer-line"></div>
+      <div class="footer-label">Date of Completion</div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

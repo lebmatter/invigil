@@ -158,6 +158,11 @@
                   <i data-feather="file-text"></i> Result
                 </a>
                 {{ end }}
+                {{ if .Certificate }}
+                <a href="/certificate/{{ .Certificate }}" title="View certificate" class="btn btn-sm btn-outline-secondary dashboard-action">
+                  <i data-feather="award"></i>
+                </a>
+                {{ end }}
                 {{ if .Leaderboard }}
                 <a href="/leaderboard/{{ .Submission }}" title="View leaderboard" class="btn btn-sm btn-outline-secondary dashboard-action">
                   <i data-feather="bar-chart-2"></i>

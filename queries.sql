@@ -786,3 +786,86 @@ DELETE FROM studio_drafts WHERE user_id = $1 AND kind = $2;
 -- ---------------------------------------------------------------------------
 -- name: query-certificate-template-ids
 SELECT id FROM certificate_templates ORDER BY id;
+
+-- name: query-certificate-templates
+SELECT t.id, t.html_template, t.updated_at,
+       (SELECT COUNT(*) FROM exams e WHERE e.certificate_template_id = t.id) AS exam_count
+FROM certificate_templates t ORDER BY t.id;
+
+-- name: get-certificate-template
+SELECT t.id, t.html_template, t.updated_at, 0 AS exam_count FROM certificate_templates t WHERE t.id = $1;
+
+-- name: upsert-certificate-template
+INSERT INTO certificate_templates (id, html_template) VALUES ($1, $2)
+ON CONFLICT (id) DO UPDATE SET html_template = EXCLUDED.html_template, updated_at = NOW();
+
+-- name: insert-certificate-template-if-missing
+INSERT INTO certificate_templates (id, html_template) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING;
+
+-- name: delete-certificate-template
+-- A template an exam still uses stays.
+DELETE FROM certificate_templates t
+WHERE t.id = $1 AND NOT EXISTS (SELECT 1 FROM exams e WHERE e.certificate_template_id = t.id);
+
+-- ---------------------------------------------------------------------------
+-- certificates
+-- ---------------------------------------------------------------------------
+-- name: query-certifiable-submissions
+-- Passed papers of a schedule that have no certificate yet.
+SELECT sub.id, sub.candidate_id, sub.total_marks, sub.exam_submitted_time,
+       u.email AS candidate, u.full_name AS candidate_name
+FROM submissions sub JOIN users u ON u.id = sub.candidate_id
+WHERE sub.schedule_id = $1 AND sub.status = 'Submitted' AND sub.result_status = 'Passed'
+  AND NOT EXISTS (SELECT 1 FROM certificates c WHERE c.submission_id = sub.id)
+ORDER BY sub.id;
+
+-- name: insert-certificate
+INSERT INTO certificates (id, exam_id, schedule_id, submission_id, candidate_id, candidate_name, issue_date,
+                          expiry_date, certificate_template_id, saved_params)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (submission_id) DO NOTHING;
+
+-- name: get-certificate
+SELECT c.id, c.exam_id, c.schedule_id, c.submission_id, c.candidate_id, c.candidate_name, c.issue_date,
+       c.expiry_date, c.certificate_template_id, c.saved_params, c.email_sent_at, c.created_at,
+       e.title AS exam_title, e.partner_id, u.email AS candidate, 0 AS total
+FROM certificates c
+JOIN exams e ON e.id = c.exam_id
+JOIN users u ON u.id = c.candidate_id
+WHERE c.id = $1;
+
+-- name: query-certificates
+-- $1 search (certificate id, candidate name or email, exam title), $2 offset, $3 limit. Newest first.
+SELECT c.id, c.exam_id, c.schedule_id, c.submission_id, c.candidate_id, c.candidate_name, c.issue_date,
+       c.expiry_date, c.certificate_template_id, c.saved_params, c.email_sent_at, c.created_at,
+       e.title AS exam_title, e.partner_id, u.email AS candidate, COUNT(*) OVER () AS total
+FROM certificates c
+JOIN exams e ON e.id = c.exam_id
+JOIN users u ON u.id = c.candidate_id
+WHERE ($1 = '' OR c.id ILIKE '%' || $1 || '%' OR c.candidate_name ILIKE '%' || $1 || '%'
+       OR u.email ILIKE '%' || $1 || '%' OR e.title ILIKE '%' || $1 || '%')
+ORDER BY c.created_at DESC, c.id
+OFFSET $2 LIMIT $3;
+
+-- name: get-submission-certificate-id
+SELECT id FROM certificates WHERE submission_id = $1;
+
+-- name: query-candidate-certificates
+SELECT submission_id, id FROM certificates WHERE candidate_id = $1;
+
+-- name: set-certificate-emailed
+UPDATE certificates SET email_sent_at = $2 WHERE id = $1;
+
+-- name: insert-certificate-verification
+INSERT INTO certificate_verifications (certificate_id, verified_by_id, result, ip_address, candidate_name,
+                                       exam_title, issue_date, expiry_date, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: query-certificate-verifications
+-- $1 offset, $2 limit. Newest first.
+SELECT v.id, v.certificate_id, v.result, v.ip_address, v.candidate_name, v.exam_title, v.created_at,
+       COALESCE((SELECT u.email FROM users u WHERE u.id = v.verified_by_id), '') AS verified_by,
+       COUNT(*) OVER () AS total
+FROM certificate_verifications v
+ORDER BY v.created_at DESC, v.id DESC
+OFFSET $1 LIMIT $2;

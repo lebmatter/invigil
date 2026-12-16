@@ -237,6 +237,8 @@ type PastExam struct {
 	// ShowResult is true when the score may be shown to the candidate.
 	ShowResult  bool
 	Leaderboard bool
+	// Certificate is the id of the certificate issued for this attempt.
+	Certificate string
 }
 
 // Page describes one page of a longer list.
@@ -275,6 +277,17 @@ func (c *Core) CandidateDashboard(u *models.User, pastPage int) (*Dashboard, err
 	now := c.now()
 	d := &Dashboard{Live: []DashCard{}, Upcoming: []DashCard{}, Past: []PastExam{}}
 	exams := map[string]*models.Exam{}
+	certs := map[string]string{}
+	var issued []struct {
+		Submission string `db:"submission_id"`
+		ID         string `db:"id"`
+	}
+	if err := c.q.QueryCandidateCertificates.Select(&issued, u.ID); err != nil {
+		return nil, err
+	}
+	for _, r := range issued {
+		certs[r.Submission] = r.ID
+	}
 
 	for i := range subs {
 		sub := &subs[i]
@@ -301,6 +314,7 @@ func (c *Core) CandidateDashboard(u *models.User, pastPage int) (*Dashboard, err
 				StartDisplay: s.StartDateTime.Local().Format(displayTime), ScheduleType: s.ScheduleType,
 				Status: sub.Status, ResultStatus: sub.ResultStatus, ShowResult: show,
 				Leaderboard: show && exam.Leaderboard != "" && exam.Leaderboard != "No Leaderboard",
+				Certificate: certs[sub.ID],
 			})
 			continue
 		}

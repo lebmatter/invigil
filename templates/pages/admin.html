@@ -38,6 +38,12 @@
         </button>
       </li>
       <li class="nav-item" role="presentation">
+        <button class="nav-link" :class="{ active: tab === 'certificates' }" role="tab" @click="show('certificates')">
+          <i data-feather="award" style="width:14px;height:14px;"></i>
+          Certificates
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
         <button class="nav-link" :class="{ active: tab === 'partners' }" role="tab" @click="show('partners')">
           <i data-feather="briefcase" style="width:14px;height:14px;"></i>
           Partners
@@ -69,6 +75,7 @@
       {{ template "/templates/partials/admin/overview.html" . }}
       {{ template "/templates/partials/admin/schedules.html" . }}
       {{ template "/templates/partials/admin/submissions.html" . }}
+      {{ template "/templates/partials/admin/certificates.html" . }}
       {{ template "/templates/partials/admin/partners.html" . }}
       {{ if .Data.IsAdmin }}
       {{ template "/templates/partials/admin/users.html" . }}

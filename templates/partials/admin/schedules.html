@@ -67,6 +67,8 @@
               <button class="btn btn-sm btn-outline-secondary" @click="recomputeSchedule()" :disabled="busy">Recompute results</button>
               <a class="btn btn-sm btn-outline-secondary" x-show="board.schedule.status === 'Completed'"
                  :href="'/proctor-archive?exam_schedule=' + encodeURIComponent(board.schedule.name)">Proctor archive</a>
+              <button class="btn btn-sm btn-outline-secondary" x-show="board.schedule.certificate_template"
+                      @click="sendCertificates()" :disabled="busy">Send certificates</button>
               <button class="btn btn-sm btn-outline-secondary" @click="copyInvite()">Copy invite link</button>
               <button class="btn btn-sm btn-outline-danger ms-auto" @click="terminateConfirm = ''; terminating = !terminating">Force terminate…</button>
             </div>

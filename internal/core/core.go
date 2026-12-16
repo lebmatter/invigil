@@ -28,6 +28,9 @@ type Core struct {
 type Opt struct {
 	// RootURL is the public base URL, without a trailing slash.
 	RootURL string
+	// SiteName is printed on certificates and in the emails core sends
+	// on its own. Defaults to "Invigil".
+	SiteName string
 	// Now is the clock. Defaults to time.Now.
 	Now func() time.Time
 	// BcryptCost overrides the password hashing cost (tests lower it).

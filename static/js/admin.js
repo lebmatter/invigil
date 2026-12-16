@@ -74,6 +74,21 @@ function adminApp() {
       { key: "questions", label: "Questions" },
     ],
 
+    // certificates
+    certView: "issued",
+    certificates: [],
+    certTotal: 0,
+    certPage: 1,
+    certPageSize: 50,
+    certSearch: "",
+    certTemplates: [],
+    certForm: { name: "", html_template: "", isNew: false },
+    certPreview: "",
+    verifications: [],
+    verTotal: 0,
+    verPage: 1,
+    verPageSize: 50,
+
     // schedules
     schedules: [],
     schedulesLoaded: false,
@@ -145,6 +160,10 @@ function adminApp() {
       if (tab === "submissions") {
         this.loadSchedules();
         this.loadSubmissions(1);
+      }
+      if (tab === "certificates") {
+        this.loadCertificates(1);
+        this.loadCertTemplates();
       }
       if (tab === "partners") this.loadPartners();
       if (tab === "users") this.loadUsers(1);
@@ -324,6 +343,89 @@ function adminApp() {
           self.setDetail(d);
           self.refreshLists();
         });
+      });
+    },
+
+    // ---- certificates ------------------------------------------------------
+
+    sendCertificates: function () {
+      var self = this;
+      self.run(call("send_certificates", { schedule: self.board.schedule.name })).then(function (r) {
+        alertOK(r.issued ? r.issued + " certificate(s) issued and emailed" : "Nobody new to certify");
+        if (self.loaded.certificates) self.loadCertificates(1);
+      });
+    },
+
+    loadCertificates: function (page) {
+      var self = this;
+      return self.run(call("get_certificates", { search: self.certSearch, page: page })).then(function (r) {
+        self.certificates = r.certificates;
+        self.certTotal = r.total;
+        self.certPage = r.page;
+        self.certPageSize = r.page_size;
+      });
+    },
+
+    resendCertificate: function (ct) {
+      var self = this;
+      self.run(call("resend_certificate", { certificate: ct.name })).then(function () {
+        alertOK("Certificate emailed to " + ct.candidate);
+        self.loadCertificates(self.certPage);
+      });
+    },
+
+    loadCertTemplates: function () {
+      var self = this;
+      return self.run(call("get_certificate_templates")).then(function (list) {
+        self.certTemplates = list;
+      });
+    },
+
+    selectCertTemplate: function (t) {
+      this.certForm = { name: t.name, html_template: t.html_template, isNew: false };
+      this.certPreview = "";
+    },
+
+    newCertTemplate: function () {
+      this.certForm = { name: "", html_template: "", isNew: true };
+      this.certPreview = "";
+    },
+
+    saveCertTemplate: function () {
+      var self = this;
+      var args = { name: self.certForm.name, html_template: self.certForm.html_template };
+      self.run(call("save_certificate_template", args)).then(function (t) {
+        alertOK("Template saved");
+        self.certForm = { name: t.name, html_template: t.html_template, isNew: false };
+        self.loadCertTemplates();
+      });
+    },
+
+    previewCertTemplate: function () {
+      var self = this;
+      self.run(call("preview_certificate_template", { html_template: self.certForm.html_template })).then(function (r) {
+        self.certPreview = r.html;
+      });
+    },
+
+    deleteCertTemplate: function () {
+      var self = this;
+      frappe.confirm("Delete this certificate template?", function () {
+        self.run(call("delete_certificate_template", { name: self.certForm.name })).then(function () {
+          self.certForm = { name: "", html_template: "", isNew: false };
+          self.certPreview = "";
+          self.loadCertTemplates();
+        });
+      });
+    },
+
+    loadVerifications: function (page) {
+      var self = this;
+      return self.run(call("get_certificate_verifications", { page: page })).then(function (r) {
+        self.verifications = r.verifications;
+        self.verTotal = r.total;
+        self.verPage = r.page;
+        self.verPageSize = r.page_size;
       });
     },
 
