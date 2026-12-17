@@ -59,11 +59,12 @@ func NewOIDC(ctx context.Context, cfg OIDCConfig, rootURL string) (*OIDC, error)
 
 // OIDCName returns the provider label for the login page.
 func (a *Auth) OIDCName() string {
-	if a.oidc == nil {
+	o := a.oidcProvider()
+	if o == nil {
 		return ""
 	}
-	if a.oidc.cfg.ProviderName != "" {
-		return a.oidc.cfg.ProviderName
+	if o.cfg.ProviderName != "" {
+		return o.cfg.ProviderName
 	}
 	return "SSO"
 }
@@ -71,7 +72,8 @@ func (a *Auth) OIDCName() string {
 // OIDCStart redirects the browser to the identity provider. The state and
 // nonce are kept in a short pre-login session.
 func (a *Auth) OIDCStart(c echo.Context) error {
-	if a.oidc == nil {
+	o := a.oidcProvider()
+	if o == nil {
 		return echo.NewHTTPError(http.StatusNotFound, "Single sign-on is not enabled")
 	}
 	a.destroy(c)
@@ -87,13 +89,14 @@ func (a *Auth) OIDCStart(c echo.Context) error {
 	}); err != nil {
 		return err
 	}
-	return c.Redirect(http.StatusFound, a.oidc.oauth.AuthCodeURL(state, oidc.Nonce(nonce)))
+	return c.Redirect(http.StatusFound, o.oauth.AuthCodeURL(state, oidc.Nonce(nonce)))
 }
 
 // OIDCCallback completes the login. It returns the local path to send the
 // user to. Errors are safe to show.
 func (a *Auth) OIDCCallback(c echo.Context) (string, error) {
-	if a.oidc == nil {
+	o := a.oidcProvider()
+	if o == nil {
 		return "", echo.NewHTTPError(http.StatusNotFound, "Single sign-on is not enabled")
 	}
 	bad := func(msg string) (string, error) {
@@ -120,7 +123,7 @@ func (a *Auth) OIDCCallback(c echo.Context) (string, error) {
 	}
 
 	ctx := c.Request().Context()
-	tok, err := a.oidc.oauth.Exchange(ctx, c.QueryParam("code"))
+	tok, err := o.oauth.Exchange(ctx, c.QueryParam("code"))
 	if err != nil {
 		return bad("Could not complete sign-in with the identity provider")
 	}
@@ -128,7 +131,7 @@ func (a *Auth) OIDCCallback(c echo.Context) (string, error) {
 	if !ok {
 		return bad("The identity provider did not return an ID token")
 	}
-	idTok, err := a.oidc.verifier.Verify(ctx, raw)
+	idTok, err := o.verifier.Verify(ctx, raw)
 	if err != nil {
 		return bad("The identity provider returned an invalid ID token")
 	}
@@ -147,7 +150,7 @@ func (a *Auth) OIDCCallback(c echo.Context) (string, error) {
 		return bad("The identity provider returned unreadable claims")
 	}
 
-	u, err := a.resolveOIDCUser(idTok.Subject, claims.Email, claims.EmailVerified, claims.GivenName, claims.FamilyName, claims.Name)
+	u, err := a.resolveOIDCUser(o, idTok.Subject, claims.Email, claims.EmailVerified, claims.GivenName, claims.FamilyName, claims.Name)
 	if err != nil {
 		a.destroy(c)
 		return "", err
@@ -164,7 +167,7 @@ func (a *Auth) OIDCCallback(c echo.Context) (string, error) {
 // resolveOIDCUser maps provider claims to a local account: first by the
 // stable subject, then by verified email (linking the subject), and finally
 // by creating a candidate account when that is allowed.
-func (a *Auth) resolveOIDCUser(sub, email string, verified *bool, given, family, name string) (*models.User, error) {
+func (a *Auth) resolveOIDCUser(o *OIDC, sub, email string, verified *bool, given, family, name string) (*models.User, error) {
 	denied := echo.NewHTTPError(http.StatusForbidden, "This account is not allowed to sign in")
 
 	if u, err := a.users.GetUserByOIDCSubject(sub); err == nil {
@@ -187,7 +190,7 @@ func (a *Auth) resolveOIDCUser(sub, email string, verified *bool, given, family,
 		if core.ErrCode(err) != http.StatusNotFound {
 			return nil, err
 		}
-		if !a.oidc.cfg.AutoCreate {
+		if !o.cfg.AutoCreate {
 			return nil, denied
 		}
 		if given == "" {

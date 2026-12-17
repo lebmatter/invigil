@@ -13,6 +13,47 @@ function adminApp() {
     frappe.show_alert({ message: message, indicator: "green" });
   }
 
+  function newSettingsForm() {
+    return {
+      allowed_email_domains: "",
+      linkedin_share_text: "",
+      x_share_text: "",
+      default_text_model: "",
+      default_image_model: "",
+      email: {
+        adapter: "smtp",
+        smtp: { host: "", port: 587, username: "", password: "", from: "", tls: "starttls" },
+        gmail: { client_id: "", client_secret: "", refresh_token: "", from: "" },
+        microsoft: { tenant_id: "", client_id: "", client_secret: "", from: "" },
+      },
+      storage: { endpoint: "", region: "auto", bucket: "", access_key: "", secret_key: "", path_style: false },
+      oidc: { enabled: false, provider_url: "", client_id: "", client_secret: "", provider_name: "SSO", auto_create: false },
+      ai: { provider: "openrouter", api_key: "", base_url: "" },
+      payments: { key_id: "", key_secret: "" },
+    };
+  }
+
+  function settingsFormFrom(s) {
+    var out = newSettingsForm();
+    s = s || {};
+    out.allowed_email_domains = (s.allowed_email_domains || []).join(", ");
+    out.linkedin_share_text = s.linkedin_share_text || "";
+    out.x_share_text = s.x_share_text || "";
+    out.default_text_model = s.default_text_model || "";
+    out.default_image_model = s.default_image_model || "";
+    if (s.email) {
+      out.email.adapter = s.email.adapter || "smtp";
+      out.email.smtp = Object.assign(out.email.smtp, s.email.smtp || {});
+      out.email.gmail = Object.assign(out.email.gmail, s.email.gmail || {});
+      out.email.microsoft = Object.assign(out.email.microsoft, s.email.microsoft || {});
+    }
+    if (s.storage) out.storage = Object.assign(out.storage, s.storage);
+    if (s.oidc) out.oidc = Object.assign(out.oidc, s.oidc);
+    if (s.ai) out.ai = Object.assign(out.ai, s.ai);
+    if (s.payments) out.payments = Object.assign(out.payments, s.payments);
+    return out;
+  }
+
   return {
     tab: data.tab || "schedules",
     roles: data.roles || [],
@@ -55,31 +96,45 @@ function adminApp() {
       { key: "domains", field: "allowed_email_domains", label: "Allowed email domains" },
       { key: "linkedin", field: "linkedin_share_text", label: "LinkedIn share text" },
       { key: "x", field: "x_share_text", label: "X share text" },
+      { key: "ai", config: "ai", label: "AI generation" },
       { key: "textModel", field: "default_text_model", label: "AI text model" },
       { key: "imageModel", field: "default_image_model", label: "AI image model" },
+      { key: "email", config: "smtp", label: "Outgoing email" },
+      { key: "storage", config: "storage", label: "Recordings bucket (S3)" },
+      { key: "oidc", config: "oidc", label: "Single sign-on (OIDC)" },
+      { key: "payments", config: "payments", label: "Online payments (Razorpay)" },
     ],
-    settingsForm: {
-      allowed_email_domains: "",
-      linkedin_share_text: "",
-      x_share_text: "",
-      default_text_model: "",
-      default_image_model: "",
-    },
-    settingsSaved: {
-      allowed_email_domains: "",
-      linkedin_share_text: "",
-      x_share_text: "",
-      default_text_model: "",
-      default_image_model: "",
-    },
+    settingsForm: newSettingsForm(),
+    settingsSaved: newSettingsForm(),
     configured: {},
+    secrets: {
+      smtp: { password: false },
+      gmail: { client_secret: false, refresh_token: false },
+      microsoft: { client_secret: false },
+      storage: { access_key: false, secret_key: false },
+      oidc: { client_secret: false },
+      ai: { api_key: false },
+      payments: { key_secret: false },
+    },
     storageCheck: null,
-    integrations: [
-      { key: "smtp", label: "Outgoing email (SMTP)" },
-      { key: "storage", label: "Recordings bucket (S3)" },
-      { key: "oidc", label: "Single sign-on (OIDC)" },
-      { key: "ai", label: "AI generation" },
-      { key: "payments", label: "Online payments" },
+    aiProviders: [
+      { key: "openai", label: "Connect ChatGPT", icon: "brand-openai" },
+      { key: "github-copilot", label: "Connect GitHub Copilot", icon: "brand-github-copilot" },
+      { key: "openrouter", label: "Connect OpenRouter", icon: "route" },
+      { key: "huggingface", label: "Connect Hugging Face", icon: "mood-smile" },
+      { key: "custom", label: "Bring your own API key", icon: "key" },
+    ],
+    aiProviderHints: {
+      openai: "Uses an OpenAI API key. Models such as gpt-4o and gpt-image-1 work out of the box.",
+      "github-copilot": "Uses a GitHub token with GitHub Copilot access.",
+      openrouter: "Uses an OpenRouter API key and model names like openai/gpt-4o-mini.",
+      huggingface: "Uses a Hugging Face access token with Inference Providers enabled.",
+      custom: "Connect any OpenAI-compatible API by entering its base URL.",
+    },
+    emailAdapters: [
+      { key: "smtp", label: "SMTP", covers: "SES, Resend, ZeptoMail, Brevo, SendGrid, Mailgun, Postmark and custom servers" },
+      { key: "gmail", label: "Gmail API", covers: "Gmail and Google Workspace" },
+      { key: "microsoft", label: "Microsoft Graph", covers: "Outlook and Microsoft 365" },
     ],
 
     // email templates
@@ -753,33 +808,44 @@ function adminApp() {
     // ---- settings ----------------------------------------------------------
 
     applySettings: function (s) {
-      var form = {
-        allowed_email_domains: (s.allowed_email_domains || []).join(", "),
-        linkedin_share_text: s.linkedin_share_text || "",
-        x_share_text: s.x_share_text || "",
-        default_text_model: s.default_text_model || "",
-        default_image_model: s.default_image_model || "",
-      };
-      this.settingsForm = Object.assign({}, form);
-      this.settingsSaved = Object.assign({}, form);
+      this.settingsForm = settingsFormFrom(s);
+      this.settingsSaved = settingsFormFrom(s);
+    },
+
+    applySettingsMeta: function (r) {
+      if (r && r.configured) this.configured = r.configured;
+      if (r && r.secrets) this.secrets = Object.assign({}, this.secrets, r.secrets);
     },
 
     loadSettings: function () {
       var self = this;
       self.run(call("get_settings")).then(function (r) {
         self.applySettings(r.settings);
-        self.configured = r.configured || {};
+        self.applySettingsMeta(r);
       });
     },
 
-    isSettingSet: function (field) {
-      return String(this.settingsSaved[field] || "").trim() !== "";
+    isSectionSet: function (section) {
+      if (section.field) return String(this.settingsSaved[section.field] || "").trim() !== "";
+      return !!this.configured[section.config];
     },
 
     settingsTitle: function () {
       var section = this.settingsSection;
       var found = this.settingsSections.find(function (s) { return s.key === section; });
       return found ? found.label : "Settings";
+    },
+
+    selectAIProvider: function (provider) {
+      this.settingsForm.ai.provider = provider;
+    },
+
+    aiProviderHint: function () {
+      return this.aiProviderHints[this.settingsForm.ai.provider] || "";
+    },
+
+    selectEmailAdapter: function (adapter) {
+      this.settingsForm.email.adapter = adapter;
     },
 
     testStorage: function () {
@@ -792,8 +858,10 @@ function adminApp() {
 
     saveSettings: function () {
       var self = this;
-      this.run(call("save_settings", this.settingsForm)).then(function (s) {
-        self.applySettings(s);
+      this.run(call("save_settings", this.settingsForm)).then(function (r) {
+        var data = r && r.settings ? r : { settings: r };
+        self.applySettings(data.settings);
+        self.applySettingsMeta(data);
         alertOK("Settings saved");
       });
     },

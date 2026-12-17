@@ -161,7 +161,9 @@ func (a *App) pageStudio(c echo.Context) error {
 	data["teams"] = teams
 	data["isAdmin"] = sc.All
 	if sc.Staff() {
-		data["aiConfigured"] = a.cfg.AI.Enabled()
+		if st, err := a.effectiveSettings(); err == nil {
+			data["aiConfigured"] = st.AI != nil && st.AI.APIKey != ""
+		}
 		tpls, err := a.core.CertificateTemplateIDs()
 		if err != nil {
 			return err
@@ -700,22 +702,26 @@ func (a *App) serveUpload(c echo.Context) error {
 
 // aiGate allows AI calls for staff only, and limits how many a user can
 // make, since each one costs money at the provider.
-func (a *App) aiGate(sc core.Scope) (text, image string, err error) {
+func (a *App) aiGate(sc core.Scope) (client *ai.Client, text, image string, err error) {
 	if !sc.Staff() {
-		return "", "", core.Forbidden("")
+		return nil, "", "", core.Forbidden("")
 	}
 	if !a.core.Limiter().Allow(fmt.Sprintf("ai:%d", sc.UserID), 60, time.Hour) {
-		return "", "", core.TooMany()
+		return nil, "", "", core.TooMany()
 	}
-	st, err := a.core.GetSettings()
+	st, err := a.effectiveSettings()
 	if err != nil {
-		return "", "", err
+		return nil, "", "", err
 	}
-	return st.DefaultTextModel, st.DefaultImageModel, nil
+	client, err = ai.New(a.aiConfigFromSettings(st))
+	if err != nil {
+		return nil, "", "", err
+	}
+	return client, st.DefaultTextModel, st.DefaultImageModel, nil
 }
 
 func (a *App) stGenerateQuestions(c echo.Context, sc core.Scope, in args) error {
-	model, _, err := a.aiGate(sc)
+	client, model, _, err := a.aiGate(sc)
 	if err != nil {
 		return err
 	}
@@ -730,7 +736,7 @@ func (a *App) stGenerateQuestions(c echo.Context, sc core.Scope, in args) error 
 	if _, err := a.core.GetCategory(sc, in.str("category")); err != nil {
 		return err
 	}
-	qs, err := a.cfg.AI.GenerateQuestions(c.Request().Context(), model, ai.QuestionsRequest{
+	qs, err := client.GenerateQuestions(c.Request().Context(), model, ai.QuestionsRequest{
 		Category: in.str("category"), Count: count, Difficulty: in.str("difficulty"),
 		QuestionType: in.str("question_type"), Prompt: in.str("prompt"), FileContent: in.str("file_content"), Mark: mark,
 	})
@@ -741,7 +747,7 @@ func (a *App) stGenerateQuestions(c echo.Context, sc core.Scope, in args) error 
 }
 
 func (a *App) stGenerateHelpText(c echo.Context, sc core.Scope, in args) error {
-	model, _, err := a.aiGate(sc)
+	client, model, _, err := a.aiGate(sc)
 	if err != nil {
 		return err
 	}
@@ -759,7 +765,7 @@ func (a *App) stGenerateHelpText(c echo.Context, sc core.Scope, in args) error {
 			return err
 		}
 	}
-	text, err := a.cfg.AI.GenerateHelpText(c.Request().Context(), model, req)
+	text, err := client.GenerateHelpText(c.Request().Context(), model, req)
 	if err != nil {
 		return err
 	}
@@ -767,11 +773,11 @@ func (a *App) stGenerateHelpText(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stGenerateImage(c echo.Context, sc core.Scope, in args) error {
-	_, model, err := a.aiGate(sc)
+	client, _, model, err := a.aiGate(sc)
 	if err != nil {
 		return err
 	}
-	img, err := a.cfg.AI.GenerateImage(c.Request().Context(), model, in.str("prompt"), in.str("style"))
+	img, err := client.GenerateImage(c.Request().Context(), model, in.str("prompt"), in.str("style"))
 	if err != nil {
 		return err
 	}

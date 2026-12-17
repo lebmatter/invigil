@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -52,6 +53,7 @@ type Auth struct {
 	mgr   *simplesessions.Manager
 	store *postgres.Store
 	oidc  *OIDC
+	mu    sync.RWMutex
 	opt   Opt
 }
 
@@ -91,11 +93,21 @@ func New(db *sql.DB, users Users, opt Opt) (*Auth, error) {
 	return &Auth{users: users, db: db, mgr: mgr, store: st, opt: opt}, nil
 }
 
-// SetOIDC attaches a configured OIDC provider.
-func (a *Auth) SetOIDC(o *OIDC) { a.oidc = o }
+// SetOIDC attaches a configured OIDC provider. Nil disables it.
+func (a *Auth) SetOIDC(o *OIDC) {
+	a.mu.Lock()
+	a.oidc = o
+	a.mu.Unlock()
+}
+
+func (a *Auth) oidcProvider() *OIDC {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.oidc
+}
 
 // OIDCEnabled reports whether single sign-on is available.
-func (a *Auth) OIDCEnabled() bool { return a.oidc != nil }
+func (a *Auth) OIDCEnabled() bool { return a.oidcProvider() != nil }
 
 // Prune deletes expired sessions. Call it periodically.
 func (a *Auth) Prune() error { return a.store.Prune() }

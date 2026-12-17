@@ -70,14 +70,25 @@ describe("admin: settings", () => {
 
   it("says which integrations are set up, without their values", () => {
     cy.visit("/admin/settings");
-    const state = (label) => cy.contains("section.view:visible .item.static", label).find(".setting-state");
+    const state = (label) => cy.contains("section.view:visible .item", label).find(".setting-state");
     // The test server has the (fake) AI provider and nothing else.
-    state("AI generation").should("have.text", "Configured");
-    state("Outgoing email (SMTP)").should("have.text", "Not configured");
-    state("Recordings bucket (S3)").should("have.text", "Not configured");
-    state("Single sign-on (OIDC)").should("have.text", "Not configured");
-    state("Online payments").should("have.text", "Not configured");
-    cy.contains("button", "Test recordings bucket").should("not.be.visible");
+    state("AI generation").should("contain.text", "Set");
+    state("Outgoing email").should("contain.text", "Not set");
+    state("Recordings bucket (S3)").should("contain.text", "Not set");
+    state("Single sign-on (OIDC)").should("contain.text", "Not set");
+    state("Online payments (Razorpay)").should("contain.text", "Not set");
+
+    cy.get('[data-setting="ai"]').click();
+    cy.contains("button", "Connect ChatGPT").should("be.visible");
+    cy.contains("button", "Connect GitHub Copilot").should("be.visible");
+    cy.contains("button", "Connect OpenRouter").should("be.visible");
+    cy.contains("button", "Connect Hugging Face").should("be.visible");
+    cy.contains("button", "Bring your own API key").should("be.visible");
+
+    cy.get('[data-setting="email"]').click();
+    cy.contains("button", "SMTP").should("be.visible");
+    cy.contains("button", "Gmail API").should("be.visible");
+    cy.contains("button", "Microsoft Graph").should("be.visible");
 
     cy.api("admin.get_settings").then((r) => {
       expect(JSON.stringify(r)).not.to.contain("e2e-fake-key");

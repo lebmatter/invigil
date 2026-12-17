@@ -257,19 +257,68 @@ func TestAdminSettingsAndEmail(t *testing.T) {
 	if conf["ai"] != true || conf["smtp"] != false {
 		t.Fatalf("configured: %v", conf)
 	}
-	// Only yes/no flags: no key, password or secret ever reaches the page.
-	body := strings.ToLower(e.admin.ad("get_settings", map[string]any{}).body)
-	for _, bad := range []string{"test-key", "api_key", "password", "secret"} {
-		if strings.Contains(body, bad) {
-			t.Errorf("settings response contains %q", bad)
-		}
+	// The stored key is never sent back; only status flags are.
+	if strings.Contains(e.admin.ad("get_settings", map[string]any{}).body, "test-key") {
+		t.Fatal("settings response contains the AI key")
+	}
+	gotSettings := obj(t, got["settings"])
+	if ai := obj(t, gotSettings["ai"]); ai["api_key"] != "" || obj(t, got["secrets"])["ai"] == nil {
+		t.Fatalf("AI settings leaked a key or lost its status: %v", got)
 	}
 
-	s := obj(t, must(t, e.admin.ad("save_settings", map[string]any{
+	resp := obj(t, must(t, e.admin.ad("save_settings", map[string]any{
 		"allowed_email_domains": "Example.com, example.org", "x_share_text": " I passed {exam_name} ", "default_text_model": "some/model",
 	})))
+	s := obj(t, resp["settings"])
 	if d := arr(t, s["allowed_email_domains"]); len(d) != 2 || d[0] != "example.com" || s["x_share_text"] != "I passed {exam_name}" {
 		t.Fatalf("saved: %v", s)
+	}
+	// Nested integration settings are saved, validated and masked on return.
+	email := map[string]any{
+		"adapter": "smtp",
+		"smtp": map[string]any{"host": "smtp.example.com", "port": 587, "username": "mailer", "password": "smtp-secret",
+			"from": "Invigil <noreply@example.com>", "tls": "starttls"},
+		"gmail": map[string]any{}, "microsoft": map[string]any{},
+	}
+	aiSec := map[string]any{"provider": "openai", "api_key": "sk-test-secret", "base_url": ""}
+	paySec := map[string]any{"key_id": "rzp_test_123", "key_secret": "rzp-secret"}
+	storageSec := map[string]any{"bucket": "invigil-test", "region": "us-east-1", "endpoint": "", "access_key": "ak", "secret_key": "sk", "path_style": false}
+	resp = obj(t, must(t, e.admin.ad("save_settings", map[string]any{
+		"allowed_email_domains": "example.com, example.org", "linkedin_share_text": "", "x_share_text": "", "default_text_model": "", "default_image_model": "",
+		"email": email, "ai": aiSec, "payments": paySec, "storage": storageSec,
+		"oidc": map[string]any{"enabled": false, "provider_url": "", "client_id": "", "client_secret": "", "provider_name": "SSO", "auto_create": false},
+	})))
+	if c := obj(t, resp["configured"]); c["smtp"] != true || c["storage"] != true || c["ai"] != true || c["payments"] != true || c["oidc"] != false {
+		t.Fatalf("configured after save: %v", c)
+	}
+	body := e.admin.ad("get_settings", map[string]any{}).body
+	for _, secret := range []string{"smtp-secret", "sk-test-secret", "rzp-secret"} {
+		if strings.Contains(body, secret) {
+			t.Errorf("settings response leaked %q", secret)
+		}
+	}
+	// Blank masked fields keep the saved secrets instead of clearing them.
+	email["smtp"] = map[string]any{"host": "smtp.example.com", "port": 587, "username": "mailer", "password": "",
+		"from": "Invigil <noreply@example.com>", "tls": "starttls"}
+	must(t, e.admin.ad("save_settings", map[string]any{
+		"allowed_email_domains": "example.com, example.org", "linkedin_share_text": "", "x_share_text": "", "default_text_model": "", "default_image_model": "",
+		"email": email,
+	}))
+	stored, err := e.core.GetSettings()
+	if err != nil || stored.Email == nil || stored.Email.SMTP.Password != "smtp-secret" {
+		t.Fatalf("blank password cleared the saved one: %+v %v", stored.Email, err)
+	}
+	// Invalid integration settings are refused.
+	for name, body := range map[string]map[string]any{
+		"smtp tls":     {"allowed_email_domains": "", "email": map[string]any{"adapter": "smtp", "smtp": map[string]any{"host": "h", "port": 587, "from": "a@b.c", "tls": "bogus"}}},
+		"storage keys": {"allowed_email_domains": "", "storage": map[string]any{"bucket": "b", "region": "us-east-1"}},
+		"oidc fields":  {"allowed_email_domains": "", "oidc": map[string]any{"enabled": true}},
+		"ai url":       {"allowed_email_domains": "", "ai": map[string]any{"provider": "custom", "base_url": "http://insecure.example"}},
+		"payments":     {"allowed_email_domains": "", "payments": map[string]any{"key_id": "only-one"}},
+	} {
+		if r := e.admin.ad("save_settings", body); r.code != 400 {
+			t.Errorf("save_settings with %s: %d %s", name, r.code, r.body)
+		}
 	}
 	// The domain rule now applies to new accounts.
 	if r := e.admin.ad("create_user", map[string]any{"email": "x@elsewhere.net", "send_invite": 0}); r.code != 400 {

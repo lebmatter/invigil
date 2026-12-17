@@ -17,6 +17,9 @@ import (
 	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/mailer"
+	"github.com/lebmatter/invigil/internal/media"
+	"github.com/lebmatter/invigil/internal/payments"
 	"github.com/lebmatter/invigil/internal/realtime"
 	"github.com/lebmatter/invigil/models"
 )
@@ -39,10 +42,18 @@ type Config struct {
 	Hub *realtime.Hub
 	// EventPing is how often an idle event stream is pinged (default 25s).
 	EventPing time.Duration
-	// Configured says which integrations are set up in the config file
-	// (smtp, storage, oidc, ai, payments), for the admin settings tab. It
-	// never carries a value.
+	// Configured is kept for callers that only report status; the settings
+	// page itself computes status from the effective settings.
 	Configured map[string]bool
+	// Baseline integration settings from the config file and environment.
+	// Admin settings saved in the database override them section by section.
+	SMTP            mailer.Config
+	Storage         media.S3Config
+	OIDC            auth.OIDCConfig
+	Payments        payments.Config
+	UploadsProvider string
+	// SMTPSender is the reloadable transport used by the mailer worker.
+	SMTPSender *mailer.Switch
 }
 
 // App wires the HTTP handlers to the domain layer.
@@ -64,7 +75,9 @@ func New(co *core.Core, au *auth.Auth, fs stuffbin.FileSystem, cfg Config, lo *l
 	if err != nil {
 		return nil, err
 	}
-	return &App{core: co, auth: au, fs: fs, tpl: tpl, cfg: cfg, lo: lo}, nil
+	app := &App{core: co, auth: au, fs: fs, tpl: tpl, cfg: cfg, lo: lo}
+	app.applyStoredIntegrations()
+	return app, nil
 }
 
 // Echo returns the configured server.

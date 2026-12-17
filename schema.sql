@@ -527,7 +527,8 @@ CREATE TABLE IF NOT EXISTS quiz_answers (
 -- ---------------------------------------------------------------------------
 -- Settings, email, uploads, drafts
 -- ---------------------------------------------------------------------------
--- Non-secret settings only. Credentials live in the config file / environment.
+-- Application settings, including integration settings saved from Admin >
+-- Settings. Secrets are never returned by the settings API.
 CREATE TABLE IF NOT EXISTS settings (
     key        TEXT PRIMARY KEY,
     value      JSONB NOT NULL,

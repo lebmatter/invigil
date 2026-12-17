@@ -25,7 +25,9 @@ import (
 
 // Config is the [ai] section of the configuration.
 type Config struct {
-	// APIKey enables AI generation. Keep it in the environment.
+	// Provider is one of the Provider* constants. Empty is inferred from BaseURL.
+	Provider string `koanf:"provider"`
+	// APIKey enables AI generation.
 	APIKey string `koanf:"api_key"`
 	// BaseURL of the chat completions API.
 	BaseURL string `koanf:"base_url"`
@@ -34,8 +36,51 @@ type Config struct {
 	ImageModel string `koanf:"image_model"`
 }
 
+// Providers offered by the admin settings page.
+const (
+	ProviderOpenAI        = "openai"
+	ProviderGitHubCopilot = "github-copilot"
+	ProviderOpenRouter    = "openrouter"
+	ProviderHuggingFace   = "huggingface"
+	ProviderCustom        = "custom"
+)
+
 // DefaultBaseURL is OpenRouter's API.
 const DefaultBaseURL = "https://openrouter.ai/api/v1"
+
+// ProviderBaseURL returns the OpenAI-compatible API root for a provider.
+// Empty means the admin supplies a custom URL.
+func ProviderBaseURL(provider string) string {
+	switch provider {
+	case ProviderOpenAI:
+		return "https://api.openai.com/v1"
+	case ProviderGitHubCopilot:
+		return "https://api.githubcopilot.com"
+	case ProviderHuggingFace:
+		return "https://router.huggingface.co/v1"
+	case ProviderOpenRouter, "":
+		return DefaultBaseURL
+	default:
+		return ""
+	}
+}
+
+// InferProvider maps a base URL back to one of the offered providers.
+func InferProvider(baseURL string) string {
+	u := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	switch u {
+	case "", DefaultBaseURL:
+		return ProviderOpenRouter
+	case "https://api.openai.com/v1":
+		return ProviderOpenAI
+	case "https://api.githubcopilot.com":
+		return ProviderGitHubCopilot
+	case "https://router.huggingface.co/v1":
+		return ProviderHuggingFace
+	default:
+		return ProviderCustom
+	}
+}
 
 // Limits.
 const (
@@ -54,8 +99,14 @@ type Client struct {
 // New returns a client. The API must be reached over HTTPS, except on the
 // local machine (development and tests).
 func New(cfg Config) (*Client, error) {
+	if cfg.Provider == "" {
+		cfg.Provider = InferProvider(cfg.BaseURL)
+	}
 	if cfg.BaseURL == "" {
-		cfg.BaseURL = DefaultBaseURL
+		cfg.BaseURL = ProviderBaseURL(cfg.Provider)
+	}
+	if cfg.BaseURL == "" {
+		return nil, fmt.Errorf("ai: base_url is required for the %q provider", cfg.Provider)
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	u, err := url.Parse(cfg.BaseURL)
@@ -73,6 +124,14 @@ func New(cfg Config) (*Client, error) {
 
 // Enabled reports whether an API key is configured.
 func (c *Client) Enabled() bool { return c != nil && c.cfg.APIKey != "" }
+
+// Config returns a copy of the client's configuration.
+func (c *Client) Config() Config {
+	if c == nil {
+		return Config{}
+	}
+	return c.cfg
+}
 
 func (c *Client) model(chosen, fallback string) string {
 	if strings.TrimSpace(chosen) != "" {

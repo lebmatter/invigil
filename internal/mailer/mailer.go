@@ -30,6 +30,25 @@ type Config struct {
 // Enabled reports whether SMTP is configured.
 func (c Config) Enabled() bool { return c.Host != "" && c.From != "" }
 
+// Validate checks an SMTP configuration. A host without a sender address or
+// an invalid TLS mode is refused.
+func (c Config) Validate() error {
+	if c.Host == "" {
+		return nil
+	}
+	if c.From == "" {
+		return fmt.Errorf("smtp from address is required")
+	}
+	if c.Port < 1 || c.Port > 65535 {
+		return fmt.Errorf("smtp port must be between 1 and 65535")
+	}
+	switch c.TLS {
+	case "", "none", "starttls", "tls":
+		return nil
+	}
+	return fmt.Errorf("unknown smtp tls mode %q", c.TLS)
+}
+
 // Sender delivers one mail.
 type Sender interface {
 	Send(m models.OutboxMail) error
@@ -50,6 +69,9 @@ type SMTP struct {
 func NewSMTP(c Config) (*SMTP, error) {
 	if !c.Enabled() {
 		return nil, fmt.Errorf("smtp host and from address are required")
+	}
+	if err := c.Validate(); err != nil {
+		return nil, err
 	}
 	opt := smtppool.Opt{
 		Host:            c.Host,
@@ -80,6 +102,9 @@ func NewSMTP(c Config) (*SMTP, error) {
 	}
 	return &SMTP{pool: pool, from: c.From}, nil
 }
+
+// Close releases the connection pool.
+func (s *SMTP) Close() { s.pool.Close() }
 
 // Send delivers one HTML mail.
 func (s *SMTP) Send(m models.OutboxMail) error {

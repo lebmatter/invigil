@@ -58,7 +58,7 @@ func DetectImage(b []byte) string {
 
 // SaveUpload stores an image and returns its URL ("/uploads/<name>").
 func (c *Core) SaveUpload(userID int64, data []byte) (string, error) {
-	if c.opt.Uploads == nil {
+	if c.uploadStore() == nil {
 		return "", Invalid("File uploads are not configured")
 	}
 	if len(data) == 0 {
@@ -72,15 +72,15 @@ func (c *Core) SaveUpload(userID int64, data []byte) (string, error) {
 		return "", Invalid("Only PNG, JPEG, GIF and WebP images can be uploaded")
 	}
 	name := NewID(20) + "." + imageExt[mime]
-	if err := c.opt.Uploads.Put(name, data, mime); err != nil {
+	if err := c.uploadStore().Put(name, data, mime); err != nil {
 		return "", err
 	}
 	var by *int64
 	if userID != 0 {
 		by = &userID
 	}
-	if _, err := c.q.InsertUpload.Exec(name, mime, len(data), c.opt.Uploads.Provider(), by); err != nil {
-		_ = c.opt.Uploads.Delete(name)
+	if _, err := c.q.InsertUpload.Exec(name, mime, len(data), c.uploadStore().Provider(), by); err != nil {
+		_ = c.uploadStore().Delete(name)
 		return "", err
 	}
 	return UploadPrefix + name, nil
@@ -95,7 +95,7 @@ func uploadName(urlOrName string) (string, bool) {
 // GetUpload returns an uploaded file and its content type.
 func (c *Core) GetUpload(urlOrName string) ([]byte, string, error) {
 	name, ok := uploadName(urlOrName)
-	if !ok || c.opt.Uploads == nil {
+	if !ok || c.uploadStore() == nil {
 		return nil, "", NotFound("File")
 	}
 	var row struct {
@@ -106,7 +106,7 @@ func (c *Core) GetUpload(urlOrName string) ([]byte, string, error) {
 	if err := c.q.GetUpload.Get(&row, name); err != nil {
 		return nil, "", notFoundOr(err, "File")
 	}
-	data, err := c.opt.Uploads.Get(name)
+	data, err := c.uploadStore().Get(name)
 	if err != nil {
 		return nil, "", err
 	}
@@ -116,13 +116,13 @@ func (c *Core) GetUpload(urlOrName string) ([]byte, string, error) {
 // DeleteUpload removes an uploaded file. Unknown names are ignored.
 func (c *Core) DeleteUpload(urlOrName string) error {
 	name, ok := uploadName(urlOrName)
-	if !ok || c.opt.Uploads == nil {
+	if !ok || c.uploadStore() == nil {
 		return nil
 	}
 	if _, err := c.q.DeleteUpload.Exec(name); err != nil {
 		return err
 	}
-	return c.opt.Uploads.Delete(name)
+	return c.uploadStore().Delete(name)
 }
 
 // uploadDataURL returns an upload as a base64 data URL, or "" when the URL

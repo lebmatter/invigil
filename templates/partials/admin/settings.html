@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Settings</h1>
-      <p>Keys and passwords are set in the server's config file or environment, never here.</p>
+      <p>Site options and integrations. Secrets are stored securely and never shown again after saving.</p>
     </div>
   </div>
 
@@ -16,9 +16,9 @@
             <div class="item-main">
               <div class="item-title" x-text="s.label"></div>
             </div>
-            <span class="setting-state" :class="{ 'is-set': isSettingSet(s.field) }">
+            <span class="setting-state" :class="{ 'is-set': isSectionSet(s) }">
               {{ template "icon" "check" }}
-              <span x-text="isSettingSet(s.field) ? 'Set' : 'Not set'"></span>
+              <span x-text="isSectionSet(s) ? 'Set' : 'Not set'"></span>
             </span>
           </div>
         </template>
@@ -51,42 +51,225 @@
           </div>
         </div>
 
+        <div x-show="settingsSection === 'ai'">
+          <p class="muted small-text mb-2">Choose how the studio connects to an AI provider.</p>
+          <div class="provider-list">
+            <template x-for="p in aiProviders" :key="p.key">
+              <button type="button" class="provider-button" :aria-pressed="settingsForm.ai.provider === p.key" @click="selectAIProvider(p.key)">
+                <svg class="icon" aria-hidden="true"><use :href="'/static/vendor/tabler-icons-3.59.0.svg#' + p.icon"></use></svg>
+                <span x-text="p.label"></span>
+              </button>
+            </template>
+          </div>
+          <p class="muted small-text mt-2" x-text="aiProviderHint()"></p>
+          <div data-field>
+            <label for="set-ai-key">API key</label>
+            <input id="set-ai-key" type="password" autocomplete="off" x-model="settingsForm.ai.api_key"
+                   :placeholder="secrets.ai.api_key ? 'Saved — leave blank to keep' : ''">
+          </div>
+          <div data-field x-show="settingsForm.ai.provider === 'custom'">
+            <label for="set-ai-url">Base URL</label>
+            <input id="set-ai-url" type="url" x-model="settingsForm.ai.base_url" placeholder="https://api.example.com/v1">
+          </div>
+        </div>
+
         <div x-show="settingsSection === 'textModel'">
           <div data-field>
             <label for="set-text-model">AI text model</label>
-            <input id="set-text-model" type="text" x-model="settingsForm.default_text_model">
+            <input id="set-text-model" type="text" x-model="settingsForm.default_text_model" placeholder="openai/gpt-4o-mini">
           </div>
         </div>
 
         <div x-show="settingsSection === 'imageModel'">
           <div data-field>
             <label for="set-image-model">AI image model</label>
-            <input id="set-image-model" type="text" x-model="settingsForm.default_image_model">
+            <input id="set-image-model" type="text" x-model="settingsForm.default_image_model" placeholder="openai/gpt-image-1">
           </div>
         </div>
 
-        <button @click="saveSettings()" :disabled="busy">Save settings</button>
+        <div x-show="settingsSection === 'email'">
+          <p class="muted small-text mb-2">Choose how outgoing email is delivered.</p>
+          <div class="adapter-list">
+            <template x-for="a in emailAdapters" :key="a.key">
+              <button type="button" class="adapter-option" :aria-pressed="settingsForm.email.adapter === a.key" @click="selectEmailAdapter(a.key)">
+                <span class="adapter-name" x-text="a.label"></span>
+                <span class="adapter-covers" x-text="a.covers"></span>
+              </button>
+            </template>
+          </div>
+
+          <div x-show="settingsForm.email.adapter === 'smtp'">
+            <div class="row">
+              <div class="col-8" data-field>
+                <label for="set-smtp-host">SMTP host</label>
+                <input id="set-smtp-host" type="text" x-model="settingsForm.email.smtp.host" placeholder="smtp.example.com">
+              </div>
+              <div class="col-4" data-field>
+                <label for="set-smtp-port">Port</label>
+                <input id="set-smtp-port" type="number" min="1" max="65535" x-model.number="settingsForm.email.smtp.port">
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-6" data-field>
+                <label for="set-smtp-user">Username</label>
+                <input id="set-smtp-user" type="text" autocomplete="off" x-model="settingsForm.email.smtp.username">
+              </div>
+              <div class="col-6" data-field>
+                <label for="set-smtp-pass">Password</label>
+                <input id="set-smtp-pass" type="password" autocomplete="off" x-model="settingsForm.email.smtp.password"
+                       :placeholder="secrets.smtp.password ? 'Saved — leave blank to keep' : ''">
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-8" data-field>
+                <label for="set-smtp-from">From address</label>
+                <input id="set-smtp-from" type="text" x-model="settingsForm.email.smtp.from" placeholder="Invigil <noreply@example.com>">
+              </div>
+              <div class="col-4" data-field>
+                <label for="set-smtp-tls">TLS</label>
+                <select id="set-smtp-tls" x-model="settingsForm.email.smtp.tls">
+                  <option value="starttls">STARTTLS</option>
+                  <option value="tls">TLS</option>
+                  <option value="none">None</option>
+                </select>
+              </div>
+            </div>
+            <small data-hint>Leave the host empty to log outgoing mail instead of sending it.</small>
+          </div>
+
+          <div x-show="settingsForm.email.adapter === 'gmail'">
+            <div class="row">
+              <div class="col-6" data-field>
+                <label for="set-gmail-id">Client ID</label>
+                <input id="set-gmail-id" type="text" autocomplete="off" x-model="settingsForm.email.gmail.client_id">
+              </div>
+              <div class="col-6" data-field>
+                <label for="set-gmail-from">From address</label>
+                <input id="set-gmail-from" type="email" x-model="settingsForm.email.gmail.from" placeholder="you@example.com">
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-6" data-field>
+                <label for="set-gmail-secret">Client secret</label>
+                <input id="set-gmail-secret" type="password" autocomplete="off" x-model="settingsForm.email.gmail.client_secret"
+                       :placeholder="secrets.gmail.client_secret ? 'Saved — leave blank to keep' : ''">
+              </div>
+              <div class="col-6" data-field>
+                <label for="set-gmail-refresh">Refresh token</label>
+                <input id="set-gmail-refresh" type="password" autocomplete="off" x-model="settingsForm.email.gmail.refresh_token"
+                       :placeholder="secrets.gmail.refresh_token ? 'Saved — leave blank to keep' : ''">
+              </div>
+            </div>
+            <small data-hint>Authorise a Google Cloud OAuth client with the gmail.send scope for a Gmail or Google Workspace mailbox.</small>
+          </div>
+
+          <div x-show="settingsForm.email.adapter === 'microsoft'">
+            <div class="row">
+              <div class="col-6" data-field>
+                <label for="set-ms-tenant">Tenant ID</label>
+                <input id="set-ms-tenant" type="text" autocomplete="off" x-model="settingsForm.email.microsoft.tenant_id">
+              </div>
+              <div class="col-6" data-field>
+                <label for="set-ms-id">Client ID</label>
+                <input id="set-ms-id" type="text" autocomplete="off" x-model="settingsForm.email.microsoft.client_id">
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-6" data-field>
+                <label for="set-ms-secret">Client secret</label>
+                <input id="set-ms-secret" type="password" autocomplete="off" x-model="settingsForm.email.microsoft.client_secret"
+                       :placeholder="secrets.microsoft.client_secret ? 'Saved — leave blank to keep' : ''">
+              </div>
+              <div class="col-6" data-field>
+                <label for="set-ms-from">From address</label>
+                <input id="set-ms-from" type="email" x-model="settingsForm.email.microsoft.from" placeholder="you@example.com">
+              </div>
+            </div>
+            <small data-hint>Grant the Microsoft Graph application the Mail.Send permission for this Outlook or Microsoft 365 mailbox.</small>
+          </div>
+        </div>
+
+        <div x-show="settingsSection === 'storage'">
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="set-s3-bucket">Bucket</label>
+              <input id="set-s3-bucket" type="text" x-model="settingsForm.storage.bucket">
+            </div>
+            <div class="col-6" data-field>
+              <label for="set-s3-region">Region</label>
+              <input id="set-s3-region" type="text" x-model="settingsForm.storage.region" placeholder="auto">
+            </div>
+          </div>
+          <div data-field>
+            <label for="set-s3-endpoint">Endpoint</label>
+            <input id="set-s3-endpoint" type="url" x-model="settingsForm.storage.endpoint" placeholder="Leave empty for AWS S3">
+            <small data-hint>For AWS S3 leave this empty. Cloudflare R2, MinIO and other S3-compatible services take their service URL.</small>
+          </div>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="set-s3-access">Access key</label>
+              <input id="set-s3-access" type="password" autocomplete="off" x-model="settingsForm.storage.access_key"
+                     :placeholder="secrets.storage.access_key ? 'Saved — leave blank to keep' : ''">
+            </div>
+            <div class="col-6" data-field>
+              <label for="set-s3-secret">Secret key</label>
+              <input id="set-s3-secret" type="password" autocomplete="off" x-model="settingsForm.storage.secret_key"
+                     :placeholder="secrets.storage.secret_key ? 'Saved — leave blank to keep' : ''">
+            </div>
+          </div>
+          <label><input type="checkbox" x-model="settingsForm.storage.path_style"> Path-style bucket URLs (MinIO)</label>
+          <div class="actions mt-4" x-show="settingsForm.storage.bucket">
+            <button type="button" class="outline small" @click="testStorage()" :disabled="busy">Test recordings bucket</button>
+            <span x-show="storageCheck" :style="'color:var(--' + (storageCheck && storageCheck.ok ? 'success' : 'danger') + ')'"
+                  x-text="storageCheck ? storageCheck.message : ''"></span>
+          </div>
+        </div>
+
+        <div x-show="settingsSection === 'oidc'">
+          <label class="mb-4"><input type="checkbox" x-model="settingsForm.oidc.enabled"> Enable single sign-on</label>
+          <div data-field>
+            <label for="set-oidc-url">Provider URL</label>
+            <input id="set-oidc-url" type="url" x-model="settingsForm.oidc.provider_url" placeholder="https://idp.example.com">
+          </div>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="set-oidc-id">Client ID</label>
+              <input id="set-oidc-id" type="text" autocomplete="off" x-model="settingsForm.oidc.client_id">
+            </div>
+            <div class="col-6" data-field>
+              <label for="set-oidc-secret">Client secret</label>
+              <input id="set-oidc-secret" type="password" autocomplete="off" x-model="settingsForm.oidc.client_secret"
+                     :placeholder="secrets.oidc.client_secret ? 'Saved — leave blank to keep' : ''">
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="set-oidc-name">Login button label</label>
+              <input id="set-oidc-name" type="text" x-model="settingsForm.oidc.provider_name" placeholder="SSO">
+            </div>
+          </div>
+          <label><input type="checkbox" x-model="settingsForm.oidc.auto_create"> Create candidate accounts on first sign-in</label>
+        </div>
+
+        <div x-show="settingsSection === 'payments'">
+          <p class="muted small-text mb-2">Razorpay opens its hosted checkout for paid public exams. Card details never reach this server.</p>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="set-pay-id">Razorpay key ID</label>
+              <input id="set-pay-id" type="text" autocomplete="off" x-model="settingsForm.payments.key_id" placeholder="rzp_live_...">
+            </div>
+            <div class="col-6" data-field>
+              <label for="set-pay-secret">Razorpay key secret</label>
+              <input id="set-pay-secret" type="password" autocomplete="off" x-model="settingsForm.payments.key_secret"
+                     :placeholder="secrets.payments.key_secret ? 'Saved — leave blank to keep' : ''">
+            </div>
+          </div>
+        </div>
+
+        <div class="actions mt-4">
+          <button @click="saveSettings()" :disabled="busy">Save settings</button>
+        </div>
       </div>
     </article>
   </div>
-
-  <article class="panel">
-    <div class="panel-head"><h2>Integrations</h2></div>
-    <div>
-      <template x-for="i in integrations" :key="i.key">
-        <div class="item static">
-          <div class="item-main" x-text="i.label"></div>
-          <span class="setting-state" :class="{ 'is-set': configured[i.key] }">
-            {{ template "icon" "check" }}
-            <span x-text="configured[i.key] ? 'Configured' : 'Not configured'"></span>
-          </span>
-        </div>
-      </template>
-    </div>
-    <div class="panel-foot" x-show="configured.storage">
-      <button class="outline small" @click="testStorage()" :disabled="busy">Test recordings bucket</button>
-      <span x-show="storageCheck" :style="'color:var(--' + (storageCheck && storageCheck.ok ? 'success' : 'danger') + ')'"
-            x-text="storageCheck ? storageCheck.message : ''"></span>
-    </div>
-  </article>
 </section>

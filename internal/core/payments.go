@@ -41,7 +41,9 @@ const (
 )
 
 // PaymentsEnabled reports whether paid registration works on this site.
-func (c *Core) PaymentsEnabled() bool { return c.opt.Payments != nil && c.opt.Payments.Enabled() }
+func (c *Core) PaymentsEnabled() bool {
+	return c.paymentGateway() != nil && c.paymentGateway().Enabled()
+}
 
 // Payment is one order and what became of it.
 type Payment struct {
@@ -102,14 +104,14 @@ func (c *Core) CreatePaymentOrder(ctx context.Context, u *models.User, code stri
 	}
 	amount := minorUnits(o.Exam.Price)
 	id := "PAY-" + strings.ToUpper(NewID(12))
-	orderID, err := c.opt.Payments.CreateOrder(ctx, amount, payCurrency, id)
+	orderID, err := c.paymentGateway().CreateOrder(ctx, amount, payCurrency, id)
 	if err != nil {
 		return nil, Errorf(502, "Failed to create payment order. Please try again.")
 	}
 	if _, err := c.q.InsertPayment.Exec(id, u.ID, o.Schedule.ID, o.Exam.ID, orderID, o.Exam.Price, payCurrency, c.now()); err != nil {
 		return nil, err
 	}
-	return &Order{OrderID: orderID, Amount: amount, Currency: payCurrency, KeyID: c.opt.Payments.KeyID(), ExamTitle: o.Exam.Title}, nil
+	return &Order{OrderID: orderID, Amount: amount, Currency: payCurrency, KeyID: c.paymentGateway().KeyID(), ExamTitle: o.Exam.Title}, nil
 }
 
 // VerifyPayment checks the checkout's answer for an order and, when the
@@ -141,7 +143,7 @@ func (c *Core) VerifyPayment(u *models.User, orderID, paymentID, signature strin
 	if !c.PaymentsEnabled() {
 		return "", Invalid("Payment gateway is not configured. Please contact the administrator.")
 	}
-	if !c.opt.Payments.VerifySignature(orderID, paymentID, signature) {
+	if !c.paymentGateway().VerifySignature(orderID, paymentID, signature) {
 		if _, err := c.q.MarkPaymentFailed.Exec(p.ID, c.now()); err != nil {
 			return "", err
 		}

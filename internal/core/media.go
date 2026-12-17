@@ -47,10 +47,10 @@ type UploadTicket struct {
 }
 
 func (c *Core) media() (MediaStore, error) {
-	if c.opt.Media == nil {
+	if c.mediaStore() == nil {
 		return nil, Errorf(http.StatusServiceUnavailable, "Recording storage is not configured")
 	}
-	return c.opt.Media, nil
+	return c.mediaStore(), nil
 }
 
 // CheckStorage makes one real call to the recordings bucket, to find out
@@ -59,18 +59,18 @@ func (c *Core) CheckStorage(ctx context.Context, u *models.User) error {
 	if u == nil || !u.HasRole(models.RoleAdmin) {
 		return Forbidden("")
 	}
-	if c.opt.Media == nil {
+	if c.mediaStore() == nil {
 		return Invalid("No recordings bucket is configured")
 	}
-	if p, ok := c.opt.Media.(interface{ Ping(context.Context) error }); ok {
+	if p, ok := c.mediaStore().(interface{ Ping(context.Context) error }); ok {
 		return p.Ping(ctx)
 	}
-	_, err := c.opt.Media.List(ctx, "invigil-connectivity-check/")
+	_, err := c.mediaStore().List(ctx, "invigil-connectivity-check/")
 	return err
 }
 
 // HasMedia reports whether a recordings bucket is configured.
-func (c *Core) HasMedia() bool { return c.opt.Media != nil }
+func (c *Core) HasMedia() bool { return c.mediaStore() != nil }
 
 // mintUpload signs a single-use upload URL for a proctoring file.
 //
@@ -164,7 +164,7 @@ func (c *Core) Videos(ctx context.Context, u *models.User, id string) (map[strin
 	if err != nil {
 		return nil, err
 	}
-	if !exam.EnableVideoProctoring || c.opt.Media == nil {
+	if !exam.EnableVideoProctoring || c.mediaStore() == nil {
 		return out, nil
 	}
 	// The proctor page polls this for every tile; reuse the signed URLs
@@ -173,7 +173,7 @@ func (c *Core) Videos(ctx context.Context, u *models.User, id string) (map[strin
 	if v, ok := c.cache.Get(cacheKey); ok {
 		return v.(map[string]string), nil
 	}
-	objs, err := c.opt.Media.List(ctx, sub.ID+"/")
+	objs, err := c.mediaStore().List(ctx, sub.ID+"/")
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +183,7 @@ func (c *Core) Videos(ctx context.Context, u *models.User, id string) (map[strin
 		if strings.Contains(name, "/") || path.Ext(name) != ".webm" {
 			continue
 		}
-		url, err := c.opt.Media.PresignGet(ctx, o.Key, playbackURLTTL)
+		url, err := c.mediaStore().PresignGet(ctx, o.Key, playbackURLTTL)
 		if err != nil {
 			return nil, err
 		}
@@ -209,15 +209,15 @@ func (c *Core) Screenshots(ctx context.Context, u *models.User, id string) ([]Sc
 		return nil, err
 	}
 	out := []Screenshot{}
-	if c.opt.Media == nil {
+	if c.mediaStore() == nil {
 		return out, nil
 	}
-	objs, err := c.opt.Media.List(ctx, sub.ID+"/screenshots/")
+	objs, err := c.mediaStore().List(ctx, sub.ID+"/screenshots/")
 	if err != nil {
 		return nil, err
 	}
 	for _, o := range objs {
-		url, err := c.opt.Media.PresignGet(ctx, o.Key, playbackURLTTL)
+		url, err := c.mediaStore().PresignGet(ctx, o.Key, playbackURLTTL)
 		if err != nil {
 			return nil, err
 		}
@@ -229,10 +229,10 @@ func (c *Core) Screenshots(ctx context.Context, u *models.User, id string) ([]Sc
 
 // deleteRecordings removes everything recorded for a submission.
 func (c *Core) deleteRecordings(ctx context.Context, submission string) error {
-	if c.opt.Media == nil || submission == "" {
+	if c.mediaStore() == nil || submission == "" {
 		return nil
 	}
-	_, err := c.opt.Media.DeletePrefix(ctx, submission+"/")
+	_, err := c.mediaStore().DeletePrefix(ctx, submission+"/")
 	c.cache.Delete("videos:" + submission)
 	return err
 }

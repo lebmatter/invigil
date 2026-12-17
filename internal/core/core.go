@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -22,6 +23,10 @@ type Core struct {
 	cache *cache.Cache
 	limit *cache.Limiter
 	opt   Opt
+
+	// mu protects the integration clients in opt, which admin settings
+	// replace at runtime.
+	mu sync.RWMutex
 }
 
 // Opt configures a Core.
@@ -81,6 +86,45 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 
 // Now returns the current time from the configured clock.
 func (c *Core) Now() time.Time { return c.now() }
+
+// SetPayments swaps the payment gateway at runtime.
+func (c *Core) SetPayments(g PaymentGateway) {
+	c.mu.Lock()
+	c.opt.Payments = g
+	c.mu.Unlock()
+}
+
+func (c *Core) paymentGateway() PaymentGateway {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.opt.Payments
+}
+
+// SetMedia swaps the recordings bucket at runtime.
+func (c *Core) SetMedia(m MediaStore) {
+	c.mu.Lock()
+	c.opt.Media = m
+	c.mu.Unlock()
+}
+
+func (c *Core) mediaStore() MediaStore {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.opt.Media
+}
+
+// SetUploads swaps the studio upload store at runtime.
+func (c *Core) SetUploads(u UploadStore) {
+	c.mu.Lock()
+	c.opt.Uploads = u
+	c.mu.Unlock()
+}
+
+func (c *Core) uploadStore() UploadStore {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.opt.Uploads
+}
 
 // Limiter exposes the shared rate limiter.
 func (c *Core) Limiter() *cache.Limiter { return c.limit }

@@ -299,7 +299,7 @@ func (a *App) qsDuplicate(c echo.Context, sc core.Scope, in args) error {
 // qsGenerate drafts questions with the AI provider. Staff only, and
 // rationed, like the studio's other AI calls.
 func (a *App) qsGenerate(c echo.Context, sc core.Scope, in args) error {
-	model, _, err := a.aiGate(sc)
+	client, model, _, err := a.aiGate(sc)
 	if err != nil {
 		return err
 	}
@@ -311,7 +311,7 @@ func (a *App) qsGenerate(c echo.Context, sc core.Scope, in args) error {
 	if tone == "" {
 		tone = "fun"
 	}
-	qs, err := a.cfg.AI.GenerateQuizQuestions(c.Request().Context(), model, in.str("topic"), count, tone)
+	qs, err := client.GenerateQuizQuestions(c.Request().Context(), model, in.str("topic"), count, tone)
 	if err != nil {
 		return err
 	}

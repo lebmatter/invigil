@@ -76,7 +76,9 @@ func (u *User) HasRole(roles ...string) bool {
 // exam teams (see core.Scope).
 func (u *User) IsStaff() bool { return u.HasRole(RoleAdmin, RoleManager) }
 
-// Settings are the non-secret, admin-editable application settings.
+// Settings are the admin-editable application settings. Integration
+// sections are pointers so an installation that only uses the config file
+// keeps inheriting its values until an admin saves that section.
 type Settings struct {
 	// AllowedEmailDomains restricts new accounts to these domains. Empty allows any.
 	AllowedEmailDomains []string `json:"allowed_email_domains"`
@@ -84,6 +86,83 @@ type Settings struct {
 	XShareText          string   `json:"x_share_text"`
 	DefaultTextModel    string   `json:"default_text_model"`
 	DefaultImageModel   string   `json:"default_image_model"`
+
+	Email    *EmailSettings    `json:"email,omitempty"`
+	Storage  *StorageSettings  `json:"storage,omitempty"`
+	OIDC     *OIDCSettings     `json:"oidc,omitempty"`
+	AI       *AISettings       `json:"ai,omitempty"`
+	Payments *PaymentsSettings `json:"payments,omitempty"`
+}
+
+// EmailSettings chooses how outgoing mail is delivered.
+type EmailSettings struct {
+	// Adapter is "smtp", "gmail" or "microsoft".
+	Adapter   string                 `json:"adapter"`
+	SMTP      SMTPSettings           `json:"smtp"`
+	Gmail     GmailSettings          `json:"gmail"`
+	Microsoft MicrosoftGraphSettings `json:"microsoft"`
+}
+
+// SMTPSettings sends mail through any SMTP server or relay.
+type SMTPSettings struct {
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	From     string `json:"from"`
+	TLS      string `json:"tls"`
+}
+
+// GmailSettings sends mail through the Gmail API with OAuth credentials.
+type GmailSettings struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+	RefreshToken string `json:"refresh_token"`
+	From         string `json:"from"`
+}
+
+// MicrosoftGraphSettings sends mail through Microsoft Graph.
+type MicrosoftGraphSettings struct {
+	TenantID     string `json:"tenant_id"`
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+	From         string `json:"from"`
+}
+
+// StorageSettings configures the S3-compatible recordings bucket.
+type StorageSettings struct {
+	Endpoint  string `json:"endpoint"`
+	Region    string `json:"region"`
+	Bucket    string `json:"bucket"`
+	AccessKey string `json:"access_key"`
+	SecretKey string `json:"secret_key"`
+	PathStyle bool   `json:"path_style"`
+}
+
+// OIDCSettings configures single sign-on.
+type OIDCSettings struct {
+	Enabled      bool   `json:"enabled"`
+	ProviderURL  string `json:"provider_url"`
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+	ProviderName string `json:"provider_name"`
+	AutoCreate   bool   `json:"auto_create"`
+}
+
+// AISettings configures the AI provider used by the studio.
+type AISettings struct {
+	// Provider is "openai", "github-copilot", "openrouter", "huggingface"
+	// or "custom".
+	Provider string `json:"provider"`
+	APIKey   string `json:"api_key"`
+	BaseURL  string `json:"base_url"`
+}
+
+// PaymentsSettings configures Razorpay for paid public exams.
+type PaymentsSettings struct {
+	KeyID     string `json:"key_id"`
+	KeySecret string `json:"key_secret"`
+	BaseURL   string `json:"base_url,omitempty"`
 }
 
 // EmailTemplate is an editable subject/body pair rendered with Go templates.

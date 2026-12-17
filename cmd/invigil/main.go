@@ -148,7 +148,8 @@ func main() {
 	} else {
 		lo.Println("smtp is not configured: outgoing mail will be written to this log")
 	}
-	go mailer.Run(ctx, co, sender, 5*time.Second, lo)
+	senderSwitch := mailer.NewSwitch(sender)
+	go mailer.Run(ctx, co, senderSwitch, 5*time.Second, lo)
 	go pruneSessions(ctx, au, lo)
 	go jobs.RunSweeper(ctx, co, 30*time.Second, lo)
 
@@ -174,6 +175,12 @@ func main() {
 			"ai":       aiClient.Enabled(),
 			"payments": gateway.Enabled(),
 		},
+		SMTP:            cfg.SMTP,
+		Storage:         cfg.Storage,
+		OIDC:            cfg.OIDC,
+		Payments:        cfg.Payments,
+		UploadsProvider: cfg.Uploads.Provider,
+		SMTPSender:      senderSwitch,
 	}, lo)
 	if err != nil {
 		lo.Fatalf("templates: %v", err)

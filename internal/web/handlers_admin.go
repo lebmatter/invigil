@@ -515,16 +515,6 @@ func (a *App) adRemovePartnerUser(c echo.Context) error {
 
 // --- settings --------------------------------------------------------------
 
-func (a *App) adSettings(c echo.Context) error {
-	s, err := a.core.GetSettings()
-	if err != nil {
-		return err
-	}
-	// Secrets live in the config file. The page shows only whether each
-	// integration is set up, never a value.
-	return ok(c, map[string]any{"settings": s, "configured": a.cfg.Configured})
-}
-
 // adTestStorage makes one call to the recordings bucket and reports
 // whether it worked. The cause of a failure goes to the server log only.
 func (a *App) adTestStorage(c echo.Context) error {
@@ -539,33 +529,6 @@ func (a *App) adTestStorage(c echo.Context) error {
 		return ok(c, map[string]any{"ok": false, "message": "The bucket could not be reached. The server log has the reason."})
 	}
 	return ok(c, map[string]any{"ok": true, "message": "The bucket is reachable."})
-}
-
-func (a *App) adSaveSettings(c echo.Context) error {
-	in, err := readArgs(c)
-	if err != nil {
-		return err
-	}
-	s := models.Settings{
-		AllowedEmailDomains: in.list("allowed_email_domains"),
-		LinkedinShareText:   strings.TrimSpace(in.str("linkedin_share_text")),
-		XShareText:          strings.TrimSpace(in.str("x_share_text")),
-		DefaultTextModel:    strings.TrimSpace(in.str("default_text_model")),
-		DefaultImageModel:   strings.TrimSpace(in.str("default_image_model")),
-	}
-	for _, v := range []string{s.LinkedinShareText, s.XShareText, s.DefaultTextModel, s.DefaultImageModel} {
-		if len(v) > 1000 {
-			return core.Invalid("A setting is too long")
-		}
-	}
-	if err := a.core.SaveSettings(s); err != nil {
-		return err
-	}
-	s, err = a.core.GetSettings()
-	if err != nil {
-		return err
-	}
-	return ok(c, s)
 }
 
 // --- email templates -------------------------------------------------------
