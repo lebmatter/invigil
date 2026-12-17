@@ -1,4 +1,22 @@
+/**
+ * Proctor archive: the Alpine component behind
+ * templates/pages/proctor_archive.html.
+ *
+ * Everything the page shows is state on this component and the template binds
+ * to it. What is left as plain JS, because it is not Alpine's job: driving the
+ * <video> elements (VideoPlayer, handed elements by x-init / x-ref), drawing
+ * the gaze charts on <canvas> (GazeCharts), and scrolling the chat history.
+ */
 function proctorArchiveApp() {
+  // Kept out of the reactive state on purpose: nothing renders from these.
+  var videoEls = {};   // submission -> its card's <video>, registered by x-init
+  var players = {};    // submission -> VideoPlayer on that element
+  var videoStore = {}; // submission -> chunk URLs, oldest first
+  var modalPlayer = null;
+  var gazeData = null;
+  var gazeLoad = null;
+  var gazeRendered = false;
+
   return {
     submissions: window.archiveData?.submissions || [],
     latestMessages: window.archiveData?.latestMessages || [],
@@ -7,18 +25,20 @@ function proctorArchiveApp() {
     currentPage: 1,
     pageSize: 12,
 
+    hoveredSubmission: '',    // message card under the pointer; highlights its video card
+
+    // Review modal
     currentSubmission: '',
     currentCandidate: '',
     currentAttentionScore: null,
     currentStatus: '',
-
-    videoStore: {},
-    videoPlayers: {},
-    existingMessages: {},
-
-    _modalVideoPlayer: null,
-    _gazeData: null,
-    _gazeRendered: false,
+    chatMessages: [],         // {creation, time, text, from}
+    modalTab: 'video',        // video | screenshots | gaze
+    modalPlayerIndex: '0/0',
+    screenshots: [],
+    screenshotIndex: 0,
+    gaze: null,               // GazeCharts.renderAll() result
+    gazeEmpty: false,
 
     get totalPages() {
       return Math.max(1, Math.ceil(this.submissions.length / this.pageSize));
@@ -29,21 +49,29 @@ function proctorArchiveApp() {
       return this.submissions.slice(start, start + this.pageSize);
     },
 
+    get currentScreenshot() {
+      return this.screenshots[this.screenshotIndex] || null;
+    },
+
+    get screenshotCaption() {
+      var ss = this.currentScreenshot;
+      if (!ss) return '';
+      var m = String(ss.filename).match(/^(\d+)/);
+      return m ? new Date(Number(m[1])).toLocaleString() : ss.filename;
+    },
+
+    // Alpine calls init() once when the component starts.
     async init() {
       await this.updateVideoList(this.paginatedSubmissions);
-
-      this.$nextTick(function () {
-        if (typeof feather !== 'undefined') feather.replace();
-      });
     },
 
     async goToPage(page) {
       if (page < 1 || page > this.totalPages) return;
+      // The cards of the page being left are removed: stop their videos.
+      var self = this;
+      this.paginatedSubmissions.forEach(function (s) { self.dropPlayer(s.name); });
       this.currentPage = page;
       await this.updateVideoList(this.paginatedSubmissions);
-      this.$nextTick(function () {
-        if (typeof feather !== 'undefined') feather.replace();
-      });
     },
 
     nextPage() {
@@ -73,7 +101,7 @@ function proctorArchiveApp() {
       for (var i = 0; i < list.length; i++) {
         var submission = list[i];
         if (!submission.enable_video_proctoring) continue;
-        if (this.videoStore[submission.name]) continue;
+        if (videoStore[submission.name]) continue;
 
         try {
           var data = await this.apiCall({
@@ -97,39 +125,56 @@ function proctorArchiveApp() {
         return { unixtimestamp: parseInt(entry[0], 10), videourl: entry[1] };
       });
       videoList.sort(function (a, b) { return a.unixtimestamp - b.unixtimestamp; });
-      this.videoStore[examSubmission] = videoList.map(function (v) { return v.videourl; });
+      videoStore[examSubmission] = videoList.map(function (v) { return v.videourl; });
 
+      if (modalPlayer && this.currentSubmission === examSubmission) {
+        modalPlayer.setChunks(videoStore[examSubmission]);
+      }
+
+      this.startCardVideo(examSubmission);
+    },
+
+    // Give the card's player its chunks and, unless it is already playing,
+    // start from the first one.
+    startCardVideo(examSubmission) {
+      var chunks = videoStore[examSubmission];
+      if (!chunks) return;
       var player = this.getPlayer(examSubmission);
-      if (player) {
-        player.setChunks(this.videoStore[examSubmission]);
+      if (!player) return;
+      player.setChunks(chunks);
+      if (player.isIdle() && chunks.length > 0) {
+        player.playAt(0);
       }
+    },
 
-      if (this._modalVideoPlayer && this.currentSubmission === examSubmission) {
-        this._modalVideoPlayer.setChunks(this.videoStore[examSubmission]);
-      }
+    // Each card's <video> hands itself over with x-init. A card that comes
+    // back (returning to a page) is a new element: its recordings are already
+    // loaded, so it starts over like the first time.
+    registerVideo(examSubmission, el) {
+      if (videoEls[examSubmission] === el) return;
+      this.dropPlayer(examSubmission);
+      videoEls[examSubmission] = el;
+      this.startCardVideo(examSubmission);
+    },
 
-      var video = document.getElementById(examSubmission);
-      if (video && (video.paused || video.ended || !video.src) && this.videoStore[examSubmission].length > 0) {
-        this.playVideoAtIndex(examSubmission, 0);
+    dropPlayer(examSubmission) {
+      if (players[examSubmission]) {
+        players[examSubmission].destroy();
+        delete players[examSubmission];
       }
+      delete videoEls[examSubmission];
     },
 
     getPlayer(examSubmission) {
       var submission = this.submissions.find(function (s) { return s.name === examSubmission; });
       if (submission && !submission.enable_video_proctoring) return null;
-      if (this.videoPlayers[examSubmission]) return this.videoPlayers[examSubmission];
+      if (players[examSubmission]) return players[examSubmission];
 
-      var videoEl = document.getElementById(examSubmission);
+      var videoEl = videoEls[examSubmission];
       if (!videoEl || typeof VideoPlayer === 'undefined') return null;
 
-      var player = new VideoPlayer({
-        videoEl: videoEl,
-        skipBackBtn: document.getElementById('skipBack-' + examSubmission),
-        skipForwardBtn: document.getElementById('skipFwd-' + examSubmission),
-        playPauseBtn: null,
-        goLiveBtn: null,
-      });
-      this.videoPlayers[examSubmission] = player;
+      var player = new VideoPlayer({ videoEl: videoEl });
+      players[examSubmission] = player;
       return player;
     },
 
@@ -145,14 +190,22 @@ function proctorArchiveApp() {
       if (player) player.playAt(index);
     },
 
+    // The card's Next / Previous buttons step a chunk; at the last / first
+    // chunk they skip 10 seconds inside it instead.
     playNextVideo(examSubmission) {
       var player = this.getPlayer(examSubmission);
-      if (player) player.next();
+      if (player && !player.next()) player.seekRelative(10);
     },
 
     playPreviousVideo(examSubmission) {
       var player = this.getPlayer(examSubmission);
-      if (player) player.prev();
+      if (player && !player.prev()) player.seekRelative(-10);
+    },
+
+    // A chunk finished: roll on to the next one.
+    videoEnded(examSubmission) {
+      var player = this.getPlayer(examSubmission);
+      if (player) player.next();
     },
 
     async openModal(submission) {
@@ -161,28 +214,13 @@ function proctorArchiveApp() {
       this.currentAttentionScore = submission.attention_score ?? null;
       this.currentStatus = submission.status || '';
 
-      var chatMessages = document.getElementById('archive-chat-messages');
-      if (chatMessages) chatMessages.innerHTML = '';
-      this.existingMessages[submission.name] = [];
+      this.chatMessages = [];
+      this.modalTab = 'video';
+      this.screenshots = [];
+      this.screenshotIndex = 0;
+      this.resetGaze();
 
-      this._gazeData = null;
-      this._gazeRendered = false;
-
-      // Reset to Video tab
-      var videoTab = document.querySelector('#archiveModal .modal-media-tabs .nav-link[href="#archive-tab-video"]');
-      var ssTab = document.querySelector('#archiveModal .modal-media-tabs .nav-link[href="#archive-tab-screenshots"]');
-      var gazeTab = document.querySelector('#archiveModal .modal-media-tabs .nav-link[href="#archive-tab-gaze"]');
-      var videoPane = document.getElementById('archive-tab-video');
-      var ssPane = document.getElementById('archive-tab-screenshots');
-      var gazePane = document.getElementById('archive-tab-gaze');
-      if (videoTab) videoTab.classList.add('active');
-      if (ssTab) ssTab.classList.remove('active');
-      if (gazeTab) gazeTab.classList.remove('active');
-      if (videoPane) { videoPane.classList.add('show', 'active'); }
-      if (ssPane) { ssPane.classList.remove('show', 'active'); }
-      if (gazePane) { gazePane.classList.remove('show', 'active'); }
-
-      if (submission.enable_video_proctoring && !this.videoStore[submission.name]) {
+      if (submission.enable_video_proctoring && !videoStore[submission.name]) {
         try {
           var data = await this.apiCall({
             method: "submission.exam_video_list",
@@ -197,137 +235,80 @@ function proctorArchiveApp() {
       this.initModalVideoPlayer(submission.name);
       this.loadModalScreenshots(submission.name);
       this.loadChatMessages(submission.name);
-      this.loadGazeData(submission.name);
+      gazeLoad = this.loadGazeData(submission.name);
 
-      var modalElement = document.getElementById('archiveModal');
-      if (modalElement) {
-        if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-          var modalInstance = new bootstrap.Modal(modalElement);
-          modalInstance.show();
-        } else if (typeof $ !== 'undefined') {
-          $('#archiveModal').modal('show');
-        }
+      if (this.$refs.archiveModal) {
+        bootstrap.Modal.getOrCreateInstance(this.$refs.archiveModal).show();
       }
-
-      if (typeof feather !== 'undefined') feather.replace();
     },
 
     closeModal() {
-      var modalElement = document.getElementById('archiveModal');
-      if (modalElement) {
-        if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-          var modalInstance = bootstrap.Modal.getInstance(modalElement);
-          if (modalInstance) modalInstance.hide();
-        } else if (typeof $ !== 'undefined') {
-          $('#archiveModal').modal('hide');
-        }
+      if (this.$refs.archiveModal) {
+        bootstrap.Modal.getOrCreateInstance(this.$refs.archiveModal).hide();
       }
+      this.modalClosed();
+    },
 
+    // Also runs on Bootstrap's hidden.bs.modal, so Esc and a click on the
+    // backdrop end the review the same way the close button does.
+    modalClosed() {
       this.currentSubmission = '';
       this.currentCandidate = '';
-      this._gazeData = null;
-      this._gazeRendered = false;
+      gazeData = null;
+      gazeLoad = null;
+      gazeRendered = false;
 
-      if (this._modalVideoPlayer) {
-        this._modalVideoPlayer.destroy();
-        this._modalVideoPlayer = null;
+      this.destroyModalPlayer();
+    },
+
+    destroyModalPlayer() {
+      if (modalPlayer) {
+        modalPlayer.destroy();
+        modalPlayer = null;
       }
     },
 
     initModalVideoPlayer(examSubmission) {
-      if (this._modalVideoPlayer) {
-        this._modalVideoPlayer.destroy();
-        this._modalVideoPlayer = null;
-      }
-      if (typeof VideoPlayer === 'undefined') return;
+      this.destroyModalPlayer();
+      this.modalPlayerIndex = '0/0';
+      if (typeof VideoPlayer === 'undefined' || !this.$refs.modalVideo) return;
 
-      this._modalVideoPlayer = new VideoPlayer({
-        videoEl: '#archive-player-video',
-        prevBtn: '#archive-player-prev',
-        nextBtn: '#archive-player-next',
-        playPauseBtn: '#archive-player-play',
-        skipBackBtn: '#archive-player-skip-back',
-        skipForwardBtn: '#archive-player-skip-fwd',
-        goLiveBtn: null,
-        indexField: '#archive-player-index',
+      var self = this;
+      modalPlayer = new VideoPlayer({
+        videoEl: this.$refs.modalVideo,
+        onChange: function (shown, total) { self.modalPlayerIndex = shown + '/' + total; },
       });
 
-      var chunks = this.videoStore[examSubmission] || [];
+      var chunks = videoStore[examSubmission] || [];
       if (chunks.length > 0) {
-        this._modalVideoPlayer.loadChunks(chunks);
-        this._modalVideoPlayer.playAt(0);
+        modalPlayer.loadChunks(chunks);
+        modalPlayer.playAt(0);
       }
     },
 
+    // The modal player's buttons and its <video>'s ended event:
+    // modalPlayerDo('next'), modalPlayerDo('seekRelative', -10), ...
+    modalPlayerDo(action, arg) {
+      if (modalPlayer) modalPlayer[action](arg);
+    },
+
     async loadModalScreenshots(examSubmission) {
-      var gallery = document.getElementById('archive-screenshot-gallery');
-      var viewer = document.getElementById('archive-screenshot-viewer');
-      var emptyMsg = document.getElementById('archive-screenshot-empty');
-      if (!gallery) return;
-
-      gallery.innerHTML = '';
-      if (viewer) viewer.classList.add('hidden');
-      if (emptyMsg) emptyMsg.classList.remove('hidden');
-
       try {
         var data = await this.apiCall({
           method: 'submission.get_screenshot_list',
           args: { exam_submission: examSubmission },
         });
-        var screenshots = (data.message && data.message.screenshots) || [];
-        if (screenshots.length === 0) return;
-
-        if (emptyMsg) emptyMsg.classList.add('hidden');
-
-        var self = this;
-        screenshots.forEach(function (ss, idx) {
-          var thumb = document.createElement('img');
-          thumb.src = ss.url;
-          thumb.style.cssText = 'height:80px;border-radius:4px;cursor:pointer;border:2px solid transparent;flex-shrink:0;';
-          thumb.dataset.index = idx;
-          thumb.onclick = function () { self._showModalScreenshot(screenshots, idx); };
-          gallery.appendChild(thumb);
-        });
-
-        this._showModalScreenshot(screenshots, 0);
+        // The modal has moved on to someone else, or was closed.
+        if (this.currentSubmission !== examSubmission) return;
+        this.screenshots = (data.message && data.message.screenshots) || [];
+        this.screenshotIndex = 0;
       } catch (error) {
         console.error('Failed to load screenshots:', error);
       }
     },
 
-    _showModalScreenshot(list, idx) {
-      var img = document.getElementById('archive-screenshot-full');
-      var viewer = document.getElementById('archive-screenshot-viewer');
-      var indexEl = document.getElementById('archive-ss-index');
-      var captionEl = document.getElementById('archive-ss-caption');
-      var gallery = document.getElementById('archive-screenshot-gallery');
-
-      if (!img || !viewer) return;
-      viewer.classList.remove('hidden');
-      img.src = list[idx].url;
-      if (indexEl) indexEl.textContent = (idx + 1) + '/' + list.length;
-
-      if (captionEl) {
-        var m = String(list[idx].filename).match(/^(\d+)/);
-        if (m) {
-          var d = new Date(Number(m[1]));
-          captionEl.textContent = d.toLocaleString();
-        } else {
-          captionEl.textContent = list[idx].filename;
-        }
-      }
-
-      if (gallery) {
-        gallery.querySelectorAll('img').forEach(function (t, i) {
-          t.style.borderColor = i === idx ? '#0d6efd' : 'transparent';
-        });
-      }
-
-      var self = this;
-      var prevBtn = document.getElementById('archive-ss-prev');
-      var nextBtn = document.getElementById('archive-ss-next');
-      if (prevBtn) prevBtn.onclick = function () { if (idx > 0) self._showModalScreenshot(list, idx - 1); };
-      if (nextBtn) nextBtn.onclick = function () { if (idx < list.length - 1) self._showModalScreenshot(list, idx + 1); };
+    showScreenshot(idx) {
+      if (idx >= 0 && idx < this.screenshots.length) this.screenshotIndex = idx;
     },
 
     async loadChatMessages(examSubmission) {
@@ -336,124 +317,98 @@ function proctorArchiveApp() {
           method: "submission.exam_messages",
           args: { exam_submission: examSubmission }
         });
+        // The modal has moved on to someone else, or was closed.
+        if (this.currentSubmission !== examSubmission) return;
 
         if (data.message && data.message.messages) {
-          var messages = data.message.messages;
           var self = this;
-          messages.forEach(function (chatmsg) {
-            if (!self.existingMessages[examSubmission]) {
-              self.existingMessages[examSubmission] = [];
-            }
-            if (!self.existingMessages[examSubmission].includes(chatmsg.creation)) {
-              var convertedTime = self.timeAgo(chatmsg.creation);
-              self.appendMessage(convertedTime, chatmsg.message, chatmsg.from);
-              self.existingMessages[examSubmission].push(chatmsg.creation);
-            }
+          data.message.messages.forEach(function (chatmsg) {
+            if (self.chatMessages.some(function (m) { return m.creation === chatmsg.creation; })) return;
+            self.chatMessages.push({
+              creation: chatmsg.creation,
+              time: timeAgo(chatmsg.creation),
+              text: chatmsg.message,
+              from: chatmsg.from,
+            });
           });
+          this.$nextTick(function () { self.scrollChat(); });
         }
       } catch (error) {
         console.error('Failed to load chat messages:', error);
       }
     },
 
+    // Keep the newest message in view.
+    scrollChat() {
+      var list = this.$refs.chatMessages;
+      if (list) list.scrollTop = list.scrollHeight;
+    },
+
+    resetGaze() {
+      gazeData = null;
+      gazeLoad = null;
+      gazeRendered = false;
+      this.gaze = null;
+      this.gazeEmpty = false;
+      if (typeof GazeCharts !== 'undefined') {
+        GazeCharts.clear(this.$refs.gazeTimeline);
+        GazeCharts.clear(this.$refs.gazePie);
+      }
+    },
+
     async loadGazeData(examSubmission) {
+      var loaded = null;
       try {
         var data = await this.apiCall({
           method: "proctor.get_submission_gaze_data",
           args: { exam_submission: examSubmission }
         });
-        this._gazeData = data.message || null;
+        loaded = data.message || null;
       } catch (error) {
         console.error('Failed to load gaze data:', error);
-        this._gazeData = null;
       }
+      if (this.currentSubmission === examSubmission) gazeData = loaded;
     },
 
-    renderGazeCharts() {
-      if (this._gazeRendered) return;
+    // The Gaze Metrics tab. The charts are drawn the first time it is opened
+    // for a candidate: the canvas takes its width from the visible pane.
+    async showGazeTab() {
+      this.modalTab = 'gaze';
+      if (gazeRendered) return;
 
-      var self = this;
-      setTimeout(function () {
-        if (!self._gazeData || !self._gazeData.retina_location_log) {
-          var emptyEl = document.getElementById('archive-gaze-empty');
-          var wrapEl = document.getElementById('archive-gaze-wrap');
-          if (emptyEl) emptyEl.classList.remove('hidden');
-          var canvas = document.getElementById('archive-gaze-timeline');
-          if (canvas) canvas.style.display = 'none';
-          return;
-        }
+      var examSubmission = this.currentSubmission;
+      await gazeLoad;
+      // Let Alpine show the pane before it is measured.
+      await this.$nextTick();
+      if (gazeRendered || this.currentSubmission !== examSubmission || this.modalTab !== 'gaze') return;
 
-        var canvas = document.getElementById('archive-gaze-timeline');
-        if (canvas) {
-          var wrap = canvas.closest('.tab-pane');
-          var w = wrap ? wrap.clientWidth : 600;
-          canvas.width = Math.max(400, w - 30);
-          canvas.height = 420;
-          canvas.style.display = 'block';
-        }
+      if (!gazeData || !gazeData.retina_location_log) {
+        this.gazeEmpty = true;
+        return;
+      }
+      this.gazeEmpty = false;
+      await this.$nextTick();
 
-        var emptyEl = document.getElementById('archive-gaze-empty');
-        if (emptyEl) emptyEl.classList.add('hidden');
-
-        if (typeof GazeCharts !== 'undefined') {
-          GazeCharts.renderAll({
-            retinaLog: self._gazeData.retina_location_log,
-            timelineCanvas: 'archive-gaze-timeline',
-            captionEl: 'archive-gaze-caption',
-            pieCanvas: 'archive-gaze-pie',
-            breakdownEl: 'archive-gaze-breakdown',
-            scoreEl: 'archive-gaze-score',
-            faceCountChanges: self._gazeData.face_count_changes || 0,
-            examStartedTime: self._gazeData.exam_started_time,
-            examSubmittedTime: self._gazeData.exam_submitted_time,
-          });
-        }
-
-        self._gazeRendered = true;
-      }, 150);
-    },
-
-    appendMessage(convertedTime, text, sender) {
-      var chatMessages = document.getElementById('archive-chat-messages');
-      if (!chatMessages) return;
-
-      var messageElement = document.createElement('div');
-      messageElement.className = 'd-flex flex-column mb-2';
-
-      var timestampElement = document.createElement('div');
-      timestampElement.className = sender === 'Candidate' ? 'chat-timestamp' : 'chat-timestamp-right';
-      timestampElement.textContent = convertedTime;
-
-      var contentElement = document.createElement('div');
-      contentElement.className = 'chat-bubble ' + (sender === 'Candidate' ? 'chat-left' : 'chat-right');
-      contentElement.textContent = text;
-
-      messageElement.appendChild(timestampElement);
-      messageElement.appendChild(contentElement);
-      chatMessages.appendChild(messageElement);
-
-      setTimeout(function () {
-        chatMessages.scrollTop = chatMessages.scrollHeight;
-      }, 100);
-    },
-
-    timeAgo(timestamp) {
-      if (typeof window.timeAgo === 'function' && window.timeAgo !== this.timeAgo) {
-        return window.timeAgo(timestamp);
+      var canvas = this.$refs.gazeTimeline;
+      if (canvas) {
+        var pane = this.$refs.gazePane;
+        var w = pane ? pane.clientWidth : 600;
+        canvas.width = Math.max(400, w - 30);
+        canvas.height = 420;
       }
 
-      var currentTime = new Date();
-      var providedTime = new Date(timestamp);
-      var timeDifference = currentTime - providedTime;
-      var minutesDifference = Math.floor(timeDifference / (1000 * 60));
+      if (typeof GazeCharts !== 'undefined') {
+        this.gaze = GazeCharts.renderAll({
+          retinaLog: gazeData.retina_location_log,
+          timelineCanvas: canvas,
+          pieCanvas: this.$refs.gazePie,
+          faceCountChanges: gazeData.face_count_changes || 0,
+          examStartedTime: gazeData.exam_started_time,
+          examSubmittedTime: gazeData.exam_submitted_time,
+        });
+      }
 
-      if (minutesDifference < 1) return 'Just now';
-      if (minutesDifference === 1) return '1 minute ago';
-      if (minutesDifference < 60) return minutesDifference + ' minutes ago';
-      if (minutesDifference < 120) return '1 hour ago';
-      if (minutesDifference < 1440) return Math.floor(minutesDifference / 60) + ' hours ago';
-      if (minutesDifference < 2880) return '1 day ago';
-      return Math.floor(minutesDifference / 1440) + ' days ago';
+      gazeRendered = true;
     },
   };
 }

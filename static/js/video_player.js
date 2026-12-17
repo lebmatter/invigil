@@ -1,32 +1,22 @@
 /**
- * Framework-agnostic chunked-video player used by the proctor dashboard and
- * the Exam Submission desk doctype view. Operates on a single `<video>`
- * element plus an optional set of control buttons and an index display.
+ * Chunked-video player used by the proctor dashboard and the proctor archive.
+ * It drives one `<video>` element through a list of chunk URLs and knows
+ * nothing else about the page: the Alpine component that owns it passes the
+ * element (an x-ref or `$el`), calls these methods from `@click` / `@ended`
+ * handlers in the template, and keeps what it wants to display (the "3/12"
+ * counter) in its own state through `onChange`.
  *
  * Usage:
  *   const player = new VideoPlayer({
- *       videoEl: '#my-video',
- *       prevBtn: '#prev', nextBtn: '#next',
- *       playPauseBtn: '#play-pause',
- *       indexField: '#index-field',
+ *       videoEl: this.$refs.video,
+ *       onChange: (shown, total) => { this.index = shown + '/' + total; },
  *   });
  *   player.loadChunks([url1, url2, ...]);  // sorted oldest-first
  *
- * Any control option may be omitted; the corresponding button simply has no
- * wired behaviour. `videoEl` is the only required option.
+ * The template is expected to forward the element's `ended` event to
+ * `player.next()` so playback rolls on to the following chunk.
  */
 (function (root) {
-    function resolve(el) {
-        if (!el) return null;
-        if (typeof el === 'string') return document.querySelector(el);
-        return el;
-    }
-
-    function attach(el, handler) {
-        if (!el || !handler) return;
-        el.addEventListener('click', handler);
-    }
-
     function handlePlayError(error) {
         if (error && error.name === 'AbortError') {
             console.log('Video play aborted (normal when switching chunks quickly)');
@@ -38,33 +28,18 @@
     }
 
     function VideoPlayer(opts) {
-        this.videoEl = resolve(opts.videoEl);
+        this.videoEl = opts && opts.videoEl;
         if (!this.videoEl) {
             throw new Error('VideoPlayer: videoEl is required');
         }
-        this.prevBtn = resolve(opts.prevBtn);
-        this.nextBtn = resolve(opts.nextBtn);
-        this.playPauseBtn = resolve(opts.playPauseBtn);
-        this.skipBackBtn = resolve(opts.skipBackBtn);
-        this.skipForwardBtn = resolve(opts.skipForwardBtn);
-        this.goLiveBtn = resolve(opts.goLiveBtn);
-        this.indexField = resolve(opts.indexField);
+        // onChange(shown, total): shown is the 1-based chunk number, 0 when
+        // there are no chunks.
         this.onChange = opts.onChange || null;
 
         this.chunks = [];
         this.currentIndex = 0;
 
-        this._onEnded = () => this.next();
-        this.videoEl.addEventListener('ended', this._onEnded);
-
-        attach(this.prevBtn, () => this.prev());
-        attach(this.nextBtn, () => this.next());
-        attach(this.playPauseBtn, () => this.togglePlay());
-        attach(this.skipBackBtn, () => this.seekRelative(-10));
-        attach(this.skipForwardBtn, () => this.seekRelative(10));
-        attach(this.goLiveBtn, () => this.goLive());
-
-        this._updateIndexField();
+        this._notify();
     }
 
     // Update the chunk list without changing playback. Clamps currentIndex so
@@ -78,7 +53,7 @@
         } else if (this.currentIndex >= this.chunks.length) {
             this.currentIndex = this.chunks.length - 1;
         }
-        this._updateIndexField();
+        this._notify();
     };
 
     // Convenience: set the chunk list and start playback from the first chunk.
@@ -99,20 +74,24 @@
             this.videoEl.load();
         }
         this.videoEl.play().catch(handlePlayError);
-        this._updateIndexField();
-        if (this.onChange) this.onChange(index, this.chunks.length);
+        this._notify();
     };
 
+    // next() and prev() report whether there was another chunk to move to.
     VideoPlayer.prototype.next = function () {
         if (this.currentIndex + 1 < this.chunks.length) {
             this.playAt(this.currentIndex + 1);
+            return true;
         }
+        return false;
     };
 
     VideoPlayer.prototype.prev = function () {
         if (this.currentIndex > 0) {
             this.playAt(this.currentIndex - 1);
+            return true;
         }
+        return false;
     };
 
     VideoPlayer.prototype.togglePlay = function () {
@@ -122,6 +101,15 @@
         } else {
             this.videoEl.pause();
         }
+    };
+
+    VideoPlayer.prototype.pause = function () {
+        this.videoEl.pause();
+    };
+
+    // Nothing is playing: never started, paused, or ran out of chunks.
+    VideoPlayer.prototype.isIdle = function () {
+        return this.videoEl.paused || this.videoEl.ended || !this.videoEl.src;
     };
 
     VideoPlayer.prototype.seekRelative = function (seconds) {
@@ -138,20 +126,14 @@
         }
     };
 
-    VideoPlayer.prototype._updateIndexField = function () {
-        if (!this.indexField) return;
+    VideoPlayer.prototype._notify = function () {
+        if (!this.onChange) return;
         const total = this.chunks.length;
-        const shown = total === 0 ? 0 : (this.currentIndex + 1);
-        const text = `${shown}/${total}`;
-        if ('value' in this.indexField) {
-            this.indexField.value = text;
-        } else {
-            this.indexField.textContent = text;
-        }
+        this.onChange(total === 0 ? 0 : this.currentIndex + 1, total);
     };
 
     VideoPlayer.prototype.destroy = function () {
-        this.videoEl.removeEventListener('ended', this._onEnded);
+        this.onChange = null;
         this.videoEl.pause();
         this.videoEl.removeAttribute('src');
         this.videoEl.load();

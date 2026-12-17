@@ -6,7 +6,7 @@
 
 {{ define "content" }}
 {{ $a := .Data }}
-<div x-data="window.proctorArchiveApp()" x-init="init()">
+<div x-data="window.proctorArchiveApp()">
   <div class="proctor-page {{ if $a.Submissions }}container-fluid{{ else }}container{{ end }}" :style="fullWidth ? '' : 'max-width:1400px'">
 
     <!-- Page Header -->
@@ -29,8 +29,7 @@
           @click="fullWidth = !fullWidth"
           :title="fullWidth ? 'Switch to normal view' : 'Switch to full width'"
         >
-          <i x-show="!fullWidth" data-feather="maximize-2" style="width:14px;height:14px;"></i>
-          <i x-show="fullWidth" data-feather="minimize-2" style="width:14px;height:14px;"></i>
+          <i x-feather="fullWidth ? 'minimize-2' : 'maximize-2'" style="width:14px;height:14px;"></i>
         </button>
       </div>
     </div>
@@ -48,6 +47,8 @@
               <div
                 class="message-card"
                 :data-submission="msg.exam_submission"
+                @mouseenter="hoveredSubmission = msg.exam_submission"
+                @mouseleave="hoveredSubmission = ''"
                 @click="openModal({name: msg.exam_submission, candidate_name: msg.candidate_name, enable_video_proctoring: msg.enable_video_proctoring, enable_chat: msg.enable_chat, status: msg.status, attention_score: getSubmissionScore(msg.exam_submission)})"
                 style="cursor:pointer"
               >
@@ -60,7 +61,7 @@
                         x-show="msg.warning_message_count > 0"
                         :title="msg.warning_message_count + ' warning(s)'"
                       >
-                        <i data-feather="alert-triangle" style="width:10px;height:10px;"></i>
+                        <i x-feather="'alert-triangle'" style="width:10px;height:10px;"></i>
                         <span x-text="msg.warning_message_count"></span>
                       </span>
                       <span
@@ -83,7 +84,7 @@
         <div class="row">
           <template x-for="submission in paginatedSubmissions" :key="submission.name">
             <div class="col-lg-3 col-md-4 col-sm-6 mb-3">
-              <div class="video-card">
+              <div class="video-card" :class="{ highlighted: hoveredSubmission === submission.name }">
                 <div class="video-card-header">
                   <span class="candidate-name" x-text="submission.candidate_name"></span>
                   <span
@@ -91,7 +92,7 @@
                     x-show="submission.warning_message_count > 0"
                     :title="submission.warning_message_count + ' warning(s)'"
                   >
-                    <i data-feather="alert-triangle" style="width:10px;height:10px;"></i>
+                    <i x-feather="'alert-triangle'" style="width:10px;height:10px;"></i>
                     <span x-text="submission.warning_message_count"></span>
                   </span>
                   <span
@@ -105,7 +106,7 @@
                   <!-- Video proctoring disabled overlay -->
                   <div x-show="!submission.enable_video_proctoring" class="video-disabled-overlay">
                     <div class="text-center">
-                      <i data-feather="video-off" style="width:24px;height:24px;"></i>
+                      <i x-feather="'video-off'" style="width:24px;height:24px;"></i>
                       <div style="font-size:0.75rem;margin-top:0.4rem">Video proctoring disabled</div>
                     </div>
                   </div>
@@ -120,6 +121,8 @@
                       :id="submission.name"
                       :data-videoid="submission.name"
                       preload="metadata"
+                      x-init="registerVideo(submission.name, $el)"
+                      @ended="videoEnded(submission.name)"
                     >
                       <p>Your browser doesn't support HTML5 video.</p>
                     </video>
@@ -134,7 +137,7 @@
                     @click="togglePlay(submission.name)"
                     :disabled="!submission.enable_video_proctoring"
                   >
-                    <i data-feather="play" style="width:12px;height:12px;"></i>
+                    <i x-feather="'play'" style="width:12px;height:12px;"></i>
                   </button>
                   <button
                     class="controls__button"
@@ -143,7 +146,7 @@
                     @click="playPreviousVideo(submission.name)"
                     :disabled="!submission.enable_video_proctoring"
                   >
-                    <i data-feather="rewind" style="width:12px;height:12px;"></i>
+                    <i x-feather="'rewind'" style="width:12px;height:12px;"></i>
                   </button>
                   <button
                     class="controls__button"
@@ -152,14 +155,14 @@
                     @click="playNextVideo(submission.name)"
                     :disabled="!submission.enable_video_proctoring"
                   >
-                    <i data-feather="fast-forward" style="width:12px;height:12px;"></i>
+                    <i x-feather="'fast-forward'" style="width:12px;height:12px;"></i>
                   </button>
                   <button
                     class="controls__button chat-btn"
                     title="View Details"
                     @click="openModal(submission)"
                   >
-                    <i data-feather="eye" style="width:12px;height:12px;"></i>
+                    <i x-feather="'eye'" style="width:12px;height:12px;"></i>
                   </button>
                 </div>
               </div>
@@ -219,6 +222,9 @@
     tabindex="-1"
     aria-labelledby="archiveModalLabel"
     aria-hidden="true"
+    x-ref="archiveModal"
+    @shown-bs-modal.dot="scrollChat()"
+    @hidden-bs-modal.dot="modalClosed()"
   >
     <div class="modal-dialog modal-xl">
       <div class="modal-content">
@@ -254,59 +260,70 @@
             <div class="col-md-5">
               <ul class="nav nav-tabs modal-media-tabs mb-3">
                 <li class="nav-item">
-                  <a class="nav-link active" data-bs-toggle="tab" href="#archive-tab-video">
+                  <a class="nav-link" :class="{ active: modalTab === 'video' }" href="#archive-tab-video" @click.prevent="modalTab = 'video'">
                     <i data-feather="video" style="width:14px;height:14px;"></i> Video
                   </a>
                 </li>
                 <li class="nav-item">
-                  <a class="nav-link" data-bs-toggle="tab" href="#archive-tab-screenshots">
+                  <a class="nav-link" :class="{ active: modalTab === 'screenshots' }" href="#archive-tab-screenshots" @click.prevent="modalTab = 'screenshots'">
                     <i data-feather="image" style="width:14px;height:14px;"></i> Screenshots
                   </a>
                 </li>
                 <li class="nav-item">
-                  <a class="nav-link" data-bs-toggle="tab" href="#archive-tab-gaze" @click="renderGazeCharts()">
+                  <a class="nav-link" :class="{ active: modalTab === 'gaze' }" href="#archive-tab-gaze" @click.prevent="showGazeTab()">
                     <i data-feather="activity" style="width:14px;height:14px;"></i> Gaze Metrics
                   </a>
                 </li>
               </ul>
               <div class="tab-content">
                 <!-- Video Tab -->
-                <div class="tab-pane fade show active" id="archive-tab-video">
+                <div class="tab-pane fade" :class="{ 'show active': modalTab === 'video' }" id="archive-tab-video">
                   <div id="archive-player-wrap">
-                    <video id="archive-player-video" style="width:100%;border-radius:4px;background:#000" preload="metadata"></video>
+                    <video id="archive-player-video" x-ref="modalVideo" @ended="modalPlayerDo('next')" style="width:100%;border-radius:4px;background:#000" preload="metadata"></video>
                     <div class="d-flex align-items-center justify-content-center mt-2" style="gap:6px">
-                      <button class="btn btn-sm btn-light" id="archive-player-skip-back" title="Skip back 10s"><i data-feather="skip-back" style="width:14px;height:14px;"></i></button>
-                      <button class="btn btn-sm btn-light" id="archive-player-prev" title="Previous chunk"><i data-feather="rewind" style="width:14px;height:14px;"></i></button>
-                      <button class="btn btn-sm btn-light" id="archive-player-play" title="Play / Pause"><i data-feather="play" style="width:14px;height:14px;"></i></button>
-                      <button class="btn btn-sm btn-light" id="archive-player-next" title="Next chunk"><i data-feather="fast-forward" style="width:14px;height:14px;"></i></button>
-                      <button class="btn btn-sm btn-light" id="archive-player-skip-fwd" title="Skip forward 10s"><i data-feather="skip-forward" style="width:14px;height:14px;"></i></button>
-                      <span id="archive-player-index" class="text-muted" style="min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:0.78rem">0/0</span>
+                      <button class="btn btn-sm btn-light" id="archive-player-skip-back" @click="modalPlayerDo('seekRelative', -10)" title="Skip back 10s"><i data-feather="skip-back" style="width:14px;height:14px;"></i></button>
+                      <button class="btn btn-sm btn-light" id="archive-player-prev" @click="modalPlayerDo('prev')" title="Previous chunk"><i data-feather="rewind" style="width:14px;height:14px;"></i></button>
+                      <button class="btn btn-sm btn-light" id="archive-player-play" @click="modalPlayerDo('togglePlay')" title="Play / Pause"><i data-feather="play" style="width:14px;height:14px;"></i></button>
+                      <button class="btn btn-sm btn-light" id="archive-player-next" @click="modalPlayerDo('next')" title="Next chunk"><i data-feather="fast-forward" style="width:14px;height:14px;"></i></button>
+                      <button class="btn btn-sm btn-light" id="archive-player-skip-fwd" @click="modalPlayerDo('seekRelative', 10)" title="Skip forward 10s"><i data-feather="skip-forward" style="width:14px;height:14px;"></i></button>
+                      <span id="archive-player-index" class="text-muted" style="min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:0.78rem" x-text="modalPlayerIndex">0/0</span>
                     </div>
                   </div>
                 </div>
                 <!-- Screenshots Tab -->
-                <div class="tab-pane fade" id="archive-tab-screenshots">
+                <div class="tab-pane fade" :class="{ 'show active': modalTab === 'screenshots' }" id="archive-tab-screenshots">
                   <div id="archive-screenshot-wrap">
-                    <div id="archive-screenshot-gallery" style="display:flex;gap:8px;overflow-x:auto;padding:8px 0"></div>
-                    <div id="archive-screenshot-viewer" class="hidden" style="margin-top:8px;text-align:center">
-                      <img id="archive-screenshot-full" style="max-width:100%;border-radius:4px;border:1px solid rgba(0,0,0,0.08)" />
-                      <div class="d-flex align-items-center justify-content-center mt-2" style="gap:8px">
-                        <button class="btn btn-sm btn-light" id="archive-ss-prev"><i data-feather="chevron-left" style="width:14px;height:14px;"></i></button>
-                        <span id="archive-ss-index" class="text-muted" style="min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:0.78rem">0/0</span>
-                        <button class="btn btn-sm btn-light" id="archive-ss-next"><i data-feather="chevron-right" style="width:14px;height:14px;"></i></button>
-                      </div>
-                      <div id="archive-ss-caption" class="text-muted" style="font-size:0.68rem;margin-top:4px"></div>
+                    <div id="archive-screenshot-gallery" style="display:flex;gap:8px;overflow-x:auto;padding:8px 0">
+                      <template x-for="(ss, idx) in screenshots" :key="idx">
+                        <img
+                          :src="ss.url"
+                          :data-index="idx"
+                          @click="showScreenshot(idx)"
+                          :style="`height:80px;border-radius:4px;cursor:pointer;border:2px solid ${idx === screenshotIndex ? '#0d6efd' : 'transparent'};flex-shrink:0;`"
+                        />
+                      </template>
                     </div>
-                    <div id="archive-screenshot-empty" class="text-center text-muted py-4" style="font-size:0.85rem">
+                    <div id="archive-screenshot-viewer" x-show="screenshots.length > 0" style="margin-top:8px;text-align:center">
+                      <img id="archive-screenshot-full" :src="currentScreenshot && currentScreenshot.url" style="max-width:100%;border-radius:4px;border:1px solid rgba(0,0,0,0.08)" />
+                      <div class="d-flex align-items-center justify-content-center mt-2" style="gap:8px">
+                        <button class="btn btn-sm btn-light" id="archive-ss-prev" @click="showScreenshot(screenshotIndex - 1)"><i data-feather="chevron-left" style="width:14px;height:14px;"></i></button>
+                        <span id="archive-ss-index" class="text-muted" style="min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:0.78rem" x-text="(screenshots.length ? screenshotIndex + 1 : 0) + '/' + screenshots.length">0/0</span>
+                        <button class="btn btn-sm btn-light" id="archive-ss-next" @click="showScreenshot(screenshotIndex + 1)"><i data-feather="chevron-right" style="width:14px;height:14px;"></i></button>
+                      </div>
+                      <div id="archive-ss-caption" class="text-muted" style="font-size:0.68rem;margin-top:4px" x-text="screenshotCaption"></div>
+                    </div>
+                    <div id="archive-screenshot-empty" class="text-center text-muted py-4" x-show="screenshots.length === 0" style="font-size:0.85rem">
                       <i data-feather="image" style="width:24px;height:24px;color:#adb5bd;display:block;margin:0 auto 0.5rem"></i>
                       No screenshots available
                     </div>
                   </div>
                 </div>
                 <!-- Gaze Metrics Tab -->
-                <div class="tab-pane fade" id="archive-tab-gaze">
+                <div class="tab-pane fade" :class="{ 'show active': modalTab === 'gaze' }" id="archive-tab-gaze" x-ref="gazePane">
                   <div id="archive-gaze-wrap">
-                    <canvas id="archive-gaze-timeline" width="600" height="420" style="border:1px solid #ddd;border-radius:4px;max-width:100%;display:block;"></canvas>
+                    <div x-show="!gazeEmpty">
+                      <canvas id="archive-gaze-timeline" x-ref="gazeTimeline" width="600" height="420" style="border:1px solid #ddd;border-radius:4px;max-width:100%;display:block;"></canvas>
+                    </div>
                     <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:20px;font-size:12px;">
                       <div style="display:flex;align-items:center;gap:5px;">
                         <div style="width:12px;height:12px;border-radius:2px;background-color:#27ae60;"></div>
@@ -325,15 +342,44 @@
                         <span>No Face</span>
                       </div>
                     </div>
-                    <div id="archive-gaze-caption" class="text-muted" style="margin-top:6px;font-size:11px;"></div>
+                    <div id="archive-gaze-caption" class="text-muted" style="margin-top:6px;font-size:11px;" x-text="gaze ? gaze.caption : ''"></div>
                     <div style="margin-top:20px;display:flex;align-items:center;gap:30px;flex-wrap:wrap;">
-                      <canvas id="archive-gaze-pie" width="240" height="240" style="flex:0 0 auto;"></canvas>
+                      <canvas id="archive-gaze-pie" x-ref="gazePie" width="240" height="240" style="flex:0 0 auto;"></canvas>
                       <div style="flex:1 1 auto;min-width:220px;">
-                        <div id="archive-gaze-score"></div>
-                        <div id="archive-gaze-breakdown" style="font-size:13px;line-height:1.8;"></div>
+                        <div id="archive-gaze-score">
+                          <template x-if="gaze && gaze.attention">
+                            <div>
+                              <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px;">
+                                <span :style="`font-size:2rem;font-weight:700;color:${gaze.attention.color};line-height:1;font-variant-numeric:tabular-nums;`" x-text="gaze.attention.score"></span>
+                                <span :style="`font-size:0.85rem;font-weight:600;color:${gaze.attention.color};`" x-text="gaze.attention.label"></span>
+                                <span style="font-size:0.75rem;color:#666;">Attention Score</span>
+                              </div>
+                              <div style="font-size:0.75rem;color:#666;margin-bottom:8px;display:flex;gap:16px;flex-wrap:wrap;">
+                                <span x-text="'Away: ' + gaze.attention.awayPct + '%'"></span>
+                                <span x-text="'Distracted: ' + gaze.attention.distractedPct + '%'"></span>
+                                <span x-text="'Face changes/hr: ' + gaze.attention.changesPerHr"></span>
+                              </div>
+                            </div>
+                          </template>
+                        </div>
+                        <div id="archive-gaze-breakdown" style="font-size:13px;line-height:1.8;">
+                          <template x-if="gaze && gaze.rows.length > 0">
+                            <div>
+                              <div style="font-weight:600;margin-bottom:6px;" x-text="'Time by state (total ' + gaze.total + ')'"></div>
+                              <template x-for="row in gaze.rows" :key="row.key">
+                                <div style="display:flex;align-items:center;gap:8px;">
+                                  <span :style="`display:inline-block;width:12px;height:12px;border-radius:2px;background:${row.color};`"></span>
+                                  <span style="flex:0 0 130px;" x-text="row.label"></span>
+                                  <span style="flex:0 0 80px;font-variant-numeric:tabular-nums;" x-text="row.duration"></span>
+                                  <span style="color:#666;font-variant-numeric:tabular-nums;" x-text="row.percent + '%'"></span>
+                                </div>
+                              </template>
+                            </div>
+                          </template>
+                        </div>
                       </div>
                     </div>
-                    <div id="archive-gaze-empty" class="text-center text-muted py-4 hidden" style="font-size:0.85rem">
+                    <div id="archive-gaze-empty" class="text-center text-muted py-4" x-show="gazeEmpty" style="font-size:0.85rem">
                       <i data-feather="activity" style="width:24px;height:24px;color:#adb5bd;display:block;margin:0 auto 0.5rem"></i>
                       No gaze data available
                     </div>
@@ -349,7 +395,15 @@
                   <h6><i data-feather="message-square" style="width:14px;height:14px;"></i> Chat History</h6>
                 </div>
                 <div class="chat-container">
-                  <div id="archive-chat-messages" class="d-flex flex-column"></div>
+                  <!-- Message text is typed by a candidate or a proctor: x-text only. -->
+                  <div id="archive-chat-messages" class="d-flex flex-column" x-ref="chatMessages">
+                    <template x-for="m in chatMessages" :key="m.creation">
+                      <div class="d-flex flex-column mb-2">
+                        <div :class="m.from === 'Candidate' ? 'chat-timestamp' : 'chat-timestamp-right'" x-text="m.time"></div>
+                        <div class="chat-bubble" :class="m.from === 'Candidate' ? 'chat-left' : 'chat-right'" x-text="m.text"></div>
+                      </div>
+                    </template>
+                  </div>
                 </div>
               </div>
             </div>
@@ -378,31 +432,4 @@
 
 <script type="text/javascript" src="/static/js/video_player.js"></script>
 <script type="text/javascript" src="/static/js/proctor_archive_utils.js"></script>
-
-<script>
-  document.addEventListener("DOMContentLoaded", function () {
-    document.addEventListener("mouseenter", function (e) {
-      var card = e.target.closest(".message-card[data-submission]");
-      if (!card) return;
-      var id = card.getAttribute("data-submission");
-      var vc = document.querySelector('[data-videoid="' + id + '"]');
-      if (vc) {
-        var vCard = vc.closest(".video-card");
-        if (vCard) vCard.classList.add("highlighted");
-      }
-    }, true);
-
-    document.addEventListener("mouseleave", function (e) {
-      var card = e.target.closest(".message-card[data-submission]");
-      if (!card) return;
-      var id = card.getAttribute("data-submission");
-      var vc = document.querySelector('[data-videoid="' + id + '"]');
-      if (vc) {
-        var vCard = vc.closest(".video-card");
-        if (vCard) vCard.classList.remove("highlighted");
-      }
-    }, true);
-  });
-</script>
-
 {{ end }}

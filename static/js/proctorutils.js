@@ -1,12 +1,24 @@
 /**
- * ExamPro Proctor Dashboard - Alpine.js App
- * Modern reactive proctor dashboard with Alpine.js and enhanced API calls
+ * Proctor dashboard: the Alpine component behind templates/pages/proctor.html.
+ *
+ * Everything the page shows is state on this component and the template binds
+ * to it. What is left as plain JS, because it is not Alpine's job: driving the
+ * <video> elements (VideoPlayer, handed elements by x-init / x-ref), drawing
+ * the gaze charts on <canvas> (GazeCharts), timers, and scrolling the chat.
  */
-
-// Alpine.js Proctor App
 function proctorApp() {
+  // Kept out of the reactive state on purpose: nothing renders from these.
+  const videoEls = {};   // submission -> its card's <video>, registered by x-init
+  const players = {};    // submission -> VideoPlayer on that element
+  const videoStore = {}; // submission -> chunk URLs, oldest first
+  let modalPlayer = null;
+  let chatTimer = null;
+  let gazeData = null;
+  let gazeLoad = null;
+  let gazeRendered = false;
+
   return {
-    // Data properties
+    // Candidates
     submissions: window.proctorData?.submissions || [],
     latestMessages: window.proctorData?.latestMessages || [],
     pendingCandidates: window.proctorData?.pendingCandidates || [],
@@ -15,61 +27,53 @@ function proctorApp() {
     pendingCandidatesCount: window.proctorData?.pendingCandidates?.length || 0,
     terminatedCandidatesCount: window.proctorData?.terminatedCandidates?.length || 0,
     fullWidth: false,
-    
-    // Chat modal properties
+
+    // Video grid
+    offlineStatus: {},        // submission -> true (offline) / false (live)
+    hoveredSubmission: '',    // message card under the pointer; highlights its video card
+
+    // Chat modal
     showChatModal: false,
     currentChatSubmission: '',
     currentChatCandidate: '',
     currentChatAttentionScore: null,
     chatMessage: '',
-    chatUpdateInterval: null,
+    chatMessages: [],         // {creation, time, text, from}
+    modalTab: 'video',        // video | screenshots | gaze
+    modalPlayerIndex: '0/0',
+    screenshots: [],
+    screenshotIndex: 0,
+    gaze: null,               // GazeCharts.renderAll() result
+    gazeEmpty: false,
 
-    // Gaze metrics
-    _gazeData: null,
-    _gazeRendered: false,
-    
-    // Video properties
-    videoStore: {},
-    videoPlayers: {}, // VideoPlayer instance per submission
-    videoBlobStore: {},
-    existingMessages: {},
-    offlineStatus: {}, // Track offline status for each submission
-    
-    // Initialize the app
+    get currentScreenshot() {
+      return this.screenshots[this.screenshotIndex] || null;
+    },
+
+    get screenshotCaption() {
+      const ss = this.currentScreenshot;
+      if (!ss) return '';
+      const m = String(ss.filename).match(/^(\d+)/);
+      return m ? new Date(Number(m[1])).toLocaleString() : ss.filename;
+    },
+
+    // Alpine calls init() once when the component starts.
     async init() {
       console.log('Initializing Proctor Dashboard');
       console.log('Initial submissions:', this.submissions);
       console.log('Initial latestMessages:', this.latestMessages);
-      
+
       // Set the timestamp for when we started
       window.dashboardStartTime = new Date();
-      
-      // Set up Bootstrap modal event listeners
-      const modalElement = document.getElementById('chatModal');
-      if (modalElement) {
-        modalElement.addEventListener('hidden.bs.modal', () => {
-          this.showChatModal = false;
-          this.currentChatSubmission = '';
-          this.currentChatCandidate = '';
-          
-          // Clear the chat update interval
-          if (this.chatUpdateInterval) {
-            clearInterval(this.chatUpdateInterval);
-            this.chatUpdateInterval = null;
-          }
-        });
-      }
-      
-      // Initialize components
-      this.setupVideoEventListeners();
+
       this.startUpdateIntervals();
       this.setupRealtime();
-      
+
       // Initial data load
       await this.updateVideoList();
       await this.updateSidebarMessages();
     },
-    
+
     // API call wrapper using authApiCall
     async apiCall(options) {
       try {
@@ -85,7 +89,7 @@ function proctorApp() {
         throw error;
       }
     },
-    
+
     // Update video list from server (single batch call)
     async updateVideoList() {
       const names = this.submissions
@@ -95,23 +99,27 @@ function proctorApp() {
       if (names.length === 0) return;
 
       try {
-        const data = await this.apiCall({
-          method: "proctor.proctor_video_list_batch",
-          args: { exam_submissions: JSON.stringify(names) }
-        });
-
-        if (data.message && data.message.results) {
-          for (const [name, result] of Object.entries(data.message.results)) {
-            if (result.videos) {
-              this.processVideoData(name, result.videos);
-            }
-          }
-        }
+        await this.loadVideoBatch(names);
       } catch (error) {
         console.error('Failed to batch load videos:', error);
       }
     },
-    
+
+    async loadVideoBatch(names) {
+      const data = await this.apiCall({
+        method: "proctor.proctor_video_list_batch",
+        args: { exam_submissions: JSON.stringify(names) }
+      });
+
+      if (data.message && data.message.results) {
+        for (const [name, result] of Object.entries(data.message.results)) {
+          if (result.videos) {
+            this.processVideoData(name, result.videos);
+          }
+        }
+      }
+    },
+
     // Process video data
     processVideoData(examSubmission, videos) {
       try {
@@ -119,34 +127,35 @@ function proctorApp() {
           console.log('No videos data available for', examSubmission);
           return;
         }
-        
+
         // Convert API response to an array of objects
         let videoList = Object.entries(videos).map(([unixtimestamp, videourl]) => {
           return { unixtimestamp: parseInt(unixtimestamp, 10), videourl };
         });
-        
+
         // Sort them by timestamp
         videoList.sort((a, b) => a.unixtimestamp - b.unixtimestamp);
-        this.videoStore[examSubmission] = videoList.map((video) => video.videourl);
+        const chunks = videoList.map((video) => video.videourl);
+        videoStore[examSubmission] = chunks;
 
         // Push the chunk list into the per-submission VideoPlayer (does not
         // disturb current playback; just keeps the array in sync).
         const player = this.getPlayer(examSubmission);
         if (player) {
-          player.setChunks(this.videoStore[examSubmission]);
+          player.setChunks(chunks);
         }
 
-        if (this._modalVideoPlayer && this.currentChatSubmission === examSubmission) {
-          this._modalVideoPlayer.setChunks(this.videoStore[examSubmission]);
+        if (modalPlayer && this.currentChatSubmission === examSubmission) {
+          modalPlayer.setChunks(chunks);
         }
 
         console.log(`Processed ${videoList.length} videos for ${examSubmission}`);
-        
+
         // Check if candidate is offline based on latest video timestamp
         const currentTime = Math.floor(Date.now() / 1000); // Current Unix timestamp
         const wasOffline = this.offlineStatus[examSubmission] || false;
         let isOffline = false;
-        
+
         if (videoList.length > 0) {
           const latestVideoTimestamp = videoList[videoList.length - 1].unixtimestamp;
           const timeDifference = currentTime - latestVideoTimestamp;
@@ -154,63 +163,35 @@ function proctorApp() {
         } else {
           isOffline = true; // No videos means offline
         }
-        
-        // Update offline status
+
+        // The template shows the offline overlay and data-islive from this.
         this.offlineStatus[examSubmission] = isOffline;
-        
-        // Get DOM elements
-        const video = document.getElementById(examSubmission);
-        const offlineOverlay = document.getElementById(`offline-overlay-${examSubmission}`);
-        const videoContainer = document.querySelector(`.video-container[data-videoid="${examSubmission}"]`);
-        
+
         if (isOffline) {
-          // Show offline message and disable controls
-          if (offlineOverlay) {
-            offlineOverlay.classList.add('show');
-          }
-          if (videoContainer) {
-            videoContainer.setAttribute("data-islive", "0");
-          }
-          if (video) {
-            // video.controls = false;
-            video.pause();
-          }
+          if (player) player.pause();
           console.log(`${examSubmission} is offline - last video older than 15 seconds`);
-        } else {
-          // Hide offline message and enable controls
-          if (offlineOverlay) {
-            offlineOverlay.classList.remove('show');
-          }
-          if (videoContainer) {
-            videoContainer.setAttribute("data-islive", "1");
-          }
-          // if (video) {
-          //   video.controls = true;
-          // }
-          
-          // If was previously offline and now online, play the latest video
-          if (wasOffline && this.videoStore[examSubmission] && this.videoStore[examSubmission].length > 0) {
+        } else if (chunks.length > 0) {
+          if (wasOffline) {
+            // Was previously offline and now online: play the latest video
             console.log(`${examSubmission} came back online - playing latest video`);
-            this.playVideoAtIndex(examSubmission, this.videoStore[examSubmission].length - 1);
-          } else if (this.videoStore[examSubmission] && this.videoStore[examSubmission].length > 0) {
+            this.playVideoAtIndex(examSubmission, chunks.length - 1);
+          } else if (player && player.isIdle()) {
             // Only auto-play if the video is not currently playing something
-            if (video && (video.paused || video.ended || !video.src)) {
-              this.playVideoAtIndex(examSubmission, this.videoStore[examSubmission].length - 1);
-            }
+            this.playVideoAtIndex(examSubmission, chunks.length - 1);
           }
         }
       } catch (error) {
         console.error('Error processing video data for', examSubmission, error);
       }
     },
-    
+
     // Update sidebar messages
     async updateSidebarMessages() {
       try {
         const data = await this.apiCall({
           method: "proctor.get_latest_messages"
         });
-        
+
         if (data.message) {
           this.latestMessages = data.message;
         }
@@ -218,7 +199,7 @@ function proctorApp() {
         console.error('Failed to update sidebar messages:', error);
       }
     },
-    
+
     async updateCandidateLists() {
       try {
         const data = await this.apiCall({
@@ -233,6 +214,12 @@ function proctorApp() {
         // Detect newly live candidates (were pending, now started)
         const currentNames = new Set(this.submissions.map(s => s.name));
         const newLive = live.filter(s => !currentNames.has(s.name));
+
+        // Cards about to leave the grid: stop their video with them.
+        const liveNames = new Set(live.map(s => s.name));
+        currentNames.forEach(name => {
+          if (!liveNames.has(name)) this.dropPlayer(name);
+        });
 
         this.submissions = live;
         this.pendingCandidates = pending;
@@ -253,54 +240,49 @@ function proctorApp() {
           .map(s => s.name);
         if (newVideoNames.length > 0) {
           try {
-            const vdata = await this.apiCall({
-              method: "proctor.proctor_video_list_batch",
-              args: { exam_submissions: JSON.stringify(newVideoNames) }
-            });
-            if (vdata.message && vdata.message.results) {
-              for (const [name, result] of Object.entries(vdata.message.results)) {
-                if (result.videos) {
-                  this.processVideoData(name, result.videos);
-                }
-              }
-            }
+            await this.loadVideoBatch(newVideoNames);
           } catch (e) {
             console.error('Failed to batch load videos for new submissions:', e);
           }
         }
-
-        // Re-render feather icons for any new DOM elements
-        this.$nextTick(() => {
-          if (typeof feather !== 'undefined') feather.replace();
-        });
       } catch (error) {
         console.error('Failed to update candidate lists:', error);
       }
     },
-    
+
+    // Each card's <video> hands itself over with x-init.
+    registerVideo(examSubmission, el) {
+      if (videoEls[examSubmission] === el) return;
+      // A player left over from an earlier element for this submission.
+      this.dropPlayer(examSubmission);
+      videoEls[examSubmission] = el;
+    },
+
+    dropPlayer(examSubmission) {
+      if (players[examSubmission]) {
+        players[examSubmission].destroy();
+        delete players[examSubmission];
+      }
+      delete videoEls[examSubmission];
+    },
+
     // Lazily create a VideoPlayer for the given submission, bound to its
-    // per-card DOM elements. Returns null if video proctoring is disabled or
-    // the video element isn't in the DOM yet.
+    // card's <video>. Returns null if video proctoring is disabled or the
+    // video element isn't rendered yet.
     getPlayer(examSubmission) {
       const submission = this.submissions.find(s => s.name === examSubmission);
       if (submission && !submission.enable_video_proctoring) {
         return null;
       }
-      if (this.videoPlayers[examSubmission]) {
-        return this.videoPlayers[examSubmission];
+      if (players[examSubmission]) {
+        return players[examSubmission];
       }
-      const videoEl = document.getElementById(examSubmission);
+      const videoEl = videoEls[examSubmission];
       if (!videoEl || typeof VideoPlayer === 'undefined') {
         return null;
       }
-      const player = new VideoPlayer({
-        videoEl,
-        skipBackBtn: document.getElementById(`skipBack-${examSubmission}`),
-        skipForwardBtn: document.getElementById(`skipFwd-${examSubmission}`),
-        playPauseBtn: null, // togglePlay is wired through Alpine for proctoring-disabled check
-        goLiveBtn: null,    // playLastVideo is wired through Alpine for same reason
-      });
-      this.videoPlayers[examSubmission] = player;
+      const player = new VideoPlayer({ videoEl });
+      players[examSubmission] = player;
       return player;
     },
 
@@ -331,66 +313,56 @@ function proctorApp() {
       if (player) player.playAt(index);
     },
 
+    // The card's Next / Previous buttons step a chunk; at the newest / oldest
+    // chunk they skip 10 seconds inside it instead.
     playNextVideo(examSubmission) {
       const player = this.getPlayer(examSubmission);
-      if (player) player.next();
+      if (player && !player.next()) player.seekRelative(10);
     },
 
     playPreviousVideo(examSubmission) {
       const player = this.getPlayer(examSubmission);
-      if (player) player.prev();
+      if (player && !player.prev()) player.seekRelative(-10);
+    },
+
+    // A chunk finished: roll on to the next one.
+    videoEnded(examSubmission) {
+      const player = this.getPlayer(examSubmission);
+      if (player) player.next();
     },
 
     playLastVideo(examSubmission) {
       const player = this.getPlayer(examSubmission);
       if (player) player.goLive();
     },
-    
+
     toggleOfflineStatus(examSubmission) {
-      const offlineOverlay = document.getElementById(`offline-overlay-${examSubmission}`);
-      const video = document.getElementById(examSubmission);
-      const videoContainer = document.querySelector(`.video-container[data-videoid="${examSubmission}"]`);
-      
-      if (offlineOverlay) {
-        if (offlineOverlay.classList.contains('show')) {
-          // Bring back online
-          offlineOverlay.classList.remove('show');
-          if (videoContainer) {
-            videoContainer.setAttribute("data-islive", "1");
-          }
-          // if (video) {
-          //   video.controls = true;
-          // }
-          this.offlineStatus[examSubmission] = false;
-          
-          // Play latest video if available
-          if (this.videoStore[examSubmission] && this.videoStore[examSubmission].length > 0) {
-            this.playVideoAtIndex(examSubmission, this.videoStore[examSubmission].length - 1);
-          }
-        } else {
-          // Mark as offline
-          offlineOverlay.classList.add('show');
-          if (videoContainer) {
-            videoContainer.setAttribute("data-islive", "0");
-          }
-          if (video) {
-            video.controls = false;
-            video.pause();
-          }
-          this.offlineStatus[examSubmission] = true;
+      const chunks = videoStore[examSubmission];
+      if (this.offlineStatus[examSubmission]) {
+        // Bring back online
+        this.offlineStatus[examSubmission] = false;
+
+        // Play latest video if available
+        if (chunks && chunks.length > 0) {
+          this.playVideoAtIndex(examSubmission, chunks.length - 1);
         }
+      } else {
+        // Mark as offline
+        this.offlineStatus[examSubmission] = true;
+        const player = this.getPlayer(examSubmission);
+        if (player) player.pause();
       }
     },
-    
+
     // Check if a candidate is currently offline
     isOffline(examSubmission) {
       return this.offlineStatus[examSubmission] || false;
     },
-    
+
     // Chat methods
     openChatModal(submission) {
       console.log('Opening chat modal for:', submission);
-      
+
       // Check if chat is enabled for this submission
       if (!submission.enable_chat) {
         console.log('Chat is disabled for this submission');
@@ -404,31 +376,23 @@ function proctorApp() {
         }
         return;
       }
-      
+
       this.currentChatSubmission = submission.name;
       this.currentChatCandidate = submission.candidate_name;
       this.currentChatAttentionScore = submission.attention_score ?? null;
       this.chatMessage = '';
-      this._gazeData = null;
-      this._gazeRendered = false;
+      this.chatMessages = [];
+      this.modalTab = 'video';
+      this.screenshots = [];
+      this.screenshotIndex = 0;
+      this.resetGaze();
 
-      // Clear existing messages and reset
-      const chatMessages = document.getElementById('chat-messages');
-      if (chatMessages) {
-        chatMessages.innerHTML = '';
-      }
-      this.existingMessages[submission.name] = [];
-      
-      // Clear any existing interval
-      if (this.chatUpdateInterval) {
-        clearInterval(this.chatUpdateInterval);
-      }
-      
       // Chat messages arrive via the `exam_message` realtime push (see
       // setupRealtime). This poll is the fallback: every 15s while the socket
       // is up, every 1s (the original rate) while it is down.
+      this.stopChatPolling();
       let lastChatFetch = 0;
-      this.chatUpdateInterval = setInterval(() => {
+      chatTimer = setInterval(() => {
         if (this.currentChatSubmission !== submission.name) return;
         const interval = examRealtimeConnected() ? 15000 : 1000;
         if (Date.now() - lastChatFetch >= interval - 200) {
@@ -436,231 +400,162 @@ function proctorApp() {
           this.updateChatMessages(submission.name);
         }
       }, 1000);
-      
-      // Reset to Video tab
-      const videoTab = document.querySelector('#chatModal .modal-media-tabs .nav-link[href="#modal-tab-video"]');
-      const ssTab = document.querySelector('#chatModal .modal-media-tabs .nav-link[href="#modal-tab-screenshots"]');
-      const gazeTab = document.querySelector('#chatModal .modal-media-tabs .nav-link[href="#modal-tab-gaze"]');
-      const videoPane = document.getElementById('modal-tab-video');
-      const ssPane = document.getElementById('modal-tab-screenshots');
-      const gazePane = document.getElementById('modal-tab-gaze');
-      if (videoTab) videoTab.classList.add('active');
-      if (ssTab) ssTab.classList.remove('active');
-      if (gazeTab) gazeTab.classList.remove('active');
-      if (videoPane) { videoPane.classList.add('show', 'active'); }
-      if (ssPane) { ssPane.classList.remove('show', 'active'); }
-      if (gazePane) { gazePane.classList.remove('show', 'active'); }
 
       // Initialize modal VideoPlayer with current chunks
       this.initModalVideoPlayer(submission.name);
 
       // Load screenshots and gaze data into the modal
       this.loadModalScreenshots(submission.name);
-      this.loadGazeData(submission.name);
+      gazeLoad = this.loadGazeData(submission.name);
 
-      // Show modal using Bootstrap's modal API
-      const modalElement = document.getElementById('chatModal');
-      if (modalElement) {
-        // Use Bootstrap 5 modal API
-        let modalInstance;
-        if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-          modalInstance = new bootstrap.Modal(modalElement);
-          modalInstance.show();
-        } else if (typeof $ !== 'undefined') {
-          // Fallback to jQuery
-          $('#chatModal').modal('show');
-        }
+      if (this.$refs.chatModal) {
+        bootstrap.Modal.getOrCreateInstance(this.$refs.chatModal).show();
         this.showChatModal = true;
       }
-
-      if (typeof feather !== 'undefined') feather.replace();
 
       // Load initial messages
       this.updateChatMessages(submission.name);
     },
-    
+
     closeChatModal() {
-      // Hide modal using Bootstrap's modal API
-      const modalElement = document.getElementById('chatModal');
-      if (modalElement) {
-        if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-          const modalInstance = bootstrap.Modal.getInstance(modalElement);
-          if (modalInstance) {
-            modalInstance.hide();
-          }
-        } else if (typeof $ !== 'undefined') {
-          // Fallback to jQuery
-          $('#chatModal').modal('hide');
-        }
+      if (this.$refs.chatModal) {
+        bootstrap.Modal.getOrCreateInstance(this.$refs.chatModal).hide();
       }
-      
+      this.chatModalClosed();
+    },
+
+    // Also runs on Bootstrap's hidden.bs.modal, so Esc and a click on the
+    // backdrop end the session the same way the close button does.
+    chatModalClosed() {
       this.showChatModal = false;
       this.currentChatSubmission = '';
       this.currentChatCandidate = '';
 
-      // Clear the chat update interval
-      if (this.chatUpdateInterval) {
-        clearInterval(this.chatUpdateInterval);
-        this.chatUpdateInterval = null;
-      }
+      this.stopChatPolling();
+      this.destroyModalPlayer();
+    },
 
-      // Destroy modal video player
-      if (this._modalVideoPlayer) {
-        this._modalVideoPlayer.destroy();
-        this._modalVideoPlayer = null;
+    stopChatPolling() {
+      if (chatTimer) {
+        clearInterval(chatTimer);
+        chatTimer = null;
+      }
+    },
+
+    destroyModalPlayer() {
+      if (modalPlayer) {
+        modalPlayer.destroy();
+        modalPlayer = null;
       }
     },
 
     initModalVideoPlayer(examSubmission) {
-      if (this._modalVideoPlayer) {
-        this._modalVideoPlayer.destroy();
-        this._modalVideoPlayer = null;
-      }
-      if (typeof VideoPlayer === 'undefined') return;
+      this.destroyModalPlayer();
+      this.modalPlayerIndex = '0/0';
+      if (typeof VideoPlayer === 'undefined' || !this.$refs.modalVideo) return;
 
-      this._modalVideoPlayer = new VideoPlayer({
-        videoEl: '#modal-player-video',
-        prevBtn: '#modal-player-prev',
-        nextBtn: '#modal-player-next',
-        playPauseBtn: '#modal-player-play',
-        skipBackBtn: '#modal-player-skip-back',
-        skipForwardBtn: '#modal-player-skip-fwd',
-        goLiveBtn: '#modal-player-live',
-        indexField: '#modal-player-index',
+      modalPlayer = new VideoPlayer({
+        videoEl: this.$refs.modalVideo,
+        onChange: (shown, total) => { this.modalPlayerIndex = shown + '/' + total; },
       });
 
-      const chunks = this.videoStore[examSubmission] || [];
+      const chunks = videoStore[examSubmission] || [];
       if (chunks.length > 0) {
-        this._modalVideoPlayer.loadChunks(chunks);
-        this._modalVideoPlayer.goLive();
+        modalPlayer.loadChunks(chunks);
+        modalPlayer.goLive();
       }
     },
 
+    // The modal player's buttons and its <video>'s ended event:
+    // modalPlayerDo('next'), modalPlayerDo('seekRelative', -10), ...
+    modalPlayerDo(action, arg) {
+      if (modalPlayer) modalPlayer[action](arg);
+    },
+
     async loadModalScreenshots(examSubmission) {
-      const gallery = document.getElementById('modal-screenshot-gallery');
-      const viewer = document.getElementById('modal-screenshot-viewer');
-      const emptyMsg = document.getElementById('modal-screenshot-empty');
-      if (!gallery) return;
-
-      gallery.innerHTML = '';
-      if (viewer) viewer.classList.add('hidden');
-      if (emptyMsg) emptyMsg.classList.remove('hidden');
-
       try {
         const data = await this.apiCall({
           method: 'submission.get_screenshot_list',
           args: { exam_submission: examSubmission },
         });
-        const screenshots = (data.message && data.message.screenshots) || [];
-        if (screenshots.length === 0) return;
-
-        if (emptyMsg) emptyMsg.classList.add('hidden');
-
-        const self = this;
-        screenshots.forEach(function (ss, idx) {
-          const thumb = document.createElement('img');
-          thumb.src = ss.url;
-          thumb.style.cssText = 'height:80px;border-radius:4px;cursor:pointer;border:2px solid transparent;flex-shrink:0;';
-          thumb.dataset.index = idx;
-          thumb.onclick = function () { self._showModalScreenshot(screenshots, idx); };
-          gallery.appendChild(thumb);
-        });
-
-        this._showModalScreenshot(screenshots, 0);
+        // The modal has moved on to someone else, or was closed.
+        if (this.currentChatSubmission !== examSubmission) return;
+        this.screenshots = (data.message && data.message.screenshots) || [];
+        this.screenshotIndex = 0;
       } catch (error) {
         console.error('Failed to load screenshots for modal:', error);
       }
     },
 
-    _showModalScreenshot(list, idx) {
-      const img = document.getElementById('modal-screenshot-full');
-      const viewer = document.getElementById('modal-screenshot-viewer');
-      const indexEl = document.getElementById('modal-ss-index');
-      const captionEl = document.getElementById('modal-ss-caption');
-      const gallery = document.getElementById('modal-screenshot-gallery');
+    showScreenshot(idx) {
+      if (idx >= 0 && idx < this.screenshots.length) this.screenshotIndex = idx;
+    },
 
-      if (!img || !viewer) return;
-      viewer.classList.remove('hidden');
-      img.src = list[idx].url;
-      if (indexEl) indexEl.textContent = (idx + 1) + '/' + list.length;
-
-      if (captionEl) {
-        const m = String(list[idx].filename).match(/^(\d+)/);
-        if (m) {
-          const d = new Date(Number(m[1]));
-          captionEl.textContent = d.toLocaleString();
-        } else {
-          captionEl.textContent = list[idx].filename;
-        }
+    resetGaze() {
+      gazeData = null;
+      gazeLoad = null;
+      gazeRendered = false;
+      this.gaze = null;
+      this.gazeEmpty = false;
+      if (typeof GazeCharts !== 'undefined') {
+        GazeCharts.clear(this.$refs.gazeTimeline);
+        GazeCharts.clear(this.$refs.gazePie);
       }
-
-      if (gallery) {
-        gallery.querySelectorAll('img').forEach(function (t, i) {
-          t.style.borderColor = i === idx ? '#0d6efd' : 'transparent';
-        });
-      }
-
-      const self = this;
-      const prevBtn = document.getElementById('modal-ss-prev');
-      const nextBtn = document.getElementById('modal-ss-next');
-      if (prevBtn) prevBtn.onclick = function () { if (idx > 0) self._showModalScreenshot(list, idx - 1); };
-      if (nextBtn) nextBtn.onclick = function () { if (idx < list.length - 1) self._showModalScreenshot(list, idx + 1); };
     },
 
     async loadGazeData(examSubmission) {
+      let loaded = null;
       try {
-        var data = await this.apiCall({
+        const data = await this.apiCall({
           method: "proctor.get_submission_gaze_data",
           args: { exam_submission: examSubmission }
         });
-        this._gazeData = data.message || null;
+        loaded = data.message || null;
       } catch (error) {
         console.error('Failed to load gaze data:', error);
-        this._gazeData = null;
       }
+      if (this.currentChatSubmission === examSubmission) gazeData = loaded;
     },
 
-    renderGazeCharts() {
-      if (this._gazeRendered) return;
+    // The Gaze Metrics tab. The charts are drawn the first time it is opened
+    // for a candidate: the canvas takes its width from the visible pane.
+    async showGazeTab() {
+      this.modalTab = 'gaze';
+      if (gazeRendered) return;
 
-      var self = this;
-      setTimeout(function () {
-        if (!self._gazeData || !self._gazeData.retina_location_log) {
-          var emptyEl = document.getElementById('modal-gaze-empty');
-          if (emptyEl) emptyEl.classList.remove('hidden');
-          var canvas = document.getElementById('modal-gaze-timeline');
-          if (canvas) canvas.style.display = 'none';
-          return;
-        }
+      const examSubmission = this.currentChatSubmission;
+      await gazeLoad;
+      // Let Alpine show the pane before it is measured.
+      await this.$nextTick();
+      if (gazeRendered || this.currentChatSubmission !== examSubmission || this.modalTab !== 'gaze') return;
 
-        var canvas = document.getElementById('modal-gaze-timeline');
-        if (canvas) {
-          var wrap = canvas.closest('.tab-pane');
-          var w = wrap ? wrap.clientWidth : 600;
-          canvas.width = Math.max(400, w - 30);
-          canvas.height = 420;
-          canvas.style.display = 'block';
-        }
+      if (!gazeData || !gazeData.retina_location_log) {
+        this.gazeEmpty = true;
+        return;
+      }
+      this.gazeEmpty = false;
+      await this.$nextTick();
 
-        var emptyEl = document.getElementById('modal-gaze-empty');
-        if (emptyEl) emptyEl.classList.add('hidden');
+      const canvas = this.$refs.gazeTimeline;
+      if (canvas) {
+        const pane = this.$refs.gazePane;
+        const w = pane ? pane.clientWidth : 600;
+        canvas.width = Math.max(400, w - 30);
+        canvas.height = 420;
+      }
 
-        if (typeof GazeCharts !== 'undefined') {
-          GazeCharts.renderAll({
-            retinaLog: self._gazeData.retina_location_log,
-            timelineCanvas: 'modal-gaze-timeline',
-            captionEl: 'modal-gaze-caption',
-            pieCanvas: 'modal-gaze-pie',
-            breakdownEl: 'modal-gaze-breakdown',
-            scoreEl: 'modal-gaze-score',
-            faceCountChanges: self._gazeData.face_count_changes || 0,
-            examStartedTime: self._gazeData.exam_started_time,
-            examSubmittedTime: self._gazeData.exam_submitted_time,
-          });
-        }
+      if (typeof GazeCharts !== 'undefined') {
+        this.gaze = GazeCharts.renderAll({
+          retinaLog: gazeData.retina_location_log,
+          timelineCanvas: canvas,
+          pieCanvas: this.$refs.gazePie,
+          faceCountChanges: gazeData.face_count_changes || 0,
+          examStartedTime: gazeData.exam_started_time,
+          examSubmittedTime: gazeData.exam_submitted_time,
+        });
+      }
 
-        self._gazeRendered = true;
-      }, 150);
+      gazeRendered = true;
     },
 
     async updateChatMessages(examSubmission) {
@@ -669,33 +564,40 @@ function proctorApp() {
           method: "submission.exam_messages",
           args: { exam_submission: examSubmission }
         });
-        
+        // The modal has moved on to someone else, or was closed.
+        if (this.currentChatSubmission !== examSubmission) return;
+
         if (data.message && data.message.messages) {
-          const messages = data.message.messages;
-          
-          messages.forEach(chatmsg => {
-            if (!this.existingMessages[examSubmission]) {
-              this.existingMessages[examSubmission] = [];
-            }
-            
-            if (!this.existingMessages[examSubmission].includes(chatmsg.creation)) {
-              const convertedTime = this.timeAgo(chatmsg.creation);
-              this.appendMessage(convertedTime, chatmsg.message, chatmsg.from);
-              this.existingMessages[examSubmission].push(chatmsg.creation);
-            }
+          let added = false;
+          data.message.messages.forEach(chatmsg => {
+            if (this.chatMessages.some(m => m.creation === chatmsg.creation)) return;
+            this.chatMessages.push({
+              creation: chatmsg.creation,
+              time: timeAgo(chatmsg.creation),
+              text: chatmsg.message,
+              from: chatmsg.from,
+            });
+            added = true;
           });
+          if (added) this.$nextTick(() => this.scrollChat());
         }
       } catch (error) {
         console.error('Failed to update chat messages:', error);
       }
     },
-    
+
+    // Keep the newest message in view.
+    scrollChat() {
+      const list = this.$refs.chatMessages;
+      if (list) list.scrollTop = list.scrollHeight;
+    },
+
     async sendMessage() {
       if (!this.chatMessage.trim()) return;
-      
+
       const message = this.chatMessage.trim();
       this.chatMessage = '';
-      
+
       try {
         await this.apiCall({
           method: "submission.post_exam_message",
@@ -714,12 +616,12 @@ function proctorApp() {
         console.error('Failed to send message:', error);
       }
     },
-    
+
     async terminateExam() {
       const result = prompt(
         "Do you want to terminate this candidate's exam? Confirm by typing `Terminate Exam`. This step is irreversible."
       );
-      
+
       if (result === "Terminate Exam") {
         try {
           await this.apiCall({
@@ -727,7 +629,7 @@ function proctorApp() {
             type: "POST",
             args: { exam_submission: this.currentChatSubmission }
           });
-          
+
           const confrm = confirm("Exam terminated!");
           if (confrm) {
             window.location.reload();
@@ -740,64 +642,7 @@ function proctorApp() {
         alert("Invalid input given.");
       }
     },
-    
-    // Utility methods
-    appendMessage(convertedTime, text, sender) {
-      const chatMessages = document.getElementById('chat-messages');
-      if (!chatMessages) return;
-      
-      const messageElement = document.createElement('div');
-      messageElement.className = 'd-flex flex-column mb-2';
-      
-      const timestampElement = document.createElement('div');
-      timestampElement.className = sender === 'Candidate' ? 'chat-timestamp' : 'chat-timestamp-right';
-      timestampElement.textContent = convertedTime;
-      
-      const contentElement = document.createElement('div');
-      contentElement.className = `chat-bubble ${sender === 'Candidate' ? 'chat-left' : 'chat-right'}`;
-      contentElement.textContent = text;
-      
-      messageElement.appendChild(timestampElement);
-      messageElement.appendChild(contentElement);
-      chatMessages.appendChild(messageElement);
-      
-      // Auto-scroll
-      setTimeout(() => {
-        chatMessages.scrollTop = chatMessages.scrollHeight;
-      }, 100);
-    },
-    
-    timeAgo(timestamp) {
-      // Use the existing timeAgo function from examutils.js if available
-      if (typeof timeAgo === 'function' && window.timeAgo !== this.timeAgo) {
-        return window.timeAgo(timestamp);
-      }
-      
-      const currentTime = new Date();
-      const providedTime = new Date(timestamp);
-      const timeDifference = currentTime - providedTime;
-      const minutesDifference = Math.floor(timeDifference / (1000 * 60));
-      
-      if (minutesDifference < 1) return 'Just now';
-      if (minutesDifference === 1) return '1 minute ago';
-      if (minutesDifference < 60) return minutesDifference + ' minutes ago';
-      if (minutesDifference < 120) return '1 hour ago';
-      if (minutesDifference < 1440) return Math.floor(minutesDifference / 60) + ' hours ago';
-      if (minutesDifference < 2880) return '1 day ago';
-      return Math.floor(minutesDifference / 1440) + ' days ago';
-    },
-    
-    setupVideoEventListeners() {
-      // Set up video event listeners using existing methods
-      // This will be called after DOM is ready
-      this.$nextTick(() => {
-        // Initialize video controls and event listeners
-        if (typeof setupVideoEventListeners === 'function') {
-          setupVideoEventListeners();
-        }
-      });
-    },
-    
+
     // Realtime pushes from the server. These only shorten the wait; the
     // intervals in startUpdateIntervals() remain as the fallback.
     setupRealtime() {
@@ -813,9 +658,6 @@ function proctorApp() {
       const refreshCandidates = throttle(() => this.updateCandidateLists(), 1000);
 
       const attach = () => {
-        // init() can run more than once (Alpine auto-init plus x-init)
-        if (this._realtimeAttached) return;
-        this._realtimeAttached = true;
         examRealtimeOn("exam_message", (data) => {
           refreshSidebar();
           if (data && data.exam_submission === this.currentChatSubmission) {

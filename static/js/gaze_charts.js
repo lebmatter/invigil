@@ -1,8 +1,22 @@
 /**
- * Shared gaze / attention-score chart rendering.
+ * Shared gaze / attention-score charts.
  *
- * Used by the Exam Submission desk form, the live proctor modal,
- * and the proctor archive modal.
+ * Used by the live proctor modal, the proctor archive modal and the admin
+ * submission detail.
+ *
+ * The two charts are drawn on <canvas> elements. Everything around them (the
+ * exam-window caption, the time-by-state breakdown, the attention score) is
+ * returned by renderAll() / summarize() as plain data for the page's Alpine
+ * component to hold and its template to render:
+ *
+ *   this.gaze = GazeCharts.renderAll({
+ *     retinaLog: log,
+ *     timelineCanvas: this.$refs.gazeTimeline,
+ *     pieCanvas: this.$refs.gazePie,
+ *     faceCountChanges: n, examStartedTime: t0, examSubmittedTime: t1,
+ *   });
+ *   // -> { caption, grandMs, total, rows: [{key,label,color,duration,percent}],
+ *   //      attention: {score,color,label,awayPct,distractedPct,changesPerHr} | null }
  */
 
 var GazeCharts = (function () {
@@ -55,9 +69,74 @@ var GazeCharts = (function () {
     return m + 'm ' + String(s).padStart(2, '0') + 's';
   }
 
+  function clear(canvasEl) {
+    if (!canvasEl) return;
+    canvasEl.getContext('2d').clearRect(0, 0, canvasEl.width, canvasEl.height);
+  }
+
+  // "Exam window: start → end", or '' when there is nothing on the timeline.
+  function windowCaption(points, opts) {
+    opts = opts || {};
+    if (!points.length) return '';
+    var t0 = points[0].t;
+    var t1 = points.length > 1 ? points[points.length - 1].t : t0 + 1;
+    var fmt = function (v) {
+      return typeof frappe !== 'undefined' ? frappe.datetime.str_to_user(v) : new Date(v).toLocaleString();
+    };
+    var startStr = opts.examStartedTime ? fmt(opts.examStartedTime) : new Date(t0).toLocaleString();
+    var endStr = opts.examSubmittedTime ? fmt(opts.examSubmittedTime) : new Date(t1).toLocaleString();
+    return 'Exam window: ' + startStr + ' → ' + endStr;
+  }
+
+  // The attention score and the figures behind it; null without any duration.
+  function attentionScore(totals, grandMs, faceCountChanges) {
+    if (grandMs <= 0) return null;
+    var durationHrs = grandMs / 1000 / 3600;
+
+    var awayPct = ((totals.away || 0) / grandMs) * 100;
+    var distractedPct = ((totals.distracted || 0) / grandMs) * 100;
+    var changesPerHr = durationHrs > 0 ? faceCountChanges / durationHrs : 0;
+
+    var awayScore = Math.max(0, 100 - Math.max(0, awayPct - 5) * 5);
+    var changesScore = Math.max(0, 100 - Math.max(0, changesPerHr - 3) * 15);
+    var distractedScore = Math.max(0, 100 - Math.max(0, distractedPct - 20) * 2);
+
+    var score = Math.round(awayScore * 0.45 + changesScore * 0.30 + distractedScore * 0.25);
+    return {
+      score: score,
+      color: score >= 70 ? '#198754' : score >= 40 ? '#fd7e14' : '#dc3545',
+      label: score >= 70 ? 'Good' : score >= 40 ? 'Moderate' : 'Poor',
+      awayPct: awayPct.toFixed(1),
+      distractedPct: distractedPct.toFixed(1),
+      changesPerHr: changesPerHr.toFixed(1),
+    };
+  }
+
+  // Everything shown beside the charts, as data.
+  function summarize(points, opts) {
+    opts = opts || {};
+    var result = computeTotals(points);
+    var grandMs = result.grandMs;
+    return {
+      caption: windowCaption(points, opts),
+      grandMs: grandMs,
+      total: fmtMins(grandMs),
+      rows: grandMs > 0 ? LANES.map(function (l) {
+        var ms = result.totals[l.key];
+        return {
+          key: l.key,
+          label: l.label,
+          color: l.color,
+          duration: fmtMins(ms),
+          percent: ((ms / grandMs) * 100).toFixed(1),
+        };
+      }) : [],
+      attention: attentionScore(result.totals, grandMs, opts.faceCountChanges || 0),
+    };
+  }
+
   function drawTimeline(canvasEl, points, opts) {
     opts = opts || {};
-    if (typeof canvasEl === 'string') canvasEl = document.getElementById(canvasEl);
     if (!canvasEl) return;
 
     var ctx = canvasEl.getContext('2d');
@@ -154,27 +233,10 @@ var GazeCharts = (function () {
     ctx.lineWidth = 1;
     ctx.strokeRect(padLeft, padTop, plotW, plotH);
 
-    if (opts.captionEl) {
-      var captionEl = typeof opts.captionEl === 'string'
-        ? document.getElementById(opts.captionEl) : opts.captionEl;
-      if (captionEl) {
-        var fmtDate = function (v) { return v ? new Date(v).toLocaleString() : null; };
-        var startStr = (opts.examStartedTime
-          ? (typeof frappe !== 'undefined' ? frappe.datetime.str_to_user(opts.examStartedTime) : fmtDate(opts.examStartedTime))
-          : new Date(t0).toLocaleString());
-        var endStr = (opts.examSubmittedTime
-          ? (typeof frappe !== 'undefined' ? frappe.datetime.str_to_user(opts.examSubmittedTime) : fmtDate(opts.examSubmittedTime))
-          : new Date(t1).toLocaleString());
-        captionEl.textContent = 'Exam window: ' + startStr + ' → ' + endStr;
-      }
-    }
   }
 
-  function drawPie(canvasEl, breakdownEl, points, opts) {
-    opts = opts || {};
-    if (typeof canvasEl === 'string') canvasEl = document.getElementById(canvasEl);
-    if (typeof breakdownEl === 'string') breakdownEl = document.getElementById(breakdownEl);
-    if (!canvasEl || !breakdownEl) return {};
+  function drawPie(canvasEl, points) {
+    if (!canvasEl) return {};
 
     var result = computeTotals(points);
     var totals = result.totals;
@@ -196,7 +258,6 @@ var GazeCharts = (function () {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('No duration data', cx, cy);
-      breakdownEl.innerHTML = '';
       return { totals: totals, grandMs: grandMs };
     }
 
@@ -217,75 +278,27 @@ var GazeCharts = (function () {
       start = end;
     });
 
-    var rows = LANES.map(function (l) {
-      var ms = totals[l.key];
-      var pct = (ms / grandMs) * 100;
-      return '<div style="display:flex;align-items:center;gap:8px;">' +
-        '<span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:' + l.color + ';"></span>' +
-        '<span style="flex:0 0 130px;">' + l.label + '</span>' +
-        '<span style="flex:0 0 80px;font-variant-numeric:tabular-nums;">' + fmtMins(ms) + '</span>' +
-        '<span style="color:#666;font-variant-numeric:tabular-nums;">' + pct.toFixed(1) + '%</span>' +
-        '</div>';
-    }).join('');
-    breakdownEl.innerHTML =
-      '<div style="font-weight:600;margin-bottom:6px;">Time by state (total ' + fmtMins(grandMs) + ')</div>' + rows;
-
     return { totals: totals, grandMs: grandMs };
-  }
-
-  function renderAttentionScore(el, totals, grandMs, faceCountChanges) {
-    if (typeof el === 'string') el = document.getElementById(el);
-    if (!el) return;
-
-    if (grandMs <= 0) { el.innerHTML = ''; return; }
-    var durationSec = grandMs / 1000;
-    var durationHrs = durationSec / 3600;
-
-    var awayPct = ((totals.away || 0) / grandMs) * 100;
-    var distractedPct = ((totals.distracted || 0) / grandMs) * 100;
-    var changesPerHr = durationHrs > 0 ? faceCountChanges / durationHrs : 0;
-
-    var awayScore = Math.max(0, 100 - Math.max(0, awayPct - 5) * 5);
-    var changesScore = Math.max(0, 100 - Math.max(0, changesPerHr - 3) * 15);
-    var distractedScore = Math.max(0, 100 - Math.max(0, distractedPct - 20) * 2);
-
-    var score = Math.round(awayScore * 0.45 + changesScore * 0.30 + distractedScore * 0.25);
-    var color = score >= 70 ? '#198754' : score >= 40 ? '#fd7e14' : '#dc3545';
-    var label = score >= 70 ? 'Good' : score >= 40 ? 'Moderate' : 'Poor';
-
-    el.innerHTML =
-      '<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px;">' +
-        '<span style="font-size:2rem;font-weight:700;color:' + color + ';line-height:1;font-variant-numeric:tabular-nums;">' + score + '</span>' +
-        '<span style="font-size:0.85rem;font-weight:600;color:' + color + ';">' + label + '</span>' +
-        '<span style="font-size:0.75rem;color:#666;">Attention Score</span>' +
-      '</div>' +
-      '<div style="font-size:0.75rem;color:#666;margin-bottom:8px;display:flex;gap:16px;flex-wrap:wrap;">' +
-        '<span>Away: ' + awayPct.toFixed(1) + '%</span>' +
-        '<span>Distracted: ' + distractedPct.toFixed(1) + '%</span>' +
-        '<span>Face changes/hr: ' + changesPerHr.toFixed(1) + '</span>' +
-      '</div>';
   }
 
   function renderAll(opts) {
     var points = parseRetinaLog(opts.retinaLog);
     drawTimeline(opts.timelineCanvas, points, {
-      captionEl: opts.captionEl,
       examStartedTime: opts.examStartedTime,
       examSubmittedTime: opts.examSubmittedTime,
     });
-    var result = drawPie(opts.pieCanvas, opts.breakdownEl, points);
-    if (result.grandMs > 0) {
-      renderAttentionScore(opts.scoreEl, result.totals, result.grandMs, opts.faceCountChanges || 0);
-    }
+    drawPie(opts.pieCanvas, points);
+    return summarize(points, opts);
   }
 
   return {
     LANES: LANES,
     parseRetinaLog: parseRetinaLog,
     computeTotals: computeTotals,
+    summarize: summarize,
+    clear: clear,
     drawTimeline: drawTimeline,
     drawPie: drawPie,
-    renderAttentionScore: renderAttentionScore,
     renderAll: renderAll,
   };
 
