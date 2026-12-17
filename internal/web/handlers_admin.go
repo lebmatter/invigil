@@ -52,7 +52,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 // (templates/console.html). Schedules and submissions can be opened on one
 // item: /admin/schedules/<schedule>, /admin/submissions/<submission>.
 var adminSections = map[string]bool{
-	"overview": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
+	"schedules": true, "submissions": true, "certificates": true, "payments": true,
 	"partners": true, "users": true, "settings": true, "email": true,
 }
 
@@ -66,7 +66,11 @@ func (a *App) pageAdmin(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	tab, item := c.Param("tab"), c.Param("item")
 	if tab == "" {
-		tab = "overview"
+		tab = "schedules"
+	}
+	// The overview moved to the dashboard.
+	if tab == "overview" {
+		return c.Redirect(http.StatusFound, "/dashboard")
 	}
 	if !adminSections[tab] || (item != "" && tab != "schedules" && tab != "submissions") {
 		return c.Redirect(http.StatusFound, "/admin")

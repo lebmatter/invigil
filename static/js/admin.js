@@ -14,7 +14,7 @@ function adminApp() {
   }
 
   return {
-    tab: data.tab || "overview",
+    tab: data.tab || "schedules",
     roles: data.roles || [],
     me: data.me,
     busy: false,
@@ -59,22 +59,6 @@ function adminApp() {
     // email templates
     emailTemplates: [],
     emailForm: { id: "", subject: "", body: "" },
-
-    // overview
-    overview: null,
-    dailyAsTable: false,
-    overviewTiles: [
-      { key: "in_progress", label: "Exams in progress" },
-      { key: "pending_evaluation", label: "Awaiting evaluation" },
-      { key: "upcoming_schedules", label: "Upcoming schedules" },
-      { key: "submissions", label: "Submissions" },
-      { key: "passed", label: "Passed" },
-      { key: "failed", label: "Failed" },
-      { key: "terminated", label: "Terminated" },
-      { key: "users", label: "Active users" },
-      { key: "exams", label: "Exams" },
-      { key: "questions", label: "Questions" },
-    ],
 
     // payments
     payments: [],
@@ -137,17 +121,6 @@ function adminApp() {
       });
     },
 
-    get dailyMax() {
-      var days = (this.overview && this.overview.daily) || [];
-      return days.reduce(function (m, d) { return Math.max(m, d.started); }, 0);
-    },
-
-    // "2026-01-15" as "15 Jan".
-    dayLabel: function (day) {
-      var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      return Number(day.slice(8, 10)) + " " + months[Number(day.slice(5, 7)) - 1];
-    },
-
     get detailOpen() {
       var st = this.detail && this.detail.submission.status;
       return st === "Registered" || st === "Started";
@@ -187,7 +160,6 @@ function adminApp() {
       if (!initial) history.replaceState(null, "", "/admin/" + tab);
       if (this.loaded[tab]) return;
       this.loaded[tab] = true;
-      if (tab === "overview") this.loadOverview();
       if (tab === "schedules") this.loadSchedules();
       if (tab === "submissions") {
         this.loadSchedules();
@@ -202,15 +174,6 @@ function adminApp() {
       if (tab === "users") this.loadUsers(1);
       if (tab === "settings") this.loadSettings();
       if (tab === "email") this.loadEmailTemplates();
-    },
-
-    // ---- overview ----------------------------------------------------------
-
-    loadOverview: function () {
-      var self = this;
-      return self.run(call("get_overview")).then(function (o) {
-        self.overview = o;
-      });
     },
 
     // ---- schedules ---------------------------------------------------------

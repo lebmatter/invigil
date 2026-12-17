@@ -39,8 +39,8 @@ func (a *App) studio(h studioHandler) echo.HandlerFunc {
 
 func (a *App) studioRoutes(g *echo.Group) {
 	login := auth.RequireLogin
-	g.GET("/exam-studio", a.pageStudio, login)
-	g.GET("/exam-studio/:section", a.pageStudio, login)
+	g.GET("/studio", a.pageStudio, login)
+	g.GET("/studio/:section", a.pageStudio, login)
 	g.GET("/uploads/:name", a.serveUpload)
 	g.POST("/api/upload", a.studio(a.apiUpload), login)
 
@@ -115,7 +115,7 @@ func (a *App) pageStudio(c echo.Context) error {
 		section = "exams"
 	}
 	if !studioSections[section] {
-		return c.Redirect(http.StatusFound, "/exam-studio")
+		return c.Redirect(http.StatusFound, "/studio")
 	}
 	limit := 10
 	if !sc.All {

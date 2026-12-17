@@ -47,7 +47,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] AI: OpenRouter client, question / help text / image generation
 - [x] Studio drafts
 - [x] API group `studio`
-- [x] Page: `/exam-studio` (exams, questions, users, calendar tabs; Quick Quiz tab comes with phase 7)
+- [x] Page: `/studio` (exams, questions, users, calendar tabs; Quick Quiz tab comes with phase 7)
 - [x] Studio gaps: exam image, show_result, leaderboard, examiners, batch assignments, import/export
 - [ ] Studio: look over every tab in a real browser (not done yet; only HTTP and script syntax are tested)
 - [x] Studio schedule menu: results CSV, send certificates, view certificate
@@ -81,7 +81,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 ## Phase 5: Admin
 
 - [x] `/admin` shell and role gating (admin: everything; manager: no Users, Settings, Email templates)
-- [x] Overview tab (counts, running schedules, latest submissions)
+- [x] Overview tab (counts, running schedules, latest submissions); later moved to `/dashboard`
   - [x] chart: exams started per day, last 14 days (with a table view)
 - [x] Schedules tab (board with counts, bulk add, force terminate with typed confirmation, recompute, results CSV, invite link, archive link)
   - [x] 30s auto-refresh of a running schedule's board; export of all answers (CSV); send certificates
@@ -125,9 +125,10 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Deployment notes (`docs/deployment.md`) and overview (root `README.md`)
 - [x] Login limit counts failed attempts only; `X-Forwarded-For` believed only from `app.trusted_proxies`
 - [x] Root `README.md` (the overview; `docs/overview.md` was folded into it)
-- [x] Studio and admin on a sidebar layout with Oat UI and the Invigil theme (`templates/console.html`); `/admin` and `/api/admin/*` for admins only; each section has an address (`/exam-studio/:section`, `/admin/:tab`)
+- [x] Studio and admin on a sidebar layout with Oat UI and the Invigil theme (`templates/console.html`); `/admin` and `/api/admin/*` for admins only; each section has an address (`/studio/:section`, `/admin/:tab`)
 - [x] Dashboard on the same layout and theme (sidebar shows Studio to staff and partners only, Admin to admins only)
 - [x] `/open-exams` on the same header and theme, without the sidebar (guests get "Log in"); "Open exams" link in the sidebar
 - [x] Public layout (`templates/public.html`) for `/open-exams`: centred logo, login at the right end, slot for header links, footer
 - [x] Front end on Alpine throughout, no jQuery: alerts, dialogs and navigation are Alpine stores drawn by the layouts; every page script is an Alpine component (camera, recording, gaze and canvas charts stay plain JS); `x-feather` directive for icons; vendored jQuery removed
+- [x] One `/dashboard` for every role, built from blocks: counts and running schedules (staff site-wide, partners their own), 14-day chart (staff), latest submissions (admin), proctoring and evaluation work, own exams, open exams; `/admin/overview` and `admin.get_overview` removed
 - [ ] `--upgrade` with versioned migrations (planned; not needed until a release changes existing tables)

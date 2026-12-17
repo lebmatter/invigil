@@ -1,6 +1,8 @@
 package web_test
 
 import (
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -161,7 +163,7 @@ func TestOpenExamsPage(t *testing.T) {
 	r := s.guest.get("/open-exams")
 	// Guests get the studio's header with a way to log in, and no sidebar.
 	wantPage(t, "empty", r, "Public Exams", "No public exams available", "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`, `class="site-logo" href="/open-exams"`, "site-footer")
-	wantNot(t, "empty", r, "<aside data-sidebar", "/exam-studio", `href="/admin`, "user-menu", "bootstrap")
+	wantNot(t, "empty", r, "<aside data-sidebar", "/studio", `href="/admin`, "user-menu", "bootstrap")
 
 	_, code := s.publicExam("Open Finals", true, 0)
 	_, paidCode := s.publicExam("Paid <i>Finals</i>", true, 499)
@@ -199,7 +201,7 @@ func TestDashboardPage(t *testing.T) {
 	wantPage(t, "upcoming", r, "Open exams", "/static/css/console.css", `data-app="dashboard"`, `<a href="/open-exams">`, `value="`+openCode+`"`, "Your live and upcoming exams.", "Nothing live right now",
 		"Finals", "No completed exams yet", `id="live-tab"`)
 	// A candidate has no studio or admin, so the sidebar does not offer them.
-	wantNot(t, "upcoming", r, "liveExamBanner", "Start Exam", "dashboard.js", "/exam-studio", `href="/admin`, "bootstrap")
+	wantNot(t, "upcoming", r, "liveExamBanner", "Start Exam", "dashboard.js", "/studio", `href="/admin`, "bootstrap")
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("dashboard is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}
@@ -230,6 +232,78 @@ func TestDashboardPage(t *testing.T) {
 	wantPage(t, "no-show", r, "Not Attempted")
 	wantNot(t, "no-show", r, s.sub, `href="/exam/`+s.otherSub+`"`)
 
-	// Staff without exams of their own still get a dashboard.
-	wantPage(t, "manager", s.mgr.get("/dashboard"), "No completed exams yet", "Nothing live right now", `href="/exam-studio/exams"`)
+}
+
+// The dashboard is made of blocks, and each role gets its own.
+func TestDashboardByRole(t *testing.T) {
+	s := newSitting(t)
+	s.publicExam("Open Finals", true, 0)
+	// Acme has an exam and a sitting of its own; Beta has nothing.
+	acmeSched := url.PathEscape(s.mkSchedule("Acme sitting", s.mkExam("Acme Quiz", "Networking", "Acme"), 1))
+
+	const (
+		stats   = `class="stats"`
+		running = `id="running"`
+		chart   = "Exams started, last 14 days"
+		latest  = "Latest submissions"
+		users   = "Active users"
+		work    = `id="work"`
+		mine    = `id="dashboardTabs"`
+		open    = "Open exams</h2>"
+	)
+	all := []string{stats, running, chart, latest, users, work, mine, open}
+	cases := []struct {
+		name string
+		b    *browser
+		want []string
+	}{
+		{"admin", s.adm(), []string{stats, running, chart, latest, users}},
+		{"manager", s.mgr, []string{stats, running, chart}},
+		{"partner", s.acme, []string{stats, running}},
+		{"proctor", s.proctor, []string{work, open}},
+		{"candidate", s.cand, []string{mine, open}},
+	}
+	for _, tc := range cases {
+		r := tc.b.get("/dashboard")
+		if r.code != 200 {
+			t.Fatalf("%s: %d", tc.name, r.code)
+		}
+		has := map[string]bool{}
+		for _, w := range tc.want {
+			has[w] = true
+		}
+		for _, block := range all {
+			if strings.Contains(r.body, block) != has[block] {
+				t.Errorf("%s: block %q shown = %v, want %v", tc.name, block, !has[block], has[block])
+			}
+		}
+		// Everyone has the dashboard in the sidebar, and the logo leads to it.
+		wantPage(t, tc.name, r, `<a href="/dashboard" data-home`, `<a href="/dashboard" aria-label`)
+	}
+
+	// The numbers are scoped: staff count the whole site, a partner its own.
+	upcoming := func(b *browser) string {
+		m := regexp.MustCompile(`<small>Upcoming schedules</small>\s*<strong class="num">(\d+)</strong>`).FindStringSubmatch(b.get("/dashboard").body)
+		if m == nil {
+			t.Fatal("no upcoming schedules tile")
+		}
+		return m[1]
+	}
+	if a, m, p, o := upcoming(s.adm()), upcoming(s.mgr), upcoming(s.acme), upcoming(s.beta); a != "3" || m != "3" || p != "1" || o != "0" {
+		t.Errorf("upcoming schedules: admin %s, manager %s, Acme %s, Beta %s", a, m, p, o)
+	}
+
+	// Running: an admin opens the live board, the others the schedule page.
+	clock.Advance(61 * time.Minute)
+	must(t, s.cand.sub("start_exam", map[string]any{"exam_submission": s.sub}))
+	r := s.adm().get("/dashboard")
+	wantPage(t, "admin running", r, `href="/admin/schedules/`+s.sched+`"`, `href="/admin/schedules/`+acmeSched+`"`, "1 sitting",
+		`href="/admin/submissions/`+s.sub+`"`, `<strong class="num">1</strong>`)
+	r = s.mgr.get("/dashboard")
+	wantPage(t, "manager running", r, `href="/partner/schedule/`+s.sched+`"`)
+	wantNot(t, "manager running", r, `href="/admin`)
+	r = s.acme.get("/dashboard")
+	wantPage(t, "partner running", r, `href="/partner/schedule/`+acmeSched+`"`, "Acme Quiz", "What is running for your partner.")
+	wantNot(t, "partner running", r, s.sched, "1 sitting", `href="/admin`)
+	wantPage(t, "other partner", s.beta.get("/dashboard"), "No exam is running.")
 }

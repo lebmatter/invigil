@@ -144,14 +144,14 @@ func TestStudioPage(t *testing.T) {
 	seed(t, s.acme, "Acme Security", 1)
 	s.mkExam("Net Basics", "Networking", "")
 
-	if r := s.guest.get("/exam-studio"); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
+	if r := s.guest.get("/studio"); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
 		t.Fatalf("guest: %d %s", r.code, r.hdr.Get("Location"))
 	}
-	if r := s.cand.get("/exam-studio"); r.code != 403 {
+	if r := s.cand.get("/studio"); r.code != 403 {
 		t.Fatalf("candidate: %d", r.code)
 	}
 
-	r := s.mgr.get("/exam-studio")
+	r := s.mgr.get("/studio")
 	if r.code != 200 {
 		t.Fatalf("manager: %d %s", r.code, r.body)
 	}
@@ -159,7 +159,7 @@ func TestStudioPage(t *testing.T) {
 		`x-data="examStudioApp()"`, `section === 'exams'`, `section === 'questions'`, `section === 'batches'`, `section === 'calendar'`,
 		`/static/js/exam-studio.js`, `/static/css/console.css`, `/static/vendor/oat-1.1.0.min.css`, `window.examStudioData`,
 		`"aiConfigured":true`, `"currentPartner":""`, `"section":"exams"`, `Net Basics`, `Networking`, `Acme Security`,
-		`data-app="studio"`, `href="/exam-studio/questions"`, `<a href="/dashboard" data-home `, `/static/vendor/tabler-icons-3.59.0.svg#clipboard-list`,
+		`data-app="studio"`, `href="/studio/questions"`, `<a href="/dashboard" data-home `, `/static/vendor/tabler-icons-3.59.0.svg#clipboard-list`,
 	} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("manager page is missing %q", want)
@@ -177,25 +177,24 @@ func TestStudioPage(t *testing.T) {
 	}
 
 	// Each section has its own address; an unknown one goes back to the first.
-	wantPage(t, "calendar section", s.mgr.get("/exam-studio/calendar"), `"section":"calendar"`)
-	if r := s.mgr.get("/exam-studio/nope"); r.code != 302 || r.hdr.Get("Location") != "/exam-studio" {
+	wantPage(t, "calendar section", s.mgr.get("/studio/calendar"), `"section":"calendar"`)
+	if r := s.mgr.get("/studio/nope"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
 		t.Errorf("unknown section: %d %s", r.code, r.hdr.Get("Location"))
 	}
-	if r := s.cand.get("/exam-studio/exams"); r.code != 403 {
+	if r := s.cand.get("/studio/exams"); r.code != 403 {
 		t.Errorf("candidate opens a section: %d", r.code)
 	}
-	wantPage(t, "admin in the studio", s.adm().get("/exam-studio"), `href="/admin/users"`, `href="/admin/partners"`, "See live dashboard")
+	wantPage(t, "admin in the studio", s.adm().get("/studio"), `href="/admin/users"`, `href="/admin/partners"`, "See live dashboard")
 
 	// A partner sees only its own content and no AI or partner list.
-	r = s.acme.get("/exam-studio")
+	r = s.acme.get("/studio")
 	if r.code != 200 {
 		t.Fatalf("partner: %d", r.code)
 	}
 	if !strings.Contains(r.body, `"currentPartner":"Acme"`) || !strings.Contains(r.body, "Acme Security") || !strings.Contains(r.body, `"aiConfigured":false`) {
 		t.Error("partner page is missing its own data")
 	}
-	// A partner-only account has no dashboard, so no link to it either.
-	for _, leak := range []string{"Networking", "Net Basics", `"partner_name":"Beta"`, `href="/dashboard"`} {
+	for _, leak := range []string{"Networking", "Net Basics", `"partner_name":"Beta"`} {
 		if strings.Contains(r.body, leak) {
 			t.Errorf("partner page leaks %q", leak)
 		}

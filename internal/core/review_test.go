@@ -27,8 +27,12 @@ func TestReviewIsForStaff(t *testing.T) {
 		wantCode(t, err, 403)
 		_, err = c.ExportAnswers(u, w.s.ID)
 		wantCode(t, err, 403)
-		_, err = c.AdminOverview(u)
-		wantCode(t, err, 403)
+		// Someone who runs no exams has no operations block on the dashboard.
+		ops, err := c.DashboardOperations(u)
+		noErr(t, err)
+		if ops != nil {
+			t.Errorf("%s gets dashboard operations: %+v", name, ops)
+		}
 		_, err = c.ScheduleBoard(u, w.s.ID)
 		if core.ErrCode(err) != 403 {
 			t.Errorf("%s opens the schedule board: %v", name, err)
@@ -188,11 +192,13 @@ func TestTerminateSchedule(t *testing.T) {
 		t.Fatalf("second run ended %d", n)
 	}
 
-	o, err := c.AdminOverview(mgr)
+	// A manager sees the whole site, but not the user count or the
+	// submissions list, which belong to admins.
+	o, err := c.DashboardOperations(mgr)
 	noErr(t, err)
-	if o.Submissions != 4 || o.Terminated != 3 || o.Submitted != 1 || o.InProgress != 0 || o.Passed+o.Failed != 1 ||
-		o.Exams != 1 || o.Questions != 2 || o.UpcomingSchedules != 0 || len(o.OngoingSchedules) != 1 || len(o.Recent) != 4 {
-		t.Fatalf("overview: %+v", o)
+	if !o.Site || o.InProgress != 0 || o.UpcomingSchedules != 0 || o.Users != 0 || o.Recent != nil ||
+		len(o.Running) != 1 || o.Running[0].ID != w.s.ID || o.Running[0].Sitting != 0 || o.Running[0].Submitted != 1 {
+		t.Fatalf("operations: %+v", o)
 	}
 	// Fourteen days, oldest first, ending today; every started exam is counted.
 	started := 0

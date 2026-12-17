@@ -15,7 +15,7 @@
   </a>
   <div class="site-actions">
     {{ if .User }}
-    {{ if or .IsManager .IsPartner }}<a class="button ghost small" href="/exam-studio">Studio</a>
+    {{ if or .IsManager .IsPartner }}<a class="button ghost small" href="/studio">Studio</a>
     {{ else }}<a class="button ghost small" href="/dashboard">Dashboard</a>{{ end }}
     {{ template "user-menu" . }}
     {{ else }}

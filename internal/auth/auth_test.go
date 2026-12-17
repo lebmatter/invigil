@@ -297,7 +297,7 @@ func TestSafeNext(t *testing.T) {
 	cases := map[string]string{
 		"":                          "/dashboard",
 		"/exam":                     "/exam",
-		"/exam-studio?tab=users#x":  "/exam-studio?tab=users#x",
+		"/studio?tab=users#x":       "/studio?tab=users#x",
 		"//evil.example":            "/dashboard",
 		"/\\evil.example":           "/dashboard",
 		"https://evil.example/":     "/dashboard",
@@ -461,10 +461,10 @@ func TestOIDCExistingUserByEmail(t *testing.T) {
 	}
 	u := e.user("sso@example.com", models.RoleCandidate)
 
-	state, nonce := e.startOIDC(e.cl, "/exam-studio")
+	state, nonce := e.startOIDC(e.cl, "/studio")
 	p.set(map[string]any{"sub": "sub-1", "email": "SSO@example.com", "email_verified": true, "nonce": nonce})
 	code, loc := e.callback(e.cl, state)
-	if code != 302 || loc != "/exam-studio" {
+	if code != 302 || loc != "/studio" {
 		t.Fatalf("callback: %d %q", code, loc)
 	}
 	if _, body, _ := e.get(e.cl, "/me"); body != "sso@example.com" {

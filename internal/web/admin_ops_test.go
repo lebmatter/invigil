@@ -8,7 +8,7 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-var adminOpsCalls = []string{"get_overview", "get_submissions", "get_submission", "set_extra_time", "reassign_submission", "get_schedules",
+var adminOpsCalls = []string{"get_submissions", "get_submission", "set_extra_time", "reassign_submission", "get_schedules",
 	"get_schedule_board", "terminate_schedule", "recompute_schedule", "add_candidates"}
 
 func TestAdminOpsAccess(t *testing.T) {
@@ -50,12 +50,6 @@ func TestAdminOpsAccess(t *testing.T) {
 
 func TestAdminSubmissions(t *testing.T) {
 	s := newSitting(t)
-
-	o := obj(t, must(t, s.adm().ad("get_overview", map[string]any{})))
-	if o["submissions"] != float64(2) || o["exams"] != float64(1) || o["upcoming_schedules"] != float64(1) ||
-		o["in_progress"] != float64(0) || len(arr(t, o["recent"])) != 2 || len(arr(t, o["ongoing_schedules"])) != 0 {
-		t.Fatalf("overview: %v", o)
-	}
 
 	list := obj(t, must(t, s.adm().ad("get_submissions", map[string]any{})))
 	if list["total"] != float64(2) || len(arr(t, list["submissions"])) != 2 || list["page_size"] != float64(50) {

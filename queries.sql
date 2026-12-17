@@ -878,20 +878,17 @@ WHERE sub.exam_id = $1 AND sub.status = 'Submitted'
 GROUP BY sub.schedule_id, s.start_date_time, s.badge
 ORDER BY s.start_date_time, sub.schedule_id;
 
--- name: get-admin-overview
--- $1 now. One row of site-wide counts for the admin overview.
+-- name: get-dashboard-counts
+-- $1 now, $2 partner scope ('' = all). One row of counts for the dashboard
+-- of the people who run exams.
 SELECT
-  (SELECT COUNT(*) FROM users WHERE enabled) AS users,
-  (SELECT COUNT(*) FROM exams) AS exams,
-  (SELECT COUNT(*) FROM questions) AS questions,
-  (SELECT COUNT(*) FROM schedules WHERE start_date_time > $1) AS upcoming_schedules,
-  (SELECT COUNT(*) FROM submissions) AS submissions,
-  (SELECT COUNT(*) FROM submissions WHERE status = 'Started') AS in_progress,
-  (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted') AS submitted,
-  (SELECT COUNT(*) FROM submissions WHERE status = 'Terminated') AS terminated,
-  (SELECT COUNT(*) FROM submissions WHERE result_status = 'Passed') AS passed,
-  (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted' AND result_status = 'Failed') AS failed,
-  (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted' AND evaluation_status = 'Pending') AS pending_evaluation;
+  (SELECT COUNT(*) FROM submissions sub JOIN exams e ON e.id = sub.exam_id
+    WHERE sub.status = 'Started' AND ($2 = '' OR e.partner_id = $2)) AS in_progress,
+  (SELECT COUNT(*) FROM submissions sub JOIN exams e ON e.id = sub.exam_id
+    WHERE sub.status = 'Submitted' AND sub.evaluation_status = 'Pending' AND ($2 = '' OR e.partner_id = $2)) AS pending_evaluation,
+  (SELECT COUNT(*) FROM schedules s JOIN exams e ON e.id = s.exam_id
+    WHERE s.start_date_time > $1 AND ($2 = '' OR e.partner_id = $2)) AS upcoming_schedules,
+  (SELECT COUNT(*) FROM users WHERE enabled) AS users;
 
 -- name: query-exams-started-per-day
 -- $1 first day (UTC). Exams started on each day since, days with none left out.

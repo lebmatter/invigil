@@ -144,7 +144,7 @@ function examStudioApp() {
     show(section, initial) {
       this.section = section;
       Alpine.store("nav").section = section;
-      if (!initial) history.replaceState(null, "", "/exam-studio/" + section);
+      if (!initial) history.replaceState(null, "", "/studio/" + section);
       if (section === "calendar") this.loadCalendarSchedules();
     },
 

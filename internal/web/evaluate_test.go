@@ -87,7 +87,7 @@ func TestEvaluatePage(t *testing.T) {
 		t.Errorf("evaluate page is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}
 	wantPage(t, "dashboard card", e.ev.get("/dashboard"), "1 submission pending evaluation.", "Open Evaluator",
-		"Your live and upcoming exams and evaluation.")
+		"Your proctoring and evaluation work.", `id="work"`)
 
 	d := obj(t, must(t, e.ev.ev("get_submission_details", id)))
 	answers := arr(t, d["answers"])

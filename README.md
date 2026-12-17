@@ -70,12 +70,16 @@ which are on (never their values):
 | candidate | Dashboard, their exams, results, certificates |
 | proctor | `/proctor` for the schedules they are assigned to |
 | evaluator | `/evaluate` for the submissions they are assigned |
-| partner | `/exam-studio` and analytics, limited to their own partner's content |
+| partner | `/studio` and analytics, limited to their own partner's content |
 | manager | Studio and analytics. `/admin` and its API are for admins only |
 | admin | Everything |
 
+Everyone lands on `/dashboard`, which shows each role its own blocks:
+what is running and waiting (the whole site for staff, their own partner
+for partners), assigned proctoring and evaluation, and the user's own exams.
+
 Content (categories, questions, exams, schedules, batches, quizzes) is made
-in `/exam-studio`. Users, partners, submissions, certificates, payments and
+in `/studio`. Users, partners, submissions, certificates, payments and
 settings are in `/admin`.
 
 ## Layout

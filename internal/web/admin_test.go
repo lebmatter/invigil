@@ -53,7 +53,7 @@ func TestAdminAccess(t *testing.T) {
 
 	r := e.admin.get("/admin/users")
 	wantPage(t, "admin", r, "Partners", "Email templates", "adminUserModal", "Site settings", `"candidate"`, `"evaluator"`,
-		"/static/js/admin.js", "/static/css/console.css", `data-app="admin"`, `href="/admin/settings"`, `href="/exam-studio/exams"`)
+		"/static/js/admin.js", "/static/css/console.css", `data-app="admin"`, `href="/admin/settings"`, `href="/studio/exams"`)
 	wantNot(t, "admin", r, "bootstrap", "frappe-website.css", "data-bs-")
 	if !regexp.MustCompile(`tab:\s*"users"`).MatchString(r.body) {
 		t.Errorf("admin page data: tab is wrong")
@@ -61,7 +61,14 @@ func TestAdminAccess(t *testing.T) {
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("admin page is cacheable")
 	}
-	wantPage(t, "first section", e.admin.get("/admin"), `tab: "overview"`)
+	wantPage(t, "first section", e.admin.get("/admin"), `tab: "schedules"`)
+	// The overview is part of the dashboard now.
+	if r := e.admin.get("/admin/overview"); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+		t.Errorf("/admin/overview: %d %q", r.code, r.hdr.Get("Location"))
+	}
+	if r := e.admin.ad("get_overview", map[string]any{}); r.code != 404 {
+		t.Errorf("admin.get_overview is still there: %d", r.code)
+	}
 
 	// Schedules and submissions can be opened on one item; nothing else can.
 	r = e.admin.get("/admin/schedules/Batch%20A")
@@ -214,7 +221,7 @@ func TestAdminPartners(t *testing.T) {
 	e.user("joiner@example.com", pw)
 	m := obj(t, must(t, e.admin.ad("add_partner_user", map[string]any{"partner": "Gamma", "email": "joiner@example.com"})))
 	joiner := e.login("joiner@example.com", pw)
-	if r := joiner.get("/exam-studio"); r.code != 200 {
+	if r := joiner.get("/studio"); r.code != 200 {
 		t.Fatalf("a new member cannot open the studio: %d", r.code)
 	}
 	members := arr(t, must(t, e.admin.ad("get_partner_users", map[string]any{"partner": "Gamma"})))
@@ -231,7 +238,7 @@ func TestAdminPartners(t *testing.T) {
 		t.Fatalf("unknown partner: %d", r.code)
 	}
 	must(t, e.admin.ad("remove_partner_user", map[string]any{"partner": "Gamma", "user": m["id"]}))
-	if r := joiner.get("/exam-studio"); r.code == 200 {
+	if r := joiner.get("/studio"); r.code == 200 {
 		t.Fatalf("a removed member still opens the studio: %d", r.code)
 	}
 

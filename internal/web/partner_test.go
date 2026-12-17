@@ -45,7 +45,7 @@ func TestPartnerExamPage(t *testing.T) {
 			t.Errorf("candidate calls partner.%s: %d", fn, r.code)
 		}
 	}
-	if r := s.acme.get("/partner"); r.code != 302 || r.hdr.Get("Location") != "/exam-studio" {
+	if r := s.acme.get("/partner"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
 		t.Fatalf("/partner: %d %s", r.code, r.hdr.Get("Location"))
 	}
 	// Another partner's exam, and one whose questions the partner does not manage.

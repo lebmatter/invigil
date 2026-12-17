@@ -19,26 +19,31 @@ func staffOnly(u *models.User) error {
 	return nil
 }
 
-// SiteOverview is the admin page's summary of the whole site.
-type SiteOverview struct {
-	Users             int `db:"users" json:"users"`
-	Exams             int `db:"exams" json:"exams"`
-	Questions         int `db:"questions" json:"questions"`
-	UpcomingSchedules int `db:"upcoming_schedules" json:"upcoming_schedules"`
-	Submissions       int `db:"submissions" json:"submissions"`
-	InProgress        int `db:"in_progress" json:"in_progress"`
-	Submitted         int `db:"submitted" json:"submitted"`
-	Terminated        int `db:"terminated" json:"terminated"`
-	Passed            int `db:"passed" json:"passed"`
-	Failed            int `db:"failed" json:"failed"`
-	PendingEvaluation int `db:"pending_evaluation" json:"pending_evaluation"`
+// Operations is the part of the dashboard for the people who run exams:
+// staff see the whole site, a partner user what belongs to their partner.
+type Operations struct {
+	// Site is true when the numbers cover the whole site (staff).
+	Site              bool `db:"-" json:"site"`
+	InProgress        int  `db:"in_progress" json:"in_progress"`
+	PendingEvaluation int  `db:"pending_evaluation" json:"pending_evaluation"`
+	UpcomingSchedules int  `db:"upcoming_schedules" json:"upcoming_schedules"`
+	// Users is the number of enabled accounts; admins only, else 0.
+	Users int `db:"users" json:"users"`
 
-	// OngoingSchedules are the schedules running right now.
-	OngoingSchedules []models.Schedule `db:"-" json:"ongoing_schedules"`
-	Recent           []SubmissionRow   `db:"-" json:"recent"`
+	// Running are the schedules open right now.
+	Running []RunningSchedule `db:"-" json:"running"`
 	// Daily is the number of exams started on each of the last 14 days
-	// (UTC), oldest first, days with none included.
+	// (UTC), oldest first, days with none included. Staff only.
 	Daily []DayCount `db:"-" json:"daily"`
+	// Recent are the latest submissions. Admins only: they open in /admin.
+	Recent []SubmissionRow `db:"-" json:"recent"`
+}
+
+// RunningSchedule is a schedule open right now and how far along it is.
+type RunningSchedule struct {
+	models.Schedule
+	Sitting   int `json:"sitting"`
+	Submitted int `json:"submitted"`
 }
 
 // DayCount is a count for one calendar day (UTC).
@@ -47,31 +52,60 @@ type DayCount struct {
 	Started int    `db:"started" json:"started"`
 }
 
-// overviewDays is how far back the overview's daily chart goes.
-const overviewDays = 14
+// operationsDays is how far back the dashboard's daily chart goes.
+const operationsDays = 14
 
-// AdminOverview counts what is on the site and lists what is running and
-// the latest submissions.
-func (c *Core) AdminOverview(u *models.User) (*SiteOverview, error) {
-	if err := staffOnly(u); err != nil {
+// recentSubmissions is how many of the latest submissions an admin sees.
+const recentSubmissions = 8
+
+// DashboardOperations counts what is running and waiting in the caller's
+// scope. It returns nil for a user who runs no exams: one who is neither
+// staff nor a partner user linked to a partner.
+func (c *Core) DashboardOperations(u *models.User) (*Operations, error) {
+	sc, err := ScopeFor(u)
+	if err != nil {
+		return nil, nil
+	}
+	o := &Operations{Site: sc.All, Running: []RunningSchedule{}}
+	if err := c.q.GetDashboardCounts.Get(o, c.now(), sc.filter()); err != nil {
 		return nil, err
 	}
-	o := &SiteOverview{}
-	if err := c.q.GetAdminOverview.Get(o, c.now()); err != nil {
+	if !u.HasRole(models.RoleAdmin) {
+		o.Users = 0
+	}
+	ongoing, err := c.OngoingSchedules(sc)
+	if err != nil {
 		return nil, err
 	}
-	var err error
-	if o.OngoingSchedules, err = c.OngoingSchedules(Scope{UserID: u.ID, All: true}); err != nil {
-		return nil, err
+	for _, s := range ongoing {
+		var counts []struct {
+			Status string `db:"status"`
+			Count  int    `db:"count"`
+		}
+		if err := c.q.CountScheduleStatuses.Select(&counts, s.ID); err != nil {
+			return nil, err
+		}
+		r := RunningSchedule{Schedule: s}
+		for _, n := range counts {
+			switch n.Status {
+			case models.SubStarted:
+				r.Sitting = n.Count
+			case models.SubSubmitted:
+				r.Submitted = n.Count
+			}
+		}
+		o.Running = append(o.Running, r)
 	}
-	if o.OngoingSchedules == nil {
-		o.OngoingSchedules = []models.Schedule{}
+	if !sc.All {
+		return o, nil
 	}
-	if o.Recent, _, err = c.QuerySubmissions(u, SubmissionFilter{Limit: 10}); err != nil {
-		return nil, err
+	if u.HasRole(models.RoleAdmin) {
+		if o.Recent, _, err = c.QuerySubmissions(u, SubmissionFilter{Limit: recentSubmissions}); err != nil {
+			return nil, err
+		}
 	}
 	today := c.now().UTC().Truncate(24 * time.Hour)
-	first := today.AddDate(0, 0, -(overviewDays - 1))
+	first := today.AddDate(0, 0, -(operationsDays - 1))
 	var counted []DayCount
 	if err := c.q.QueryExamsStartedPerDay.Select(&counted, first); err != nil {
 		return nil, err

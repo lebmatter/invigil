@@ -58,9 +58,9 @@ func TestQuizStudio(t *testing.T) {
 		}
 	}
 
-	r := s.mgr.get("/exam-studio")
-	wantPage(t, "studio", r, `section === 'quiz'`, `x-data="quizStudioApp()"`, "/static/js/quiz-studio.js", `href="/exam-studio/quiz"`)
-	wantPage(t, "partner studio", s.acme.get("/exam-studio/quiz"), `section === 'quiz'`, `"section":"quiz"`)
+	r := s.mgr.get("/studio")
+	wantPage(t, "studio", r, `section === 'quiz'`, `x-data="quizStudioApp()"`, "/static/js/quiz-studio.js", `href="/studio/quiz"`)
+	wantPage(t, "partner studio", s.acme.get("/studio/quiz"), `section === 'quiz'`, `"section":"quiz"`)
 
 	name, uuid := mkQuiz(t, s.mgr, "Friday Fun", map[string]any{"timer_enabled": 1, "timer_seconds": "15", "show_leaderboard": true})
 	theirs, _ := mkQuiz(t, s.acme, "Acme Quiz", nil)

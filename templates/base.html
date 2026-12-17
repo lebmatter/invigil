@@ -95,16 +95,16 @@
           <ul class="navbar-nav">
             {{ if .User }}
             {{ if and .IsPartner (not .IsManager) }}
-            <li class="nav-item" :class="{ active: current('/exam-studio') }">
-              <a class="nav-link" href="/exam-studio">Studio</a>
+            <li class="nav-item" :class="{ active: current('/studio') }">
+              <a class="nav-link" href="/studio">Studio</a>
             </li>
             {{ else }}
             <li class="nav-item" :class="{ active: current('/dashboard') }">
               <a class="nav-link" href="/dashboard">Dashboard</a>
             </li>
             {{ if .IsManager }}
-            <li class="nav-item" :class="{ active: current('/exam-studio') }">
-              <a class="nav-link" href="/exam-studio">Studio</a>
+            <li class="nav-item" :class="{ active: current('/studio') }">
+              <a class="nav-link" href="/studio">Studio</a>
             </li>
             {{ if .IsAdmin }}
             <li class="nav-item" :class="{ active: current('/admin') }">

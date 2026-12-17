@@ -17,7 +17,7 @@ import (
 // partner only ever reaches what belongs to their own partner.
 func (a *App) partnerRoutes(g *echo.Group) {
 	who := auth.RequireRoles(models.RoleAdmin, models.RoleManager, models.RolePartner)
-	g.GET("/partner", func(c echo.Context) error { return c.Redirect(http.StatusFound, "/exam-studio") }, who)
+	g.GET("/partner", func(c echo.Context) error { return c.Redirect(http.StatusFound, "/studio") }, who)
 	g.GET("/partner/exam/:name", a.pagePartnerExam, who)
 	g.GET("/partner/schedule/:name", a.pagePartnerSchedule, who)
 	g.GET("/partner/export/results", a.ptExportResults, who)

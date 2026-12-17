@@ -11,11 +11,10 @@ import (
 	"github.com/lebmatter/invigil/internal/core"
 )
 
-// Overview, schedules, submissions and payments of the admin page.
+// Schedules, submissions and payments of the admin page.
 // Messages, recordings and screenshots of a submission come from the
 // submission API.
 func (a *App) adminOpsRoutes(staff *echo.Group, pages *echo.Group, guard echo.MiddlewareFunc) {
-	staff.POST("/get_overview", a.adOverview)
 	staff.POST("/get_payments", a.adPayments)
 	staff.POST("/get_submissions", a.adSubmissions)
 	staff.POST("/get_submission", a.adSubmission)
@@ -28,14 +27,6 @@ func (a *App) adminOpsRoutes(staff *echo.Group, pages *echo.Group, guard echo.Mi
 	staff.POST("/add_candidates", a.adAddCandidates)
 	pages.GET("/admin/export/results", a.adExportResults, guard)
 	pages.GET("/admin/export/answers", a.adExportAnswers, guard)
-}
-
-func (a *App) adOverview(c echo.Context) error {
-	o, err := a.core.AdminOverview(auth.User(c))
-	if err != nil {
-		return err
-	}
-	return ok(c, o)
 }
 
 // adPayments is the read-only ledger of payment orders.

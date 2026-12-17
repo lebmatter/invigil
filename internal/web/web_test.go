@@ -271,8 +271,8 @@ func TestPagesRender(t *testing.T) {
 		wantNav, missing string
 	}{
 		{"u@example.com", `href="/dashboard"`, `href="/admin"`},
-		{"m@example.com", `href="/exam-studio"`, `href="/admin`},
-		{"p@example.com", `href="/exam-studio"`, `href="/admin"`},
+		{"m@example.com", `href="/studio`, `href="/admin`},
+		{"p@example.com", `href="/studio`, `href="/admin"`},
 	}
 	for _, tc := range cases {
 		b := e.login(tc.email, pw)

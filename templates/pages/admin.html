@@ -4,7 +4,6 @@
 
 {{ define "content" }}
 <div x-data="adminApp()" @console-nav.window="show($event.detail)">
-  {{ template "/templates/partials/admin/overview.html" . }}
   {{ template "/templates/partials/admin/schedules.html" . }}
   {{ template "/templates/partials/admin/submissions.html" . }}
   {{ template "/templates/partials/admin/certificates.html" . }}

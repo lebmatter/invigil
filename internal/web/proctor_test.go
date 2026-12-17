@@ -189,8 +189,9 @@ func TestDashboardProctorCards(t *testing.T) {
 	s := newSitting(t)
 	proctor := s.login("proctor@example.com", pw)
 
-	r := proctor.get("/dashboard?tab=upcoming")
-	wantPage(t, "upcoming", r, "Your live and upcoming exams and proctoring.", "Proctoring", "2 candidates assigned.", "View Schedule", `href="/proctor"`)
+	// A proctor's sessions are in a block of their own, not among their exams.
+	r := proctor.get("/dashboard")
+	wantPage(t, "upcoming", r, "Your proctoring and evaluation work.", `id="work"`, "Proctoring", "2 candidates assigned.", "View Schedule", `href="/proctor"`)
 
 	clock.Advance(61 * time.Minute)
 	r = proctor.get("/dashboard")

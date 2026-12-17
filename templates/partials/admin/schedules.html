@@ -1,3 +1,13 @@
+{{/* pager draws Previous / Next under a paged table. It is given the
+     names of the page, page-size and total fields and of the loader. */}}
+{{ define "pager" }}
+<div class="panel-foot" x-show="{{ .total }} > {{ .size }}">
+  <button class="outline small" :disabled="{{ .page }} <= 1" @click="{{ .load }}({{ .page }} - 1)">Previous</button>
+  <span x-text="'Page ' + {{ .page }} + ' of ' + Math.ceil({{ .total }} / {{ .size }})"></span>
+  <button class="outline small" :disabled="{{ .page }} * {{ .size }} >= {{ .total }}" @click="{{ .load }}({{ .page }} + 1)">Next</button>
+</div>
+{{ end }}
+
 <!-- Schedules -->
 <section class="view" x-show="tab === 'schedules'" x-cloak>
   <div class="page-head">
