@@ -192,3 +192,108 @@ func TestUserImportFailureCap(t *testing.T) {
 		t.Fatalf("failed=%d kept=%d", got.Failed, len(failures))
 	}
 }
+
+// An import into a batch makes candidates of the file's rows, whatever roles
+// it names, and adds them to the batch and to the schedules that follow it.
+func TestBatchImport(t *testing.T) {
+	c := setup(t)
+	noErr(t, c.InstallDefaultEmailTemplates())
+	acme := mkPartner(t, c, "Acme")
+	beta := mkPartner(t, c, "Beta")
+	mkUser(t, c, "old@example.com", models.RoleCandidate)
+	e := mkExam(t, c, "Acme Exam", "Acme")
+	s := mkSchedule(t, c, "sched", e.ID, 1)
+	_, err := c.CreateBatch(acme, "Cohort", "")
+	noErr(t, err)
+	_, err = tdb.DB.Exec(`UPDATE schedules SET auto_assign_batch_users = TRUE WHERE id = $1`, s.ID)
+	noErr(t, err)
+	_, err = c.SetScheduleBatches(staff, s.ID, []string{"Cohort"})
+	noErr(t, err)
+	ctx := context.Background()
+
+	_, err = c.StartBatchImport(acme, "Ghost", "email,first_name\na@example.com,A\n")
+	wantCode(t, err, 404)
+	_, err = c.StartBatchImport(beta, "Cohort", "email,first_name\na@example.com,A\n")
+	wantCode(t, err, 403)
+	_, err = c.StartBatchImport(acme, "Cohort", "first_name\nA\n")
+	wantCode(t, err, 400)
+	_, err = c.GetBatchImport(acme, "Cohort", 0)
+	wantCode(t, err, 404)
+
+	// An import of the admin page is not one of the batch.
+	admin := mkUser(t, c, "boss@example.com")
+	other, err := c.StartUserImport(admin.ID, "email\nplain@example.com\n", false)
+	noErr(t, err)
+	_, err = c.GetBatchImport(acme, "Cohort", other.ID)
+	wantCode(t, err, 404)
+	_, err = c.RunNextUserImport(ctx, noLog(t))
+	noErr(t, err)
+
+	text := "email,first_name,last_name,roles\n" +
+		"Ada@Example.com,Ada,Lovelace,admin\n" +
+		"old@example.com,Someone,Else,\n" +
+		"nofirst@example.com,,Name,\n" +
+		"broken,B,,\n"
+	imp, err := c.StartBatchImport(acme, "Cohort", text)
+	noErr(t, err)
+	if imp.Status != models.ImportPending || imp.Total != 4 || !imp.SendInvite {
+		t.Fatalf("queued import: %+v", imp)
+	}
+	// The admin page's latest import is still its own.
+	if latest, err := c.GetUserImport(0); err != nil || latest.ID != other.ID {
+		t.Fatalf("latest admin import: %+v %v", latest, err)
+	}
+	if got, err := c.GetBatchImport(acme, "Cohort", 0); err != nil || got.ID != imp.ID {
+		t.Fatalf("latest batch import: %+v %v", got, err)
+	}
+	_, err = c.GetBatchImport(beta, "Cohort", imp.ID)
+	wantCode(t, err, 403)
+
+	ran, err := c.RunNextUserImport(ctx, noLog(t))
+	noErr(t, err)
+	imp, err = c.GetBatchImport(acme, "Cohort", imp.ID)
+	noErr(t, err)
+	if !ran || imp.Status != models.ImportDone || imp.Created != 1 || imp.Existing != 1 || imp.Failed != 2 {
+		t.Fatalf("finished import: %+v", imp)
+	}
+	var failures []models.ImportFailure
+	noErr(t, json.Unmarshal(imp.Failures, &failures))
+	if len(failures) != 2 || failures[0].Email != "nofirst@example.com" || failures[0].Error != "First name is required" || failures[1].Line != 5 {
+		t.Fatalf("failures: %+v", failures)
+	}
+	if _, err := c.GetUserByEmail("nofirst@example.com"); core.ErrCode(err) != 404 {
+		t.Fatal("a row without a first name was created")
+	}
+
+	// The file asked for admin; a batch import only makes candidates.
+	ada, err := c.GetUserByEmail("ada@example.com")
+	noErr(t, err)
+	if len(ada.Roles) != 1 || ada.Roles[0] != models.RoleCandidate {
+		t.Fatalf("roles of an imported batch user: %v", ada.Roles)
+	}
+	members, err := c.BatchUsers(acme, "Cohort")
+	noErr(t, err)
+	if len(members) != 2 {
+		t.Fatalf("%d batch members, want 2", len(members))
+	}
+	// Both were registered for the schedule that follows the batch.
+	list, err := c.ScheduleCandidates(acme, s.ID)
+	noErr(t, err)
+	if len(list) != 2 {
+		t.Fatalf("%d registered, want 2", len(list))
+	}
+	// Only the new account is invited.
+	var mails int
+	noErr(t, tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE subject ILIKE '%password%' OR body ILIKE '%set-password%'`))
+	if mails != 1 {
+		t.Fatalf("%d invitations queued, want 1", mails)
+	}
+
+	// Deleting the batch takes a waiting import with it.
+	_, err = c.StartBatchImport(acme, "Cohort", "email,first_name\nlate@example.com,Late\n")
+	noErr(t, err)
+	noErr(t, c.DeleteBatch(acme, "Cohort"))
+	if ran, _ := c.RunNextUserImport(ctx, noLog(t)); ran {
+		t.Fatal("an import into a deleted batch was run")
+	}
+}

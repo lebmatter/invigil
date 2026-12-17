@@ -155,16 +155,24 @@ SELECT id, recipient, subject, body, status, attempts, last_error FROM email_out
 -- user imports
 -- ---------------------------------------------------------------------------
 -- name: insert-user-import
-INSERT INTO user_imports (created_by, send_invite, csv, total, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $5) RETURNING id;
+-- $6 is the batch the users join, or NULL for an import of the admin page.
+INSERT INTO user_imports (created_by, send_invite, csv, total, created_at, updated_at, batch_id)
+VALUES ($1, $2, $3, $4, $5, $5, $6) RETURNING id;
 
 -- name: get-user-import
 SELECT id, status, send_invite, total, processed, created, existing, failed, failures, error, created_at, finished_at
 FROM user_imports WHERE id = $1;
 
 -- name: get-latest-user-import
+-- The latest import of the admin page; those into a batch belong to the
+-- studio.
 SELECT id, status, send_invite, total, processed, created, existing, failed, failures, error, created_at, finished_at
-FROM user_imports ORDER BY id DESC LIMIT 1;
+FROM user_imports WHERE batch_id IS NULL ORDER BY id DESC LIMIT 1;
+
+-- name: get-batch-user-import
+-- An import into batch $1: the one with id $2, or the latest when $2 is 0.
+SELECT id, status, send_invite, total, processed, created, existing, failed, failures, error, created_at, finished_at
+FROM user_imports WHERE batch_id = $1 AND ($2 = 0 OR id = $2) ORDER BY id DESC LIMIT 1;
 
 -- name: claim-user-import
 -- Takes the oldest import that is waiting, or that is Running but has not
@@ -176,7 +184,7 @@ WHERE id = (
     WHERE status = 'Pending' OR (status = 'Running' AND updated_at < $2)
     ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
-RETURNING id, send_invite, csv, processed;
+RETURNING id, send_invite, csv, processed, batch_id;
 
 -- name: advance-user-import
 -- Records one row: $2, $3 and $4 are 0 or 1 (created, existing, failed), $5

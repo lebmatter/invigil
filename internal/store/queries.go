@@ -48,6 +48,7 @@ type Queries struct {
 	InsertUserImport    *sqlx.Stmt `query:"insert-user-import"`
 	GetUserImport       *sqlx.Stmt `query:"get-user-import"`
 	GetLatestUserImport *sqlx.Stmt `query:"get-latest-user-import"`
+	GetBatchUserImport  *sqlx.Stmt `query:"get-batch-user-import"`
 	ClaimUserImport     *sqlx.Stmt `query:"claim-user-import"`
 	AdvanceUserImport   *sqlx.Stmt `query:"advance-user-import"`
 	ReleaseUserImport   *sqlx.Stmt `query:"release-user-import"`

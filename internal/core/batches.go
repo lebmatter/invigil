@@ -182,16 +182,21 @@ type BatchUserFailed struct {
 	Error string `json:"error"`
 }
 
+// MaxBatchUsersAtOnce bounds CreateBatchUsers, which works inside the
+// request. A longer list goes through StartBatchImport.
+const MaxBatchUsersAtOnce = 50
+
 // CreateBatchUsers creates candidate accounts, emails each a set-password
 // link and adds them to the batch. People who already have an account are
-// added to the batch and counted as skipped.
+// added to the batch and counted as skipped. It is for the few users typed
+// into the form; a file is imported in the background (StartBatchImport).
 func (c *Core) CreateBatchUsers(sc Scope, batch, siteName string, rows []NewBatchUser) (CreateBatchUsersResult, error) {
 	res := CreateBatchUsersResult{Errors: []BatchUserFailed{}}
 	if _, err := c.GetBatch(sc, batch); err != nil {
 		return res, err
 	}
-	if len(rows) > 2000 {
-		return res, Invalid("At most 2000 users can be created at once")
+	if len(rows) > MaxBatchUsersAtOnce {
+		return res, Invalid("At most %d users can be created at once; import a CSV file for more", MaxBatchUsersAtOnce)
 	}
 	fail := func(email, msg string) {
 		res.Errors = append(res.Errors, BatchUserFailed{Email: email, Error: msg})

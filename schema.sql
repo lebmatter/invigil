@@ -576,6 +576,9 @@ CREATE TABLE IF NOT EXISTS user_imports (
     created_by  BIGINT REFERENCES users(id) ON DELETE SET NULL,
     status      TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Running', 'Done', 'Failed')),
     send_invite BOOLEAN NOT NULL DEFAULT TRUE,
+    -- Set on an import from the studio's Batches section: every user of the
+    -- file is made a candidate and joins this batch.
+    batch_id    TEXT REFERENCES batches(id) ON DELETE CASCADE ON UPDATE CASCADE,
     -- The uploaded CSV. Emptied when the import ends.
     csv         TEXT NOT NULL,
     total       INT NOT NULL,
@@ -593,7 +596,9 @@ CREATE TABLE IF NOT EXISTS user_imports (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     finished_at TIMESTAMPTZ
 );
+ALTER TABLE user_imports ADD COLUMN IF NOT EXISTS batch_id TEXT REFERENCES batches(id) ON DELETE CASCADE ON UPDATE CASCADE;
 CREATE INDEX IF NOT EXISTS idx_user_imports_open ON user_imports (id) WHERE status IN ('Pending', 'Running');
+CREATE INDEX IF NOT EXISTS idx_user_imports_batch ON user_imports (batch_id, id) WHERE batch_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS uploads (
     id           BIGSERIAL PRIMARY KEY,

@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -238,6 +239,8 @@ func TestStudioAccessMatrix(t *testing.T) {
 		{"get_batch_users", map[string]any{"batch_name": "Beta Batch"}},
 		{"add_users_to_batch", map[string]any{"batch_name": "Beta Batch", "emails": "cand@example.com"}},
 		{"create_users_and_add_to_batch", map[string]any{"batch_name": "Beta Batch", "users_data": `[{"email":"n@example.com","first_name":"N"}]`}},
+		{"import_batch_users", map[string]any{"batch_name": "Beta Batch", "csv": "email,first_name\nn@example.com,N\n"}},
+		{"get_batch_import", map[string]any{"batch_name": "Beta Batch"}},
 		{"remove_user_from_batch", map[string]any{"batch_name": "Beta Batch", "email": "cand@example.com"}},
 		{"delete_batch", map[string]any{"batch_name": "Beta Batch"}},
 	}
@@ -671,6 +674,35 @@ func TestStudioBatchesFlow(t *testing.T) {
 	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'new.person@example.com'`); err != nil || mails != 1 {
 		t.Fatalf("invitation emails queued: %d, %v", mails, err)
 	}
+
+	// A file is only queued; the worker creates the users.
+	if r := must(t, s.acme.st("get_batch_import", map[string]any{"batch_name": "Cohort"})); r != nil {
+		t.Fatalf("batch import before any: %v", r)
+	}
+	if r := s.acme.st("get_batch_import", map[string]any{"batch_name": "Ghost"}); r.code != 404 {
+		t.Fatalf("import of an unknown batch: %d", r.code)
+	}
+	if r := s.acme.st("import_batch_users", map[string]any{"batch_name": "Cohort", "csv": "name\nA\n"}); r.code != 400 {
+		t.Fatalf("a file without an email column: %d", r.code)
+	}
+	imp := obj(t, must(t, s.acme.st("import_batch_users", map[string]any{"batch_name": "Cohort",
+		"csv": "email,first_name,roles\nfiled@example.com,Filed,admin\nold@example.com,Old,\n,Nobody,\n"})))
+	if imp["status"] != models.ImportPending || imp["total"].(float64) != 3 {
+		t.Fatalf("import_batch_users: %v", imp)
+	}
+	if r := s.acme.st("get_batch_import", map[string]any{"batch_name": "Cohort", "id": 99999}); r.code != 404 {
+		t.Fatalf("unknown import: %d", r.code)
+	}
+	if ran, err := s.core.RunNextUserImport(context.Background(), t.Logf); !ran || err != nil {
+		t.Fatalf("running the import: %v %v", ran, err)
+	}
+	for _, body := range []map[string]any{{"batch_name": "Cohort", "id": imp["id"]}, {"batch_name": "Cohort"}} {
+		got := obj(t, must(t, s.acme.st("get_batch_import", body)))
+		if got["status"] != models.ImportDone || got["created"].(float64) != 1 || got["existing"].(float64) != 1 || got["failed"].(float64) != 1 {
+			t.Fatalf("get_batch_import %v: %v", body, got)
+		}
+	}
+	must(t, s.acme.st("remove_user_from_batch", map[string]any{"batch_name": "Cohort", "email": "filed@example.com"}))
 
 	users := arr(t, must(t, s.acme.st("get_batch_users", map[string]any{"batch_name": "Cohort"})))
 	if len(users) != 2 {

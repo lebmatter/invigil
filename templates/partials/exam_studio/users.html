@@ -92,7 +92,43 @@
 
           <!-- Many users from a CSV file -->
           <div x-show="addMode === 'csv'">
-            <template x-if="!csvFile">
+            <!-- The import runs on the server; this follows it. -->
+            <template x-if="batchImport">
+              <div class="mb-2">
+                <div x-show="importRunning(batchImport)" class="import-progress">
+                  <p aria-busy="true" data-spinner="small">
+                    Importing: <strong x-text="batchImport.processed"></strong> of
+                    <strong x-text="batchImport.total"></strong> users
+                  </p>
+                  <progress :value="batchImport.processed" :max="batchImport.total"></progress>
+                  <p class="muted small-text mt-2">You can leave this page; the import carries on.</p>
+                </div>
+                <div x-show="!importRunning(batchImport)" class="import-result">
+                  <p x-show="batchImport.status === 'Failed'" class="import-error">
+                    The import could not be completed. <span x-text="batchImport.error"></span>
+                  </p>
+                  <p class="import-summary">
+                    Last import: <strong x-text="batchImport.created"></strong> created,
+                    <strong x-text="batchImport.existing"></strong> already had an account,
+                    <strong x-text="batchImport.failed"></strong> not imported.
+                  </p>
+                  <div class="table log" x-show="batchImport.failures.length">
+                    <table>
+                      <thead><tr><th>Line</th><th>Email</th><th>Reason</th></tr></thead>
+                      <tbody>
+                        <template x-for="f in batchImport.failures" :key="'fail-' + f.line">
+                          <tr><td class="num" x-text="f.line"></td><td x-text="f.email"></td><td x-text="f.error"></td></tr>
+                        </template>
+                      </tbody>
+                    </table>
+                  </div>
+                  <p class="muted small-text" x-show="batchImport.failed > batchImport.failures.length">
+                    Only the first <span x-text="batchImport.failures.length"></span> rows that failed are listed.
+                  </p>
+                </div>
+              </div>
+            </template>
+            <template x-if="!csvFile && !importRunning(batchImport)">
               <div>
                 <div role="alert" data-variant="danger" class="mb-2" x-show="csvError" x-text="csvError"></div>
                 <div class="drop" :class="{ over: csvDragOver }" @click="$refs.csvFileInput.click()"
@@ -110,7 +146,7 @@
               <div>
                 <div class="line mb-2">
                   <strong style="flex:1" x-text="csvFile.name"></strong>
-                  <button class="ghost small icon" @click="removeCsvFile()" aria-label="Remove file">&times;</button>
+                  <button class="ghost small icon" @click="removeCsvFile()" aria-label="Remove file" :disabled="importingCsv">&times;</button>
                 </div>
                 <div role="alert" data-variant="danger" class="mb-2" x-show="csvError" x-text="csvError"></div>
                 <template x-if="csvParsed.length > 0">

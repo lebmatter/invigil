@@ -92,6 +92,8 @@ func (a *App) studioRoutes(g *echo.Group) {
 	post("delete_batch", a.stDeleteBatch)
 	post("add_users_to_batch", a.stAddBatchUsers)
 	post("create_users_and_add_to_batch", a.stCreateBatchUsers)
+	post("import_batch_users", a.stImportBatchUsers)
+	post("get_batch_import", a.stBatchImport)
 	post("remove_user_from_batch", a.stRemoveBatchUser)
 
 	post("generate_questions", a.stGenerateQuestions)
@@ -653,6 +655,42 @@ func (a *App) stCreateBatchUsers(c echo.Context, sc core.Scope, in args) error {
 		return err
 	}
 	return ok(c, res)
+}
+
+// stImportBatchUsers queues a CSV of users for a batch and answers with the
+// import, which the page then follows with get_batch_import. The first row
+// names the columns: email and first_name are required, last_name is
+// optional. The accounts are created in the background.
+func (a *App) stImportBatchUsers(c echo.Context, sc core.Scope, in args) error {
+	imp, err := a.core.StartBatchImport(sc, in.str("batch_name"), in.str("csv"))
+	if err != nil {
+		return err
+	}
+	a.lo.Printf("studio: user %d queued import %d of %d users into a batch", sc.UserID, imp.ID, imp.Total)
+	return ok(c, imp)
+}
+
+// stBatchImport reports on an import into a batch: the one named by "id", or
+// the batch's latest. With no import yet it answers null.
+func (a *App) stBatchImport(c echo.Context, sc core.Scope, in args) error {
+	id, err := in.int("id", 0)
+	if err != nil {
+		return err
+	}
+	imp, err := a.core.GetBatchImport(sc, in.str("batch_name"), int64(id))
+	if err != nil {
+		if id == 0 && core.ErrCode(err) == http.StatusNotFound && a.batchExists(sc, in.str("batch_name")) {
+			return ok(c, nil)
+		}
+		return err
+	}
+	return ok(c, imp)
+}
+
+// batchExists reports whether the caller may access the batch.
+func (a *App) batchExists(sc core.Scope, batch string) bool {
+	_, err := a.core.GetBatch(sc, batch)
+	return err == nil
 }
 
 func (a *App) stRemoveBatchUser(c echo.Context, sc core.Scope, in args) error {

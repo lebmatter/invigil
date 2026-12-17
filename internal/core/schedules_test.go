@@ -515,10 +515,15 @@ func TestBatches(t *testing.T) {
 		"users":  func() error { _, err := c.BatchUsers(acme, "Beta Batch"); return err },
 		"add":    func() error { _, err := c.AddBatchUsers(acme, "Beta Batch", []string{"x@example.com"}); return err },
 		"create": func() error { _, err := c.CreateBatchUsers(acme, "Beta Batch", "Invigil", nil); return err },
-		"remove": func() error { return c.RemoveBatchUser(acme, "Beta Batch", "x@example.com") },
-		"update": func() error { return c.UpdateBatch(acme, "Beta Batch", "x") },
-		"delete": func() error { return c.DeleteBatch(acme, "Beta Batch") },
-		"shared": func() error { _, err := c.GetBatch(acme, "Shared"); return err },
+		"import": func() error {
+			_, err := c.StartBatchImport(acme, "Beta Batch", "email,first_name\nx@example.com,X\n")
+			return err
+		},
+		"import status": func() error { _, err := c.GetBatchImport(acme, "Beta Batch", 0); return err },
+		"remove":        func() error { return c.RemoveBatchUser(acme, "Beta Batch", "x@example.com") },
+		"update":        func() error { return c.UpdateBatch(acme, "Beta Batch", "x") },
+		"delete":        func() error { return c.DeleteBatch(acme, "Beta Batch") },
+		"shared":        func() error { _, err := c.GetBatch(acme, "Shared"); return err },
 	} {
 		if err := fn(); core.ErrCode(err) != 403 {
 			t.Errorf("%s on another tenant's batch: got %v, want 403", name, err)
@@ -569,7 +574,7 @@ func TestBatches(t *testing.T) {
 	if mails != 1 {
 		t.Fatalf("%d emails queued in total; existing users must not be emailed", mails)
 	}
-	tooMany := make([]core.NewBatchUser, 2001)
+	tooMany := make([]core.NewBatchUser, core.MaxBatchUsersAtOnce+1)
 	_, err = c.CreateBatchUsers(acme, b.ID, "Invigil", tooMany)
 	wantCode(t, err, 400)
 

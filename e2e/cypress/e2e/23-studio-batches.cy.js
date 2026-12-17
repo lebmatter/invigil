@@ -277,8 +277,18 @@ describe("studio batches, as an admin", () => {
     newUsers().contains("button", "Import 5 users").click();
     cy.toast("2 created, 1 existing skipped, 2 errors").should("have.attr", "data-variant", "success");
 
-    // The drop zone is back, and the batch has the three good rows.
+    // The drop zone is back, the rows that failed are listed with their
+    // line in the file, and the batch has the three good rows.
     newUsers().contains("Drop a CSV file here, or click to browse").should("be.visible");
+    newUsers().contains("Last import: 2 created, 1 already had an account, 2 not imported.").should("be.visible");
+    newUsers().find(".import-result tbody tr").should("have.length", 2);
+    newUsers().find(".import-result tbody tr").eq(1).find("td").then(($td) => {
+      expect([...$td].map((td) => td.textContent).slice(0, 1)).to.deep.eq(["6"]);
+      expect($td[2].textContent).to.eq("First name is required");
+    });
+    cy.sql("SELECT status, total, csv FROM user_imports WHERE batch_id = $1", [batch]).should("deep.eq", [
+      { status: "Done", total: 5, csv: "" },
+    ]);
     panel("Users in batch").find("h2 .count").should("have.text", "3");
     userRow(one).find(".item-title").should("have.text", "Ada Lovelace");
     userRow(two).find(".item-title").should("have.text", "Grace");

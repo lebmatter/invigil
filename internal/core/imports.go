@@ -99,11 +99,48 @@ func (c *Core) StartUserImport(by int64, csvText string, invite bool) (*models.U
 		return nil, err
 	}
 	var id int64
-	if err := c.q.InsertUserImport.Get(&id, by, invite, csvText, len(rows), c.now()); err != nil {
+	if err := c.q.InsertUserImport.Get(&id, by, invite, csvText, len(rows), c.now(), nil); err != nil {
 		return nil, err
 	}
 	wake(c.importWake)
 	return c.GetUserImport(id)
+}
+
+// StartBatchImport checks an uploaded user list and queues it for a batch
+// the caller may access. The background worker creates a candidate account
+// for each row that has none, emails the new ones a link to set a password,
+// and adds everyone to the batch. A row needs a first name; a roles column
+// is ignored, so the file cannot hand out roles.
+func (c *Core) StartBatchImport(sc Scope, batch, csvText string) (*models.UserImport, error) {
+	b, err := c.GetBatch(sc, batch)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := parseUserCSV(csvText)
+	if err != nil {
+		return nil, err
+	}
+	var id int64
+	by := sql.NullInt64{Int64: sc.UserID, Valid: sc.UserID != 0}
+	if err := c.q.InsertUserImport.Get(&id, by, true, csvText, len(rows), c.now(), b.ID); err != nil {
+		return nil, err
+	}
+	wake(c.importWake)
+	return c.GetBatchImport(sc, b.ID, id)
+}
+
+// GetBatchImport returns an import into a batch the caller may access: the
+// one with the given id, or the batch's latest when id is 0.
+func (c *Core) GetBatchImport(sc Scope, batch string, id int64) (*models.UserImport, error) {
+	b, err := c.GetBatch(sc, batch)
+	if err != nil {
+		return nil, err
+	}
+	var imp models.UserImport
+	if err := c.q.GetBatchUserImport.Get(&imp, b.ID, id); err != nil {
+		return nil, notFoundOr(err, "Import")
+	}
+	return &imp, nil
 }
 
 // GetUserImport returns an import by id, or the latest one when id is 0.
@@ -134,10 +171,11 @@ func (c *Core) UserImportQueued() <-chan struct{} { return c.importWake }
 // the row is counted as failed.
 func (c *Core) RunNextUserImport(ctx context.Context, logf func(format string, args ...any)) (bool, error) {
 	var job struct {
-		ID         int64  `db:"id"`
-		SendInvite bool   `db:"send_invite"`
-		CSV        string `db:"csv"`
-		Processed  int    `db:"processed"`
+		ID         int64   `db:"id"`
+		SendInvite bool    `db:"send_invite"`
+		CSV        string  `db:"csv"`
+		Processed  int     `db:"processed"`
+		BatchID    *string `db:"batch_id"`
 	}
 	now := c.now()
 	if err := c.q.ClaimUserImport.Get(&job, now, now.Add(-importStaleAfter)); err != nil {
@@ -159,7 +197,7 @@ func (c *Core) RunNextUserImport(ctx context.Context, logf func(format string, a
 			return true, err
 		}
 		created, existing, failed, failures := 0, 0, 0, "[]"
-		isNew, err := c.importUser(row, job.SendInvite)
+		isNew, err := c.importUser(row, job.SendInvite, job.BatchID)
 		switch {
 		case err != nil:
 			msg := "Could not be created"
@@ -189,8 +227,17 @@ func (c *Core) RunNextUserImport(ctx context.Context, logf func(format string, a
 }
 
 // importUser creates the account of one row unless it exists, and invites a
-// new user if asked to. It reports whether the account was created.
-func (c *Core) importUser(row importRow, invite bool) (bool, error) {
+// new user if asked to. With a batch, the row needs a first name, the user is
+// a candidate whatever the file says, and joins the batch. It reports
+// whether the account was created. Doing a row twice changes nothing, which
+// is what lets an import that was cut short carry on.
+func (c *Core) importUser(row importRow, invite bool, batch *string) (bool, error) {
+	if batch != nil {
+		if row.FirstName == "" {
+			return false, Invalid("First name is required")
+		}
+		row.Roles = []string{models.RoleCandidate}
+	}
 	u, isNew, err := c.GetOrCreateUser(NewUser{
 		Email: row.Email, FirstName: row.FirstName, LastName: row.LastName, Roles: row.Roles,
 	})
@@ -199,6 +246,11 @@ func (c *Core) importUser(row importRow, invite bool) (bool, error) {
 	}
 	if isNew && invite {
 		if err := c.SendPasswordLink(u, c.siteName(), true); err != nil {
+			return false, err
+		}
+	}
+	if batch != nil {
+		if _, err := c.addToBatch(*batch, u.ID); err != nil {
 			return false, err
 		}
 	}

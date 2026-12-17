@@ -11,7 +11,12 @@ function usersStudioApp() {
     creatingUser: false,
     removingUser: null,
     creatingBatch: false,
-    importingCsv: false,
+    // Set while the file is being handed to the server.
+    queueingCsv: false,
+    // The selected batch's import: the one running, or the last one that
+    // was followed to its end here.
+    batchImport: null,
+    importTimer: null,
 
     addMode: "new",
 
@@ -24,6 +29,7 @@ function usersStudioApp() {
     newUserForm: { email: "", first_name: "", last_name: "" },
 
     csvFile: null,
+    csvText: "",
     csvParsed: [],
     csvError: "",
     csvDragOver: false,
@@ -48,8 +54,18 @@ function usersStudioApp() {
       });
     },
 
+    // An import is created by the server in the background; this is true
+    // from the upload until it has ended.
+    get importingCsv() {
+      return this.queueingCsv || this.importRunning(this.batchImport);
+    },
+
     init() {
       this.loadBatches();
+    },
+
+    importRunning(imp) {
+      return !!imp && (imp.status === "Pending" || imp.status === "Running");
     },
 
     loadBatches() {
@@ -68,7 +84,26 @@ function usersStudioApp() {
       this.searchQuery = "";
       this.searchResults = [];
       this.selectedEmails = [];
+      clearTimeout(this.importTimer);
+      this.batchImport = null;
       this.loadBatchUsers(batch.name);
+      // Pick up an import that is still running, e.g. after a reload.
+      var self = this;
+      frappe.call({
+        method: "studio.get_batch_import",
+        args: { batch_name: batch.name },
+        silent: true,
+        callback: function(r) {
+          if (self.isSelected(batch.name) && !self.batchImport && self.importRunning(r.message)) {
+            self.addMode = "csv";
+            self.followImport(batch.name, r.message);
+          }
+        },
+      });
+    },
+
+    isSelected(batchName) {
+      return !!this.selectedBatch && this.selectedBatch.name === batchName;
     },
 
     loadBatchUsers(batchName) {
@@ -305,8 +340,10 @@ function usersStudioApp() {
       }
       var self = this;
       self.csvFile = file;
+      self.csvText = "";
       self.csvError = "";
       self.csvParsed = [];
+      if (!self.importRunning(self.batchImport)) self.batchImport = null;
 
       var reader = new FileReader();
       reader.onload = function(e) {
@@ -315,7 +352,10 @@ function usersStudioApp() {
       reader.readAsText(file);
     },
 
+    // parseCsv reads the file for the preview only. The server reads the
+    // file itself when it is imported.
     parseCsv(content) {
+      this.csvText = content;
       var lines = content.split(/\r?\n/).filter(function(l) { return l.trim(); });
       if (lines.length < 2) {
         this.csvError = "CSV must have a header row and at least one data row";
@@ -361,37 +401,73 @@ function usersStudioApp() {
 
     removeCsvFile() {
       this.csvFile = null;
+      this.csvText = "";
       this.csvParsed = [];
       this.csvError = "";
       if (this.$refs.csvFileInput) this.$refs.csvFileInput.value = "";
     },
 
+    // importCsvUsers hands the file to the server, which creates the users
+    // in the background, and follows the import to its end.
     importCsvUsers() {
       var self = this;
-      if (self.csvParsed.length === 0 || !self.selectedBatch) return;
-      self.importingCsv = true;
+      if (self.csvParsed.length === 0 || !self.selectedBatch || self.importingCsv) return;
+      var batchName = self.selectedBatch.name;
+      self.queueingCsv = true;
       frappe.call({
-        method: "studio.create_users_and_add_to_batch",
-        args: {
-          batch_name: self.selectedBatch.name,
-          users_data: JSON.stringify(self.csvParsed),
-        },
+        method: "studio.import_batch_users",
+        args: { batch_name: batchName, csv: self.csvText },
         callback: function(r) {
-          self.importingCsv = false;
-          var d = r.message || {};
-          var parts = [];
-          if (d.created) parts.push(d.created + " created");
-          if (d.skipped) parts.push(d.skipped + " existing skipped");
-          if (d.errors && d.errors.length) parts.push(d.errors.length + " errors");
-          frappe.show_alert({ message: parts.join(", ") || "Done", indicator: d.created ? "green" : "orange" });
-          self.removeCsvFile();
-          self.loadBatchUsers(self.selectedBatch.name);
-          self.refreshBatchCount(self.selectedBatch.name);
+          self.queueingCsv = false;
+          if (self.isSelected(batchName)) self.followImport(batchName, r.message);
         },
         error: function() {
-          self.importingCsv = false;
+          self.queueingCsv = false;
         },
       });
+    },
+
+    // followImport shows an import of the selected batch and asks again
+    // every second until it has ended.
+    followImport(batchName, imp) {
+      var self = this;
+      clearTimeout(self.importTimer);
+      if (!self.isSelected(batchName)) return;
+      self.batchImport = imp;
+      if (!self.importRunning(imp)) {
+        self.importEnded(batchName, imp);
+        return;
+      }
+      self.importTimer = setTimeout(function() {
+        frappe.call({
+          method: "studio.get_batch_import",
+          args: { batch_name: batchName, id: imp.id },
+          silent: true,
+          callback: function(r) { self.followImport(batchName, r.message || imp); },
+          error: function(err) {
+            // The batch or the import is gone: there is nothing to follow.
+            if (err && (err.status === 404 || err.status === 403)) {
+              if (self.isSelected(batchName)) self.batchImport = null;
+              return;
+            }
+            self.followImport(batchName, imp);
+          },
+        });
+      }, 1000);
+    },
+
+    importEnded(batchName, imp) {
+      if (imp.status === "Failed") {
+        frappe.show_alert({ message: "The import could not be completed", indicator: "red" });
+      } else {
+        var parts = [];
+        if (imp.created) parts.push(imp.created + " created");
+        if (imp.existing) parts.push(imp.existing + " existing skipped");
+        if (imp.failed) parts.push(imp.failed + " errors");
+        frappe.show_alert({ message: parts.join(", ") || "Done", indicator: imp.created ? "green" : "orange" });
+      }
+      this.removeCsvFile();
+      this.loadBatchUsers(batchName);
     },
   };
 }
