@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jmoiron/sqlx"
 	"github.com/knadh/stuffbin"
 	flag "github.com/spf13/pflag"
 
@@ -40,6 +41,7 @@ func main() {
 	var (
 		cfgPath    = flag.String("config", "config.toml", "path to the config file")
 		install    = flag.Bool("install", false, "create the database schema and the first admin, then exit")
+		upgrade    = flag.Bool("upgrade", false, "bring the database of an earlier version up to this one, then exit (back it up first)")
 		adminEmail = flag.String("admin-email", "", "email of the admin to create with --install")
 		newConfig  = flag.Bool("new-config", false, "write a sample config.toml and exit")
 		showVer    = flag.Bool("version", false, "print the version and exit")
@@ -76,15 +78,13 @@ func main() {
 	}
 	defer db.Close()
 
-	if *install {
-		if err := store.InstallSchema(db, fs); err != nil {
-			lo.Fatal(err)
-		}
+	if err := prepareDB(db, fs, *install, *upgrade, lo); err != nil {
+		lo.Fatal(err)
 	}
 
 	q, err := store.LoadQueries(db, fs)
 	if err != nil {
-		lo.Fatalf("%v (has the schema been installed? run with --install)", err)
+		lo.Fatalf("%v (is the database installed and up to date? run with --install, or --upgrade after a new version)", err)
 	}
 	hub := realtime.New()
 	gateway, err := payments.New(cfg.Payments)
@@ -120,6 +120,14 @@ func main() {
 		if err := runInstall(co, cfg, *adminEmail, lo); err != nil {
 			lo.Fatal(err)
 		}
+		return
+	}
+	if *upgrade {
+		// A new version may bring templates the site does not have yet.
+		if err := installDefaults(co); err != nil {
+			lo.Fatal(err)
+		}
+		lo.Println("the database is up to date")
 		return
 	}
 
@@ -248,12 +256,60 @@ func writeSampleConfig(fs stuffbin.FileSystem, path string) error {
 	return os.WriteFile(path, b, 0o600)
 }
 
-// runInstall seeds a freshly created schema. It is safe to run again.
-func runInstall(co *core.Core, cfg *config.Config, adminEmail string, lo *log.Logger) error {
+// prepareDB gets the database ready for this version. With install, the
+// tables are created; with upgrade, a database of an earlier version is
+// migrated; with both, whichever the database needs. With neither, it only
+// checks that no migration is waiting, so the site never runs on a database
+// that is behind it.
+func prepareDB(db *sqlx.DB, fs stuffbin.FileSystem, install, upgrade bool, lo *log.Logger) error {
+	if !install && !upgrade {
+		todo, err := store.Pending(db, store.Migrations)
+		if err != nil {
+			return err
+		}
+		if len(todo) > 0 {
+			return fmt.Errorf("the database is from an earlier version (%d migration(s) waiting, first: %s): back it up and run with --upgrade", len(todo), todo[0].Name)
+		}
+		return nil
+	}
+	if upgrade {
+		ran, err := store.Upgrade(context.Background(), db, fs, store.Migrations, lo.Printf)
+		switch {
+		case errors.Is(err, store.ErrNotInstalled) && install:
+			// Nothing to upgrade: it is installed below.
+		case err != nil:
+			return err
+		default:
+			lo.Printf("upgrade: %d migration(s) run", len(ran))
+		}
+	}
+	if install {
+		if _, err := store.Install(db, fs, store.Migrations); err != nil {
+			return err
+		}
+		if !upgrade {
+			// --install creates what is missing and leaves the rest.
+			if todo, err := store.Pending(db, store.Migrations); err != nil {
+				return err
+			} else if len(todo) > 0 {
+				lo.Printf("the database is from an earlier version (%d migration(s) waiting): back it up and run with --upgrade", len(todo))
+			}
+		}
+	}
+	return nil
+}
+
+// installDefaults adds the default templates that the site does not have.
+func installDefaults(co *core.Core) error {
 	if err := co.InstallDefaultEmailTemplates(); err != nil {
 		return err
 	}
-	if err := co.InstallDefaultCertificateTemplate(); err != nil {
+	return co.InstallDefaultCertificateTemplate()
+}
+
+// runInstall seeds a freshly created schema. It is safe to run again.
+func runInstall(co *core.Core, cfg *config.Config, adminEmail string, lo *log.Logger) error {
+	if err := installDefaults(co); err != nil {
 		return err
 	}
 	lo.Println("schema, default email templates and certificate template installed")

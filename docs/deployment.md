@@ -184,10 +184,16 @@ it on only if that is acceptable for your question content.
   filesystem. The bucket needs its own retention policy.
 - **Logs** go to standard output. Without SMTP, outgoing mail (including
   password links) is written there, so configure SMTP before real use.
-- **Upgrading.** Replace the binary and restart. `--install` only creates
-  what is missing; it does not alter existing tables. There is no migration
-  command yet, so a release that changes existing tables will say what to
-  run.
+- **Upgrading.** Back up the database, replace the binary, run
+  `./invigil --upgrade`, then start it. `--upgrade` runs the migrations the
+  database has not had yet, each in its own transaction, then creates
+  whatever tables and columns are new, and adds default templates the site
+  does not have. It is safe to run when there is nothing to do, and to run
+  again after a migration failed: it carries on from that one. The server
+  refuses to start on a database that still has a migration waiting, and on
+  one that a newer version has upgraded. `--install` only creates what is
+  missing and never runs a migration; `--install --upgrade` does whichever
+  the database needs, which suits a deploy script.
 
 ## Before an exam with many candidates
 

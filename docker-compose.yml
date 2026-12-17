@@ -47,16 +47,17 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # Creates the tables, the default templates and the first admin, then
-  # exits. Safe to run on every start; each run prints a fresh one-time
-  # link for the admin to set a password.
+  # Creates the tables, the default templates and the first admin, or
+  # upgrades the database of an earlier build, then exits. Safe to run on
+  # every start; each run prints a fresh one-time link for the admin to set
+  # a password.
   install:
     image: localhost/invigil:dev
     build:
       context: .
       args:
         VERSION: dev
-    command: ["--install", "--admin-email", "${INVIGIL_ADMIN_EMAIL:-admin@example.com}"]
+    command: ["--install", "--upgrade", "--admin-email", "${INVIGIL_ADMIN_EMAIL:-admin@example.com}"]
     environment: *invigil-env
     depends_on:
       db:

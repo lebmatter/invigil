@@ -24,6 +24,10 @@ and the first admin, and prints a one-time link where that admin sets their
 password. It is safe to run again. The site is then at
 <http://localhost:9000>.
 
+After replacing the binary with a newer version, run `./invigil --upgrade`
+once before starting it: it brings the database up to that version (see
+[docs/deployment.md](docs/deployment.md)).
+
 ### With containers
 
 `docker-compose.yml` runs Invigil and its PostgreSQL together, with nothing
@@ -107,7 +111,7 @@ settings are in `/admin`.
 ## Layout
 
 ```
-cmd/invigil/      the binary: flags, wiring, --install
+cmd/invigil/      the binary: flags, wiring, --install, --upgrade
 internal/core/    all the rules (no HTTP): exams, submissions, scoring, quizzes ...
 internal/web/     routes, handlers, page rendering
 internal/auth/    passwords, sessions, OIDC, role checks

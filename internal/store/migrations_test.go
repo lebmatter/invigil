@@ -1,0 +1,216 @@
+package store_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/jmoiron/sqlx"
+
+	"github.com/lebmatter/invigil/internal/store"
+	"github.com/lebmatter/invigil/internal/testutil"
+)
+
+// emptyDB returns a test database with no tables in it.
+func emptyDB(t *testing.T) *testutil.DB {
+	t.Helper()
+	db := testutil.NewDB(t)
+	t.Cleanup(db.Close)
+	var schema string
+	if err := db.Get(&schema, `SELECT current_schema()`); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(schema, "t_") {
+		t.Fatalf("not a test schema: %q", schema)
+	}
+	if _, err := db.Exec(`DROP SCHEMA ` + schema + ` CASCADE; CREATE SCHEMA ` + schema); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func appliedIDs(t *testing.T, db *testutil.DB) []int {
+	t.Helper()
+	var ids []int
+	if err := db.Select(&ids, `SELECT id FROM schema_migrations ORDER BY id`); err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func sql(stmt string) func(*sqlx.Tx) error {
+	return func(tx *sqlx.Tx) error {
+		_, err := tx.Exec(stmt)
+		return err
+	}
+}
+
+func TestMigrationsOfThisRelease(t *testing.T) {
+	seen := 0
+	for _, m := range store.Migrations {
+		if m.ID <= seen || m.Name == "" || m.Up == nil {
+			t.Fatalf("migration %d (%q) is out of order or incomplete", m.ID, m.Name)
+		}
+		seen = m.ID
+	}
+}
+
+func TestInstallAndUpgrade(t *testing.T) {
+	db := emptyDB(t)
+	ctx := context.Background()
+	var log []string
+	logf := func(format string, args ...any) { log = append(log, format) }
+
+	if ok, err := store.Installed(db.DB); ok || err != nil {
+		t.Fatalf("an empty database counts as installed: %v %v", ok, err)
+	}
+	// There is nothing to upgrade, and nothing waiting, in an empty database.
+	if _, err := store.Upgrade(ctx, db.DB, db.FS, nil, logf); !errors.Is(err, store.ErrNotInstalled) {
+		t.Fatalf("upgrading an empty database: %v", err)
+	}
+
+	ran := 0
+	one := store.Migration{ID: 1, Name: "note", Up: func(tx *sqlx.Tx) error {
+		ran++
+		_, err := tx.Exec(`ALTER TABLE batches ADD COLUMN note TEXT NOT NULL DEFAULT ''`)
+		return err
+	}}
+
+	// A new database starts with every migration marked: they are not run.
+	fresh, err := store.Install(db.DB, db.FS, []store.Migration{one})
+	if err != nil || !fresh {
+		t.Fatalf("install: fresh=%v %v", fresh, err)
+	}
+	if ok, _ := store.Installed(db.DB); !ok {
+		t.Fatal("not installed after install")
+	}
+	if ids := appliedIDs(t, db); len(ids) != 1 || ids[0] != 1 || ran != 0 {
+		t.Fatalf("after install: applied %v, ran %d", ids, ran)
+	}
+	if todo, err := store.Pending(db.DB, []store.Migration{one}); err != nil || len(todo) != 0 {
+		t.Fatalf("waiting after install: %v %v", todo, err)
+	}
+
+	// The next release brings two more. Installing again does not mark them.
+	two := store.Migration{ID: 2, Name: "note on batches", Up: one.Up}
+	three := store.Migration{ID: 3, Name: "fill note", Up: sql(`UPDATE batches SET note = 'migrated'`)}
+	list := []store.Migration{one, two, three}
+	if _, err := db.Exec(`INSERT INTO batches (id) VALUES ('Old batch')`); err != nil {
+		t.Fatal(err)
+	}
+	if fresh, err := store.Install(db.DB, db.FS, list); err != nil || fresh {
+		t.Fatalf("second install: fresh=%v %v", fresh, err)
+	}
+	todo, err := store.Pending(db.DB, list)
+	if err != nil || len(todo) != 2 || todo[0].ID != 2 || todo[1].ID != 3 {
+		t.Fatalf("waiting: %v %v", todo, err)
+	}
+
+	done, err := store.Upgrade(ctx, db.DB, db.FS, list, logf)
+	if err != nil || len(done) != 2 || ran != 1 || len(log) != 2 {
+		t.Fatalf("upgrade: %v, ran %d, log %v, %v", done, ran, log, err)
+	}
+	var note string
+	if err := db.Get(&note, `SELECT note FROM batches WHERE id = 'Old batch'`); err != nil || note != "migrated" {
+		t.Fatalf("migrations were not run in order: %q %v", note, err)
+	}
+	if ids := appliedIDs(t, db); len(ids) != 3 {
+		t.Fatalf("applied: %v", ids)
+	}
+	// Once more changes nothing.
+	if done, err := store.Upgrade(ctx, db.DB, db.FS, list, logf); err != nil || len(done) != 0 || ran != 1 {
+		t.Fatalf("second upgrade: %v %v", done, err)
+	}
+
+	// An older binary does not run on a database a newer one has upgraded.
+	if _, err := store.Pending(db.DB, []store.Migration{one}); err == nil || !strings.Contains(err.Error(), "newer release") {
+		t.Fatalf("a database from a newer release: %v", err)
+	}
+	if _, err := store.Upgrade(ctx, db.DB, db.FS, []store.Migration{one}, logf); err == nil {
+		t.Fatal("upgraded a database from a newer release")
+	}
+}
+
+// A migration that fails changes nothing, and the upgrade carries on from it
+// the next time.
+func TestUpgradeFailure(t *testing.T) {
+	db := emptyDB(t)
+	ctx := context.Background()
+	logf := func(string, ...any) {}
+	if _, err := store.Install(db.DB, db.FS, nil); err != nil {
+		t.Fatal(err)
+	}
+	broken := true
+	list := []store.Migration{
+		{ID: 1, Name: "first", Up: sql(`ALTER TABLE batches ADD COLUMN one INT`)},
+		{ID: 2, Name: "second", Up: func(tx *sqlx.Tx) error {
+			if _, err := tx.Exec(`ALTER TABLE batches ADD COLUMN two INT`); err != nil {
+				return err
+			}
+			if broken {
+				return errors.New("boom")
+			}
+			return nil
+		}},
+		{ID: 3, Name: "third", Up: sql(`ALTER TABLE batches ADD COLUMN three INT`)},
+	}
+	done, err := store.Upgrade(ctx, db.DB, db.FS, list, logf)
+	if err == nil || !strings.Contains(err.Error(), "migration 2 (second): boom") || len(done) != 1 {
+		t.Fatalf("failing upgrade: %v %v", done, err)
+	}
+	var cols []string
+	q := `SELECT column_name::TEXT FROM information_schema.columns
+	      WHERE table_schema = current_schema() AND table_name = 'batches' AND column_name IN ('one', 'two', 'three') ORDER BY 1`
+	if err := db.Select(&cols, q); err != nil || len(cols) != 1 || cols[0] != "one" {
+		t.Fatalf("columns after the failure: %v %v", cols, err)
+	}
+	if todo, _ := store.Pending(db.DB, list); len(todo) != 2 {
+		t.Fatalf("waiting after the failure: %v", todo)
+	}
+
+	broken = false
+	if done, err := store.Upgrade(ctx, db.DB, db.FS, list, logf); err != nil || len(done) != 2 {
+		t.Fatalf("second try: %v %v", done, err)
+	}
+	if err := db.Select(&cols, q); err != nil || len(cols) != 3 {
+		t.Fatalf("columns after the second try: %v %v", cols, err)
+	}
+
+	// A list that is out of order or incomplete is refused outright.
+	for name, bad := range map[string][]store.Migration{
+		"out of order": {list[1], list[0]},
+		"repeated":     {list[0], list[0]},
+		"no name":      {{ID: 9, Up: list[0].Up}},
+		"no change":    {{ID: 9, Name: "x"}},
+		"no id":        {{Name: "x", Up: list[0].Up}},
+	} {
+		if _, err := store.Pending(db.DB, bad); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+		if _, err := store.Install(db.DB, db.FS, bad); err == nil {
+			t.Errorf("%s: installed", name)
+		}
+	}
+}
+
+// A database from before there were migrations has had none of them.
+func TestUpgradeFromBeforeMigrations(t *testing.T) {
+	db := emptyDB(t)
+	if err := store.InstallSchema(db.DB, db.FS); err != nil {
+		t.Fatal(err)
+	}
+	list := []store.Migration{{ID: 1, Name: "first", Up: sql(`ALTER TABLE batches ADD COLUMN one INT`)}}
+	if todo, err := store.Pending(db.DB, list); err != nil || len(todo) != 1 {
+		t.Fatalf("waiting: %v %v", todo, err)
+	}
+	if todo, err := store.Pending(db.DB, nil); err != nil || len(todo) != 0 {
+		t.Fatalf("waiting with no migrations: %v %v", todo, err)
+	}
+	if done, err := store.Upgrade(context.Background(), db.DB, db.FS, list, func(string, ...any) {}); err != nil || len(done) != 1 {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	if ids := appliedIDs(t, db); len(ids) != 1 {
+		t.Fatalf("applied: %v", ids)
+	}
+}
