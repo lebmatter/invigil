@@ -146,7 +146,16 @@ export function csv(url) {
   });
 }
 
-// forbidden asserts that a page answers `status` to whoever is signed in.
+// pageStatus asserts that a page answers `status` to whoever is signed in.
 export function pageStatus(url, status) {
-  return cy.request({ url, failOnStatusCode: false }).its("status").should("eq", status);
+  return cy.request({ url, failOnStatusCode: false, followRedirect: false }).its("status").should("eq", status);
+}
+
+// sentAway asserts that a page is not for whoever is signed in: pages
+// guarded by a role send everyone else to their dashboard.
+export function sentAway(url) {
+  return cy.request({ url, failOnStatusCode: false, followRedirect: false }).then((res) => {
+    expect(res.status, `${url} status`).to.eq(302);
+    expect(res.headers.location, `${url} redirect`).to.eq("/dashboard");
+  });
 }

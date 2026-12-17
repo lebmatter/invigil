@@ -1,0 +1,720 @@
+// The rules around an exam under way: the calculator and the chat when the
+// exam has them, copy and paste, fullscreen, tab-change warnings and the
+// termination they lead to, running out of time, training mode with its help
+// texts, and video proctoring.
+import { email, PASSWORD } from "../support/commands";
+import {
+  seedSitting,
+  seedPaper,
+  newCandidate,
+  submissionId,
+  sit,
+  openExam,
+  startExam,
+  enterFullscreen,
+  onQuestion,
+  option,
+  until,
+} from "../support/exam";
+
+// begin opens the exam, starts it and moves to question 2. The page reports
+// proctoring events only once the candidate is past the first question.
+function beginOnSecond() {
+  openExam();
+  startExam();
+  onQuestion(1);
+  cy.get("#nextQs").click();
+  onQuestion(2);
+}
+
+// leaveTab is the candidate looking at another tab or window for `seconds`
+// and coming back. The page learns of it from blur/focus and from how long
+// it was away, so that is what is played here; the three-minute settling-in
+// period at the start of an exam is declared over first.
+function leaveTab(seconds) {
+  cy.window().then((win) => {
+    let focused = false;
+    win.detectorActivatedAt = 0;
+    win.document.hasFocus = () => focused;
+    Object.defineProperty(win.document, "hidden", { configurable: true, get: () => !focused });
+    win.dispatchEvent(new win.Event("blur"));
+    expect(win.localStorage.getItem("inactivityDetectorHiddenTime"), "time the tab was left").to.be.a("string");
+    win.localStorage.setItem("inactivityDetectorHiddenTime", new Date(Date.now() - seconds * 1000).toISOString());
+    focused = true;
+    win.dispatchEvent(new win.Event("focus"));
+  });
+}
+
+const messagesOf = (sub) =>
+  cy.sql("SELECT sender, message, type_of_message, warning_type FROM messages WHERE submission_id = $1 ORDER BY id", [sub]);
+const submission = (sub) =>
+  cy.sql("SELECT status, warning_count, total_marks, result_status FROM submissions WHERE id = $1", [sub]).its("0");
+
+describe("exam tools", () => {
+  it("offers a working calculator when the exam enables it", () => {
+    seedSitting(["choice"], { enable_calculator: 1 }).then(() => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      cy.contains(".nav-tabs a", "Calculator").click();
+      cy.get("#exam-calculator").should("be.visible");
+      const press = (key) => cy.contains("#exam-calculator button.calc-btn", new RegExp("^\\s*" + key + "\\s*$")).click();
+      press("7");
+      press("×");
+      press("6");
+      cy.get("#exam-calculator .calc-display").should("have.value", "7*6");
+      press("=");
+      cy.get("#exam-calculator .calc-display").should("have.value", "42");
+      press("\\+");
+      press("8");
+      press("=");
+      cy.get("#exam-calculator .calc-display").should("have.value", "50");
+      press("C");
+      cy.get("#exam-calculator .calc-display").should("have.value", "0");
+    });
+  });
+
+  it("says the calculator, chat and video are off when the exam has none", () => {
+    seedSitting(["choice"]).then(() => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      cy.contains("#messages", "Chat disabled.");
+      cy.get("#chat-input").should("not.exist");
+      cy.contains("#video-content", "Video proctoring disabled.");
+      cy.contains(".nav-tabs a", "Calculator").click();
+      cy.contains("#calculator", "Calculator disabled.").should("be.visible");
+      cy.get("#exam-calculator").should("not.exist");
+    });
+  });
+});
+
+describe("chat with the proctor", () => {
+  // put places text in the chat box the way a paste does: no key presses.
+  // (Typing is broken, see the skipped test below.)
+  const put = (text) => cy.get("#chat-input").invoke("val", text).trigger("input");
+
+  it("sends the candidate's message and shows the proctor's reply as it arrives", () => {
+    cy.loginAdmin();
+    const who = newCandidate();
+    const proctor = email("proctor");
+    cy.ensureUser({ email: proctor, first_name: "Priya", last_name: "Proctor", roles: ["proctor"] });
+    seedPaper(["choice", "choice"], { enable_chat: 1 }).then(({ exam }) => {
+      cy.seedSchedule(exam.name).then((schedule) => {
+        cy.setExaminers(schedule.name, [{ examiner: proctor, can_proctor: 1, can_evaluate: 0 }]);
+        cy.addCandidates(schedule.name, [who]);
+
+        // The proctor's own session, kept aside so the proctor can answer
+        // while the candidate's page is open in the browser.
+        const other = {};
+        cy.clearAllCookies();
+        cy.api("auth.login", { email: proctor, password: PASSWORD });
+        cy.getCookies().then((cookies) => {
+          other.cookie = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+          other.csrf = cookies.find((c) => c.name === "invigil_csrf").value;
+        });
+        cy.clearAllCookies();
+
+        cy.login(who);
+        submissionId(who, schedule.name).then((sub) => {
+          openExam();
+          startExam();
+          onQuestion(1);
+          cy.get("#chat-messages .chat-bubble").should("not.exist");
+
+          put("Is question 2 about last year?");
+          cy.get("#send-message").click();
+          cy.contains("#chat-messages .chat-bubble.chat-right", "Is question 2 about last year?");
+          cy.get("#chat-input").should("have.value", "");
+          cy.get("#msgCount").should("have.text", "1");
+
+          // The proctor answers from their own session.
+          cy.request({
+            method: "POST",
+            url: "/api/submission/post_exam_message",
+            headers: { Cookie: other.cookie, "X-CSRF-Token": other.csrf },
+            body: { exam_submission: sub, message: "Yes. Carry on.", type_of_message: "General" },
+          });
+          messagesOf(sub).then((rows) => {
+            expect(rows.map((r) => r.sender)).to.deep.eq(["Candidate", "Proctor"]);
+          });
+          // Pushed to the page; the slow poll is only the fallback.
+          cy.contains("#chat-messages .chat-bubble.chat-left", "Yes. Carry on.", { timeout: 35000 });
+          cy.get("#msgCount").should("have.text", "2");
+          cy.get("#chat-messages .chat-bubble").should("have.length", 2);
+          cy.get("#chat-messages .chat-time").first().should("have.text", "Just now");
+        });
+      });
+    });
+  });
+
+  it("shows a message as text, never as markup", () => {
+    seedSitting(["choice"], { enable_chat: 1 }).then(({ sub }) => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      put("<b id='injected'>bold?</b>");
+      cy.get("#send-message").click();
+      cy.contains("#chat-messages .chat-bubble", "<b id='injected'>bold?</b>");
+      cy.get("#injected").should("not.exist");
+      messagesOf(sub).its("0.message").should("eq", "<b id='injected'>bold?</b>");
+    });
+  });
+
+  it("sends nothing for an empty message", () => {
+    seedSitting(["choice"], { enable_chat: 1 }).then(({ sub }) => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      put("   ");
+      cy.get("#send-message").click();
+      // A real message after it is the first and only one stored.
+      put("hello");
+      cy.get("#send-message").click();
+      cy.contains("#chat-messages .chat-bubble.chat-right", "hello");
+      cy.get("#chat-messages .chat-bubble").should("have.length", 1);
+      messagesOf(sub).should("have.length", 1);
+    });
+  });
+
+  // APP BUG: the candidate cannot type in the chat box at all.
+  // templates/partials/chatbox.html:32 binds @keypress.enter.prevent on
+  // #chat-input. Alpine 3.14.9 applies key modifiers (.enter) to keydown and
+  // keyup only, so on keypress the handler runs for every key: each key
+  // press is cancelled (.prevent, so no character is inserted) and
+  // sendChatMessage() is called with an empty box. The proctor's side uses
+  // the same partial. @keydown.enter.prevent would do what was meant.
+  it.skip("lets the candidate type a message and send it with Enter", () => {
+    seedSitting(["choice"], { enable_chat: 1 }).then(({ sub }) => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      cy.get("#chat-input").type("Can I use a pencil?");
+      cy.get("#chat-input").should("have.value", "Can I use a pencil?");
+      cy.get("#send-message").click();
+      cy.contains("#chat-messages .chat-bubble.chat-right", "Can I use a pencil?");
+
+      cy.get("#chat-input").type("Never mind.{enter}");
+      cy.contains("#chat-messages .chat-bubble.chat-right", "Never mind.");
+      cy.get("#chat-input").should("have.value", "");
+      messagesOf(sub).then((rows) => {
+        expect(rows.map((r) => r.message)).to.deep.eq(["Can I use a pencil?", "Never mind."]);
+      });
+    });
+  });
+});
+
+describe("copy and paste", () => {
+  // paste dispatches a paste event on the answer box and yields whether the
+  // page let it through.
+  const pasteAllowed = () =>
+    cy.get("#examTextInput textarea").then(($t) => {
+      const win = $t[0].ownerDocument.defaultView;
+      return $t[0].dispatchEvent(new win.Event("paste", { bubbles: true, cancelable: true }));
+    });
+
+  it("refuses paste and cut in the answer box when the exam disables them", () => {
+    seedSitting(["typed"], { disable_copy_paste: 1 }).then(() => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      pasteAllowed().should("eq", false);
+      cy.get("#examTextInput textarea").then(($t) => {
+        const win = $t[0].ownerDocument.defaultView;
+        expect($t[0].dispatchEvent(new win.Event("cut", { bubbles: true, cancelable: true })), "cut allowed").to.eq(false);
+      });
+      // Typing still works.
+      cy.get("#examTextInput textarea").type("typed by hand").should("have.value", "typed by hand");
+    });
+  });
+
+  it("allows paste in the answer box otherwise, but never copying the paper", () => {
+    seedSitting(["typed"], { disable_copy_paste: 0 }).then(() => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      pasteAllowed().should("eq", true);
+      // Copying, selecting and the context menu are off on every exam.
+      cy.get("#question-text").then(($q) => {
+        const win = $q[0].ownerDocument.defaultView;
+        ["copy", "selectstart", "contextmenu"].forEach((type) => {
+          const allowed = $q[0].dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
+          expect(allowed, type + " allowed").to.eq(false);
+        });
+      });
+    });
+  });
+});
+
+describe("fullscreen", () => {
+  it("covers the paper until the candidate is in fullscreen, and reports leaving it", () => {
+    seedSitting(["choice", "choice"]).then(({ sub }) => {
+      openExam();
+      cy.get("#quiz-btn").click();
+      // The started exam reloads behind a "Fullscreen Required" cover.
+      cy.get("#fullscreenOverlay").should("be.visible").and("contain", "Fullscreen Required");
+      cy.get("#fullscreenEnterBtn").click();
+      cy.get("#fullscreenOverlay").should("not.be.visible");
+      onQuestion(1);
+      cy.get("#nextQs").click();
+      onQuestion(2);
+
+      // Escape: the cover is back and the proctor is told.
+      cy.window().then((win) => win.__setFullscreen(false));
+      cy.get("#fullscreenOverlay").should("be.visible");
+      until(
+        () => messagesOf(sub),
+        (rows) => rows.length > 0,
+        20,
+        "the fullscreen warning"
+      ).then((rows) => {
+        expect(rows).to.have.length(1);
+        expect(rows[0]).to.deep.eq({
+          sender: "Candidate",
+          message: "Candidate exited fullscreen mode",
+          type_of_message: "Warning",
+          warning_type: "fullscreenexit",
+        });
+      });
+      submission(sub).should("deep.include", { status: "Started", warning_count: 1 });
+
+      enterFullscreen();
+      onQuestion(2);
+    });
+  });
+  // LIKELY APP BUG: nothing the page notices on the first question is
+  // reported. static/js/examform.js:1316 (sendMessage) posts a proctoring
+  // event only `if (currentQsNo > 1)`, so leaving fullscreen, changing tabs
+  // or losing the webcam while on question 1 reaches neither the proctor
+  // nor the warning count (and on a one-question exam nothing ever does).
+  // The cover still comes up; only the report is missing.
+  it.skip("reports leaving fullscreen on the first question too", () => {
+    seedSitting(["choice", "choice"]).then(({ sub }) => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      cy.window().then((win) => win.__setFullscreen(false));
+      cy.get("#fullscreenOverlay").should("be.visible");
+      until(
+        () => messagesOf(sub),
+        (rows) => rows.length > 0,
+        10,
+        "the fullscreen warning"
+      )
+        .its("0.warning_type")
+        .should("eq", "fullscreenexit");
+      submission(sub).its("warning_count").should("eq", 1);
+    });
+  });
+});
+
+describe("tab-change warnings", () => {
+  it("warns the candidate, and terminates the exam at the limit", () => {
+    seedSitting(["choice", "choice"], { max_warning_count: 2 }).then(({ sub }) => {
+      beginOnSecond();
+
+      leaveTab(5);
+      cy.get("#examAlert").should("be.visible");
+      cy.get("#alertTitle").should("have.text", "Tab changed detected for 5 seconds.");
+      cy.get("#alertText").should("have.text", "Return to the window immediately!");
+      until(
+        () => submission(sub),
+        (s) => s.warning_count === 1,
+        20,
+        "the first warning"
+      ).its("status").should("eq", "Started");
+      messagesOf(sub).its("0").should("deep.include", {
+        message: "Tab changed detected for 5 seconds.",
+        type_of_message: "Warning",
+        warning_type: "tabchange",
+      });
+      cy.get("#alertCloseButton").click();
+      cy.get("#examAlert").should("not.be.visible");
+
+      // The second one reaches the exam's limit.
+      leaveTab(7);
+      until(
+        () => submission(sub),
+        (s) => s.status === "Terminated",
+        20,
+        "the termination"
+      );
+      // The page is told, and holds the notice up until it is acknowledged.
+      cy.get("#alertTitle", { timeout: 35000 }).should("have.text", "Exam Ended");
+      cy.get("#alertText").should("have.text", "Exam terminated due to excessive tab changes.");
+      cy.get("#examAlert [aria-label='Close']").should("not.be.visible");
+      cy.contains("#alertCloseButton", "OK").click();
+
+      // Acknowledged: the exam is gone from /exam and the result says why.
+      cy.contains(".alert-status", "No exams scheduled.");
+      cy.visit("/exam/" + sub);
+      cy.contains(".result-card-title", "Exam Terminated");
+      cy.contains(".status-pill", "Terminated");
+      cy.contains(".result-message", "Exam terminated due to excessive tab changes.");
+      cy.get(".score-value").should("not.exist");
+    });
+  });
+
+  it("does not count a glance away shorter than a second", () => {
+    seedSitting(["choice", "choice"]).then(({ sub }) => {
+      beginOnSecond();
+      leaveTab(0.2);
+      // The same page then reports a real one, so the first would have been
+      // posted by now had it counted.
+      leaveTab(3);
+      cy.get("#alertTitle").should("have.text", "Tab changed detected for 3 seconds.");
+      until(
+        () => messagesOf(sub),
+        (rows) => rows.length > 0,
+        20,
+        "the warning"
+      ).then((rows) => {
+        expect(rows.map((r) => r.message)).to.deep.eq(["Tab changed detected for 3 seconds."]);
+      });
+      submission(sub).should("deep.include", { status: "Started", warning_count: 1 });
+    });
+  });
+
+  it("terminates through the API exactly at max_warning_count, and then takes no more", () => {
+    seedSitting(["choice"], { max_warning_count: 3 }).then(({ sub }) => {
+      cy.api("submission.start_exam", { exam_submission: sub });
+      const warn = () =>
+        cy.api(
+          "submission.post_exam_message",
+          { exam_submission: sub, message: "Tab changed detected for 4 seconds.", type_of_message: "Warning", warning_type: "tabchange" },
+          { raw: true }
+        );
+      warn().its("status").should("eq", 200);
+      warn().its("status").should("eq", 200);
+      submission(sub).should("deep.include", { status: "Started", warning_count: 2 });
+      // Other kinds of warning count, but only tab changes terminate.
+      cy.api("submission.post_exam_message", {
+        exam_submission: sub,
+        message: "Candidate exited fullscreen mode",
+        type_of_message: "Warning",
+        warning_type: "fullscreenexit",
+      });
+      submission(sub).should("deep.include", { status: "Started", warning_count: 3 });
+
+      warn().its("status").should("eq", 200);
+      submission(sub).should("deep.include", { status: "Terminated", result_status: "NA" });
+      warn().then((res) => {
+        expect(res.status).to.eq(409);
+        expect(res.body.message).to.contain("This exam is closed");
+      });
+
+      cy.visit("/exam/" + sub);
+      cy.contains(".result-card-title", "Exam Terminated");
+      cy.contains(".result-message", "Exam terminated due to excessive tab changes.");
+    });
+  });
+});
+
+describe("running out of time", () => {
+  // endsIn moves a schedule so that its 30 minutes are up in `seconds`.
+  const endsIn = (schedule, seconds) =>
+    cy.sql("UPDATE schedules SET start_date_time = now() - interval '30 minutes' + make_interval(secs => $2) WHERE id = $1", [
+      schedule,
+      seconds,
+    ]);
+
+  it("submits the exam from the page when the timer reaches zero", () => {
+    seedSitting(["choice", "choice"]).then(({ sub, schedule, exam }) => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      option("- right").check();
+      cy.get("#nextQs").click();
+      onQuestion(2);
+
+      endsIn(schedule.name, 8);
+      cy.reload();
+      // Seconds left, counting down.
+      cy.get("#exam-timer").invoke("text").should("match", /^00:0\d$/);
+
+      cy.location("search", { timeout: 20000 }).should("eq", "?auto_submitted=1&submission=" + sub);
+      cy.contains(".alert-status", "Exam Auto-Submitted");
+      cy.contains(".alert-message-box", "Your exam time has expired and your exam has been automatically submitted.");
+      submission(sub).should("deep.include", { status: "Submitted", total_marks: 1, result_status: "Passed" });
+
+      cy.contains(".alert-actions a", "View Result").click();
+      cy.location("pathname").should("eq", "/exam/" + sub);
+      cy.contains(".result-card-subtitle", exam.title);
+      cy.get(".score-value").should("have.text", "1");
+    });
+  });
+
+  it("does not show the auto-submitted notice for someone else's submission", () => {
+    seedSitting(["choice"]).then(({ sub }) => {
+      cy.loginAdmin();
+      const other = newCandidate();
+      cy.login(other);
+      cy.visit("/exam?auto_submitted=1&submission=" + sub);
+      cy.location("pathname").should("eq", "/dashboard");
+    });
+  });
+
+  it("closes a paper left open, without the candidate coming back (the sweeper)", () => {
+    cy.loginAdmin();
+    const who = newCandidate();
+    seedPaper(["choice", "choice", "choice"]).then(({ exam }) => {
+      cy.seedSchedule(exam.name).then((schedule) => {
+        cy.addCandidates(schedule.name, [who]);
+        // Two right answers, then the candidate walks away.
+        sit(who, schedule.name, 2, { end: false }).then((sub) => {
+          submission(sub).its("status").should("eq", "Started");
+          cy.shiftSchedule(schedule.name, -45);
+          // The sweeper runs every 30 seconds; nobody opens any page.
+          until(
+            () => submission(sub),
+            (s) => s.status === "Submitted",
+            80,
+            "the sweeper to submit the paper"
+          ).should("deep.include", { total_marks: 2, result_status: "Passed" });
+
+          cy.visit("/exam/" + sub);
+          cy.contains(".result-card-title", "Score Card");
+          cy.get(".score-value").should("have.text", "2");
+        });
+      });
+    });
+  });
+
+  it("closes the paper at once when the candidate comes back late", () => {
+    cy.loginAdmin();
+    const who = newCandidate();
+    seedPaper(["choice", "choice"]).then(({ exam }) => {
+      cy.seedSchedule(exam.name).then((schedule) => {
+        cy.addCandidates(schedule.name, [who]);
+        sit(who, schedule.name, 0, { end: false }).then((sub) => {
+          cy.shiftSchedule(schedule.name, -45);
+          cy.visit("/exam");
+          cy.contains(".alert-status", "No exams scheduled.");
+          submission(sub).should("deep.include", { status: "Submitted", total_marks: 0, result_status: "Failed" });
+          cy.api("submission.submit_question_response", { exam_submission: sub, qs_name: "x", qs_no: 1, answer: "1" }, { raw: true })
+            .its("status")
+            .should("eq", 400);
+        });
+      });
+    });
+  });
+});
+
+describe("training mode", () => {
+  const help = (show, more) => ({
+    kind: "choice",
+    extra: Object.assign({ help_show: show, help_type: "Text", help_text: `<p>Study note (${show}).</p>` }, more || {}),
+  });
+  // readingTime sets how long the help of a question must stay on screen.
+  const readingTime = (questions, seconds) =>
+    cy.sql("UPDATE question_categories SET help_minimum_reading_time = $2 WHERE id = ANY($1)", [
+      "{" + questions.map((q) => q.category).join(",") + "}",
+      seconds,
+    ]);
+
+  it("shows help before the question, holds the candidate for the reading time, then quizzes them", () => {
+    const quiz = [{ quiz_question: "Which word was in the note?", choice_1: "Alpha", choice_2: "Study", choice_3: "Gamma", correct_choice: 2 }];
+    seedSitting([help("Before question", { help_quiz: quiz }), "choice"], { exam_mode: "Training" }).then(({ questions, exam, sub }) => {
+      readingTime(questions, 3);
+      openExam();
+      // Training has no proctoring column and no fullscreen.
+      cy.get("#messages").should("not.exist");
+      startExam({ fullscreen: false });
+      cy.get("#fullscreenOverlay").should("not.exist");
+      cy.contains(".bold-heading", exam.title);
+
+      cy.get("#help-panel").should("be.visible");
+      cy.get("#help-panel-title").should("have.text", "Read before next question");
+      cy.get("#help-panel-step").should("have.text", "1/2");
+      cy.get("#help-text-content").should("have.text", "Study note (Before question).");
+      cy.get("#quiz-form").should("not.be.visible");
+      cy.get("#navigation-card").should("have.class", "help-locked");
+      // Held for the reading time, then released.
+      cy.get("#helpContinueBtn").should("be.disabled");
+      cy.get("#help-timer-text").invoke("text").should("match", /^Please read for [123]s before continuing$/);
+      cy.get("#helpContinueBtn").should("not.be.disabled").click();
+
+      cy.get("#help-quiz-panel").should("be.visible");
+      cy.get("#help-quiz-panel-step").should("have.text", "2/2");
+      cy.contains(".help-quiz-question", "Which word was in the note?");
+      cy.get("#help-quiz-content label").should("have.length", 3);
+      cy.get("#helpQuizSubmitBtn").click();
+      cy.get(".help-quiz-feedback").should("have.text", "No answer selected.").and("have.class", "incorrect");
+      cy.contains("#help-quiz-content label", "Alpha").find("input").check();
+      cy.get("#helpQuizSubmitBtn").click();
+      cy.get(".help-quiz-feedback").should("have.text", "Incorrect. Correct answer: 2.");
+      cy.get("#helpQuizSubmitBtn").should("not.be.visible");
+      cy.get("#helpQuizContinueBtn").click();
+
+      // Only now the question itself.
+      cy.get("#help-quiz-panel").should("not.be.visible");
+      cy.get("#quiz-form").should("be.visible");
+      onQuestion(1);
+      cy.contains("#question-text", questions[0].text);
+      cy.get("#navigation-card").should("not.have.class", "help-locked");
+      option("- right").check();
+      cy.get("#nextQs").click();
+      // The second question has no help: straight to it.
+      onQuestion(2);
+      cy.get("#help-panel").should("not.be.visible");
+      cy.sql("SELECT status FROM submissions WHERE id = $1", [sub]).its("0.status").should("eq", "Started");
+    });
+  });
+
+  it("answers the comprehension quiz correctly", () => {
+    const quiz = [
+      { quiz_question: "First check?", choice_1: "Yes", choice_2: "No", choice_3: "", correct_choice: 1 },
+      { quiz_question: "Second check?", choice_1: "Red", choice_2: "Green", choice_3: "Blue", correct_choice: 3 },
+    ];
+    seedSitting([help("Before question", { help_quiz: quiz })], { exam_mode: "Training" }).then(({ questions }) => {
+      readingTime(questions, 0);
+      openExam();
+      startExam({ fullscreen: false });
+      cy.get("#help-panel-step").should("have.text", "1/3");
+      cy.get("#helpContinueBtn").should("not.be.disabled").click();
+
+      cy.get("#help-quiz-panel-step").should("have.text", "2/3");
+      cy.contains(".help-quiz-question", "First check?");
+      cy.get("#help-quiz-content label").should("have.length", 2);
+      cy.contains("#help-quiz-content label", "Yes").find("input").check();
+      cy.get("#helpQuizSubmitBtn").click();
+      cy.get(".help-quiz-feedback").should("have.text", "Correct.").and("have.class", "correct");
+      cy.get("#helpQuizContinueBtn").click();
+
+      cy.get("#help-quiz-panel-step").should("have.text", "3/3");
+      cy.contains(".help-quiz-question", "Second check?");
+      cy.contains("#help-quiz-content label", "Blue").find("input").check();
+      cy.get("#helpQuizSubmitBtn").click();
+      cy.get(".help-quiz-feedback").should("have.text", "Correct.");
+      cy.get("#helpQuizContinueBtn").click();
+      onQuestion(1);
+      cy.get("#quiz-form").should("be.visible");
+    });
+  });
+
+  it("shows help after a wrong answer only", () => {
+    seedSitting([help("After wrong answer"), help("After wrong answer")], { exam_mode: "Training" }).then(({ questions }) => {
+      readingTime(questions, 0);
+      openExam();
+      startExam({ fullscreen: false });
+      onQuestion(1);
+      cy.get("#help-panel").should("not.be.visible");
+      option("- right").check();
+      cy.get("#nextQs").click();
+      // Right: no help, on to the next question.
+      onQuestion(2);
+      cy.get("#help-panel").should("not.be.visible");
+
+      option("- wrong A").check();
+      cy.get("#finish").click();
+      // Wrong: the note comes up before anything else.
+      cy.get("#help-panel").should("be.visible");
+      cy.get("#help-panel-title").should("have.text", "Learn more about previous question");
+      cy.get("#help-text-content").should("have.text", "Study note (After wrong answer).");
+      cy.get("#help-panel-step").should("have.text", "1/1");
+      cy.get("#exam-summary").should("not.be.visible");
+      cy.get("#helpContinueBtn").click();
+      cy.get("#exam-summary").should("be.visible");
+    });
+  });
+
+  it("shows help after any answer, then submits a training exam like any other", () => {
+    seedSitting([help("After any answer")], { exam_mode: "Training" }).then(({ questions, sub }) => {
+      readingTime(questions, 0);
+      openExam();
+      startExam({ fullscreen: false });
+      onQuestion(1);
+      option("- right").check();
+      cy.get("#finish").click();
+      cy.get("#help-panel").should("be.visible");
+      cy.get("#help-text-content").should("have.text", "Study note (After any answer).");
+      cy.get("#helpContinueBtn").click();
+      cy.get("#exam-summary").should("be.visible");
+      cy.get("#quizSubmit").click();
+      cy.location("pathname").should("eq", "/exam/" + sub);
+      cy.contains(".result-card-title", "Score Card");
+      cy.contains(".status-pill", "Passed");
+    });
+  });
+
+  it("never tells the page whether an answer was right in an ordinary exam", () => {
+    seedSitting(["choice"]).then(({ sub }) => {
+      cy.api("submission.start_exam", { exam_submission: sub });
+      cy.api("submission.get_question", { exam_submission: sub, qsno: 1 }).then((q) => {
+        expect(q).to.not.have.any.keys("is_correct_1", "explanation_1", "possibility_1");
+        cy.api("submission.submit_question_response", { exam_submission: sub, qs_name: q.name, qs_no: 1, answer: "1" }).then((res) => {
+          expect(res).to.not.have.property("is_correct");
+        });
+      });
+    });
+  });
+});
+
+describe("video proctoring", () => {
+  // The runner gives the browser a fake camera. The test server has no
+  // storage bucket, so recording chunks cannot be uploaded.
+  const start = () => {
+    openExam();
+    cy.get("#preExamModal").should("be.visible").and("contain", "Before you begin");
+    cy.contains("#preExamPermissionList li", "Camera & Microphone");
+    cy.contains("#preExamPermissionList li", "Fullscreen Mode");
+    cy.contains("#preExamPermissionList li", "Screen Sharing").should("not.exist");
+    cy.get("#preExamContinueBtn").click();
+    cy.get("#preExamModal").should("not.be.visible");
+    // The camera is on: its stream is in the preview.
+    cy.get("#webcam-stream").should(($v) => {
+      expect($v[0].srcObject, "camera stream").to.not.eq(null);
+      expect($v[0].srcObject.getVideoTracks()[0].readyState).to.eq("live");
+    });
+    startExam();
+    onQuestion(1);
+  };
+
+  it("asks for the camera before the exam and starts with it on", () => {
+    seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      start();
+      cy.get("#webcam-stream").should(($v) => {
+        expect($v[0].srcObject, "camera stream").to.not.eq(null);
+        expect($v[0].srcObject.getVideoTracks()[0].readyState).to.eq("live");
+      });
+      cy.get("#webcamBanner").should("not.be.visible");
+      cy.contains("#video-content", "Video proctoring disabled.").should("not.exist");
+      option("- right").check();
+      cy.get("#nextQs").click();
+      onQuestion(2);
+      cy.sql("SELECT status FROM submissions WHERE id = $1", [sub]).its("0.status").should("eq", "Started");
+      cy.sql("SELECT answer FROM answers WHERE submission_id = $1 AND seq_no = 1", [sub]).its("0.answer").should("eq", "1");
+    });
+  });
+
+  it("does not ask for screen sharing or the camera on an exam without them", () => {
+    seedSitting(["choice"]).then(() => {
+      openExam();
+      cy.get("#quiz-btn").should("be.visible");
+      cy.get("#preExamModal").should("not.be.visible");
+      cy.get("#webcam-stream").should("not.exist");
+    });
+  });
+
+  // APP BUG: when a recording chunk cannot be uploaded, the candidate gets
+  // an "Error" dialog over the paper, again every ten seconds.
+  // static/js/examform.js:269 (sendVideoBlob) asks for the upload URL with
+  // examCall() without `silent: true`; it catches the failure and logs it,
+  // meaning to carry on quietly, but frappe.call has already raised its
+  // error dialog ("Recording storage is not configured" on a server without
+  // a bucket; any failure of that call does the same). The dialog covers
+  // the options until it is closed.
+  it.skip("carries on quietly when a recording chunk cannot be uploaded", () => {
+    seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      cy.intercept("POST", "/api/submission/get_video_upload_url").as("ticket");
+      start();
+      // The first chunk is offered after ten seconds and refused.
+      cy.wait("@ticket", { timeout: 30000 }).its("response.statusCode").should("be.gte", 400);
+      cy.get(".modal.show .msgprint").should("not.exist");
+      option("- right").check();
+      cy.get("#nextQs").click();
+      onQuestion(2);
+      cy.sql("SELECT answer FROM answers WHERE submission_id = $1 AND seq_no = 1", [sub]).its("0.answer").should("eq", "1");
+    });
+  });
+});

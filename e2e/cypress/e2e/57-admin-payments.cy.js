@@ -1,0 +1,110 @@
+// Admin > Payments: the read-only ledger of payment orders. No payment
+// gateway is configured in tests, so the orders are written straight to the
+// database, as the gateway callbacks would leave them.
+import { uid } from "../support/commands";
+import { person, choiceExam, submissionOf } from "../support/ops";
+
+const panel = () => cy.get('input[aria-label="Search payments"]').closest("article.panel");
+const rows = () => panel().find("tbody tr");
+const search = (text) => panel().find('input[aria-label="Search payments"]').clear().type(text);
+const status = (value) => panel().find('select[aria-label="Payment status"]').select(value);
+
+// order writes one payment order of a candidate for a schedule.
+function order(o) {
+  return cy.sql(
+    `INSERT INTO payments (id, candidate_id, schedule_id, exam_id, submission_id, razorpay_order_id, razorpay_payment_id, amount, status)
+     SELECT $1, u.id, s.id, s.exam_id, NULLIF($2, ''), $3, $4, $5::numeric, $6
+     FROM users u, schedules s WHERE u.email = $7 AND s.id = $8 RETURNING id`,
+    [uid("pay"), o.submission || "", o.order, o.payment || "", String(o.amount), o.status, o.candidate, o.schedule]
+  );
+}
+
+describe("admin payments", () => {
+  it("says so when no payment matches", () => {
+    cy.loginAdmin();
+    cy.visit("/admin/payments");
+    cy.contains("h1", "Payments");
+    cy.contains("An order left at “Created” was opened but never paid.");
+    search(uid("nothing-paid-for"));
+    rows().should("have.length", 1).and("contain", "No payments.");
+    status("Paid");
+    rows().should("have.length", 1).and("contain", "No payments.");
+  });
+
+  it("lists orders and narrows them by search and status", () => {
+    const s = { paid: uid("order_paid"), open: uid("order_open"), failed: uid("order_failed"), payment: uid("pay_id") };
+    cy.loginAdmin();
+    choiceExam(1)
+      .then((made) => {
+        s.exam = made.exam;
+        return cy.seedSchedule(made.exam.name);
+      })
+      .then((schedule) => {
+        s.schedule = schedule.name;
+        return person("payer");
+      })
+      .then((a) => {
+        s.a = a;
+        return person("payer");
+      })
+      .then((b) => {
+        s.b = b;
+        cy.addCandidates(s.schedule, [s.a.email]);
+        submissionOf(s.schedule, s.a.email).then((id) => {
+          s.a.submission = id;
+          order({ candidate: s.a.email, schedule: s.schedule, submission: id, order: s.paid, payment: s.payment, amount: 499, status: "Paid" });
+        });
+        order({ candidate: s.b.email, schedule: s.schedule, order: s.open, amount: 499, status: "Created" });
+        order({ candidate: s.b.email, schedule: s.schedule, order: s.failed, amount: 499.5, status: "Failed" });
+      });
+
+    cy.visit("/admin/payments");
+    cy.then(() => {
+      // Everything about this exam: three orders.
+      search(s.exam.title);
+      rows().should("have.length", 3);
+      panel().contains("tbody tr", s.paid).within(() => {
+        cy.contains("td", s.a.name).should("contain", s.a.email);
+        cy.contains("td", s.exam.title);
+        cy.contains("td", "INR 499.00");
+        cy.contains(".badge", "Paid");
+        cy.contains("td.mono", s.payment);
+        cy.contains("button", "Submission").should("be.visible");
+      });
+      panel().contains("tbody tr", s.open).within(() => {
+        cy.contains("td", s.b.email);
+        cy.contains(".badge", "Created");
+        // Never paid: no payment id, and no attempt to open.
+        cy.get("td.mono").eq(1).should("have.text", "—");
+        cy.contains("button", "Submission").should("not.be.visible");
+      });
+      panel().contains("tbody tr", s.failed).should("contain", "INR 499.50").contains(".badge", "Failed");
+
+      // By status.
+      status("Paid");
+      rows().should("have.length", 1).and("contain", s.paid);
+      status("Created");
+      rows().should("have.length", 1).and("contain", s.open);
+      status("Failed");
+      rows().should("have.length", 1).and("contain", s.failed);
+      status("");
+      rows().should("have.length", 3);
+
+      // By candidate, by order id and by payment id.
+      search(s.b.email);
+      rows().should("have.length", 2).and("contain", s.open).and("contain", s.failed);
+      search(s.failed);
+      rows().should("have.length", 1).and("contain", "Failed");
+      search(s.payment);
+      rows().should("have.length", 1).and("contain", s.paid);
+
+      // A paid order leads to the attempt it paid for.
+      panel().contains("tbody tr", s.paid).contains("button", "Submission").click();
+      cy.get("#adminSubmissionModal[open]").within(() => {
+        cy.contains("h3", s.a.name);
+        cy.contains("p", s.schedule);
+      });
+      cy.location("pathname").should("eq", "/admin/submissions");
+    });
+  });
+});

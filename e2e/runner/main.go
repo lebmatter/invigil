@@ -153,7 +153,6 @@ func run(lo *log.Logger, port int, spec, browser string, open, serve bool) (int,
 	env := []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + os.Getenv("HOME"),
-		"TZ=" + os.Getenv("TZ"),
 		fmt.Sprintf("INVIGIL_APP__ADDRESS=127.0.0.1:%d", port),
 		"INVIGIL_APP__ROOT_URL=" + baseURL,
 		"INVIGIL_APP__SITE_NAME=Invigil",
@@ -169,6 +168,11 @@ func run(lo *log.Logger, port int, spec, browser string, open, serve bool) (int,
 		"INVIGIL_AI__BASE_URL=" + controlURL + "/ai",
 		"INVIGIL_AI__TEXT_MODEL=e2e-text",
 		"INVIGIL_AI__IMAGE_MODEL=e2e-image",
+	}
+	// The server keeps the machine's time zone, as the browser does: the
+	// studio shows and takes wall-clock times. An empty TZ would mean UTC.
+	if tz, ok := os.LookupEnv("TZ"); ok && tz != "" {
+		env = append(env, "TZ="+tz)
 	}
 	// A config file that does not exist: the server then runs on the
 	// environment above alone, whatever config.toml the developer keeps.

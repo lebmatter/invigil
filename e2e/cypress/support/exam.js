@@ -211,3 +211,19 @@ export function until(fn, ok, tries, what) {
     return cy.wait(500, { log: false }).then(() => until(fn, ok, tries - 1, what));
   });
 }
+
+// seedSitting sets up one candidate about to take an exam: a paper (see
+// seedPaper), a schedule open now, the candidate registered and signed in.
+// Yields {who, exam, questions, schedule, sub} where `sub` is the
+// submission id.
+export function seedSitting(kinds, over, scheduleOver) {
+  cy.loginAdmin();
+  const who = newCandidate();
+  return seedPaper(kinds, over).then(({ exam, questions }) =>
+    cy.seedSchedule(exam.name, scheduleOver).then((schedule) => {
+      cy.addCandidates(schedule.name, [who]);
+      cy.login(who);
+      return submissionId(who, schedule.name).then((sub) => ({ who, exam, questions, schedule, sub }));
+    })
+  );
+}
