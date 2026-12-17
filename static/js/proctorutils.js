@@ -529,7 +529,7 @@ function proctorApp() {
       await this.$nextTick();
       if (gazeRendered || this.currentChatSubmission !== examSubmission || this.modalTab !== 'gaze') return;
 
-      if (!gazeData || !gazeData.retina_location_log) {
+      if (!gazeData || !gazeData.retina_location_log || !gazeData.retina_location_log.length) {
         this.gazeEmpty = true;
         return;
       }

@@ -300,6 +300,7 @@ function usersStudioApp() {
     processCsvFile(file) {
       if (!file.name.toLowerCase().endsWith(".csv")) {
         this.csvError = "Please upload a .csv file";
+        if (this.$refs.csvFileInput) this.$refs.csvFileInput.value = "";
         return;
       }
       var self = this;

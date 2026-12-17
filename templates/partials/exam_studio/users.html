@@ -94,6 +94,7 @@
           <div x-show="addMode === 'csv'">
             <template x-if="!csvFile">
               <div>
+                <div role="alert" data-variant="danger" class="mb-2" x-show="csvError" x-text="csvError"></div>
                 <div class="drop" :class="{ over: csvDragOver }" @click="$refs.csvFileInput.click()"
                      @dragover.prevent="csvDragOver = true" @dragleave.prevent="csvDragOver = false"
                      @drop.prevent="csvDragOver = false; handleCsvDrop($event)">Drop a CSV file here, or click to browse</div>

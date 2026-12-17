@@ -71,7 +71,8 @@ function quizApp() {
           this.joinUrl = window.location.origin + '/quiz/' + this.shortUuid;
 
           // Auth mode: redirect guests to login, then back to this quiz
-          if (this.quizInfo.access_type === 'Auth' && (!frappe.session.user || frappe.session.user === 'Guest')) {
+          // (the leaderboard is public: the server serves it to anyone)
+          if (!this.isLeaderboard && this.quizInfo.access_type === 'Auth' && (!frappe.session.user || frappe.session.user === 'Guest')) {
             window.location.href = '/login?redirect-to=' + encodeURIComponent(window.location.pathname);
             return;
           }
@@ -345,10 +346,12 @@ function quizApp() {
               }
               // Kahoot: host controls advancement
             }, 500);
-          } else {
-            // No feedback, just advance (Simple mode)
+          } else if (this.quizInfo.quiz_mode === 'Simple') {
+            // No feedback, just advance
             setTimeout(() => this.advanceQuestion(), 500);
           }
+          // Hosted: the participant waits on the answered question until the
+          // host puts up the next one.
         }
       });
     },

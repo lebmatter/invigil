@@ -320,12 +320,7 @@ describe("studio batches, as an admin", () => {
     members(batch).should("have.length", 0);
   });
 
-  // APP BUG: static/js/users-studio.js:300-304 with
-  // templates/partials/exam_studio/users.html:108-114. processCsvFile() sets
-  // csvError for a file that is not .csv but leaves csvFile empty, and the
-  // error is drawn only inside <template x-if="csvFile">, so dropping (or
-  // choosing) another kind of file does nothing the user can see.
-  it.skip("says so when the file is not a CSV file", () => {
+  it("says so when the file is not a CSV file", () => {
     const batch = seedBatch([]);
     openBatch(batch);
     newUsers().contains("button", exactly("CSV")).click();

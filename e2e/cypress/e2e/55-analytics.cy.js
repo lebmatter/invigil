@@ -51,22 +51,6 @@ before(() => {
     });
 });
 
-// KNOWN APP BUG, tolerated here so the figures can still be tested (the
-// skipped test at the end of this file is the one that should pass):
-// opening the Summary, Schedules or Incidents tab can throw "Failed to
-// execute 'removeChild' on 'Node'" in the page. static/js/exam-analytics.js
-// (renderSummaryCharts and the other render* functions) draws its charts as
-// soon as the data arrives, which is usually before Bootstrap has shown the
-// tab pane; when the pane appears the chart is resized while its first
-// animation runs, and the vendored frappe-charts (makeChartArea:
-// `this.svg && this.container.removeChild(this.svg)`) removes a node that
-// the animation has swapped out. The chart is still drawn.
-let tolerateChartRace = true;
-Cypress.on("uncaught:exception", (err) => {
-  if (tolerateChartRace && /Failed to execute 'removeChild' on 'Node'/.test(err.message)) return false;
-  return undefined;
-});
-
 const tab = (name) => cy.contains(".studio-tabs .nav-link", name);
 const metric = (pane, label) => cy.contains(`${pane} .ea-metric-card`, label).find(".ea-metric-value");
 // The text a reader sees in each cell of a row.
@@ -294,13 +278,7 @@ describe("exam analytics: nothing to show", () => {
     cy.get(".studio-tabs").should("not.exist");
   });
 
-  // APP BUG (see the note at the top of this file): the charts are drawn
-  // into a tab pane that is not on screen yet, and the page throws when the
-  // pane appears.
-  it.skip("opens every tab without a script error", () => {
-    cy.then(() => {
-      tolerateChartRace = false;
-    });
+  it("opens every tab without a script error", () => {
     cy.loginAdmin();
     cy.visit(analytics());
     tab("Summary").click();
@@ -310,9 +288,6 @@ describe("exam analytics: nothing to show", () => {
     cy.get("#ea-schedule-trend-chart svg").should("exist");
     tab("Incidents").click();
     cy.get("#ea-incident-type-chart svg").should("exist");
-    cy.then(() => {
-      tolerateChartRace = true;
-    });
   });
 
   it("is closed to candidates and proctors", () => {

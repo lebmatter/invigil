@@ -82,12 +82,7 @@ describe("partner: studio", () => {
     });
   });
 
-  // APP BUG: static/js/exam-studio.js:762-763 adds a new category to
-  // `allCategories` and to `categories`, which are the same array until a
-  // search is made (lines 268 and 284), so the category is listed twice and
-  // Alpine's x-for throws "Cannot read properties of undefined (reading
-  // 'after')". The list is not redrawn until the page is reloaded.
-  it.skip("lets a partner create a question category", () => {
+  it("lets a partner create a question category", () => {
     tenant().then((t) => {
       const category = uid("Handmade");
       cy.login(t.member.email);

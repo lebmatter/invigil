@@ -222,7 +222,7 @@
             <option value="Do not show">Do not show</option>
             <option value="Before question">Before question</option>
             <template x-if="currentQ().type === 'Choices'">
-              <option value="After wrong answer">After wrong answer</option>
+              <option value="After wrong answer" :selected="currentQ().help_show === 'After wrong answer'">After wrong answer</option>
             </template>
             <option value="After any answer">After any answer</option>
           </select>

@@ -244,8 +244,8 @@
         <div class="line mb-2">
           <select x-model="cat.question_category" aria-label="Category" style="flex:3">
             <option value="">Select a category…</option>
-            <template x-for="c in allCategories" :key="'ecc-' + ci + '-' + c.name">
-              <option :value="c.name" x-text="c.title"></option>
+            <template x-for="c in examCategories" :key="'ecc-' + ci + '-' + c.name">
+              <option :value="c.name" x-text="c.title" :selected="c.name === cat.question_category"></option>
             </template>
           </select>
           <input type="number" x-model.number="cat.no_of_questions" min="1" placeholder="Questions" aria-label="Number of questions">
@@ -395,7 +395,9 @@
   <div class="dlg-body">
     <div data-field>
       <label class="req" for="schedule-name">Schedule name</label>
-      <input id="schedule-name" type="text" x-model="scheduleForm.schedule_name" placeholder="e.g. Batch A - June 2026">
+      <input id="schedule-name" type="text" x-model="scheduleForm.schedule_name" placeholder="e.g. Batch A - June 2026"
+             :readonly="scheduleModalMode === 'edit'" :aria-describedby="scheduleModalMode === 'edit' ? 'schedule-name-hint' : null">
+      <small id="schedule-name-hint" data-hint x-show="scheduleModalMode === 'edit'">A schedule keeps the name it was created with.</small>
     </div>
 
     <div data-field>

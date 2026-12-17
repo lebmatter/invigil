@@ -124,14 +124,17 @@
       else this.scheduleBatches.splice(i, 1);
     },
 
+    // Checked by saveSchedule() before anything is stored, so a schedule is
+    // never left saved without its examiners. Says what is wrong, or "".
+    scheduleStaffingProblem() {
+      if (this.currentPartner) return "";
+      var invalid = this.scheduleExaminers.filter(function (e) { return !e.can_proctor && !e.can_evaluate; });
+      return invalid.length ? invalid[0].examiner + " must proctor, evaluate or both" : "";
+    },
+
     // Called by saveSchedule() once the schedule itself is saved.
     async saveScheduleStaffing(scheduleName) {
       if (this.currentPartner || !scheduleName) return;
-      var invalid = this.scheduleExaminers.filter(function (e) { return !e.can_proctor && !e.can_evaluate; });
-      if (invalid.length) {
-        frappe.show_alert({ message: invalid[0].examiner + " must proctor, evaluate or both", indicator: "orange" });
-        throw new Error("invalid examiner");
-      }
       await frappe.call({
         method: "studio.set_schedule_examiners",
         args: { schedule: scheduleName, examiners: this.scheduleExaminers },

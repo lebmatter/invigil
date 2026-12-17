@@ -492,12 +492,7 @@ describe("signed-in players and attempts", () => {
     });
   });
 
-  // BUG (static/js/quiz.js:74, loadQuizInfo): the server serves the
-  // leaderboard page of an "Auth" quiz to a guest on purpose
-  // (internal/web/handlers_quiz.go:73, `!board && ...`), and get_leaderboard
-  // needs no login, but the page's script sends any guest on an "Auth" quiz
-  // to /login before it looks at whether this is the leaderboard.
-  it.skip("shows a login-only quiz's leaderboard to a guest", () => {
+  it("shows a login-only quiz's leaderboard to a guest", () => {
     newCandidate("Lena", "Listed").then((who) => {
       seedQuiz({ access_type: "Auth", show_leaderboard: 1 }).then((quiz) => {
         cy.login(who);

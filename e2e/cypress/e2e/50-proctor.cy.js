@@ -261,12 +261,7 @@ describe("proctor: live board", () => {
     });
   });
 
-  // APP BUG: static/js/proctorutils.js:532 (and proctor_archive_utils.js:385)
-  // test `!gazeData.retina_location_log`, but the API always sends an
-  // array, empty when nothing was recorded, so the "No gaze data
-  // available" note never shows: the tab draws empty charts instead. The
-  // admin page checks `.length` and gets it right (static/js/admin.js:336).
-  it.skip("says there is no gaze data when none was recorded", () => {
+  it("says there is no gaze data when none was recorded", () => {
     session().then((s) => {
       startExam(s.schedule, s.a.email);
       cy.login(s.one.email);

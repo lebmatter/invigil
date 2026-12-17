@@ -177,14 +177,7 @@ describe("chat with the proctor", () => {
     });
   });
 
-  // APP BUG: the candidate cannot type in the chat box at all.
-  // templates/partials/chatbox.html:32 binds @keypress.enter.prevent on
-  // #chat-input. Alpine 3.14.9 applies key modifiers (.enter) to keydown and
-  // keyup only, so on keypress the handler runs for every key: each key
-  // press is cancelled (.prevent, so no character is inserted) and
-  // sendChatMessage() is called with an empty box. The proctor's side uses
-  // the same partial. @keydown.enter.prevent would do what was meant.
-  it.skip("lets the candidate type a message and send it with Enter", () => {
+  it("lets the candidate type a message and send it with Enter", () => {
     seedSitting(["choice"], { enable_chat: 1 }).then(({ sub }) => {
       openExam();
       startExam();
@@ -282,13 +275,7 @@ describe("fullscreen", () => {
       onQuestion(2);
     });
   });
-  // LIKELY APP BUG: nothing the page notices on the first question is
-  // reported. static/js/examform.js:1316 (sendMessage) posts a proctoring
-  // event only `if (currentQsNo > 1)`, so leaving fullscreen, changing tabs
-  // or losing the webcam while on question 1 reaches neither the proctor
-  // nor the warning count (and on a one-question exam nothing ever does).
-  // The cover still comes up; only the report is missing.
-  it.skip("reports leaving fullscreen on the first question too", () => {
+  it("reports leaving fullscreen on the first question too", () => {
     seedSitting(["choice", "choice"]).then(({ sub }) => {
       openExam();
       startExam();
@@ -696,15 +683,7 @@ describe("video proctoring", () => {
     });
   });
 
-  // APP BUG: when a recording chunk cannot be uploaded, the candidate gets
-  // an "Error" dialog over the paper, again every ten seconds.
-  // static/js/examform.js:269 (sendVideoBlob) asks for the upload URL with
-  // examCall() without `silent: true`; it catches the failure and logs it,
-  // meaning to carry on quietly, but frappe.call has already raised its
-  // error dialog ("Recording storage is not configured" on a server without
-  // a bucket; any failure of that call does the same). The dialog covers
-  // the options until it is closed.
-  it.skip("carries on quietly when a recording chunk cannot be uploaded", () => {
+  it("carries on quietly when a recording chunk cannot be uploaded", () => {
     seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
       cy.intercept("POST", "/api/submission/get_video_upload_url").as("ticket");
       start();

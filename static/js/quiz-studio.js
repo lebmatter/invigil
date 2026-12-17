@@ -272,10 +272,10 @@ function quizStudioApp() {
         option_2: "",
         option_3: "",
         option_4: "",
-        is_correct_1: 1,
-        is_correct_2: 0,
-        is_correct_3: 0,
-        is_correct_4: 0,
+        is_correct_1: true,
+        is_correct_2: false,
+        is_correct_3: false,
+        is_correct_4: false,
       });
       this.editingQuestionIdx = this.editData.questions.length - 1;
     },
@@ -293,7 +293,7 @@ function quizStudioApp() {
     setCorrectOption(qIdx, optNum) {
       for (var i = 1; i <= 4; i++) {
         this.editData.questions[qIdx]["is_correct_" + i] =
-          i === optNum ? 1 : 0;
+          i === optNum;
       }
     },
 
@@ -329,10 +329,10 @@ function quizStudioApp() {
         option_2: this.manualOptions[1],
         option_3: this.manualOptions[2],
         option_4: this.manualOptions[3],
-        is_correct_1: this.manualCorrect === 1 ? 1 : 0,
-        is_correct_2: this.manualCorrect === 2 ? 1 : 0,
-        is_correct_3: this.manualCorrect === 3 ? 1 : 0,
-        is_correct_4: this.manualCorrect === 4 ? 1 : 0,
+        is_correct_1: this.manualCorrect === 1,
+        is_correct_2: this.manualCorrect === 2,
+        is_correct_3: this.manualCorrect === 3,
+        is_correct_4: this.manualCorrect === 4,
       });
       this.manualQuestion = "";
       this.manualOptions = ["", "", "", ""];

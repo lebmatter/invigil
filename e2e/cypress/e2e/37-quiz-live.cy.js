@@ -318,16 +318,7 @@ describe("hosted quiz", () => {
       });
     });
 
-    // BUG (static/js/quiz.js:348-351, selectOption): when the quiz does not
-    // show the right answer after each question, the page calls
-    // advanceQuestion() half a second after an answer whatever the mode. In
-    // a hosted quiz that moves the participant on by themselves: to an empty
-    // "Question 2 of 2" (the host has not put it up), or, after the last
-    // question, to finishing their own paper while the quiz is still on.
-    // Every quiz made in the studio has show_correct_after_answer off (the
-    // dialog sends 0 and has no switch for it), so this is what a hosted
-    // quiz made in the studio does.
-    it.skip("stays on the answered question until the host moves on when answers are not shown", () => {
+    it("stays on the answered question until the host moves on when answers are not shown", () => {
       asGuestWithHost({ show_correct_after_answer: 0 }).then((quiz) => {
         cy.intercept("POST", "/api/quiz/submit_answer").as("answer");
         enter(quiz, "Patient Pat");

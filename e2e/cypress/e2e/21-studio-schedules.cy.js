@@ -247,12 +247,7 @@ describe("studio schedules, as an admin", () => {
     });
   });
 
-  // APP BUG: templates/partials/exam_studio/exams.html:398 with
-  // internal/core/schedules.go:161-228. The Edit dialog lets the name be
-  // typed over, but SaveSchedule looks the schedule up by its old name and
-  // never applies schedule_name, so the page says "Schedule updated" and the
-  // name is unchanged. The field should either rename or be read-only.
-  it.skip("renames a schedule from the edit dialog, or does not offer to", () => {
+  it("does not offer to rename a schedule in the edit dialog", () => {
     const exam = seedStudioExam();
     const name = uid("Old Name");
     const renamed = uid("New Name");
@@ -506,13 +501,7 @@ describe("studio schedules, as an admin", () => {
     examinersOf(name).should("deep.eq", [{ email: who.email, can_proctor: false, can_evaluate: true }]);
   });
 
-  // APP BUG: static/js/exam-studio.js:1384-1396 with
-  // static/js/exam-studio-extra.js:128-134. saveSchedule() stores the
-  // schedule first and only then checks the examiners. When an examiner has
-  // no duty the check throws after the schedule exists, the dialog stays in
-  // "create" mode, and pressing Create again after fixing the examiner fails
-  // with "A schedule named … already exists".
-  it.skip("creates nothing until the examiners of a new schedule are valid", () => {
+  it("creates nothing until the examiners of a new schedule are valid", () => {
     const exam = seedStudioExam();
     const name = uid("Half Saved");
     const who = seedCandidate("Idle");

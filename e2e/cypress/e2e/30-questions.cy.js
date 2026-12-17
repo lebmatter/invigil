@@ -42,12 +42,7 @@ describe("question categories", () => {
       clearDraft();
     });
 
-    // BUG (static/js/exam-studio.js:762-763, createCategory): `categories` and
-    // `allCategories` start as the same array, so with no search showing the
-    // new category is put into it twice. The list's x-for then has two rows
-    // with one key and Alpine throws "Cannot read properties of undefined
-    // (reading 'after')" while drawing it.
-    it.skip("creates a category from the dialog and selects it", () => {
+    it("creates a category from the dialog and selects it", () => {
       const cat = uid("Cat");
       openQuestions();
       cy.contains("section.view:visible button", "+ New category").click();
@@ -58,8 +53,7 @@ describe("question categories", () => {
       cy.sql("SELECT id FROM question_categories WHERE id = $1", [cat]).should("have.length", 1);
     });
 
-    // With a search showing, the list is a different array and creating
-    // works (see the bug above for the plain case).
+    // With a search showing, the list on screen is the search's result.
     it("creates a category from the dialog and selects it (while a search is showing)", () => {
       const cat = uid("Cat");
       openQuestions();
@@ -381,12 +375,7 @@ describe("generating questions with AI", () => {
       });
   });
 
-  // BUG (static/js/exam-studio.js:689, regenerateFromModal): the draft is
-  // replaced, but the editor's question box (a contenteditable filled by
-  // syncEditorsToData) is not refreshed. It keeps showing the old text while
-  // the options below it are the new question's, and the next keystroke in
-  // it writes the old text over the new question.
-  it.skip("shows the regenerated question's text in the open editor", () => {
+  it("shows the regenerated question's text in the open editor", () => {
     const cat = uid("Cat");
     cy.seedCategory(cat);
     openQuestions(cat);
@@ -634,10 +623,7 @@ describe("approving and saving drafts", () => {
     questionRows(cat).should("have.length", 0);
   });
 
-  // BUG (static/js/exam-studio.js:816, saveAll): after a save the category's
-  // "N questions" line is not refreshed; it shows the old count until the
-  // page is reloaded.
-  it.skip("updates the category's question count when questions are saved", () => {
+  it("updates the category's question count when questions are saved", () => {
     const cat = uid("Cat");
     cy.seedCategory(cat);
     openQuestions(cat);

@@ -174,25 +174,27 @@ describe("updating a saved question", () => {
     });
   });
 
-  // BUG (static/js/exam-studio.js:731, removeFromModal): "Remove" on a saved
-  // question only takes it out of the list on screen. studio.delete_question
-  // is never called (no page script calls it), so the question stays in the
-  // bank and is back when the category is opened again. Staff have no way
-  // to delete a saved question from the studio.
-  it.skip("removes a saved question from the bank", () => {
+  it("removes a saved question from the bank", () => {
     const cat = uid("Cat");
     cy.seedCategory(cat);
     cy.seedQuestions([choice(cat, "Stays in the bank"), choice(cat, "Goes away")]);
     openSaved(cat, "Goes away");
     editor().contains("button", "Remove").click();
+    // Deleting from the bank is asked about first; No leaves it alone.
+    cy.confirmDialog("No");
+    cy.sql("SELECT count(*)::int AS n FROM questions WHERE category_id = $1", [cat]).its("0.n").should("eq", 2);
+    editor().contains("button", "Remove").click();
+    cy.confirmDialog("Yes");
+    cy.toast("Question deleted");
     panel("Approved").find(".item").should("have.length", 1).and("contain", "Stays in the bank");
+    panel("Categories").contains(".item", cat).should("contain", "1 questions");
     cy.reload();
     pickCategory(cat);
     panel("Approved").find(".item").should("have.length", 1).and("contain", "Stays in the bank");
     cy.sql("SELECT question FROM questions WHERE category_id = $1", [cat]).should("deep.equal", [{ question: "Stays in the bank" }]);
   });
 
-  it("deletes a saved question through the API, which the studio's Remove button does not call", () => {
+  it("deletes a saved question through the API", () => {
     const cat = uid("Cat");
     cy.seedCategory(cat);
     cy.seedQuestions([choice(cat, "Stays in the bank"), choice(cat, "Goes away")]);
@@ -272,12 +274,7 @@ describe("the editor's Help text tab", () => {
     editor().find('[x-ref="helpTextEditor"]').should("contain", "Margin is the collateral a broker holds.");
   });
 
-  // BUG (templates/partials/exam_studio/questions.html:232-241): the "After
-  // wrong answer" <option> is drawn by an x-if template, after x-model has
-  // set the select's value. A question saved with that mode therefore opens
-  // with the select reading "Do not show" (the help fields below it are
-  // shown all the same).
-  it.skip("shows 'After wrong answer' as the selected mode when the question is opened again", () => {
+  it("shows 'After wrong answer' as the selected mode when the question is opened again", () => {
     const cat = uid("Cat");
     cy.seedCategory(cat);
     cy.seedQuestions([Object.assign(choice(cat, "Help after a miss"), { help_show: "After wrong answer", help_type: "Text", help_text: "<p>Read this.</p>" })]);

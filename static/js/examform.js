@@ -273,6 +273,8 @@ async function sendVideoBlob(blob) {
                 exam_submission: exam["exam_submission"],
                 chunk_size: blob.size,
             },
+            // A lost chunk must not put a dialog over the paper.
+            silent: true,
         });
     } catch (err) {
         console.error("Failed to obtain video upload URL:", err);
@@ -1313,7 +1315,8 @@ function examCore() {
 
         // A proctoring event, posted to the proctor.
         sendMessage(message, messageType, warningType) {
-            if (currentQsNo > 1) {
+            // Nothing is reported before the exam is started.
+            if (exam.submission_status === "Started") {
                 examCall({
                     method: "submission.post_exam_message",
                     type: "POST",

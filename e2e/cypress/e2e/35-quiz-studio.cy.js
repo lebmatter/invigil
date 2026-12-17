@@ -319,15 +319,7 @@ describe("quiz studio", () => {
       });
     });
 
-    // BUG (static/js/quiz-studio.js:323, addManualFromModal, with
-    // templates/partials/exam_studio/quick_quiz.html:81): a question written
-    // by hand keeps its key as the numbers 1 and 0, and Alpine's
-    // `:checked="0"` sets the checked attribute (only false, null and
-    // undefined remove it). The four radios of the row then knock each other
-    // out and the editor shows no option as the correct one until the quiz
-    // is loaded again (the server answers with true/false). What is saved is
-    // right.
-    it.skip("shows which option is correct for a question just written by hand", () => {
+    it("shows which option is correct for a question just written by hand", () => {
       seedQuiz({ status: "Draft", questions: [] }).then((quiz) => {
         openQuiz(quiz.title);
         writeQuestion("Which is even?", ["One", "Two", "Three", "Five"], 2);
@@ -733,13 +725,7 @@ describe("quiz studio", () => {
       });
     });
 
-    // BUG (templates/partials/exam_studio/quick_quiz.html:143): the Responses
-    // list is keyed by `sub.name`, which a submission does not have (the
-    // server sends no id for it). With two or more submissions every row has
-    // the key undefined and Alpine throws "Cannot read properties of
-    // undefined (reading 'after')" as soon as the quiz is selected, so the
-    // list is not drawn.
-    it.skip("lists each participant's result, best first, and how every question was answered", () => {
+    it("lists each participant's result, best first, and how every question was answered", () => {
       seedQuiz({ marks_per_question: 2 }).then((quiz) => {
         // Three guests: one all right, one half right, one who never finished.
         playThrough(other, quiz, "Asha Allright", [1, 2]);

@@ -92,7 +92,7 @@ function examAnalyticsApp() {
           if (!r.exc && r.message) {
             this.summaryData = r.message;
             this.$nextTick(() => {
-              this.renderSummaryCharts();
+              this.whenPaneShown('ea-tab-summary', () => this.renderSummaryCharts());
             });
           }
           this.summaryLoaded = true;
@@ -109,12 +109,46 @@ function examAnalyticsApp() {
           if (!r.exc && r.message) {
             this.scheduleComparison = r.message;
             this.$nextTick(() => {
-              this.renderScheduleChart();
+              this.whenPaneShown('ea-tab-schedules', () => this.renderScheduleChart());
             });
           }
           this.scheduleComparisonLoaded = true;
         },
       });
+    },
+
+    // A chart drawn into a tab pane that is not on screen yet has no width,
+    // and is redrawn (mid-animation, with a script error) when the pane
+    // appears. So draw once the pane is showing.
+    whenPaneShown(id, draw) {
+      const pane = document.getElementById(id);
+      if (!pane || pane.offsetWidth > 0) {
+        draw();
+        return;
+      }
+      const onShown = () => {
+        if (pane.offsetWidth === 0) return;
+        document.removeEventListener('shown.bs.tab', onShown);
+        draw();
+      };
+      document.addEventListener('shown.bs.tab', onShown);
+    },
+
+    // The chart library swaps its svg for a copy for the 250ms of an
+    // animation. A redraw in that time (its ResizeObserver, when the pane
+    // changes size) tries to remove the svg that is not there and throws.
+    // This clears whatever is on show first, so the redraw starts clean.
+    makeChart(el, options) {
+      const chart = new window["frappe-charts"].Chart(el, options);
+      const makeChartArea = chart.makeChartArea;
+      chart.makeChartArea = function () {
+        if (this.svg && this.svg.parentNode !== this.container) {
+          this.container.querySelectorAll('svg.frappe-chart').forEach((svg) => svg.remove());
+          this.svg = null;
+        }
+        return makeChartArea.call(this);
+      };
+      return chart;
     },
 
     renderSummaryCharts() {
@@ -124,7 +158,7 @@ function examAnalyticsApp() {
       const distEl = this.$refs.eaScoreDistChart;
       if (distEl && this.summaryData.score_distribution) {
         distEl.innerHTML = '';
-        new window["frappe-charts"].Chart(distEl, {
+        this.makeChart(distEl, {
           data: {
             labels: ['0–20%', '20–40%', '40–60%', '60–80%', '80–100%'],
             datasets: [{ name: 'Candidates', values: this.summaryData.score_distribution }],
@@ -147,7 +181,7 @@ function examAnalyticsApp() {
         const values = allValues.filter(v => v > 0);
         if (values.length > 0) {
           pfEl.innerHTML = '';
-          new window["frappe-charts"].Chart(pfEl, {
+          this.makeChart(pfEl, {
             data: { labels, datasets: [{ values }] },
             type: 'pie',
             colors: ['#1b5e20', '#b71c1c', '#e67700'],
@@ -165,7 +199,7 @@ function examAnalyticsApp() {
       if (!el) return;
 
       el.innerHTML = '';
-      new window["frappe-charts"].Chart(el, {
+      this.makeChart(el, {
         data: {
           labels: this.scheduleComparison.map(s => s.start_date_time.substring(0, 10)),
           datasets: [
@@ -189,7 +223,7 @@ function examAnalyticsApp() {
             this.incidentSummary = r.message.summary;
             this.incidentCandidates = r.message.candidates;
             this.$nextTick(() => {
-              this.renderIncidentChart();
+              this.whenPaneShown('ea-tab-incidents', () => this.renderIncidentChart());
             });
           }
           this.incidentsLoaded = true;
@@ -219,7 +253,7 @@ function examAnalyticsApp() {
       if (!entries.length) return;
 
       el.innerHTML = '';
-      new window["frappe-charts"].Chart(el, {
+      this.makeChart(el, {
         data: {
           labels: entries.map(([k]) => labelMap[k] || k),
           datasets: [{ name: 'Incidents', values: entries.map(([, v]) => v) }],

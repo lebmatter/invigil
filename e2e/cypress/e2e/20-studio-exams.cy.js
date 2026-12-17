@@ -418,13 +418,7 @@ describe("studio exams, as an admin", () => {
     cy.sql("SELECT question_id FROM exam_questions WHERE exam_id = $1", [exam.name]).should("have.length", 4);
   });
 
-  // APP BUG: templates/partials/exam_studio/exams.html:245-250. The category
-  // <select> of a row is bound with x-model, but its options come from a
-  // nested x-for and carry no :selected, so when "Edit" fills the rows the
-  // select has no option to take the value yet and stays on "Select a
-  // category…". The stored category is kept on save (the model is not
-  // touched), but the dialog shows every row of an existing exam as blank.
-  it.skip("shows the category of each row when an exam is edited", () => {
+  it("shows the category of each row when an exam is edited", () => {
     const category = seedBank(2);
     const exam = seedStudioExam({
       select_questions: [{ question_category: category, no_of_questions: 1, mark_per_question: 1 }],
@@ -437,10 +431,7 @@ describe("studio exams, as an admin", () => {
     examDialog().find('select[aria-label="Category"]').should("have.value", category);
   });
 
-  // APP BUG: static/js/exam-studio.js:1069 (and :1028). editExam() reads
-  // `detail.pass_percentage || 50`, so an exam whose pass percentage is 0
-  // opens with 50, and saving any edit stores 50.
-  it.skip("keeps a pass percentage of zero when the exam is edited", () => {
+  it("keeps a pass percentage of zero when the exam is edited", () => {
     const exam = seedStudioExam({ pass_percentage: 0 });
     openStudio("exams");
     findExam(exam.title);
@@ -452,10 +443,7 @@ describe("studio exams, as an admin", () => {
     detail(exam.name).its("pass_percentage").should("eq", 0);
   });
 
-  // APP BUG: static/js/exam-studio.js:1078. editExam() reads
-  // `detail.expiry || 1`, so "0 for no expiry" opens as 1, and saving any
-  // edit makes the exam's certificates expire after a year.
-  it.skip("keeps a certificate without expiry when the exam is edited", () => {
+  it("keeps a certificate without expiry when the exam is edited", () => {
     const exam = seedStudioExam({ enable_certification: 1, expiry: 0 });
     openStudio("exams");
     findExam(exam.title);
@@ -671,12 +659,7 @@ describe("studio exams, as an admin", () => {
     detail(slug(title)).its("image").should("eq", "");
   });
 
-  // APP BUG: internal/web/handlers_studio.go:121-128 with
-  // static/js/exam-studio.js:16. The page is given the ten newest categories
-  // (for the Questions section's list) and the exam dialog's category
-  // <select> offers only those, with no search, so an exam cannot draw from
-  // an older category through the dialog.
-  it.skip("offers every category in the question table, not only the newest ten", () => {
+  it("offers every category in the question table, not only the newest ten", () => {
     const old = uid("Old Cat");
     cy.seedCategory(old);
     for (let i = 0; i < 10; i += 1) cy.seedCategory(uid("Newer Cat"));

@@ -126,6 +126,11 @@ func (a *App) pageStudio(c echo.Context) error {
 	if err != nil {
 		return err
 	}
+	// The exam dialog's picker has no search, so it gets every category.
+	examCats, err := a.core.QueryCategories(sc, "", 0)
+	if err != nil {
+		return err
+	}
 	exams, err := a.core.QueryExams(sc, "", limit)
 	if err != nil {
 		return err
@@ -136,6 +141,7 @@ func (a *App) pageStudio(c echo.Context) error {
 	}
 	data := map[string]any{
 		"categories":           categoryViews(cats),
+		"examCategories":       categoryViews(examCats),
 		"exams":                exams,
 		"batches":              batchViews(batches),
 		"aiConfigured":         false,

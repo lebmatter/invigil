@@ -78,7 +78,7 @@
                     <template x-for="optNum in [1, 2, 3, 4]" :key="optNum">
                       <div>
                         <input type="text" x-model="q['option_' + optNum]" :placeholder="'Option ' + optNum" :aria-label="'Option ' + optNum">
-                        <label><input type="radio" :name="'correct_' + idx" :checked="q['is_correct_' + optNum]" @change="setCorrectOption(idx, optNum)"> Correct</label>
+                        <label><input type="radio" :name="'correct_' + idx" :checked="!!q['is_correct_' + optNum]" @change="setCorrectOption(idx, optNum)"> Correct</label>
                       </div>
                     </template>
                   </div>
@@ -140,7 +140,7 @@
         <!-- Responses: one row per participant -->
         <template x-if="editData && submissions.length > 0 && submissionTab === 'responses'">
           <div>
-            <template x-for="sub in submissions" :key="sub.name">
+            <template x-for="(sub, si) in submissions" :key="'sub-' + si">
               <div class="item static">
                 <div class="item-main">
                   <div class="item-title" x-text="sub.participant_name || sub.participant"></div>

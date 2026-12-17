@@ -15,6 +15,9 @@ function examStudioApp() {
     aiConfigured: window.examStudioData?.aiConfigured || false,
     allCategories: window.examStudioData?.categories || [],
     categories: window.examStudioData?.categories || [],
+    // Every category the user may draw from, for the exam dialog's picker.
+    // The two above are only the first page of the Questions list.
+    examCategories: window.examStudioData?.examCategories || window.examStudioData?.categories || [],
 
     category: "",
     count: 5,
@@ -689,7 +692,10 @@ function examStudioApp() {
         if (r.message && r.message.questions && r.message.questions.length > 0) {
           this.generatedQuestions.splice(idx, 1, r.message.questions[0]);
           this.ensureHelpFields(this.generatedQuestions[idx]);
+          this.ensureImageFields(this.generatedQuestions[idx]);
           this.persistState();
+          // The question box is a contenteditable filled by hand.
+          this.$nextTick(() => this.syncEditorsToData());
         }
       } catch (e) {
         // error shown by frappe
@@ -729,9 +735,39 @@ function examStudioApp() {
     },
 
     removeFromModal() {
-      this.approvedQuestions.splice(this.selectedIndex, 1);
-      this.persistState();
-      this.closeModal();
+      var self = this;
+      var idx = this.selectedIndex;
+      var q = this.approvedQuestions[idx];
+      if (!q) return;
+      if (!(q._existing && q.name)) {
+        // A draft lives only in this page.
+        this.approvedQuestions.splice(idx, 1);
+        this.persistState();
+        this.closeModal();
+        return;
+      }
+      frappe.confirm("Delete this question from the bank? Exams that use it lose it too. This cannot be undone.", async function () {
+        try {
+          await frappe.call({ method: "studio.delete_question", args: { name: q.name } });
+        } catch (e) {
+          return; // error shown by frappe
+        }
+        var at = self.approvedQuestions.findIndex(function (x) { return x.name === q.name; });
+        if (at >= 0) self.approvedQuestions.splice(at, 1);
+        self.setQuestionCount(q.category || self.category, -1);
+        self.persistState();
+        self.closeModal();
+        frappe.show_alert({ message: "Question deleted", indicator: "green" });
+      });
+    },
+
+    // Keeps a category's "N questions" line in step with a save or delete.
+    setQuestionCount(category, change) {
+      this.allCategories.concat(this.categories, this.examCategories).filter(function (c, i, all) {
+        return c.name === category && all.indexOf(c) === i;
+      }).forEach(function (c) {
+        c.question_count = Math.max(0, (c.question_count || 0) + change);
+      });
     },
 
     removeApproved(index) {
@@ -759,8 +795,12 @@ function examStudioApp() {
             team: r.message.team || "",
             access: "manage",
           };
+          // `categories` is `allCategories` itself unless a search is showing.
           this.allCategories.unshift(newCat);
-          this.categories.unshift(newCat);
+          if (!this.categories.some(function (c) { return c.name === newCat.name; })) {
+            this.categories.unshift(newCat);
+          }
+          this.examCategories.unshift(Object.assign({}, newCat));
           this.category = r.message.name;
           this.newCategoryName = "";
           this.showNewCategory = false;
@@ -840,6 +880,8 @@ function examStudioApp() {
           });
 
           if (msg.created > 0) {
+            // Every draft on the page belongs to the selected category.
+            this.setQuestionCount(this.category, msg.created);
             this.onCategoryChange();
           }
         }
@@ -1025,7 +1067,7 @@ function examStudioApp() {
         title: exam.title || "",
         exam_mode: exam.exam_mode || "Exam",
         duration: exam.duration || 60,
-        pass_percentage: exam.pass_percentage || 50,
+        pass_percentage: exam.pass_percentage == null ? 50 : exam.pass_percentage,
         question_type: exam.question_type || "Choices",
         description: "",
         instructions: "",
@@ -1066,7 +1108,7 @@ function examStudioApp() {
           this.examForm.description = detail.description || "";
           this.examForm.instructions = detail.instructions || "";
           this.examForm.randomize_questions = detail.randomize_questions || false;
-          this.examForm.pass_percentage = detail.pass_percentage || 50;
+          this.examForm.pass_percentage = detail.pass_percentage == null ? 50 : detail.pass_percentage;
           this.examForm.select_questions = (detail.select_questions || []).map(function(sq) {
             return {
               question_category: sq.question_category,
@@ -1075,7 +1117,7 @@ function examStudioApp() {
             };
           });
           this.examForm.enable_certification = detail.enable_certification || false;
-          this.examForm.expiry = detail.expiry || 1;
+          this.examForm.expiry = detail.expiry == null ? 1 : detail.expiry;
           this.examForm.certificate_template = detail.certificate_template || "";
           this.examForm.partner = detail.partner || "";
           this.examForm.team = detail.team || "";
@@ -1128,7 +1170,7 @@ function examStudioApp() {
           title: exam.title || "",
           exam_mode: exam.exam_mode || "Exam",
           duration: exam.duration || 60,
-          pass_percentage: exam.pass_percentage || 50,
+          pass_percentage: exam.pass_percentage == null ? 50 : exam.pass_percentage,
           question_type: exam.question_type || "Choices",
           description: exam.description || "",
           instructions: exam.instructions || "",
@@ -1347,6 +1389,12 @@ function examStudioApp() {
 
     async saveSchedule() {
       if (!this.scheduleForm.start_date_time || !this.selectedExam) return;
+
+      var problem = this.scheduleStaffingProblem();
+      if (problem) {
+        frappe.show_alert({ message: problem, indicator: "orange" });
+        return;
+      }
 
       if (this.conflictingSchedules.length > 0) {
         const count = this.conflictingSchedules.length;

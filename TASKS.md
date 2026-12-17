@@ -135,4 +135,4 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [ ] Exam teams: look over `/admin/teams` and the studio's team pickers in a real browser (only HTTP and script syntax are tested)
 - [ ] `--upgrade` with versioned migrations (planned; not needed until a release changes existing tables)
 - [x] End-to-end tests in a real browser (`e2e/`, Cypress): Go runner with a throwaway database and server, control API and fake AI provider; specs for login, users, roles, teams, settings, studio, questions, quizzes, exam taking, results, proctoring, evaluation, certificates, analytics, partner pages. `make test` runs `test-unit` then `test-e2e`
-- [ ] Fix the app bugs the end-to-end tests found: each is an `it.skip` with a `BUG` comment naming the file and line (22 in all)
+- [x] Fix the app bugs the end-to-end tests found (studio categories, question delete and counts, exam edit defaults, schedule examiner check, quiz key and hosted play, chat input, question 1 warnings, recording error dialog, gaze note, analytics charts); no test is skipped

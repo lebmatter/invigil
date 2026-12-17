@@ -27,7 +27,7 @@
             class="form-control"
             placeholder="{{ or . "Message your proctor..." }}"
             x-model="chatInput"
-            @keypress.enter.prevent="sendChatMessage()"
+            @keydown.enter.prevent="sendChatMessage()"
             @click="scrollChatToBottom()"
         />
         <div class="input-group-append">
