@@ -127,25 +127,25 @@
         <p class="muted" x-show="detailGaze === 'none'">No gaze data was recorded.</p>
         <div x-show="detailGaze === 'shown'">
           <!-- The charts paint their own light background. -->
-          <canvas id="admin-gaze-timeline" x-ref="gazeTimeline" width="600" height="420" style="border:1px solid var(--border);border-radius:var(--radius-medium);max-width:100%;display:block;background:#fff;"></canvas>
+          <canvas id="admin-gaze-timeline" class="gaze-canvas" x-ref="gazeTimeline" width="600" height="420"></canvas>
           <div class="actions small-text mt-2">
             <template x-for="l in GazeCharts.LANES" :key="l.key">
-              <span><span style="display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:middle;" :style="'background-color:' + l.color"></span> <span x-text="l.label"></span></span>
+              <span><span class="gaze-legend-dot" :style="'background-color:' + l.color"></span> <span x-text="l.label"></span></span>
             </template>
           </div>
           <div id="admin-gaze-caption" class="muted small-text mt-2" x-text="gaze ? gaze.caption : ''"></div>
           <div class="actions mt-4" style="gap:var(--space-6)">
-            <canvas id="admin-gaze-pie" x-ref="gazePie" width="240" height="240" style="flex:0 0 auto;background:#fff;border-radius:var(--radius-medium);"></canvas>
-            <div style="flex:1 1 220px;min-width:0;">
+            <canvas id="admin-gaze-pie" class="gaze-pie" x-ref="gazePie" width="240" height="240"></canvas>
+            <div class="gaze-detail">
               <div id="admin-gaze-score">
                 <template x-if="gaze && gaze.attention">
                   <div>
-                    <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px;">
-                      <span style="font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;" :style="{ color: gaze.attention.color }" x-text="gaze.attention.score"></span>
-                      <span style="font-size:0.85rem;font-weight:600;" :style="{ color: gaze.attention.color }" x-text="gaze.attention.label"></span>
-                      <span class="muted" style="font-size:0.75rem;">Attention Score</span>
+                    <div class="gaze-score">
+                      <span class="gaze-score-value" :style="{ color: gaze.attention.color }" x-text="gaze.attention.score"></span>
+                      <span class="gaze-score-label" :style="{ color: gaze.attention.color }" x-text="gaze.attention.label"></span>
+                      <span class="muted small-text">Attention Score</span>
                     </div>
-                    <div class="muted" style="font-size:0.75rem;margin-bottom:8px;display:flex;gap:16px;flex-wrap:wrap;">
+                    <div class="gaze-score-meta muted small-text">
                       <span x-text="'Away: ' + gaze.attention.awayPct + '%'"></span>
                       <span x-text="'Distracted: ' + gaze.attention.distractedPct + '%'"></span>
                       <span x-text="'Face changes/hr: ' + gaze.attention.changesPerHr"></span>
@@ -153,16 +153,16 @@
                   </div>
                 </template>
               </div>
-              <div id="admin-gaze-breakdown" style="line-height:1.8;">
+              <div id="admin-gaze-breakdown" class="gaze-breakdown">
                 <template x-if="gaze && gaze.rows.length > 0">
                   <div>
-                    <div style="font-weight:600;margin-bottom:6px;" x-text="'Time by state (total ' + gaze.total + ')'"></div>
+                    <div class="gaze-breakdown-title" x-text="'Time by state (total ' + gaze.total + ')'"></div>
                     <template x-for="row in gaze.rows" :key="row.key">
-                      <div style="display:flex;align-items:center;gap:8px;">
-                        <span style="display:inline-block;width:12px;height:12px;border-radius:2px;" :style="{ background: row.color }"></span>
-                        <span style="flex:0 0 130px;" x-text="row.label"></span>
-                        <span style="flex:0 0 80px;font-variant-numeric:tabular-nums;" x-text="row.duration"></span>
-                        <span class="muted" style="font-variant-numeric:tabular-nums;" x-text="row.percent + '%'"></span>
+                      <div class="gaze-row">
+                        <span class="gaze-legend-dot" :style="{ background: row.color }"></span>
+                        <span class="gaze-row-label" x-text="row.label"></span>
+                        <span class="gaze-row-duration" x-text="row.duration"></span>
+                        <span class="muted num" x-text="row.percent + '%'"></span>
                       </div>
                     </template>
                   </div>

@@ -84,7 +84,7 @@
               </div>
               <p class="muted small-text" x-show="teamManagers.length === 0">No managers.</p>
               <template x-for="m in teamManagers" :key="m.id">
-                <div class="item static" style="padding-inline:0">
+                <div class="item static flush">
                   <div class="item-main">
                     <div class="item-title" x-text="m.full_name || m.name"></div>
                     <div class="item-sub" x-text="m.name"></div>
