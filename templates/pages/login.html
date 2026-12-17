@@ -13,17 +13,30 @@
     </div>
     <div class="result-card-title"><i data-feather="log-in"></i>Login</div>
 
-    <form id="loginForm" class="mt-3" novalidate>
+    <form id="loginForm" class="mt-3" novalidate data-next="{{ .Data.Next }}"
+          x-data="{
+            email: '', password: '', error: '', busy: false,
+            submit() {
+              this.error = '';
+              this.busy = true;
+              frappe.call({ method: 'auth.login', silent: true,
+                            args: { email: this.email, password: this.password, next: this.$el.dataset.next } })
+                .then(r => { window.location.href = r.message.redirect; })
+                .catch(e => { this.error = (e.responseJSON && e.responseJSON.message) || 'Login failed'; })
+                .finally(() => { this.busy = false; });
+            },
+          }"
+          @submit.prevent="submit()">
       <div class="form-group mb-3">
         <label for="email">Email</label>
-        <input type="email" class="form-control" id="email" name="email" autocomplete="username" required autofocus>
+        <input type="email" class="form-control" id="email" name="email" autocomplete="username" required autofocus x-model="email">
       </div>
       <div class="form-group mb-3">
         <label for="password">Password</label>
-        <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required>
+        <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required x-model="password">
       </div>
-      <div id="loginError" class="text-danger small mb-3 hide" role="alert"></div>
-      <button type="submit" class="btn btn-primary w-100" id="loginBtn">Login</button>
+      <div class="text-danger small mb-3" role="alert" x-show="error" x-text="error" x-cloak></div>
+      <button type="submit" class="btn btn-primary w-100" :disabled="busy">Login</button>
     </form>
 
     {{ if .Data.OIDCName }}
@@ -36,26 +49,4 @@
     </div>
   </div>
 </div>
-{{ end }}
-
-{{ define "scripts" }}
-<script>
-  $("#loginForm").on("submit", function (e) {
-    e.preventDefault();
-    $("#loginError").addClass("hide");
-    frappe.call({
-      method: "auth.login",
-      args: { email: $("#email").val(), password: $("#password").val(), next: {{ json .Data.Next }} },
-      btn: "#loginBtn",
-      silent: true,
-      callback: function (r) {
-        window.location.href = r.message.redirect;
-      },
-      error: function (xhr) {
-        var msg = (xhr.responseJSON && xhr.responseJSON.message) || "Login failed";
-        $("#loginError").text(msg).removeClass("hide");
-      },
-    });
-  });
-</script>
 {{ end }}

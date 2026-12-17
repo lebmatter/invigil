@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -141,18 +142,27 @@ func TestEvaluatePage(t *testing.T) {
 }
 
 // The evaluator page inserts question text as HTML and must treat what the
-// candidate typed as text.
-func TestEvaluateScriptEscapesAnswers(t *testing.T) {
+// candidate typed as text: the page is an Alpine template, and the script
+// builds no markup.
+func TestEvaluatePageEscapesAnswers(t *testing.T) {
 	e := newEnv(t)
-	js := e.browser().get("/static/js/evaluate.js").body
-	for _, want := range []string{"function evalEscape(", "evalEscape(answer.answer)", "evalEscape(answer.evaluator_response || '')"} {
-		if !strings.Contains(js, want) {
-			t.Errorf("evaluate.js: missing %q", want)
-		}
-	}
-	for _, bad := range []string{"${answer.answer ||", "${answer.evaluator_response", "exampro.www", "/api/method/"} {
-		if strings.Contains(js, bad) {
+	page := e.browser().get("/static/js/evaluate.js").body
+	for _, bad := range []string{"innerHTML", "x-html", "${answer", "exampro.www", "/api/method/"} {
+		if strings.Contains(page, bad) {
 			t.Errorf("evaluate.js: contains %q", bad)
 		}
+	}
+	b, err := os.ReadFile("../../templates/pages/evaluate.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := string(b)
+	for _, want := range []string{`x-html="current.question"`, `x-text="current.answer"`, `x-model="form.feedback"`} {
+		if !strings.Contains(tpl, want) {
+			t.Errorf("evaluate.html: missing %q", want)
+		}
+	}
+	if n := strings.Count(tpl, "x-html"); n != 1 {
+		t.Errorf("evaluate.html: %d x-html bindings, want only the question", n)
 	}
 }

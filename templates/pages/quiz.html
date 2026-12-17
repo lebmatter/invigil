@@ -40,7 +40,7 @@
 
         <template x-if="quizInfo.has_attempted && !quizInfo.allow_multiple_attempts">
           <div class="quiz-already-attempted">
-            <i data-feather="info" style="width:18px;height:18px;"></i>
+            <svg x-feather="'info'" style="width:18px;height:18px;"></svg>
             <span>You have already attempted this quiz.</span>
           </div>
         </template>
@@ -61,7 +61,7 @@
   <template x-if="screen === 'waiting'">
     <div class="quiz-waiting-screen">
       <div class="quiz-waiting-card">
-        <i data-feather="clock" style="width:48px;height:48px;"></i>
+        <svg x-feather="'clock'" style="width:48px;height:48px;"></svg>
         <h3>Waiting for host to start...</h3>
         <p class="text-muted">You're in! The quiz will begin shortly.</p>
         <div class="quiz-participant-name" x-text="participantName"></div>
@@ -108,8 +108,8 @@
   <template x-if="screen === 'feedback'">
     <div class="quiz-feedback-screen" :class="lastAnswerCorrect ? 'quiz-feedback-correct' : 'quiz-feedback-wrong'">
       <div class="quiz-feedback-icon">
-        <i x-show="lastAnswerCorrect" data-feather="check-circle" style="width:64px;height:64px;"></i>
-        <i x-show="!lastAnswerCorrect" data-feather="x-circle" style="width:64px;height:64px;"></i>
+        <svg x-show="lastAnswerCorrect" x-feather="'check-circle'" style="width:64px;height:64px;"></svg>
+        <svg x-show="!lastAnswerCorrect" x-feather="'x-circle'" style="width:64px;height:64px;"></svg>
       </div>
       <h3 x-text="lastAnswerCorrect ? 'Correct!' : 'Wrong!'"></h3>
       <p class="quiz-feedback-correct-answer" x-show="!lastAnswerCorrect && correctOption" x-text="'Correct answer: ' + correctAnswerText"></p>
@@ -139,11 +139,11 @@
       <!-- Simple mode: just completion message -->
       <template x-if="quizInfo.quiz_mode === 'Simple'">
         <div class="quiz-complete-card">
-          <i data-feather="check-circle" style="width:64px;height:64px;color:#198754;"></i>
+          <svg x-feather="'check-circle'" style="width:64px;height:64px;color:#198754;"></svg>
           <h2>Quiz Complete!</h2>
           <p class="text-muted">Thank you for participating.</p>
           <button class="quiz-btn quiz-btn-secondary" style="margin-top:1.25rem;" x-show="quizInfo.show_leaderboard" @click="viewLeaderboard()">
-            <i data-feather="bar-chart-2" style="width:16px;height:16px;"></i> View Leaderboard
+            <svg x-feather="'bar-chart-2'" style="width:16px;height:16px;"></svg> View Leaderboard
           </button>
         </div>
       </template>
@@ -172,7 +172,7 @@
             </template>
           </div>
           <button class="quiz-btn quiz-btn-secondary" style="margin-top:1.25rem;width:100%;" x-show="quizInfo.show_leaderboard" @click="viewLeaderboard()">
-            <i data-feather="bar-chart-2" style="width:16px;height:16px;"></i> Full Leaderboard
+            <svg x-feather="'bar-chart-2'" style="width:16px;height:16px;"></svg> Full Leaderboard
           </button>
         </div>
       </template>
@@ -181,7 +181,7 @@
 
   <!-- 7. HOST SCREEN (Kahoot host mode) -->
   <template x-if="screen === 'host-lobby'">
-    <div class="quiz-host-screen" x-init="$nextTick(() => { if (typeof feather !== 'undefined') feather.replace() })">
+    <div class="quiz-host-screen">
       <div class="quiz-host-card">
         <h2 x-text="quizInfo.title"></h2>
         <div class="quiz-host-join-info">

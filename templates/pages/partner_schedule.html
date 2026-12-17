@@ -8,7 +8,7 @@
 {{ define "content" }}
 {{ $s := .Data.Schedule }}
 {{ $e := .Data.Exam }}
-<div class="container mt-4 mb-5" id="partner-schedule" data-schedule="{{ $s.ID }}">
+<div class="container mt-4 mb-5" id="partner-schedule" data-schedule="{{ $s.ID }}" x-data="partnerSchedule()">
 
   <nav class="mb-3">
     <a href="/exam-studio" class="text-muted">
@@ -31,7 +31,7 @@
       </div>
     </div>
     {{ if .Data.CanCertify }}
-    <button class="btn btn-primary" id="btn-send-certs">
+    <button class="btn btn-primary" id="btn-send-certs" :disabled="sending" @click="sendCertificates()">
       <i data-feather="award"></i> Send Certificates
     </button>
     {{ end }}
@@ -71,11 +71,15 @@
         <i data-feather="user-plus"></i> Add Candidates
       </h5>
       <p class="text-muted mb-2">Enter email addresses, one per line or comma-separated. People without an account are skipped.</p>
-      <textarea id="email-list" class="form-control mb-2" rows="4" aria-label="Email addresses" placeholder="user@example.com&#10;another@example.com"></textarea>
-      <button class="btn btn-primary" id="btn-add-candidates">
+      <textarea id="email-list" class="form-control mb-2" rows="4" x-model="emails" aria-label="Email addresses" placeholder="user@example.com&#10;another@example.com"></textarea>
+      <button class="btn btn-primary" id="btn-add-candidates" :disabled="adding" @click="addCandidates()">
         <i data-feather="plus"></i> Add Candidates
       </button>
-      <div id="add-result" class="mt-2"></div>
+      <div id="add-result" class="mt-2">
+        <template x-if="added">
+          <div class="alert" :class="added.warning ? 'alert-warning' : 'alert-success'" x-text="added.text"></div>
+        </template>
+      </div>
     </div>
   </div>
   {{ end }}

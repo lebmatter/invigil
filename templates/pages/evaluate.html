@@ -6,7 +6,7 @@
 {{ end }}
 
 {{ define "content" }}
-<div x-data="window.evaluationApp()" x-init="init()">
+<div x-data="evaluationApp()">
   {{ if .Data.Alert }}
   <div class="container mt-4 mb-4">
     <div class="alert-card">
@@ -121,7 +121,62 @@
         </div>
 
         <!-- Evaluation Area -->
-        <div id="evaluation-area" x-html="evaluationAreaContent"></div>
+        <div id="evaluation-area">
+          <div class="eval-select-placeholder" x-show="loading" x-cloak>
+            <i data-feather="loader" style="width:24px;height:24px;"></i>
+            <p class="mb-0 mt-2" style="font-size:0.85rem">Loading...</p>
+          </div>
+
+          <template x-if="current">
+            <div class="eval-card">
+              <div class="eval-card-header">
+                <h6>Question <span x-text="current.seq_no"></span></h6>
+                <span class="eval-score-display"><span x-text="current.mark || 0"></span> <span class="score-total">/ <span x-text="current.max_marks"></span></span></span>
+              </div>
+              <div class="eval-card-body">
+                {{/* The question is HTML the server has sanitised; what the candidate typed is text. */}}
+                <div class="eval-question-text" x-html="current.question"></div>
+                <div class="eval-answer-label">Candidate's Answer</div>
+                <div class="eval-answer-block">
+                  <span x-show="current.answer" x-text="current.answer"></span>
+                  <span x-show="!current.answer" style="color:#adb5bd;font-style:italic">No answer provided</span>
+                </div>
+
+                <div class="eval-info-banner info-auto" x-show="isChoices(current)">
+                  <svg x-feather="'info'" style="width:15px;height:15px;"></svg>
+                  Auto-evaluated choices question
+                </div>
+                <div class="eval-info-banner info-done" x-show="!isChoices(current) && isDone(current)">
+                  <svg x-feather="'check-circle'" style="width:15px;height:15px;"></svg>
+                  This answer has been evaluated
+                </div>
+
+                <template x-if="!isChoices(current)">
+                  <div>
+                    <div class="eval-form-group">
+                      <label class="eval-form-label">Mark (max: <span x-text="current.max_marks"></span>)</label>
+                      <select class="form-select form-select-sm mark-select" style="max-width:120px"
+                              x-model="form.mark" @change="unsavedChanges = true">
+                        <template x-for="value in markOptions(current.max_marks)" :key="value">
+                          <option :value="value" :selected="value === form.mark" x-text="value"></option>
+                        </template>
+                      </select>
+                    </div>
+                    <div class="eval-form-group">
+                      <label class="eval-form-label">Feedback (optional)</label>
+                      <textarea class="form-control form-control-sm feedback-input" rows="3"
+                                x-model="form.feedback" @input="unsavedChanges = true"></textarea>
+                    </div>
+                    <button class="btn btn-primary btn-sm eval-save-btn" @click="saveMark()">
+                      <svg x-feather="'save'" style="width:13px;height:13px;"></svg>
+                      <span x-text="isDone(current) ? 'Update Score' : 'Save Score'"></span>
+                    </button>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
       </div>
       {{ else }}
       <!-- Empty State -->
@@ -142,8 +197,6 @@
 
 {{ define "scripts" }}
 <script type="text/javascript" src="/static/js/api-utils.js"></script>
-<script type="text/javascript" src="/static/js/examutils.js"></script>
-
 <script>
   // Server data for the Alpine app.
   window.evaluationData = {

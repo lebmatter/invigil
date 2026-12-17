@@ -93,11 +93,6 @@ function quizApp() {
             this.startParticipantPolling();
           }
 
-          this.$nextTick(() => {
-            setTimeout(() => {
-              if (typeof feather !== 'undefined') feather.replace();
-            }, 50);
-          });
         },
         error: () => {
           this.joinError = 'Quiz not found or not available.';
@@ -147,9 +142,6 @@ function quizApp() {
         if (!joined()) return;
         this.leaderboard = data.leaderboard || [];
         this.screen = 'leaderboard';
-        this.$nextTick(() => {
-          if (typeof feather !== 'undefined') feather.replace();
-        });
       });
 
       frappe.realtime.on('quiz_ended', () => {
@@ -195,9 +187,6 @@ function quizApp() {
             this.currentQuestionIdx = 0;
             this.startQuestion();
           }
-          this.$nextTick(() => {
-            if (typeof feather !== 'undefined') feather.replace();
-          });
         },
         error: (xhr) => {
           this.joining = false;
@@ -268,9 +257,6 @@ function quizApp() {
         this.startTimer();
       }
 
-      this.$nextTick(() => {
-        if (typeof feather !== 'undefined') feather.replace();
-      });
     },
 
     showQuestion(data) {
@@ -352,9 +338,6 @@ function quizApp() {
           if (this.quizInfo.show_correct_after_answer) {
             setTimeout(() => {
               this.screen = 'feedback';
-              this.$nextTick(() => {
-                if (typeof feather !== 'undefined') feather.replace();
-              });
 
               // For simple mode, auto-advance after feedback
               if (this.quizInfo.quiz_mode === 'Simple') {
@@ -403,9 +386,6 @@ function quizApp() {
             callback: (r) => {
               this.results = r.message;
               this.screen = 'complete';
-              this.$nextTick(() => {
-                if (typeof feather !== 'undefined') feather.replace();
-              });
             }
           });
         }
@@ -426,9 +406,6 @@ function quizApp() {
         callback: (r) => {
           this.leaderboard = (r.message && r.message.leaderboard) || [];
           this.screen = 'public-leaderboard';
-          this.$nextTick(() => {
-            if (typeof feather !== 'undefined') feather.replace();
-          });
         },
         error: () => {
           this.joinError = 'Leaderboard is not available for this quiz.';
@@ -475,9 +452,6 @@ function quizApp() {
           this.hostAnswerCount = 0;
           this.screen = 'host-question';
           if (this.quizInfo.timer_enabled) this.startTimer();
-          this.$nextTick(() => {
-            if (typeof feather !== 'undefined') feather.replace();
-          });
         }
       });
     },
@@ -496,9 +470,6 @@ function quizApp() {
         callback: () => {
           this.screen = 'host-question';
           if (this.quizInfo.timer_enabled) this.startTimer();
-          this.$nextTick(() => {
-            if (typeof feather !== 'undefined') feather.replace();
-          });
         }
       });
     },
@@ -510,9 +481,6 @@ function quizApp() {
         callback: (r) => {
           this.leaderboard = (r.message && r.message.leaderboard) || [];
           this.screen = 'host-leaderboard';
-          this.$nextTick(() => {
-            if (typeof feather !== 'undefined') feather.replace();
-          });
         }
       });
     },
@@ -530,9 +498,6 @@ function quizApp() {
           this.leaderboard = (r.message && r.message.leaderboard) || [];
           this.quizEnded = true;
           this.screen = 'host-leaderboard';
-          this.$nextTick(() => {
-            if (typeof feather !== 'undefined') feather.replace();
-          });
         }
       });
     },
@@ -550,9 +515,6 @@ function quizApp() {
           this.hostAnswerCount = 0;
           this.screen = 'host-lobby';
           this.startParticipantPolling();
-          this.$nextTick(() => {
-            if (typeof feather !== 'undefined') feather.replace();
-          });
         }
       });
     },

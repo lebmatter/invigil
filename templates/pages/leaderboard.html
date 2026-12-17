@@ -7,7 +7,11 @@
 
 {{ define "content" }}
 {{ $lb := .Data }}
-<div class="confetti-bg" id="confetti-bg"></div>
+<div class="confetti-bg" id="confetti-bg" x-data="confettiBackground()">
+  <template x-for="(p, i) in pieces" :key="i">
+    <div class="confetti-piece" :class="'confetti-' + p.shape" :style="p.style"></div>
+  </template>
+</div>
 <div class="container dashboard-page">
 
   {{ if $lb.Unavailable }}

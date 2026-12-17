@@ -79,7 +79,6 @@ function examAnalyticsApp() {
         callback: (r) => {
           this.questionStats = (!r.exc && r.message) ? r.message : [];
           this.questionStatsLoaded = true;
-          this.$nextTick(() => feather.replace());
         },
       });
     },
@@ -94,7 +93,6 @@ function examAnalyticsApp() {
             this.summaryData = r.message;
             this.$nextTick(() => {
               this.renderSummaryCharts();
-              feather.replace();
             });
           }
           this.summaryLoaded = true;
@@ -112,7 +110,6 @@ function examAnalyticsApp() {
             this.scheduleComparison = r.message;
             this.$nextTick(() => {
               this.renderScheduleChart();
-              feather.replace();
             });
           }
           this.scheduleComparisonLoaded = true;
@@ -124,7 +121,7 @@ function examAnalyticsApp() {
       if (this._summaryChartRendered || !this.summaryData) return;
       this._summaryChartRendered = true;
 
-      const distEl = document.getElementById('ea-score-dist-chart');
+      const distEl = this.$refs.eaScoreDistChart;
       if (distEl && this.summaryData.score_distribution) {
         distEl.innerHTML = '';
         new window["frappe-charts"].Chart(distEl, {
@@ -138,7 +135,7 @@ function examAnalyticsApp() {
         });
       }
 
-      const pfEl = document.getElementById('ea-pass-fail-chart');
+      const pfEl = this.$refs.eaPassFailChart;
       if (pfEl) {
         const allLabels = ['Passed', 'Failed', 'Pending Eval'];
         const allValues = [
@@ -164,7 +161,7 @@ function examAnalyticsApp() {
       if (this._schedulesChartRendered || this.scheduleComparison.length < 2) return;
       this._schedulesChartRendered = true;
 
-      const el = document.getElementById('ea-schedule-trend-chart');
+      const el = this.$refs.eaScheduleTrendChart;
       if (!el) return;
 
       el.innerHTML = '';
@@ -193,7 +190,6 @@ function examAnalyticsApp() {
             this.incidentCandidates = r.message.candidates;
             this.$nextTick(() => {
               this.renderIncidentChart();
-              feather.replace();
             });
           }
           this.incidentsLoaded = true;
@@ -205,7 +201,7 @@ function examAnalyticsApp() {
       if (this._incidentChartRendered || !this.incidentSummary) return;
       this._incidentChartRendered = true;
 
-      const el = document.getElementById('ea-incident-type-chart');
+      const el = this.$refs.eaIncidentTypeChart;
       if (!el) return;
 
       const labelMap = {

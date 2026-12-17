@@ -26,15 +26,15 @@
   </div>
 
   {{ else }}
-  <!-- Logged in: search form, result rendered by verify-certificate.js -->
-  <div class="result-card" id="verify-card" style="max-width:720px;">
+  <!-- Logged in: search form and result, state in verify-certificate.js -->
+  <div class="result-card" id="verify-card" style="max-width:720px;" data-id="{{ .Data.ID }}" x-data="verifyCertificate()">
 
     <div class="result-card-title">
       <i data-feather="shield"></i> Verify Certificate
     </div>
     <div class="result-card-subtitle">Enter a certificate ID to check its authenticity.</div>
 
-    <form id="verify-form" class="d-flex gap-2 mb-4">
+    <form id="verify-form" class="d-flex gap-2 mb-4" @submit.prevent="verify()">
       <input
         type="text"
         id="cert-id-input"
@@ -44,14 +44,49 @@
         autocomplete="off"
         maxlength="64"
         value="{{ .Data.ID }}"
+        x-model="id"
         required
       >
-      <button type="submit" class="btn btn-primary" style="white-space:nowrap;" id="verify-btn">
-        <i data-feather="search"></i> Verify
+      <button type="submit" class="btn btn-primary" style="white-space:nowrap;" id="verify-btn" :disabled="busy">
+        <svg x-feather="busy ? 'loader' : 'search'"></svg> <span x-text="busy ? 'Verifying...' : 'Verify'">Verify</span>
       </button>
     </form>
 
-    <div id="verify-result" aria-live="polite"></div>
+    <div id="verify-result" aria-live="polite">
+      <template x-if="error">
+        <div class="result-meta">
+          <div class="meta-row" style="gap:0.5rem;">
+            <span class="meta-label" style="color:#dc3545;display:inline-flex;align-items:center;gap:0.4rem;flex-shrink:0;">
+              <svg x-feather="'x-circle'" style="width:15px;height:15px;"></svg> Not Found</span>
+            <span class="meta-value text-danger" x-text="error"></span>
+          </div>
+        </div>
+      </template>
+
+      <template x-if="cert">
+        <div>
+          <div class="mb-3 d-flex align-items-center gap-3">
+            <span class="status-pill" :class="cert.is_expired ? 'status-failed' : 'status-passed'"
+                  x-text="cert.is_expired ? 'Expired' : 'Valid Certificate'"></span>
+            <template x-if="logo()">
+              <img :src="logo()" :alt="cert.partner_name || ''" style="max-height:36px;max-width:120px;object-fit:contain;">
+            </template>
+          </div>
+          <div class="result-meta">
+            <div class="meta-row"><span class="meta-label">Certificate ID</span><span class="meta-value"><span style="font-family:monospace;font-size:0.85rem;" x-text="cert.id"></span></span></div>
+            <div class="meta-row"><span class="meta-label">Candidate</span><span class="meta-value" x-text="cert.candidate_name || '—'"></span></div>
+            <div class="meta-row"><span class="meta-label">Exam</span><span class="meta-value" x-text="cert.exam_title || '—'"></span></div>
+            <template x-if="cert.partner_name">
+              <div class="meta-row"><span class="meta-label">Issued by</span><span class="meta-value" x-text="cert.partner_name"></span></div>
+            </template>
+            <div class="meta-row"><span class="meta-label">Issue Date</span><span class="meta-value" x-text="cert.issue_date || '—'"></span></div>
+            <div class="meta-row"><span class="meta-label">Expiry Date</span><span class="meta-value">
+              <span :class="cert.expiry_date ? (cert.is_expired ? 'text-danger' : '') : 'text-muted'" x-text="cert.expiry_date || 'No expiry'"></span>
+            </span></div>
+          </div>
+        </div>
+      </template>
+    </div>
 
   </div>
   {{ end }}

@@ -78,8 +78,9 @@
     </div>
     {{ else }}
     <div class="result-actions">
-      <button id="accept-invite" class="btn btn-primary" data-invite-code="{{ $s.ShortUUID }}">
-        <i data-feather="check-circle"></i>Accept Invitation
+      <button id="accept-invite" class="btn btn-primary" data-invite-code="{{ $s.ShortUUID }}"
+              x-data="examInvite()" :disabled="busy" @click="accept()">
+        <i data-feather="check-circle"></i><span x-text="busy ? 'Processing...' : 'Accept Invitation'">Accept Invitation</span>
       </button>
     </div>
     {{ end }}

@@ -78,12 +78,14 @@
     {{ end }}
     <div class="result-actions register-actions">
       {{ if not .Data.Paid }}
-      <button id="register-btn" class="btn btn-primary" data-schedule-id="{{ $s.ShortUUID }}">
-        <i data-feather="check-circle"></i>Register
+      <button id="register-btn" class="btn btn-primary" data-schedule-id="{{ $s.ShortUUID }}"
+              x-data="examRegister()" :disabled="progress !== ''" @click="register()">
+        <i data-feather="check-circle"></i><span x-text="progress || 'Register'">Register</span>
       </button>
       {{ else if .Data.PayEnabled }}
-      <button id="pay-btn" class="btn btn-primary" data-schedule-id="{{ $s.ShortUUID }}">
-        <i data-feather="credit-card"></i>Pay ₹{{ printf "%.0f" $o.Exam.Price }}
+      <button id="pay-btn" class="btn btn-primary" data-schedule-id="{{ $s.ShortUUID }}"
+              x-data="examRegister()" :disabled="progress !== ''" @click="pay()">
+        <i data-feather="credit-card"></i><span x-text="progress || $el.dataset.label" data-label="Pay ₹{{ printf "%.0f" $o.Exam.Price }}">Pay ₹{{ printf "%.0f" $o.Exam.Price }}</span>
       </button>
       {{ end }}
       <a href="/open-exams" class="btn btn-outline-secondary">
