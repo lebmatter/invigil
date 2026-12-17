@@ -1,0 +1,177 @@
+// Who can reach what: every role against every area of the site.
+import { email, uid } from "../support/commands";
+
+const tag = uid("role");
+const users = {
+  candidate: `${tag}-candidate@e2e.test`,
+  proctor: `${tag}-proctor@e2e.test`,
+  evaluator: `${tag}-evaluator@e2e.test`,
+  partner: `${tag}-partner@e2e.test`,
+  manager: `${tag}-manager@e2e.test`,
+  admin: `${tag}-admin@e2e.test`,
+};
+const partnerName = `${tag} Partner`;
+
+// What each page answers: 200, a redirect to the dashboard for a page the
+// role has no part in, or 403 for the studio.
+const OK = 200;
+const HOME = "/dashboard";
+const pages = {
+  //                      candidate proctor evaluator partner manager admin
+  "/dashboard":           [OK,      OK,     OK,       OK,     OK,     OK],
+  "/profile":             [OK,      OK,     OK,       OK,     OK,     OK],
+  "/open-exams":          [OK,      OK,     OK,       OK,     OK,     OK],
+  "/exam":                [OK,      OK,     OK,       OK,     OK,     OK],
+  "/studio":              [403,     403,    403,      OK,     OK,     OK],
+  "/studio/questions":    [403,     403,    403,      OK,     OK,     OK],
+  "/proctor":             [HOME,    OK,     HOME,     HOME,   OK,     OK],
+  "/evaluate":            [HOME,    HOME,   OK,       HOME,   OK,     OK],
+  "/exam-analytics":      [HOME,    HOME,   HOME,     OK,     OK,     OK],
+  "/partner":             [HOME,    HOME,   HOME,     "/studio", "/studio", "/studio"],
+  "/admin":               [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
+  "/admin/users":         [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
+  "/admin/settings":      [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
+};
+
+// The same for the API: 200 or the status of the refusal.
+const calls = {
+  //                                    candidate proctor evaluator partner manager admin
+  "admin.get_users":                    [403,     403,    403,      403,    403,    200],
+  "admin.get_settings":                 [403,     403,    403,      403,    403,    200],
+  "admin.get_schedules":                [403,     403,    403,      403,    403,    200],
+  "admin.get_certificate_templates":    [403,     403,    403,      403,    403,    200],
+  "studio.get_exams":                   [403,     403,    403,      200,    200,    200],
+  "studio.get_batches":                 [403,     403,    403,      200,    200,    200],
+  "studio.search_examiners":            [403,     403,    403,      403,    200,    200],
+  "quizstudio.get_quiz_list":           [403,     403,    403,      200,    200,    200],
+  "proctor.get_proctor_candidates":     [403,     200,    403,      403,    200,    200],
+  "analytics.get_schedule_comparison":  [403,     403,    403,      404,    404,    404],
+};
+
+const order = ["candidate", "proctor", "evaluator", "partner", "manager", "admin"];
+
+describe("roles", () => {
+  before(() => {
+    cy.loginAdmin();
+    order.forEach((role) => {
+      // A partner user gets the role by joining a partner, below.
+      cy.ensureUser({ email: users[role], first_name: role, last_name: "Role", roles: role === "partner" ? ["candidate"] : [role] });
+    });
+    cy.api("admin.save_partner", { partner_name: partnerName });
+    cy.api("admin.add_partner_user", { partner: partnerName, email: users.partner });
+  });
+
+  order.forEach((role, i) => {
+    describe(role, () => {
+      beforeEach(() => {
+        cy.login(users[role]);
+      });
+
+      it("reaches its own pages and no others", () => {
+        Object.keys(pages).forEach((path) => {
+          const want = pages[path][i];
+          cy.request({ url: path, followRedirect: false, failOnStatusCode: false }).then((res) => {
+            if (typeof want === "number") {
+              expect(res.status, `${role} GET ${path}`).to.eq(want);
+            } else {
+              expect(res.status, `${role} GET ${path}`).to.eq(302);
+              expect(res.headers.location, `${role} GET ${path} goes to`).to.eq(want);
+            }
+          });
+        });
+      });
+
+      it("is held to its own API groups", () => {
+        Object.keys(calls).forEach((method) => {
+          cy.api(method, { query: "ro", exam_name: "no-such-exam" }, { raw: true }).then((res) => {
+            expect(res.status, `${role} ${method}`).to.eq(calls[method][i]);
+          });
+        });
+      });
+
+      it("sees its own sidebar and dashboard", () => {
+        cy.visit("/dashboard");
+        cy.get(".user-email").should("have.text", users[role]);
+        const studio = ["partner", "manager", "admin"].includes(role);
+        cy.get("aside").contains("h6", "Studio").should(studio ? "exist" : "not.exist");
+        cy.get('aside a[data-nav="studio"]').should("have.length", studio ? 5 : 0);
+        cy.get("aside").contains("h6", "Admin").should(role === "admin" ? "exist" : "not.exist");
+        cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 9 : 0);
+
+        const subheading = {
+          candidate: "Your live and upcoming exams.",
+          proctor: "Your proctoring and evaluation work.",
+          evaluator: "Your proctoring and evaluation work.",
+          partner: "What is running for your partner.",
+          manager: "What is running in your exams.",
+          admin: "What is running across the site.",
+        }[role];
+        cy.contains(subheading);
+
+        // Counts of what is running are for those who run exams.
+        const runs = ["partner", "manager", "admin"].includes(role);
+        cy.contains("Exams in progress").should(runs ? "exist" : "not.exist");
+        cy.contains("Active users").should(role === "admin" ? "exist" : "not.exist");
+      });
+    });
+  });
+
+  it("shows a candidate who opens the studio a refusal, not the studio", () => {
+    cy.login(users.candidate);
+    cy.visit("/studio", { failOnStatusCode: false });
+    cy.contains(".result-card-title", "Forbidden");
+    cy.contains("h1", "Exams").should("not.exist");
+  });
+
+  it("gives a user with several roles all of their areas", () => {
+    const both = email("multi");
+    cy.loginAdmin();
+    cy.ensureUser({ email: both, roles: ["proctor", "evaluator", "candidate"] });
+    cy.login(both);
+    ["/proctor", "/evaluate", "/dashboard"].forEach((path) => {
+      cy.request({ url: path, followRedirect: false }).its("status").should("eq", 200);
+    });
+    cy.request({ url: "/admin", followRedirect: false }).its("status").should("eq", 302);
+  });
+
+  it("applies a role change to a session that is already open", () => {
+    const riser = email("riser");
+    cy.loginAdmin();
+    cy.ensureUser({ email: riser }).then((u) => {
+      cy.login(riser);
+      cy.request({ url: "/admin", followRedirect: false }).its("status").should("eq", 302);
+      cy.getCookies().then((cookies) => {
+        // An admin promotes them while they are signed in...
+        cy.loginAdmin();
+        cy.api("admin.set_user_roles", { user: u.id, roles: ["admin"] });
+        // ...and the very same session now opens the admin page.
+        cy.clearAllCookies();
+        cookies.forEach((c) => cy.setCookie(c.name, c.value, { httpOnly: c.httpOnly, path: c.path }));
+        cy.request({ url: "/admin", followRedirect: false }).its("status").should("eq", 200);
+
+        // Demoted again, it is shut out at once.
+        cy.loginAdmin();
+        cy.api("admin.set_user_roles", { user: u.id, roles: ["candidate"] });
+        cy.clearAllCookies();
+        cookies.forEach((c) => cy.setCookie(c.name, c.value, { httpOnly: c.httpOnly, path: c.path }));
+        cy.request({ url: "/admin", followRedirect: false }).its("status").should("eq", 302);
+        cy.api("admin.get_users", {}, { raw: true }).its("status").should("eq", 403);
+      });
+    });
+  });
+
+  it("lets a guest see the public pages only", () => {
+    cy.logout();
+    cy.request("/open-exams").its("status").should("eq", 200);
+    cy.request("/verify-certificate").its("status").should("eq", 200);
+    cy.request("/api/ping").its("status").should("eq", 200);
+    ["/dashboard", "/studio", "/admin", "/proctor", "/evaluate", "/exam", "/profile", "/exam-analytics"].forEach((path) => {
+      cy.request({ url: path, followRedirect: false }).then((res) => {
+        expect(res.status, path).to.eq(302);
+        expect(res.headers.location, path).to.eq("/login?redirect-to=" + encodeURIComponent(path));
+      });
+    });
+    cy.visit("/open-exams");
+    cy.contains("a", "Log in").should("have.attr", "href").and("contain", "/login");
+  });
+});
