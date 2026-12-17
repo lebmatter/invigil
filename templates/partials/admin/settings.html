@@ -7,53 +7,86 @@
     </div>
   </div>
 
-  <div class="cols cols-even">
+  <div class="cols cols-2">
     <article class="panel">
       <div class="panel-head"><h2>Site settings</h2></div>
-      <div class="panel-pad">
-        <div data-field>
-          <label for="set-domains">Allowed email domains</label>
-          <input id="set-domains" type="text" x-model="settingsForm.allowed_email_domains" placeholder="example.com, example.org">
-          <small data-hint>New accounts must use one of these. Leave empty to allow any domain.</small>
-        </div>
-        <div data-field>
-          <label for="set-linkedin">LinkedIn share text</label>
-          <textarea id="set-linkedin" rows="2" x-model="settingsForm.linkedin_share_text"></textarea>
-        </div>
-        <div data-field>
-          <label for="set-x">X share text</label>
-          <textarea id="set-x" rows="2" x-model="settingsForm.x_share_text"></textarea>
-          <small data-hint>Placeholders: {candidate_name} {score} {max_score} {exam_name} {status}</small>
-        </div>
-        <div class="row">
-          <div class="col-6" data-field>
-            <label for="set-text-model">AI text model</label>
-            <input id="set-text-model" type="text" x-model="settingsForm.default_text_model">
+      <div class="panel-body">
+        <template x-for="s in settingsSections" :key="s.key">
+          <div class="item" :class="{ active: settingsSection === s.key }" :data-setting="s.key" @click="settingsSection = s.key">
+            <div class="item-main">
+              <div class="item-title" x-text="s.label"></div>
+            </div>
+            <span class="setting-state" :class="{ 'is-set': isSettingSet(s.field) }">
+              {{ template "icon" "check" }}
+              <span x-text="isSettingSet(s.field) ? 'Set' : 'Not set'"></span>
+            </span>
           </div>
-          <div class="col-6" data-field>
-            <label for="set-image-model">AI image model</label>
-            <input id="set-image-model" type="text" x-model="settingsForm.default_image_model">
-          </div>
-        </div>
-        <button @click="saveSettings()" :disabled="busy">Save settings</button>
+        </template>
       </div>
     </article>
 
     <article class="panel">
-      <div class="panel-head"><h2>Integrations</h2></div>
-      <div>
-        <template x-for="i in integrations" :key="i.key">
-          <div class="item static">
-            <div class="item-main" x-text="i.label"></div>
-            <span class="badge" :data-variant="configured[i.key] ? 'success' : 'secondary'" x-text="configured[i.key] ? 'Configured' : 'Not configured'"></span>
+      <div class="panel-head"><h2 x-text="settingsTitle()"></h2></div>
+      <div class="panel-pad">
+        <div x-show="settingsSection === 'domains'">
+          <div data-field>
+            <label for="set-domains">Allowed email domains</label>
+            <input id="set-domains" type="text" x-model="settingsForm.allowed_email_domains" placeholder="example.com, example.org">
+            <small data-hint>New accounts must use one of these. Leave empty to allow any domain.</small>
           </div>
-        </template>
-      </div>
-      <div class="panel-foot" x-show="configured.storage">
-        <button class="outline small" @click="testStorage()" :disabled="busy">Test recordings bucket</button>
-        <span x-show="storageCheck" :style="'color:var(--' + (storageCheck && storageCheck.ok ? 'success' : 'danger') + ')'"
-              x-text="storageCheck ? storageCheck.message : ''"></span>
+        </div>
+
+        <div x-show="settingsSection === 'linkedin'">
+          <div data-field>
+            <label for="set-linkedin">LinkedIn share text</label>
+            <textarea id="set-linkedin" rows="2" x-model="settingsForm.linkedin_share_text"></textarea>
+          </div>
+        </div>
+
+        <div x-show="settingsSection === 'x'">
+          <div data-field>
+            <label for="set-x">X share text</label>
+            <textarea id="set-x" rows="2" x-model="settingsForm.x_share_text"></textarea>
+            <small data-hint>Placeholders: {candidate_name} {score} {max_score} {exam_name} {status}</small>
+          </div>
+        </div>
+
+        <div x-show="settingsSection === 'textModel'">
+          <div data-field>
+            <label for="set-text-model">AI text model</label>
+            <input id="set-text-model" type="text" x-model="settingsForm.default_text_model">
+          </div>
+        </div>
+
+        <div x-show="settingsSection === 'imageModel'">
+          <div data-field>
+            <label for="set-image-model">AI image model</label>
+            <input id="set-image-model" type="text" x-model="settingsForm.default_image_model">
+          </div>
+        </div>
+
+        <button @click="saveSettings()" :disabled="busy">Save settings</button>
       </div>
     </article>
   </div>
+
+  <article class="panel">
+    <div class="panel-head"><h2>Integrations</h2></div>
+    <div>
+      <template x-for="i in integrations" :key="i.key">
+        <div class="item static">
+          <div class="item-main" x-text="i.label"></div>
+          <span class="setting-state" :class="{ 'is-set': configured[i.key] }">
+            {{ template "icon" "check" }}
+            <span x-text="configured[i.key] ? 'Configured' : 'Not configured'"></span>
+          </span>
+        </div>
+      </template>
+    </div>
+    <div class="panel-foot" x-show="configured.storage">
+      <button class="outline small" @click="testStorage()" :disabled="busy">Test recordings bucket</button>
+      <span x-show="storageCheck" :style="'color:var(--' + (storageCheck && storageCheck.ok ? 'success' : 'danger') + ')'"
+            x-text="storageCheck ? storageCheck.message : ''"></span>
+    </div>
+  </article>
 </section>

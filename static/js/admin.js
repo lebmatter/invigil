@@ -50,7 +50,22 @@ function adminApp() {
     importResult: null,
 
     // settings
+    settingsSection: "domains",
+    settingsSections: [
+      { key: "domains", field: "allowed_email_domains", label: "Allowed email domains" },
+      { key: "linkedin", field: "linkedin_share_text", label: "LinkedIn share text" },
+      { key: "x", field: "x_share_text", label: "X share text" },
+      { key: "textModel", field: "default_text_model", label: "AI text model" },
+      { key: "imageModel", field: "default_image_model", label: "AI image model" },
+    ],
     settingsForm: {
+      allowed_email_domains: "",
+      linkedin_share_text: "",
+      x_share_text: "",
+      default_text_model: "",
+      default_image_model: "",
+    },
+    settingsSaved: {
       allowed_email_domains: "",
       linkedin_share_text: "",
       x_share_text: "",
@@ -737,19 +752,34 @@ function adminApp() {
 
     // ---- settings ----------------------------------------------------------
 
+    applySettings: function (s) {
+      var form = {
+        allowed_email_domains: (s.allowed_email_domains || []).join(", "),
+        linkedin_share_text: s.linkedin_share_text || "",
+        x_share_text: s.x_share_text || "",
+        default_text_model: s.default_text_model || "",
+        default_image_model: s.default_image_model || "",
+      };
+      this.settingsForm = Object.assign({}, form);
+      this.settingsSaved = Object.assign({}, form);
+    },
+
     loadSettings: function () {
       var self = this;
       self.run(call("get_settings")).then(function (r) {
-        var s = r.settings;
-        self.settingsForm = {
-          allowed_email_domains: (s.allowed_email_domains || []).join(", "),
-          linkedin_share_text: s.linkedin_share_text || "",
-          x_share_text: s.x_share_text || "",
-          default_text_model: s.default_text_model || "",
-          default_image_model: s.default_image_model || "",
-        };
+        self.applySettings(r.settings);
         self.configured = r.configured || {};
       });
+    },
+
+    isSettingSet: function (field) {
+      return String(this.settingsSaved[field] || "").trim() !== "";
+    },
+
+    settingsTitle: function () {
+      var section = this.settingsSection;
+      var found = this.settingsSections.find(function (s) { return s.key === section; });
+      return found ? found.label : "Settings";
     },
 
     testStorage: function () {
@@ -761,7 +791,9 @@ function adminApp() {
     },
 
     saveSettings: function () {
-      this.run(call("save_settings", this.settingsForm)).then(function () {
+      var self = this;
+      this.run(call("save_settings", this.settingsForm)).then(function (s) {
+        self.applySettings(s);
         alertOK("Settings saved");
       });
     },
