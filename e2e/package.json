@@ -1,0 +1,9 @@
+{
+  "name": "invigil-e2e",
+  "private": true,
+  "description": "End-to-end tests of Invigil. Run them with `make test-e2e` from the repository root.",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "cypress": "16.5.1"
+  }
+}

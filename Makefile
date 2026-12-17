@@ -15,10 +15,37 @@ $(STUFFBIN):
 run:
 	go run ./cmd/invigil
 
+# Everything: the Go tests, then the browser tests.
 .PHONY: test
-test:
+test: test-unit test-e2e
+
+# go vet and the Go tests. Needs the test PostgreSQL (see README, "Tests").
+.PHONY: test-unit
+test-unit:
 	go vet ./...
 	go test -race -cover ./...
+
+# The Cypress end-to-end tests, against a throwaway server and database that
+# the runner starts and removes (e2e/README.md). Needs Node and the same
+# test PostgreSQL. Narrow a run with SPEC, e.g.
+#   make test-e2e SPEC='cypress/e2e/auth*.cy.js'
+E2E_PORT ?= 9100
+E2E_RUNNER := e2e/.tmp/runner-$(E2E_PORT)
+
+# The runner is built and then run as its own program (not `go run`), so it
+# finds Node even where Go itself lives in a container.
+.PHONY: $(E2E_RUNNER)
+$(E2E_RUNNER):
+	CGO_ENABLED=0 go build -o $(E2E_RUNNER) ./e2e/runner
+
+.PHONY: test-e2e
+test-e2e: $(E2E_RUNNER)
+	./$(E2E_RUNNER) --port $(E2E_PORT) $(if $(SPEC),--spec '$(SPEC)') $(if $(BROWSER),--browser $(BROWSER))
+
+# The Cypress app, for writing and debugging tests.
+.PHONY: test-e2e-open
+test-e2e-open: $(E2E_RUNNER)
+	./$(E2E_RUNNER) --port $(E2E_PORT) --open
 
 # Fails when internal/core or internal/auth drop below 80% statement coverage.
 .PHONY: cover
