@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"github.com/lib/pq"
+)
 
 // In the JSON the frontend exchanges, every record's identifier is called
 // "name" (a holdover from the Frappe API the page scripts were written for).
@@ -16,13 +20,49 @@ type Partner struct {
 	UserCount   int       `db:"user_count" json:"user_count"`
 }
 
+// Team visibility settings: who, besides a team's own managers, may see
+// its questions or its results.
+const (
+	VisibleTeam     = "team"
+	VisibleAll      = "all"
+	VisibleSelected = "selected"
+)
+
+// What a caller may do with a record they can see.
+const (
+	AccessManage = "manage"
+	// AccessView is read-only: the record belongs to another team that
+	// shares it.
+	AccessView = "view"
+)
+
+// Team is an exam team: it owns exams and question categories, and its
+// managers work inside it. Its ID is its name.
+type Team struct {
+	ID                  string    `db:"id" json:"name"`
+	Description         string    `db:"description" json:"description"`
+	QuestionsVisibility string    `db:"questions_visibility" json:"questions_visibility"`
+	ResultsVisibility   string    `db:"results_visibility" json:"results_visibility"`
+	CreatedAt           time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt           time.Time `db:"updated_at" json:"updated_at"`
+	ManagerCount        int       `db:"manager_count" json:"manager_count"`
+	ExamCount           int       `db:"exam_count" json:"exam_count"`
+	CategoryCount       int       `db:"category_count" json:"category_count"`
+	// The teams named when the matching visibility is "selected".
+	QuestionsTeams pq.StringArray `db:"questions_teams" json:"questions_teams"`
+	ResultsTeams   pq.StringArray `db:"results_teams" json:"results_teams"`
+}
+
 // Category groups questions. Its ID is its title.
 type Category struct {
 	ID                     string    `db:"id" json:"name"`
 	HelpMinimumReadingTime int       `db:"help_minimum_reading_time" json:"help_minimum_reading_time"`
 	PartnerID              *string   `db:"partner_id" json:"partner"`
+	TeamID                 *string   `db:"team_id" json:"team"`
 	CreatedAt              time.Time `db:"created_at" json:"created_at"`
 	QuestionCount          int       `db:"question_count" json:"question_count"`
+	// Access is what the caller may do with it; set when it is listed.
+	Access string `db:"-" json:"access,omitempty"`
 }
 
 // Question types.
@@ -153,6 +193,7 @@ type Exam struct {
 	CertificateTemplateID   *string   `db:"certificate_template_id" json:"certificate_template"`
 	PartnerID               *string   `db:"partner_id" json:"partner"`
 	PartnerManagesQuestions bool      `db:"partner_manages_questions" json:"partner_manages_questions"`
+	TeamID                  *string   `db:"team_id" json:"team"`
 	EnableChat              bool      `db:"enable_chat" json:"enable_chat"`
 	Leaderboard             string    `db:"leaderboard" json:"leaderboard"`
 	LeaderboardRows         int       `db:"leaderboard_rows" json:"leaderboard_rows"`
@@ -161,6 +202,9 @@ type Exam struct {
 	UpdatedAt               time.Time `db:"updated_at" json:"updated_at"`
 
 	SelectQuestions []CategorySetting `db:"-" json:"select_questions"`
+	// Access is what the caller may do with the exam: manage it, or only
+	// view its results. Set when it is loaded for a caller.
+	Access string `db:"-" json:"access,omitempty"`
 }
 
 // Show-result policies.

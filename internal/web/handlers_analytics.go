@@ -66,7 +66,7 @@ func (a *App) pageExamAnalytics(c echo.Context) error {
 		if meta, err := a.core.AnalyticsMeta(sc, exam); err == nil {
 			p.ExamName, p.ExamTitle = meta.Name, meta.Title
 			if schedule := c.QueryParam("schedule"); schedule != "" {
-				if s, err := a.core.GetSchedule(sc, schedule); err == nil && s.ExamID == meta.Name {
+				if s, err := a.core.ViewSchedule(sc, schedule); err == nil && s.ExamID == meta.Name {
 					p.ScheduleName = s.ID
 				}
 			}

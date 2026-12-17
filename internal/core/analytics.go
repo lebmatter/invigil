@@ -30,7 +30,7 @@ type ExamMeta struct {
 
 // AnalyticsMeta returns the exam's header data.
 func (c *Core) AnalyticsMeta(sc Scope, exam string) (*ExamMeta, error) {
-	e, err := c.GetExam(sc, exam)
+	e, err := c.ViewExam(sc, exam)
 	if err != nil {
 		return nil, err
 	}
@@ -49,10 +49,10 @@ type AnalyticsSchedule struct {
 
 // AnalyticsSchedules lists the exam's schedules, newest first.
 func (c *Core) AnalyticsSchedules(sc Scope, exam string) ([]AnalyticsSchedule, error) {
-	if _, err := c.GetExam(sc, exam); err != nil {
+	if _, err := c.ViewExam(sc, exam); err != nil {
 		return nil, err
 	}
-	list, err := c.QuerySchedules(sc, exam)
+	list, err := c.ViewSchedules(sc, exam)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ type ExamSummary struct {
 
 // AnalyticsSummary computes the summary for an exam, or one schedule of it.
 func (c *Core) AnalyticsSummary(sc Scope, exam, schedule string) (*ExamSummary, error) {
-	e, err := c.GetExam(sc, exam)
+	e, err := c.ViewExam(sc, exam)
 	if err != nil {
 		return nil, err
 	}
@@ -130,9 +130,14 @@ type QuestionStat struct {
 
 // AnalyticsQuestions computes per-question statistics over finished papers.
 func (c *Core) AnalyticsQuestions(sc Scope, exam, schedule string) ([]QuestionStat, error) {
-	e, err := c.GetExam(sc, exam)
+	e, err := c.ViewExam(sc, exam)
 	if err != nil {
 		return nil, err
+	}
+	// The question texts are questions, not results: a team that shares
+	// only its results keeps them to itself.
+	if !sc.sees(kindQuestions, e.PartnerID, e.TeamID) {
+		return []QuestionStat{}, nil
 	}
 	var rows []struct {
 		QuestionID      string  `db:"question_id"`
@@ -286,7 +291,7 @@ type IncidentStats struct {
 
 // AnalyticsIncidents counts the warnings raised during an exam.
 func (c *Core) AnalyticsIncidents(sc Scope, exam, schedule string) (*IncidentStats, error) {
-	e, err := c.GetExam(sc, exam)
+	e, err := c.ViewExam(sc, exam)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +389,7 @@ type ScheduleComparison struct {
 
 // AnalyticsScheduleComparison compares the exam's schedules.
 func (c *Core) AnalyticsScheduleComparison(sc Scope, exam string) ([]ScheduleComparison, error) {
-	e, err := c.GetExam(sc, exam)
+	e, err := c.ViewExam(sc, exam)
 	if err != nil {
 		return nil, err
 	}

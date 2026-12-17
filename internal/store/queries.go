@@ -55,11 +55,24 @@ type Queries struct {
 	AddPartnerUser    *sqlx.Stmt `query:"add-partner-user"`
 	RemovePartnerUser *sqlx.Stmt `query:"remove-partner-user"`
 
+	// Exam teams.
+	InsertTeam        *sqlx.Stmt `query:"insert-team"`
+	UpdateTeam        *sqlx.Stmt `query:"update-team"`
+	GetTeam           *sqlx.Stmt `query:"get-team"`
+	QueryTeams        *sqlx.Stmt `query:"query-teams"`
+	DeleteTeam        *sqlx.Stmt `query:"delete-team"`
+	DeleteTeamShares  *sqlx.Stmt `query:"delete-team-shares"`
+	InsertTeamShare   *sqlx.Stmt `query:"insert-team-share"`
+	GetTeamManagers   *sqlx.Stmt `query:"get-team-managers"`
+	AddTeamManager    *sqlx.Stmt `query:"add-team-manager"`
+	RemoveTeamManager *sqlx.Stmt `query:"remove-team-manager"`
+
 	// Question categories.
 	InsertCategory  *sqlx.Stmt `query:"insert-category"`
 	GetCategory     *sqlx.Stmt `query:"get-category"`
 	QueryCategories *sqlx.Stmt `query:"query-categories"`
 	UpdateCategory  *sqlx.Stmt `query:"update-category"`
+	SetCategoryTeam *sqlx.Stmt `query:"set-category-team"`
 	DeleteCategory  *sqlx.Stmt `query:"delete-category"`
 
 	// Questions.
@@ -161,6 +174,7 @@ type Queries struct {
 
 	// Submissions: taking the exam.
 	GetSubmission             *sqlx.Stmt `query:"get-submission"`
+	GetSubmissionTeam         *sqlx.Stmt `query:"get-submission-team"`
 	QueryCandidateSubmissions *sqlx.Stmt `query:"query-candidate-submissions"`
 	QueryDueSubmissionIDs     *sqlx.Stmt `query:"query-due-submission-ids"`
 	StartSubmission           *sqlx.Stmt `query:"start-submission"`

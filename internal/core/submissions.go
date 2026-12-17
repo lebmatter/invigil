@@ -67,7 +67,9 @@ const (
 	asStaff
 )
 
-func relation(u *models.User, sub *models.Submission) int {
+// relation says who a user is to a submission. Staff means an admin, or a
+// manager in charge of the exam's team.
+func (c *Core) relation(u *models.User, sub *models.Submission) int {
 	switch {
 	case u == nil:
 		return asNobody
@@ -75,10 +77,36 @@ func relation(u *models.User, sub *models.Submission) int {
 		return asCandidate
 	case sub.AssignedProctorID != nil && *sub.AssignedProctorID == u.ID:
 		return asProctor
-	case u.IsStaff():
+	case c.staffOfSubmission(u, sub):
 		return asStaff
 	}
 	return asNobody
+}
+
+// staffOfSubmission reports whether u is staff in charge of a submission
+// (whatever else they are to it).
+func (c *Core) staffOfSubmission(u *models.User, sub *models.Submission) bool {
+	if u == nil || !u.IsStaff() {
+		return false
+	}
+	if u.HasRole(models.RoleAdmin) {
+		return true
+	}
+	team, err := c.submissionTeam(sub.ID)
+	return err == nil && staffOf(u, team)
+}
+
+// seesSubmissionResults reports whether u is staff who may read a
+// submission's result: in charge of it, or of a team it is shared with.
+func (c *Core) seesSubmissionResults(u *models.User, sub *models.Submission) bool {
+	if u == nil || !u.IsStaff() {
+		return false
+	}
+	if u.HasRole(models.RoleAdmin) {
+		return true
+	}
+	team, err := c.submissionTeam(sub.ID)
+	return err == nil && seesResultsOf(u, team)
 }
 
 // ownSubmission loads a submission and its schedule for the candidate who
@@ -88,7 +116,7 @@ func (c *Core) ownSubmission(u *models.User, id string) (*models.Submission, *mo
 	if err != nil {
 		return nil, nil, err
 	}
-	if relation(u, sub) != asCandidate {
+	if c.relation(u, sub) != asCandidate {
 		return nil, nil, Forbidden("You don't have access to this exam")
 	}
 	s, err := c.getSchedule(sub.ScheduleID)
@@ -479,7 +507,7 @@ func (c *Core) ExamOverview(u *models.User, id string) (*Overview, error) {
 	if err != nil {
 		return nil, err
 	}
-	if relation(u, sub) == asNobody {
+	if c.relation(u, sub) == asNobody {
 		return nil, Forbidden("You don't have access to view this exam overview.")
 	}
 	var answers []models.Answer
@@ -532,7 +560,7 @@ func (c *Core) TerminateExam(u *models.User, id string) error {
 	if err != nil {
 		return err
 	}
-	rel := relation(u, sub)
+	rel := c.relation(u, sub)
 	if rel != asProctor && rel != asStaff {
 		return Forbidden("No permission to terminate this exam.")
 	}
@@ -569,7 +597,7 @@ func (c *Core) PostMessage(u *models.User, id, message, kind, warningType string
 	if err != nil {
 		return err
 	}
-	rel := relation(u, sub)
+	rel := c.relation(u, sub)
 	sender := models.FromCandidate
 	switch rel {
 	case asCandidate:
@@ -655,7 +683,7 @@ func (c *Core) Messages(u *models.User, id string) ([]models.Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	if relation(u, sub) == asNobody {
+	if c.relation(u, sub) == asNobody {
 		return nil, Forbidden("You don't have access to view messages.")
 	}
 	out := []models.Message{}
@@ -692,7 +720,7 @@ func (c *Core) PostTracking(u *models.User, in TrackingInfo) error {
 	if err != nil {
 		return err
 	}
-	if relation(u, sub) != asCandidate {
+	if c.relation(u, sub) != asCandidate {
 		return Forbidden("You don't have access to post tracking data for this exam.")
 	}
 	if sub.Status != models.SubStarted || sub.ExamStartedTime == nil {
@@ -861,7 +889,7 @@ func (c *Core) Submission(u *models.User, id string) (*models.Submission, error)
 	if err != nil {
 		return nil, err
 	}
-	if relation(u, sub) == asNobody {
+	if c.relation(u, sub) == asNobody {
 		return nil, Forbidden("You don't have access to this exam")
 	}
 	return sub, nil

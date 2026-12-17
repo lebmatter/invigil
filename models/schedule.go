@@ -82,6 +82,7 @@ type Schedule struct {
 	ExamTitle           string  `db:"exam_title" json:"exam_title"`
 	Duration            int     `db:"duration" json:"duration"`
 	PartnerID           *string `db:"partner_id" json:"-"`
+	TeamID              *string `db:"team_id" json:"team"`
 	CertificateTemplate *string `db:"certificate_template_id" json:"certificate_template"`
 	EvaluationRequired  bool    `db:"evaluation_required" json:"-"`
 	CandidateCount      int     `db:"candidate_count" json:"candidate_count"`

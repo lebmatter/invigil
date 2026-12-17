@@ -45,6 +45,12 @@ type User struct {
 	UpdatedAt    time.Time      `db:"updated_at" json:"updated_at"`
 	Roles        pq.StringArray `db:"roles" json:"roles"`
 	PartnerID    string         `db:"partner_id" json:"partner"`
+	// Teams are the exam teams the user manages. QuestionTeams and
+	// ResultTeams add the teams that share their questions or results
+	// with one of those.
+	Teams         pq.StringArray `db:"teams" json:"teams"`
+	QuestionTeams pq.StringArray `db:"question_teams" json:"-"`
+	ResultTeams   pq.StringArray `db:"result_teams" json:"-"`
 
 	// Total is the unpaginated row count, set by list queries.
 	Total int `db:"total" json:"-"`
@@ -65,7 +71,9 @@ func (u *User) HasRole(roles ...string) bool {
 	return false
 }
 
-// IsStaff reports whether the user manages the whole installation.
+// IsStaff reports whether the user is an admin or a manager. An admin runs
+// the whole installation; what a manager may touch is narrowed by their
+// exam teams (see core.Scope).
 func (u *User) IsStaff() bool { return u.HasRole(RoleAdmin, RoleManager) }
 
 // Settings are the non-secret, admin-editable application settings.

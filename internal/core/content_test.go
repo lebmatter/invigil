@@ -37,7 +37,7 @@ func mkPartner(t *testing.T, c *core.Core, name string) core.Scope {
 
 func mkCategory(t *testing.T, c *core.Core, sc core.Scope, title string) *models.Category {
 	t.Helper()
-	cat, err := c.CreateCategory(sc, title)
+	cat, err := c.CreateCategory(sc, title, nil)
 	noErr(t, err)
 	return cat
 }
@@ -96,7 +96,8 @@ func TestScopeFor(t *testing.T) {
 		u := mkUser(t, c, role+"@example.com", role)
 		sc, err := core.ScopeFor(u)
 		noErr(t, err)
-		if !sc.All || sc.UserID != u.ID {
+		// Only an admin is unrestricted; a manager is bound to their teams.
+		if !sc.Staff() || sc.All != (role == models.RoleAdmin) || sc.Manager == sc.All || sc.UserID != u.ID {
 			t.Fatalf("%s scope: %+v", role, sc)
 		}
 	}
@@ -195,16 +196,16 @@ func TestCategories(t *testing.T) {
 	acme := mkPartner(t, c, "Acme")
 	beta := mkPartner(t, c, "Beta")
 
-	_, err := c.CreateCategory(staff, "  ")
+	_, err := c.CreateCategory(staff, "  ", nil)
 	wantCode(t, err, 400)
-	_, err = c.CreateCategory(staff, strings.Repeat("x", 141))
+	_, err = c.CreateCategory(staff, strings.Repeat("x", 141), nil)
 	wantCode(t, err, 400)
 
 	shared := mkCategory(t, c, staff, " Networking ")
 	if shared.ID != "Networking" || shared.PartnerID != nil || shared.HelpMinimumReadingTime != 15 {
 		t.Fatalf("unexpected category: %+v", shared)
 	}
-	_, err = c.CreateCategory(staff, "Networking")
+	_, err = c.CreateCategory(staff, "Networking", nil)
 	wantCode(t, err, 409)
 
 	// A partner's category is stamped with the partner.

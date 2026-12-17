@@ -165,7 +165,7 @@ func (c *Core) GetQuiz(sc Scope, id string) (*Quiz, error) {
 	if err := c.q.GetQuiz.Get(&q, id); err != nil {
 		return nil, notFoundOr(err, "Quiz")
 	}
-	if !sc.owns(q.PartnerID) {
+	if !sc.owns(q.PartnerID, nil) {
 		return nil, NotFound("Quiz")
 	}
 	var err error
@@ -438,7 +438,7 @@ func (c *Core) ImportQuizQuestions(sc Scope, category string, count int) ([]Quiz
 	if count < 1 || count > maxQuizImport {
 		return nil, Invalid("Number of questions must be between 1 and %d", maxQuizImport)
 	}
-	if _, err := c.GetCategory(sc, category); err != nil {
+	if _, err := c.ViewCategory(sc, category); err != nil {
 		return nil, err
 	}
 	out := []QuizQuestion{}

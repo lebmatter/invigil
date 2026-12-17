@@ -79,7 +79,8 @@ func (c *Core) Leaderboard(u *models.User, submission string) (*Leaderboard, err
 	if err != nil {
 		return nil, err
 	}
-	if u == nil || (u.ID != sub.CandidateID && !u.IsStaff()) {
+	staff := c.seesSubmissionResults(u, sub)
+	if u == nil || (u.ID != sub.CandidateID && !staff) {
 		return nil, Forbidden("You don't have permission to view this leaderboard.")
 	}
 	exam, err := c.getExam(sub.ExamID)
@@ -98,7 +99,7 @@ func (c *Core) Leaderboard(u *models.User, submission string) (*Leaderboard, err
 		lb.Unavailable = "Leaderboard is not enabled for this exam."
 		return lb, nil
 	}
-	if show, _ := scoreVisible(exam, sub, s, c.now()); !show && !u.IsStaff() {
+	if show, _ := scoreVisible(exam, sub, s, c.now()); !show && !staff {
 		lb.Unavailable = "Leaderboard is not available yet. Results will be published later."
 		return lb, nil
 	}

@@ -20,9 +20,10 @@ func staffOnly(u *models.User) error {
 }
 
 // Operations is the part of the dashboard for the people who run exams:
-// staff see the whole site, a partner user what belongs to their partner.
+// an admin sees the whole site, a manager their teams, a partner user
+// what belongs to their partner.
 type Operations struct {
-	// Site is true when the numbers cover the whole site (staff).
+	// Site is true when the numbers cover the whole site (admins).
 	Site              bool `db:"-" json:"site"`
 	InProgress        int  `db:"in_progress" json:"in_progress"`
 	PendingEvaluation int  `db:"pending_evaluation" json:"pending_evaluation"`
@@ -67,7 +68,8 @@ func (c *Core) DashboardOperations(u *models.User) (*Operations, error) {
 		return nil, nil
 	}
 	o := &Operations{Site: sc.All, Running: []RunningSchedule{}}
-	if err := c.q.GetDashboardCounts.Get(o, c.now(), sc.filter()); err != nil {
+	narrow, teams := sc.teamFilter("")
+	if err := c.q.GetDashboardCounts.Get(o, c.now(), sc.filter(), narrow, teams); err != nil {
 		return nil, err
 	}
 	if !u.HasRole(models.RoleAdmin) {
@@ -96,7 +98,7 @@ func (c *Core) DashboardOperations(u *models.User) (*Operations, error) {
 		}
 		o.Running = append(o.Running, r)
 	}
-	if !sc.All {
+	if !sc.Staff() {
 		return o, nil
 	}
 	if u.HasRole(models.RoleAdmin) {
@@ -107,7 +109,7 @@ func (c *Core) DashboardOperations(u *models.User) (*Operations, error) {
 	today := c.now().UTC().Truncate(24 * time.Hour)
 	first := today.AddDate(0, 0, -(operationsDays - 1))
 	var counted []DayCount
-	if err := c.q.QueryExamsStartedPerDay.Select(&counted, first); err != nil {
+	if err := c.q.QueryExamsStartedPerDay.Select(&counted, first, narrow, teams); err != nil {
 		return nil, err
 	}
 	byDay := map[string]int{}
@@ -207,6 +209,9 @@ func (c *Core) SubmissionDetail(u *models.User, id string) (*SubmissionDetail, e
 	if err != nil {
 		return nil, err
 	}
+	if !c.staffOfSubmission(u, sub) {
+		return nil, Forbidden("")
+	}
 	s, err := c.getSchedule(sub.ScheduleID)
 	if err != nil {
 		return nil, err
@@ -244,6 +249,9 @@ func (c *Core) GrantExtraTime(u *models.User, id string, minutes int) (*models.S
 	if err != nil {
 		return nil, err
 	}
+	if !c.staffOfSubmission(u, sub) {
+		return nil, Forbidden("")
+	}
 	res, err := c.q.SetSubmissionExtraTime.Exec(sub.ID, minutes)
 	if err != nil {
 		return nil, err
@@ -269,6 +277,9 @@ func (c *Core) TerminateSchedule(u *models.User, schedule, confirm string) (int,
 	s, err := c.getSchedule(schedule)
 	if err != nil {
 		return 0, err
+	}
+	if !staffOf(u, s.TeamID) {
+		return 0, Forbidden("")
 	}
 	if strings.TrimSpace(confirm) != s.ID {
 		return 0, Invalid("Type the schedule name to confirm")
@@ -306,6 +317,9 @@ func (c *Core) RecomputeSchedule(u *models.User, schedule string) (int, error) {
 	s, err := c.getSchedule(schedule)
 	if err != nil {
 		return 0, err
+	}
+	if !staffOf(u, s.TeamID) {
+		return 0, Forbidden("")
 	}
 	exam, err := c.getExam(s.ExamID)
 	if err != nil {
@@ -360,6 +374,9 @@ func (c *Core) ExportResults(u *models.User, schedule string) ([][]string, error
 	if err != nil {
 		return nil, err
 	}
+	if !seesResultsOf(u, s.TeamID) {
+		return nil, Forbidden("")
+	}
 	if _, err := c.Sweep(1000); err != nil {
 		return nil, err
 	}
@@ -395,6 +412,9 @@ func (c *Core) ExportAnswers(u *models.User, schedule string) ([][]string, error
 	s, err := c.getSchedule(schedule)
 	if err != nil {
 		return nil, err
+	}
+	if !staffOf(u, s.TeamID) {
+		return nil, Forbidden("")
 	}
 	rows := [][]string{{"Submission", "Candidate", "Email", "Status", "No.", "Question ID", "Question", "Type",
 		"Answer", "Correct", "Evaluation", "Mark", "Out of", "Evaluator response"}}
@@ -474,6 +494,9 @@ func (c *Core) ScheduleBoard(u *models.User, schedule string) (*ScheduleBoard, e
 	s, err := c.getSchedule(schedule)
 	if err != nil {
 		return nil, err
+	}
+	if !staffOf(u, s.TeamID) {
+		return nil, Forbidden("")
 	}
 	// Attempts whose time ran out show as closed, not as still running.
 	if _, err := c.Sweep(1000); err != nil {

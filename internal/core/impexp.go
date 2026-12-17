@@ -106,7 +106,7 @@ func examToInput(src *models.Exam) ExamInput {
 		ShowResult: &src.ShowResult, Duration: n(src.Duration), EnableCalculator: b(src.EnableCalculator),
 		DisableCopyPaste: b(src.DisableCopyPaste), EnableVideoProctoring: b(src.EnableVideoProctoring),
 		EnableScreenRecording: b(src.EnableScreenRecording), MaxWarningCount: n(src.MaxWarningCount),
-		CertificateTemplate: src.CertificateTemplateID, Partner: src.PartnerID,
+		CertificateTemplate: src.CertificateTemplateID, Partner: src.PartnerID, Team: src.TeamID,
 		PartnerManagesQuestions: b(src.PartnerManagesQuestions), EnableChat: b(src.EnableChat),
 		Leaderboard: &src.Leaderboard, LeaderboardRows: n(src.LeaderboardRows), SelectQuestions: &rows,
 	}
@@ -342,7 +342,8 @@ func (c *Core) ImportExam(sc Scope, doc []byte) (*models.Exam, error) {
 	ex := in.Exam.ExamInput
 	title := strings.TrimSpace(*ex.Title) + " (Imported)"
 	ex.Title = &title
-	ex.Partner, ex.CertificateTemplate, ex.PartnerManagesQuestions = nil, nil, nil
+	// The import lands in the caller's own team, with its categories.
+	ex.Partner, ex.Team, ex.CertificateTemplate, ex.PartnerManagesQuestions = nil, nil, nil, nil
 	ex.IsPublic, ex.EnablePayment, ex.Price = nil, nil, nil
 	image, err := saveImage(in.Exam.ImageData)
 	if err != nil {
@@ -370,7 +371,7 @@ func (c *Core) ImportExam(sc Scope, doc []byte) (*models.Exam, error) {
 	}
 	defer tx.Rollback()
 	for _, name := range order {
-		if _, err := tx.Stmtx(c.q.InsertCategory).Exec(rename[name], nil, 15); err != nil {
+		if _, err := tx.Stmtx(c.q.InsertCategory).Exec(rename[name], nil, 15, e.TeamID); err != nil {
 			if isUniqueViolation(err) {
 				return nil, Conflict("Category %s was created meanwhile; try the import again", rename[name])
 			}

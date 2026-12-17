@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -17,30 +18,32 @@ import (
 // ExamInput is the studio's exam payload. Every field is optional: on
 // update, an absent field keeps its stored value.
 type ExamInput struct {
-	Title                   *string                 `json:"title"`
-	ExamMode                *string                 `json:"exam_mode"`
-	Image                   *string                 `json:"image"`
-	Description             *string                 `json:"description"`
-	Instructions            *string                 `json:"instructions"`
-	EnableCertification     *FlexBool               `json:"enable_certification"`
-	Expiry                  *FlexInt                `json:"expiry"`
-	IsPublic                *FlexBool               `json:"is_public"`
-	EnablePayment           *FlexBool               `json:"enable_payment"`
-	Price                   *FlexFloat              `json:"price"`
-	EvaluationEndsInDays    *FlexInt                `json:"evaluation_ends_in_days"`
-	QuestionType            *string                 `json:"question_type"`
-	RandomizeQuestions      *FlexBool               `json:"randomize_questions"`
-	PassPercentage          *FlexFloat              `json:"pass_percentage"`
-	ShowResult              *string                 `json:"show_result"`
-	ShowResultAfterDate     *string                 `json:"show_result_after_date"`
-	Duration                *FlexInt                `json:"duration"`
-	EnableCalculator        *FlexBool               `json:"enable_calculator"`
-	DisableCopyPaste        *FlexBool               `json:"disable_copy_paste"`
-	EnableVideoProctoring   *FlexBool               `json:"enable_video_proctoring"`
-	EnableScreenRecording   *FlexBool               `json:"enable_screen_recording"`
-	MaxWarningCount         *FlexInt                `json:"max_warning_count"`
-	CertificateTemplate     *string                 `json:"certificate_template"`
-	Partner                 *string                 `json:"partner"`
+	Title                 *string    `json:"title"`
+	ExamMode              *string    `json:"exam_mode"`
+	Image                 *string    `json:"image"`
+	Description           *string    `json:"description"`
+	Instructions          *string    `json:"instructions"`
+	EnableCertification   *FlexBool  `json:"enable_certification"`
+	Expiry                *FlexInt   `json:"expiry"`
+	IsPublic              *FlexBool  `json:"is_public"`
+	EnablePayment         *FlexBool  `json:"enable_payment"`
+	Price                 *FlexFloat `json:"price"`
+	EvaluationEndsInDays  *FlexInt   `json:"evaluation_ends_in_days"`
+	QuestionType          *string    `json:"question_type"`
+	RandomizeQuestions    *FlexBool  `json:"randomize_questions"`
+	PassPercentage        *FlexFloat `json:"pass_percentage"`
+	ShowResult            *string    `json:"show_result"`
+	ShowResultAfterDate   *string    `json:"show_result_after_date"`
+	Duration              *FlexInt   `json:"duration"`
+	EnableCalculator      *FlexBool  `json:"enable_calculator"`
+	DisableCopyPaste      *FlexBool  `json:"disable_copy_paste"`
+	EnableVideoProctoring *FlexBool  `json:"enable_video_proctoring"`
+	EnableScreenRecording *FlexBool  `json:"enable_screen_recording"`
+	MaxWarningCount       *FlexInt   `json:"max_warning_count"`
+	CertificateTemplate   *string    `json:"certificate_template"`
+	Partner               *string    `json:"partner"`
+	// Team is the exam team that owns the exam ("" = none).
+	Team                    *string                 `json:"team"`
 	PartnerManagesQuestions *FlexBool               `json:"partner_manages_questions"`
 	EnableChat              *FlexBool               `json:"enable_chat"`
 	Leaderboard             *string                 `json:"leaderboard"`
@@ -299,6 +302,23 @@ func (c *Core) SaveExam(sc Scope, id string, in ExamInput) (*models.Exam, error)
 	if err != nil {
 		return nil, err
 	}
+	// Questions are drawn only from categories the caller may read. Rows
+	// the exam already had are left alone.
+	had := map[string]bool{}
+	for _, r := range oldSettings {
+		had[r.QuestionCategory] = true
+	}
+	for _, r := range settings {
+		if had[r.QuestionCategory] {
+			continue
+		}
+		if _, err := c.ViewCategory(sc, r.QuestionCategory); err != nil {
+			if ErrCode(err) == http.StatusNotFound {
+				return nil, Invalid("Category %s does not exist", r.QuestionCategory)
+			}
+			return nil, err
+		}
+	}
 	tx, err := c.db.Beginx()
 	if err != nil {
 		return nil, err
@@ -338,6 +358,9 @@ func (c *Core) prepareExam(sc Scope, id string, in ExamInput) (e *models.Exam, i
 		return fail(err)
 	}
 	oldType, oldSettings = e.QuestionType, e.SelectQuestions
+	if e.TeamID, err = sc.team(in.Team, e.TeamID, isNew); err != nil {
+		return fail(err)
+	}
 
 	if err := in.apply(e); err != nil {
 		return fail(err)
@@ -411,7 +434,7 @@ func (c *Core) writeExam(tx *sqlx.Tx, e *models.Exam, isNew bool, settings, oldS
 
 func examWriteErr(err error) error {
 	if isForeignKeyViolation(err) {
-		return Invalid("The selected partner or certificate template does not exist")
+		return Invalid("The selected partner, team or certificate template does not exist")
 	}
 	if isCheckViolation(err) {
 		return Invalid("One of the exam settings has an invalid value")
@@ -463,26 +486,48 @@ func (c *Core) getExam(id string) (*models.Exam, error) {
 	return &e, nil
 }
 
-// GetExam returns an exam the caller may access.
+// GetExam returns an exam the caller may open and change.
 func (c *Core) GetExam(sc Scope, id string) (*models.Exam, error) {
 	e, err := c.getExam(id)
 	if err != nil {
 		return nil, err
 	}
-	if !sc.owns(e.PartnerID) {
+	if !sc.owns(e.PartnerID, e.TeamID) {
 		return nil, Forbidden("You do not have permission to access this exam")
 	}
+	e.Access = models.AccessManage
 	return e, nil
 }
 
-// QueryExams lists the caller's exams, most recently scheduled or edited first.
+// ViewExam returns an exam whose results the caller may read: one they
+// own, or one whose team shares its results with them.
+func (c *Core) ViewExam(sc Scope, id string) (*models.Exam, error) {
+	e, err := c.getExam(id)
+	if err != nil {
+		return nil, err
+	}
+	if !sc.sees(kindResults, e.PartnerID, e.TeamID) {
+		return nil, Forbidden("You do not have permission to access this exam")
+	}
+	e.Access = sc.access(e.PartnerID, e.TeamID)
+	return e, nil
+}
+
+// QueryExams lists the caller's exams and those whose results are shared
+// with them (Access says which), most recently scheduled or edited first.
 func (c *Core) QueryExams(sc Scope, search string, limit int) ([]models.Exam, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 20
 	}
 	out := []models.Exam{}
-	err := c.q.QueryExams.Select(&out, sc.filter(), strings.TrimSpace(search), limit)
-	return out, err
+	narrow, teams := sc.teamFilter(kindResults)
+	if err := c.q.QueryExams.Select(&out, sc.filter(), strings.TrimSpace(search), limit, narrow, teams); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Access = sc.access(out[i].PartnerID, out[i].TeamID)
+	}
+	return out, nil
 }
 
 // ExamQuestions lists the questions picked for an exam.
@@ -516,6 +561,9 @@ func (c *Core) DeleteExam(sc Scope, id string) error {
 	if err := sc.requireStaff(); err != nil {
 		return err
 	}
+	if _, err := c.GetExam(sc, id); err != nil {
+		return err
+	}
 	return execOne(c.q.DeleteExam, "Exam", id)
 }
 
@@ -538,6 +586,7 @@ func (c *Core) CertificateTemplateIDs() ([]string, error) {
 // QuestionBreakdown returns the breakdown for the caller's categories.
 func (c *Core) QuestionBreakdown(sc Scope) ([]CategoryBreakdown, error) {
 	out := []CategoryBreakdown{}
-	err := c.q.QueryCategoryBreakdown.Select(&out, sc.filter())
+	narrow, teams := sc.teamFilter(kindQuestions)
+	err := c.q.QueryCategoryBreakdown.Select(&out, sc.filter(), narrow, teams)
 	return out, err
 }

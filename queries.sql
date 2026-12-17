@@ -10,23 +10,31 @@ RETURNING id;
 
 -- name: get-user
 SELECT u.*, COALESCE(ARRAY(SELECT role FROM user_roles r WHERE r.user_id = u.id ORDER BY role), '{}') AS roles,
-       COALESCE((SELECT partner_id FROM partner_users pu WHERE pu.user_id = u.id), '') AS partner_id
+       COALESCE((SELECT partner_id FROM partner_users pu WHERE pu.user_id = u.id), '') AS partner_id,
+       COALESCE(ARRAY(SELECT team_id FROM exam_team_managers m WHERE m.user_id = u.id ORDER BY team_id), '{}') AS teams,
+       visible_teams(u.id, 'questions') AS question_teams, visible_teams(u.id, 'results') AS result_teams
 FROM users u WHERE u.id = $1;
 
 -- name: get-user-by-email
 SELECT u.*, COALESCE(ARRAY(SELECT role FROM user_roles r WHERE r.user_id = u.id ORDER BY role), '{}') AS roles,
-       COALESCE((SELECT partner_id FROM partner_users pu WHERE pu.user_id = u.id), '') AS partner_id
+       COALESCE((SELECT partner_id FROM partner_users pu WHERE pu.user_id = u.id), '') AS partner_id,
+       COALESCE(ARRAY(SELECT team_id FROM exam_team_managers m WHERE m.user_id = u.id ORDER BY team_id), '{}') AS teams,
+       visible_teams(u.id, 'questions') AS question_teams, visible_teams(u.id, 'results') AS result_teams
 FROM users u WHERE LOWER(u.email) = LOWER($1);
 
 -- name: get-user-by-oidc-subject
 SELECT u.*, COALESCE(ARRAY(SELECT role FROM user_roles r WHERE r.user_id = u.id ORDER BY role), '{}') AS roles,
-       COALESCE((SELECT partner_id FROM partner_users pu WHERE pu.user_id = u.id), '') AS partner_id
+       COALESCE((SELECT partner_id FROM partner_users pu WHERE pu.user_id = u.id), '') AS partner_id,
+       COALESCE(ARRAY(SELECT team_id FROM exam_team_managers m WHERE m.user_id = u.id ORDER BY team_id), '{}') AS teams,
+       visible_teams(u.id, 'questions') AS question_teams, visible_teams(u.id, 'results') AS result_teams
 FROM users u WHERE u.oidc_subject = $1 AND $1 != '';
 
 -- name: query-users
 -- $1 search text, $2 role filter ('' = any), $3 offset, $4 limit
 SELECT u.*, COALESCE(ARRAY(SELECT role FROM user_roles r WHERE r.user_id = u.id ORDER BY role), '{}') AS roles,
        COALESCE((SELECT partner_id FROM partner_users pu WHERE pu.user_id = u.id), '') AS partner_id,
+       COALESCE(ARRAY(SELECT team_id FROM exam_team_managers m WHERE m.user_id = u.id ORDER BY team_id), '{}') AS teams,
+       visible_teams(u.id, 'questions') AS question_teams, visible_teams(u.id, 'results') AS result_teams,
        COUNT(*) OVER () AS total
 FROM users u
 WHERE ($1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%')
@@ -156,26 +164,78 @@ INSERT INTO partner_users (partner_id, user_id) VALUES ($1, $2);
 DELETE FROM partner_users WHERE partner_id = $1 AND user_id = $2;
 
 -- ---------------------------------------------------------------------------
+-- exam teams
+-- ---------------------------------------------------------------------------
+-- name: insert-team
+INSERT INTO exam_teams (id, description, questions_visibility, results_visibility) VALUES ($1, $2, $3, $4);
+
+-- name: update-team
+UPDATE exam_teams SET description = $2, questions_visibility = $3, results_visibility = $4, updated_at = NOW()
+WHERE id = $1;
+
+-- name: get-team
+SELECT t.*,
+       (SELECT COUNT(*) FROM exam_team_managers m WHERE m.team_id = t.id) AS manager_count,
+       (SELECT COUNT(*) FROM exams e WHERE e.team_id = t.id) AS exam_count,
+       (SELECT COUNT(*) FROM question_categories c WHERE c.team_id = t.id) AS category_count,
+       COALESCE(ARRAY(SELECT viewer_team_id FROM exam_team_shares s WHERE s.team_id = t.id AND s.kind = 'questions' ORDER BY 1), '{}') AS questions_teams,
+       COALESCE(ARRAY(SELECT viewer_team_id FROM exam_team_shares s WHERE s.team_id = t.id AND s.kind = 'results' ORDER BY 1), '{}') AS results_teams
+FROM exam_teams t WHERE t.id = $1;
+
+-- name: query-teams
+SELECT t.*,
+       (SELECT COUNT(*) FROM exam_team_managers m WHERE m.team_id = t.id) AS manager_count,
+       (SELECT COUNT(*) FROM exams e WHERE e.team_id = t.id) AS exam_count,
+       (SELECT COUNT(*) FROM question_categories c WHERE c.team_id = t.id) AS category_count,
+       COALESCE(ARRAY(SELECT viewer_team_id FROM exam_team_shares s WHERE s.team_id = t.id AND s.kind = 'questions' ORDER BY 1), '{}') AS questions_teams,
+       COALESCE(ARRAY(SELECT viewer_team_id FROM exam_team_shares s WHERE s.team_id = t.id AND s.kind = 'results' ORDER BY 1), '{}') AS results_teams
+FROM exam_teams t ORDER BY t.id;
+
+-- name: delete-team
+DELETE FROM exam_teams WHERE id = $1;
+
+-- name: delete-team-shares
+DELETE FROM exam_team_shares WHERE team_id = $1;
+
+-- name: insert-team-share
+INSERT INTO exam_team_shares (team_id, kind, viewer_team_id) VALUES ($1, $2, $3);
+
+-- name: get-team-managers
+SELECT u.id, u.email, u.full_name FROM exam_team_managers m JOIN users u ON u.id = m.user_id
+WHERE m.team_id = $1 ORDER BY u.email;
+
+-- name: add-team-manager
+INSERT INTO exam_team_managers (team_id, user_id) VALUES ($1, $2);
+
+-- name: remove-team-manager
+DELETE FROM exam_team_managers WHERE team_id = $1 AND user_id = $2;
+
+-- ---------------------------------------------------------------------------
 -- question categories
 -- ---------------------------------------------------------------------------
 -- name: insert-category
-INSERT INTO question_categories (id, partner_id, help_minimum_reading_time) VALUES ($1, $2, $3);
+INSERT INTO question_categories (id, partner_id, help_minimum_reading_time, team_id) VALUES ($1, $2, $3, $4);
 
 -- name: get-category
 SELECT c.*, (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count
 FROM question_categories c WHERE c.id = $1;
 
 -- name: query-categories
--- $1 partner scope ('' = all), $2 search text ('' = all), $3 limit
+-- $1 partner scope ('' = all), $2 search text ('' = all), $3 limit,
+-- $4 limit to teams $5 and to categories of no team (managers)
 SELECT c.*, (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count
 FROM question_categories c
 WHERE ($1 = '' OR c.partner_id = $1)
+  AND (NOT $4::BOOLEAN OR c.team_id IS NULL OR c.team_id = ANY($5::TEXT[]))
   AND ($2 = '' OR c.id ILIKE '%' || $2 || '%')
 ORDER BY c.created_at DESC, c.id
 LIMIT $3;
 
 -- name: update-category
 UPDATE question_categories SET help_minimum_reading_time = $2 WHERE id = $1;
+
+-- name: set-category-team
+UPDATE question_categories SET team_id = $2 WHERE id = $1;
 
 -- name: delete-category
 DELETE FROM question_categories WHERE id = $1;
@@ -256,6 +316,8 @@ ORDER BY id;
 SELECT category_id, type, mark, COUNT(*) AS count
 FROM questions
 WHERE ($1 = '' OR category_id IN (SELECT id FROM question_categories WHERE partner_id = $1))
+  AND (NOT $2::BOOLEAN OR category_id IN (
+        SELECT id FROM question_categories WHERE team_id IS NULL OR team_id = ANY($3::TEXT[])))
 GROUP BY category_id, type, mark
 ORDER BY category_id, type, mark;
 
@@ -271,7 +333,7 @@ INSERT INTO exams (
     show_result, show_result_after_date, duration,
     enable_calculator, disable_copy_paste, enable_video_proctoring, enable_screen_recording,
     max_warning_count, certificate_template_id, partner_id, partner_manages_questions,
-    enable_chat, leaderboard, leaderboard_rows, created_by
+    enable_chat, leaderboard, leaderboard_rows, created_by, team_id
 ) VALUES (
     :id, :title, :short_uuid, :exam_mode, :image, :description, :instructions,
     :enable_certification, :expiry, :is_public, :enable_payment, :price,
@@ -280,7 +342,7 @@ INSERT INTO exams (
     :show_result, :show_result_after_date, :duration,
     :enable_calculator, :disable_copy_paste, :enable_video_proctoring, :enable_screen_recording,
     :max_warning_count, :certificate_template_id, :partner_id, :partner_manages_questions,
-    :enable_chat, :leaderboard, :leaderboard_rows, :created_by
+    :enable_chat, :leaderboard, :leaderboard_rows, :created_by, :team_id
 );
 
 -- name: update-exam
@@ -295,7 +357,7 @@ UPDATE exams SET
     enable_calculator = :enable_calculator, disable_copy_paste = :disable_copy_paste,
     enable_video_proctoring = :enable_video_proctoring, enable_screen_recording = :enable_screen_recording,
     max_warning_count = :max_warning_count, certificate_template_id = :certificate_template_id,
-    partner_id = :partner_id, partner_manages_questions = :partner_manages_questions,
+    partner_id = :partner_id, partner_manages_questions = :partner_manages_questions, team_id = :team_id,
     enable_chat = :enable_chat, leaderboard = :leaderboard, leaderboard_rows = :leaderboard_rows,
     updated_at = NOW()
 WHERE id = :id;
@@ -307,10 +369,12 @@ SELECT * FROM exams WHERE id = $1;
 SELECT EXISTS (SELECT 1 FROM exams WHERE id = $1);
 
 -- name: query-exams
--- $1 partner scope ('' = all), $2 search text ('' = all), $3 limit.
+-- $1 partner scope ('' = all), $2 search text ('' = all), $3 limit,
+-- $4 limit to teams $5 and to exams of no team (managers).
 -- Most recently scheduled (or edited) first.
 SELECT e.* FROM exams e
 WHERE ($1 = '' OR e.partner_id = $1)
+  AND (NOT $4::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($5::TEXT[]))
   AND ($2 = '' OR e.title ILIKE '%' || $2 || '%')
 ORDER BY GREATEST(e.updated_at, COALESCE((SELECT MAX(s.start_date_time) FROM schedules s WHERE s.exam_id = e.id), e.updated_at)) DESC, e.id
 LIMIT $3;
@@ -385,23 +449,25 @@ UPDATE schedules SET badge = $2, start_date_time = $3, schedule_type = $4,
 WHERE id = $1;
 
 -- name: get-schedule
-SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.certificate_template_id, e.evaluation_required,
+SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
        (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
 FROM schedules s JOIN exams e ON e.id = s.exam_id
 WHERE s.id = $1;
 
 -- name: get-schedule-by-uuid
-SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.certificate_template_id, e.evaluation_required,
+SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
        (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
 FROM schedules s JOIN exams e ON e.id = s.exam_id
 WHERE s.short_uuid = $1;
 
 -- name: query-schedules
--- $1 partner scope ('' = all), $2 exam ('' = all). Earliest first.
-SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.certificate_template_id, e.evaluation_required,
+-- $1 partner scope ('' = all), $2 exam ('' = all), $3 limit to teams $4
+-- and to exams of no team (managers). Earliest first.
+SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
        (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
 FROM schedules s JOIN exams e ON e.id = s.exam_id
 WHERE ($1 = '' OR e.partner_id = $1) AND ($2 = '' OR s.exam_id = $2)
+  AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))
 ORDER BY s.start_date_time, s.id;
 
 -- name: delete-schedule
@@ -473,7 +539,7 @@ VALUES ($1, $2, $3, $4, $5, 'Registered', $6, $7, $8);
 
 -- name: query-public-schedules
 -- Schedules of public exams that have not closed at $1, earliest first.
-SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.certificate_template_id, e.evaluation_required,
+SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
        0 AS candidate_count
 FROM schedules s JOIN exams e ON e.id = s.exam_id
 WHERE e.is_public
@@ -540,6 +606,10 @@ SELECT sub.*, u.email AS candidate, u.full_name AS candidate_name,
        (SELECT v.email FROM users v WHERE v.id = sub.assigned_evaluator_id) AS assigned_evaluator
 FROM submissions sub JOIN users u ON u.id = sub.candidate_id
 WHERE sub.id = $1;
+
+-- name: get-submission-team
+-- The team that owns a submission's exam (NULL = none).
+SELECT e.team_id FROM submissions sub JOIN exams e ON e.id = sub.exam_id WHERE sub.id = $1;
 
 -- name: query-candidate-submissions
 -- $2: statuses to include.
@@ -879,22 +949,28 @@ GROUP BY sub.schedule_id, s.start_date_time, s.badge
 ORDER BY s.start_date_time, sub.schedule_id;
 
 -- name: get-dashboard-counts
--- $1 now, $2 partner scope ('' = all). One row of counts for the dashboard
+-- $1 now, $2 partner scope ('' = all), $3 limit to teams $4 and to exams
+-- of no team (managers). One row of counts for the dashboard
 -- of the people who run exams.
 SELECT
   (SELECT COUNT(*) FROM submissions sub JOIN exams e ON e.id = sub.exam_id
-    WHERE sub.status = 'Started' AND ($2 = '' OR e.partner_id = $2)) AS in_progress,
+    WHERE sub.status = 'Started' AND ($2 = '' OR e.partner_id = $2)
+      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS in_progress,
   (SELECT COUNT(*) FROM submissions sub JOIN exams e ON e.id = sub.exam_id
-    WHERE sub.status = 'Submitted' AND sub.evaluation_status = 'Pending' AND ($2 = '' OR e.partner_id = $2)) AS pending_evaluation,
+    WHERE sub.status = 'Submitted' AND sub.evaluation_status = 'Pending' AND ($2 = '' OR e.partner_id = $2)
+      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS pending_evaluation,
   (SELECT COUNT(*) FROM schedules s JOIN exams e ON e.id = s.exam_id
-    WHERE s.start_date_time > $1 AND ($2 = '' OR e.partner_id = $2)) AS upcoming_schedules,
+    WHERE s.start_date_time > $1 AND ($2 = '' OR e.partner_id = $2)
+      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS upcoming_schedules,
   (SELECT COUNT(*) FROM users WHERE enabled) AS users;
 
 -- name: query-exams-started-per-day
--- $1 first day (UTC). Exams started on each day since, days with none left out.
-SELECT TO_CHAR((exam_started_time AT TIME ZONE 'UTC')::DATE, 'YYYY-MM-DD') AS day, COUNT(*) AS started
-FROM submissions
-WHERE exam_started_time >= $1
+-- $1 first day (UTC), $2 limit to teams $3 and to exams of no team (managers).
+-- Exams started on each day since, days with none left out.
+SELECT TO_CHAR((sub.exam_started_time AT TIME ZONE 'UTC')::DATE, 'YYYY-MM-DD') AS day, COUNT(*) AS started
+FROM submissions sub JOIN exams e ON e.id = sub.exam_id
+WHERE sub.exam_started_time >= $1
+  AND (NOT $2::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($3::TEXT[]))
 GROUP BY 1 ORDER BY 1;
 
 -- name: set-submission-extra-time
@@ -983,7 +1059,7 @@ ON CONFLICT (submission_id) DO NOTHING;
 -- name: get-certificate
 SELECT c.id, c.exam_id, c.schedule_id, c.submission_id, c.candidate_id, c.candidate_name, c.issue_date,
        c.expiry_date, c.certificate_template_id, c.saved_params, c.email_sent_at, c.created_at,
-       e.title AS exam_title, e.partner_id, u.email AS candidate, 0 AS total
+       e.title AS exam_title, e.partner_id, e.team_id, u.email AS candidate, 0 AS total
 FROM certificates c
 JOIN exams e ON e.id = c.exam_id
 JOIN users u ON u.id = c.candidate_id
@@ -993,7 +1069,7 @@ WHERE c.id = $1;
 -- $1 search (certificate id, candidate name or email, exam title), $2 offset, $3 limit. Newest first.
 SELECT c.id, c.exam_id, c.schedule_id, c.submission_id, c.candidate_id, c.candidate_name, c.issue_date,
        c.expiry_date, c.certificate_template_id, c.saved_params, c.email_sent_at, c.created_at,
-       e.title AS exam_title, e.partner_id, u.email AS candidate, COUNT(*) OVER () AS total
+       e.title AS exam_title, e.partner_id, e.team_id, u.email AS candidate, COUNT(*) OVER () AS total
 FROM certificates c
 JOIN exams e ON e.id = c.exam_id
 JOIN users u ON u.id = c.candidate_id

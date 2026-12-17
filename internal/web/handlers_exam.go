@@ -153,8 +153,11 @@ func (a *App) pageDashboard(c echo.Context) error {
 	if ops != nil {
 		p.Ops = ops
 		p.Subheading = "What is running for your partner."
-		if ops.Site {
+		switch {
+		case ops.Site:
 			p.Subheading = "What is running across the site."
+		case u.IsStaff():
+			p.Subheading = "What is running in your exams."
 		}
 		pending := ""
 		if admin {

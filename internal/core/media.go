@@ -145,7 +145,7 @@ func (c *Core) watchable(u *models.User, id string) (*models.Submission, error) 
 	if err != nil {
 		return nil, err
 	}
-	if rel := relation(u, sub); rel != asProctor && rel != asStaff {
+	if rel := c.relation(u, sub); rel != asProctor && rel != asStaff {
 		return nil, Forbidden("No permission to access this exam submission.")
 	}
 	return sub, nil

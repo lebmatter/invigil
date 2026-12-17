@@ -69,7 +69,7 @@ func (c *Core) publishedQuiz(uuid string) (*Quiz, error) {
 // the partner that owns it.
 func canHost(u *models.User, q *Quiz) bool {
 	sc, err := ScopeFor(u)
-	return err == nil && sc.owns(q.PartnerID)
+	return err == nil && sc.owns(q.PartnerID, nil)
 }
 
 func (c *Core) hostedQuiz(u *models.User, uuid string) (*Quiz, error) {

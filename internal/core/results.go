@@ -74,7 +74,7 @@ func (c *Core) Result(u *models.User, id string) (*ResultView, error) {
 	if err != nil {
 		return nil, err
 	}
-	if rel := relation(u, sub); rel != asCandidate && rel != asStaff {
+	if rel := c.relation(u, sub); rel != asCandidate && rel != asStaff && !c.seesSubmissionResults(u, sub) {
 		return nil, Forbidden("You are not authorized to view this exam result.")
 	}
 	s, err := c.getSchedule(sub.ScheduleID)

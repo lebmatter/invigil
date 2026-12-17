@@ -25,8 +25,13 @@ func SanitizeHTML(s string) string { return strings.TrimSpace(htmlPolicy.Sanitiz
 
 // --- categories ------------------------------------------------------------
 
-// CreateCategory adds a question category owned by the caller's partner.
-func (c *Core) CreateCategory(sc Scope, title string) (*models.Category, error) {
+// CreateCategory adds a question category owned by the caller's partner,
+// or by an exam team: the one named, else a manager's first team.
+func (c *Core) CreateCategory(sc Scope, title string, team *string) (*models.Category, error) {
+	owner, err := sc.team(team, nil, true)
+	if err != nil {
+		return nil, err
+	}
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return nil, Invalid("Category title is required")
@@ -34,9 +39,12 @@ func (c *Core) CreateCategory(sc Scope, title string) (*models.Category, error) 
 	if len(title) > 140 {
 		return nil, Invalid("Category title is too long")
 	}
-	if _, err := c.q.InsertCategory.Exec(title, sc.stamp(), 15); err != nil {
+	if _, err := c.q.InsertCategory.Exec(title, sc.stamp(), 15, owner); err != nil {
 		if isUniqueViolation(err) {
 			return nil, Conflict("A category named %s already exists", title)
+		}
+		if isForeignKeyViolation(err) {
+			return nil, Invalid("The selected team does not exist")
 		}
 		return nil, err
 	}
@@ -51,26 +59,66 @@ func (c *Core) getCategory(id string) (*models.Category, error) {
 	return &cat, nil
 }
 
-// GetCategory returns a category the caller may access.
+// GetCategory returns a category the caller may change.
 func (c *Core) GetCategory(sc Scope, id string) (*models.Category, error) {
-	cat, err := c.getCategory(id)
+	cat, err := c.ViewCategory(sc, id)
 	if err != nil {
 		return nil, err
 	}
-	if !sc.owns(cat.PartnerID) {
-		return nil, Forbidden("You do not have permission to access this category")
+	if cat.Access != models.AccessManage {
+		return nil, Forbidden("This category belongs to another team. You can use its questions, not change them")
 	}
 	return cat, nil
 }
 
-// QueryCategories lists the caller's categories, newest first.
+// ViewCategory returns a category the caller may read and draw questions
+// from: one they own, or one whose team shares its questions with them.
+func (c *Core) ViewCategory(sc Scope, id string) (*models.Category, error) {
+	cat, err := c.getCategory(id)
+	if err != nil {
+		return nil, err
+	}
+	if !sc.sees(kindQuestions, cat.PartnerID, cat.TeamID) {
+		return nil, Forbidden("You do not have permission to access this category")
+	}
+	cat.Access = sc.access(cat.PartnerID, cat.TeamID)
+	return cat, nil
+}
+
+// SetCategoryTeam moves a category, and so its questions, to another team
+// ("" = none).
+func (c *Core) SetCategoryTeam(sc Scope, id, team string) (*models.Category, error) {
+	cat, err := c.GetCategory(sc, id)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := sc.team(&team, cat.TeamID, false)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := c.q.SetCategoryTeam.Exec(id, owner); err != nil {
+		if isForeignKeyViolation(err) {
+			return nil, Invalid("The selected team does not exist")
+		}
+		return nil, err
+	}
+	return c.ViewCategory(sc, id)
+}
+
+// QueryCategories lists the categories the caller may read, newest first.
 func (c *Core) QueryCategories(sc Scope, search string, limit int) ([]models.Category, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 1000
 	}
 	out := []models.Category{}
-	err := c.q.QueryCategories.Select(&out, sc.filter(), strings.TrimSpace(search), limit)
-	return out, err
+	narrow, teams := sc.teamFilter(kindQuestions)
+	if err := c.q.QueryCategories.Select(&out, sc.filter(), strings.TrimSpace(search), limit, narrow, teams); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Access = sc.access(out[i].PartnerID, out[i].TeamID)
+	}
+	return out, nil
 }
 
 // SetCategoryReadingTime sets the minimum help-reading time in seconds.
@@ -468,7 +516,7 @@ func (c *Core) getQuestion(id string) (*models.Question, error) {
 	return &qs[0], nil
 }
 
-// GetQuestion returns a question whose category the caller may access.
+// GetQuestion returns a question whose category the caller may change.
 func (c *Core) GetQuestion(sc Scope, id string) (*models.Question, error) {
 	q, err := c.getQuestion(id)
 	if err != nil {
@@ -488,10 +536,22 @@ func (c *Core) DeleteQuestion(sc Scope, id string) error {
 	return execOne(c.q.DeleteQuestion, "Question", id)
 }
 
+// ViewQuestion returns a question the caller may read and use in an exam.
+func (c *Core) ViewQuestion(sc Scope, id string) (*models.Question, error) {
+	q, err := c.getQuestion(id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := c.ViewCategory(sc, q.CategoryID); err != nil {
+		return nil, err
+	}
+	return q, nil
+}
+
 // CategoryQuestions lists a category's questions with their help quizzes,
 // most recently edited first. One query fetches all quizzes (no N+1).
 func (c *Core) CategoryQuestions(sc Scope, category string) ([]models.Question, error) {
-	if _, err := c.GetCategory(sc, category); err != nil {
+	if _, err := c.ViewCategory(sc, category); err != nil {
 		return nil, err
 	}
 	qs := []models.Question{}

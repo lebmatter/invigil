@@ -299,7 +299,7 @@ func (c *Core) ProctorArchive(u *models.User, schedule string) (*ProctorArchive,
 		return nil, err
 	}
 	only := u.ID
-	if u.IsStaff() {
+	if staffOf(u, s.TeamID) {
 		only = 0
 	}
 	a := &ProctorArchive{Schedule: s, Submissions: []ArchivedSubmission{}, Messages: []ProctorMessage{}}

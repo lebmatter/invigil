@@ -54,6 +54,7 @@ func (a *App) studioRoutes(g *echo.Group) {
 	post("create_category", a.stCreateCategory)
 	post("search_categories", a.stSearchCategories)
 	post("delete_category", a.stDeleteCategory)
+	post("set_category_team", a.stSetCategoryTeam)
 	post("get_category_questions", a.stCategoryQuestions)
 	post("save_questions", a.stSaveQuestions)
 	post("update_question", a.stUpdateQuestion)
@@ -118,7 +119,7 @@ func (a *App) pageStudio(c echo.Context) error {
 		return c.Redirect(http.StatusFound, "/studio")
 	}
 	limit := 10
-	if !sc.All {
+	if !sc.Staff() {
 		limit = 20
 	}
 	cats, err := a.core.QueryCategories(sc, "", limit)
@@ -144,7 +145,22 @@ func (a *App) pageStudio(c echo.Context) error {
 		"partnerName":          sc.Partner,
 		"section":              section,
 	}
+	// The teams the caller can put an exam or a category in.
+	teams := []string{}
 	if sc.All {
+		all, err := a.core.QueryTeams()
+		if err != nil {
+			return err
+		}
+		for _, t := range all {
+			teams = append(teams, t.ID)
+		}
+	} else {
+		teams = append(teams, sc.Teams...)
+	}
+	data["teams"] = teams
+	data["isAdmin"] = sc.All
+	if sc.Staff() {
 		data["aiConfigured"] = a.cfg.AI.Enabled()
 		tpls, err := a.core.CertificateTemplateIDs()
 		if err != nil {
@@ -174,7 +190,7 @@ func (a *App) pageStudio(c echo.Context) error {
 func categoryViews(cats []models.Category) []map[string]any {
 	out := make([]map[string]any, len(cats))
 	for i, c := range cats {
-		out[i] = map[string]any{"name": c.ID, "title": c.ID, "question_count": c.QuestionCount}
+		out[i] = map[string]any{"name": c.ID, "title": c.ID, "question_count": c.QuestionCount, "team": c.TeamID, "access": c.Access}
 	}
 	return out
 }
@@ -252,11 +268,24 @@ func (a *App) stClearDraft(c echo.Context, sc core.Scope, _ args) error {
 // --- categories and questions ----------------------------------------------
 
 func (a *App) stCreateCategory(c echo.Context, sc core.Scope, in args) error {
-	cat, err := a.core.CreateCategory(sc, in.str("title"))
+	var team *string
+	if in.has("team") {
+		t := in.str("team")
+		team = &t
+	}
+	cat, err := a.core.CreateCategory(sc, in.str("title"), team)
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]string{"name": cat.ID, "title": cat.ID})
+	return ok(c, map[string]any{"name": cat.ID, "title": cat.ID, "team": cat.TeamID, "access": models.AccessManage})
+}
+
+func (a *App) stSetCategoryTeam(c echo.Context, sc core.Scope, in args) error {
+	cat, err := a.core.SetCategoryTeam(sc, in.str("name"), in.str("team"))
+	if err != nil {
+		return err
+	}
+	return ok(c, categoryViews([]models.Category{*cat})[0])
 }
 
 func (a *App) stSearchCategories(c echo.Context, sc core.Scope, in args) error {
@@ -401,10 +430,10 @@ func (a *App) stImportExam(c echo.Context, sc core.Scope, in args) error {
 // --- schedules -------------------------------------------------------------
 
 func (a *App) stExamSchedules(c echo.Context, sc core.Scope, in args) error {
-	if _, err := a.core.GetExam(sc, in.str("exam")); err != nil {
+	if _, err := a.core.ViewExam(sc, in.str("exam")); err != nil {
 		return err
 	}
-	list, err := a.core.QuerySchedules(sc, in.str("exam"))
+	list, err := a.core.ViewSchedules(sc, in.str("exam"))
 	if err != nil {
 		return err
 	}
@@ -537,7 +566,7 @@ func (a *App) stSearchUsers(c echo.Context, sc core.Scope, in args) error {
 // stSearchExaminers finds any enabled user to make an examiner. Staff
 // only: it searches the whole user list.
 func (a *App) stSearchExaminers(c echo.Context, sc core.Scope, in args) error {
-	if !sc.All {
+	if !sc.Staff() {
 		return core.Forbidden("")
 	}
 	q := in.str("query")
@@ -672,7 +701,7 @@ func (a *App) serveUpload(c echo.Context) error {
 // aiGate allows AI calls for staff only, and limits how many a user can
 // make, since each one costs money at the provider.
 func (a *App) aiGate(sc core.Scope) (text, image string, err error) {
-	if !sc.All {
+	if !sc.Staff() {
 		return "", "", core.Forbidden("")
 	}
 	if !a.core.Limiter().Allow(fmt.Sprintf("ai:%d", sc.UserID), 60, time.Hour) {

@@ -58,7 +58,7 @@ func (c *Core) GetBatch(sc Scope, id string) (*models.Batch, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !sc.owns(b.PartnerID) {
+	if !sc.owns(b.PartnerID, nil) {
 		return nil, Forbidden("You do not have permission to access this batch")
 	}
 	return b, nil
@@ -375,7 +375,7 @@ func (c *Core) AddCandidates(sc Scope, schedule string, emails []string, batch s
 
 // ScheduleCandidates lists everyone registered for a schedule.
 func (c *Core) ScheduleCandidates(sc Scope, schedule string) ([]models.ScheduleCandidate, error) {
-	if _, err := c.GetSchedule(sc, schedule); err != nil {
+	if _, err := c.ViewSchedule(sc, schedule); err != nil {
 		return nil, err
 	}
 	out := []models.ScheduleCandidate{}

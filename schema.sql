@@ -65,14 +65,69 @@ CREATE TABLE IF NOT EXISTS partner_users (
 );
 
 -- ---------------------------------------------------------------------------
+-- Exam teams
+-- ---------------------------------------------------------------------------
+-- A team owns question categories and exams. A manager works inside the
+-- teams they manage; an admin sees everything. Each team says who else may
+-- see its questions and its results: nobody ('team'), every team ('all')
+-- or the teams listed in exam_team_shares ('selected').
+CREATE TABLE IF NOT EXISTS exam_teams (
+    id                   TEXT PRIMARY KEY,
+    description          TEXT NOT NULL DEFAULT '',
+    questions_visibility TEXT NOT NULL DEFAULT 'team' CHECK (questions_visibility IN ('team', 'all', 'selected')),
+    results_visibility   TEXT NOT NULL DEFAULT 'team' CHECK (results_visibility IN ('team', 'all', 'selected')),
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS exam_team_managers (
+    team_id TEXT NOT NULL REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (team_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_exam_team_managers_user ON exam_team_managers (user_id);
+
+-- The teams that may see team_id's questions or results when that
+-- visibility is 'selected'.
+CREATE TABLE IF NOT EXISTS exam_team_shares (
+    team_id        TEXT NOT NULL REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    kind           TEXT NOT NULL CHECK (kind IN ('questions', 'results')),
+    viewer_team_id TEXT NOT NULL REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    PRIMARY KEY (team_id, kind, viewer_team_id)
+);
+
+-- The teams whose questions or results (k) a manager may see: the teams
+-- they manage, and the teams that share that kind with one of those.
+CREATE OR REPLACE FUNCTION visible_teams(uid BIGINT, k TEXT) RETURNS TEXT[] LANGUAGE sql STABLE AS $fn$
+    SELECT COALESCE(ARRAY(
+        SELECT t.id FROM exam_teams t
+        WHERE EXISTS (SELECT 1 FROM exam_team_managers m WHERE m.user_id = uid AND m.team_id = t.id)
+           OR (EXISTS (SELECT 1 FROM exam_team_managers m WHERE m.user_id = uid)
+               AND CASE CASE k WHEN 'questions' THEN t.questions_visibility ELSE t.results_visibility END
+                   WHEN 'all' THEN TRUE
+                   WHEN 'selected' THEN EXISTS (
+                       SELECT 1 FROM exam_team_shares s
+                       JOIN exam_team_managers m ON m.team_id = s.viewer_team_id
+                       WHERE s.team_id = t.id AND s.kind = k AND m.user_id = uid)
+                   ELSE FALSE END)
+        ORDER BY t.id), '{}');
+$fn$;
+
+-- ---------------------------------------------------------------------------
 -- Question bank
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS question_categories (
     id                        TEXT PRIMARY KEY,
     help_minimum_reading_time INT NOT NULL DEFAULT 15,
     partner_id                TEXT REFERENCES partners(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    -- The owning team; NULL is open to every manager. A team that still owns
+    -- content cannot be deleted, or its content would open up to everyone.
+    team_id                   TEXT REFERENCES exam_teams(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Databases created before exam teams.
+ALTER TABLE question_categories ADD COLUMN IF NOT EXISTS team_id TEXT REFERENCES exam_teams(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_categories_team ON question_categories (team_id);
 
 CREATE TABLE IF NOT EXISTS questions (
     id                 TEXT PRIMARY KEY,
@@ -172,6 +227,7 @@ CREATE TABLE IF NOT EXISTS exams (
     certificate_template_id   TEXT REFERENCES certificate_templates(id) ON DELETE SET NULL ON UPDATE CASCADE,
     partner_id                TEXT REFERENCES partners(id) ON DELETE SET NULL ON UPDATE CASCADE,
     partner_manages_questions BOOLEAN NOT NULL DEFAULT FALSE,
+    team_id                   TEXT REFERENCES exam_teams(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     enable_chat               BOOLEAN NOT NULL DEFAULT FALSE,
     leaderboard               TEXT NOT NULL DEFAULT 'No Leaderboard'
                               CHECK (leaderboard IN ('No Leaderboard', 'Exam Level', 'Schedule Level')),
@@ -181,6 +237,8 @@ CREATE TABLE IF NOT EXISTS exams (
     updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_exams_partner ON exams (partner_id);
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS team_id TEXT REFERENCES exam_teams(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_exams_team ON exams (team_id);
 
 -- "select_questions": how many questions of which mark to draw from a category.
 CREATE TABLE IF NOT EXISTS exam_category_settings (

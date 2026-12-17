@@ -32,6 +32,12 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_partner_users", a.adPartnerUsers)
 	o.POST("/add_partner_user", a.adAddPartnerUser)
 	o.POST("/remove_partner_user", a.adRemovePartnerUser)
+	o.POST("/get_teams", a.adTeams)
+	o.POST("/save_team", a.adSaveTeam)
+	o.POST("/delete_team", a.adDeleteTeam)
+	o.POST("/get_team_managers", a.adTeamManagers)
+	o.POST("/add_team_manager", a.adAddTeamManager)
+	o.POST("/remove_team_manager", a.adRemoveTeamManager)
 	a.adminOpsRoutes(o, g, admin)
 
 	o.POST("/get_users", a.adUsers)
@@ -53,7 +59,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 // item: /admin/schedules/<schedule>, /admin/submissions/<submission>.
 var adminSections = map[string]bool{
 	"schedules": true, "submissions": true, "certificates": true, "payments": true,
-	"partners": true, "users": true, "settings": true, "email": true,
+	"partners": true, "teams": true, "users": true, "settings": true, "email": true,
 }
 
 type adminPage struct {
@@ -317,6 +323,90 @@ func (a *App) adImportUsers(c echo.Context) error {
 	}
 	a.lo.Printf("admin: user %d imported users: %d created, %d existing, %d failed", auth.User(c).ID, created, existing, len(failed))
 	return ok(c, map[string]any{"created": created, "existing": existing, "failed": failed})
+}
+
+// --- partners --------------------------------------------------------------
+
+// --- exam teams ------------------------------------------------------------
+
+func (a *App) adTeams(c echo.Context) error {
+	return reply(c)(a.core.QueryTeams())
+}
+
+func (a *App) adSaveTeam(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	tin := core.TeamInput{
+		Name: in.str("team_name"), Description: in.str("description"),
+		QuestionsVisibility: in.str("questions_visibility"), ResultsVisibility: in.str("results_visibility"),
+	}
+	if in.has("questions_teams") {
+		if err := in.decode("questions_teams", &tin.QuestionsTeams); err != nil {
+			return err
+		}
+	}
+	if in.has("results_teams") {
+		if err := in.decode("results_teams", &tin.ResultsTeams); err != nil {
+			return err
+		}
+	}
+	if id := in.str("name"); id != "" {
+		return reply(c)(a.core.UpdateTeam(id, tin))
+	}
+	return reply(c)(a.core.CreateTeam(tin))
+}
+
+func (a *App) adDeleteTeam(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	if err := a.core.DeleteTeam(in.str("team")); err != nil {
+		return err
+	}
+	a.lo.Printf("admin: user %d deleted exam team %q", auth.User(c).ID, in.str("team"))
+	return ok(c, map[string]any{"deleted": true})
+}
+
+func (a *App) adTeamManagers(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	return reply(c)(a.core.TeamManagers(in.str("team")))
+}
+
+func (a *App) adAddTeamManager(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	u, err := a.core.GetUserByEmail(in.str("email"))
+	if err != nil {
+		return err
+	}
+	if err := a.core.AddTeamManager(in.str("team"), u.ID); err != nil {
+		return err
+	}
+	a.lo.Printf("admin: user %d made user %d a manager of exam team %q", auth.User(c).ID, u.ID, in.str("team"))
+	return ok(c, models.UserRef{ID: u.ID, Name: u.Email, FullName: u.FullName})
+}
+
+func (a *App) adRemoveTeamManager(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	u, err := a.targetUser(in)
+	if err != nil {
+		return err
+	}
+	if err := a.core.RemoveTeamManager(in.str("team"), u.ID); err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"removed": true})
 }
 
 // --- partners --------------------------------------------------------------

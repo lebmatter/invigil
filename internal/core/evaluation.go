@@ -94,7 +94,7 @@ func (c *Core) evaluable(u *models.User, id string) (*models.Submission, error) 
 	}
 	assigned := u != nil && sub.AssignedEvaluatorID != nil && *sub.AssignedEvaluatorID == u.ID
 	// Nobody marks their own paper, whatever their role.
-	if u == nil || u.ID == sub.CandidateID || !assigned && !u.IsStaff() {
+	if u == nil || u.ID == sub.CandidateID || !assigned && !c.staffOfSubmission(u, sub) {
 		return nil, Forbidden("You are not assigned to evaluate this submission")
 	}
 	if sub.Status != models.SubSubmitted {

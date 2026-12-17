@@ -197,6 +197,7 @@ type Certificate struct {
 	CreatedAt     time.Time       `db:"created_at" json:"created_at"`
 	ExamTitle     string          `db:"exam_title" json:"exam_title"`
 	PartnerID     *string         `db:"partner_id" json:"partner"`
+	TeamID        *string         `db:"team_id" json:"team"`
 	Candidate     string          `db:"candidate" json:"candidate"`
 	Total         int             `db:"total" json:"-"`
 }
@@ -381,7 +382,7 @@ func (c *Core) CertificatePage(u *models.User, id string) (string, error) {
 		return "", err
 	}
 	ownPartner := ct.PartnerID != nil && u.PartnerID != "" && u.PartnerID == *ct.PartnerID
-	if u.ID != ct.CandidateID && !u.IsStaff() && !ownPartner {
+	if u.ID != ct.CandidateID && !seesResultsOf(u, ct.TeamID) && !ownPartner {
 		// Whether an id exists is not told to someone who may not see it.
 		return "", NotFound("Certificate")
 	}

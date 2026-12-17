@@ -44,7 +44,7 @@ func (c *Core) poolExam(sc Scope, id string) (*models.Exam, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !sc.All && !e.PartnerManagesQuestions {
+	if !sc.Staff() && !e.PartnerManagesQuestions {
 		return nil, Forbidden("Question management for this exam is handled by the exam administrator.")
 	}
 	return e, nil
@@ -87,7 +87,7 @@ func (c *Core) ExamPoolOptions(sc Scope, id, category string) ([]models.ExamQues
 	if err != nil {
 		return nil, err
 	}
-	if _, err := c.GetCategory(sc, category); err != nil {
+	if _, err := c.ViewCategory(sc, category); err != nil {
 		return nil, err
 	}
 	qs := []models.ExamQuestion{}
@@ -136,7 +136,7 @@ func (c *Core) AddExamQuestion(sc Scope, id, question string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	q, err := c.GetQuestion(sc, question)
+	q, err := c.ViewQuestion(sc, question)
 	if err != nil {
 		return 0, err
 	}

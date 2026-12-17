@@ -41,7 +41,20 @@ func (c *Core) GetSchedule(sc Scope, id string) (*models.Schedule, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !sc.owns(s.PartnerID) {
+	if !sc.owns(s.PartnerID, s.TeamID) {
+		return nil, Forbidden("You do not have permission to access this schedule")
+	}
+	return s, nil
+}
+
+// ViewSchedule returns a schedule whose results the caller may read: one
+// they own, or one of an exam whose team shares its results with them.
+func (c *Core) ViewSchedule(sc Scope, id string) (*models.Schedule, error) {
+	s, err := c.getSchedule(id)
+	if err != nil {
+		return nil, err
+	}
+	if !sc.sees(kindResults, s.PartnerID, s.TeamID) {
 		return nil, Forbidden("You do not have permission to access this schedule")
 	}
 	return s, nil
@@ -66,8 +79,19 @@ func (c *Core) InviteLink(s *models.Schedule) string {
 // QuerySchedules lists the caller's schedules, earliest first. exam may be
 // "" for all exams.
 func (c *Core) QuerySchedules(sc Scope, exam string) ([]models.Schedule, error) {
+	return c.querySchedules(sc, exam, "")
+}
+
+// ViewSchedules is QuerySchedules with the schedules of exams whose
+// results are shared with the caller added.
+func (c *Core) ViewSchedules(sc Scope, exam string) ([]models.Schedule, error) {
+	return c.querySchedules(sc, exam, kindResults)
+}
+
+func (c *Core) querySchedules(sc Scope, exam, kind string) ([]models.Schedule, error) {
 	out := []models.Schedule{}
-	if err := c.q.QuerySchedules.Select(&out, sc.filter(), exam); err != nil {
+	narrow, teams := sc.teamFilter(kind)
+	if err := c.q.QuerySchedules.Select(&out, sc.filter(), exam, narrow, teams); err != nil {
 		return nil, err
 	}
 	for i := range out {
@@ -206,6 +230,9 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 // DeleteSchedule removes a schedule and its submissions (cascade).
 func (c *Core) DeleteSchedule(sc Scope, id string) error {
 	if err := sc.requireStaff(); err != nil {
+		return err
+	}
+	if _, err := c.GetSchedule(sc, id); err != nil {
 		return err
 	}
 	return execOne(c.q.DeleteSchedule, "Schedule", id)

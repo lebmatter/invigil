@@ -192,11 +192,11 @@ func TestTerminateSchedule(t *testing.T) {
 		t.Fatalf("second run ended %d", n)
 	}
 
-	// A manager sees the whole site, but not the user count or the
-	// submissions list, which belong to admins.
+	// A manager sees the exams in their charge, but not the user count or
+	// the submissions list, which belong to admins.
 	o, err := c.DashboardOperations(mgr)
 	noErr(t, err)
-	if !o.Site || o.InProgress != 0 || o.UpcomingSchedules != 0 || o.Users != 0 || o.Recent != nil ||
+	if o.Site || o.InProgress != 0 || o.UpcomingSchedules != 0 || o.Users != 0 || o.Recent != nil ||
 		len(o.Running) != 1 || o.Running[0].ID != w.s.ID || o.Running[0].Sitting != 0 || o.Running[0].Submitted != 1 {
 		t.Fatalf("operations: %+v", o)
 	}

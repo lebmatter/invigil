@@ -82,7 +82,7 @@ func seed(args []string) error {
 	fi := func(i int) *core.FlexInt { v := core.FlexInt(i); return &v }
 	fb := func(b bool) *core.FlexBool { v := core.FlexBool(b); return &v }
 
-	cat, err := c.CreateCategory(staff, title)
+	cat, err := c.CreateCategory(staff, title, nil)
 	if err != nil {
 		return fmt.Errorf("category: %w", err)
 	}
