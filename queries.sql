@@ -389,7 +389,7 @@ INSERT INTO exams (
     show_result, show_result_after_date, duration,
     enable_calculator, disable_copy_paste, enable_video_proctoring, enable_screen_recording,
     max_warning_count, certificate_template_id, partner_id, partner_manages_questions,
-    enable_chat, leaderboard, leaderboard_rows, created_by, team_id
+    enable_chat, leaderboard, leaderboard_rows, created_by, team_id, demo_key
 ) VALUES (
     :id, :title, :short_uuid, :exam_mode, :image, :description, :instructions,
     :enable_certification, :expiry, :is_public, :enable_payment, :price,
@@ -398,7 +398,7 @@ INSERT INTO exams (
     :show_result, :show_result_after_date, :duration,
     :enable_calculator, :disable_copy_paste, :enable_video_proctoring, :enable_screen_recording,
     :max_warning_count, :certificate_template_id, :partner_id, :partner_manages_questions,
-    :enable_chat, :leaderboard, :leaderboard_rows, :created_by, :team_id
+    :enable_chat, :leaderboard, :leaderboard_rows, :created_by, :team_id, :demo_key
 );
 
 -- name: update-exam
@@ -420,6 +420,10 @@ WHERE id = :id;
 
 -- name: get-exam
 SELECT * FROM exams WHERE id = $1;
+
+-- name: query-demo-exams
+-- The exams imported from the built-in demo exams.
+SELECT id, title, demo_key FROM exams WHERE demo_key IS NOT NULL;
 
 -- name: exam-id-exists
 SELECT EXISTS (SELECT 1 FROM exams WHERE id = $1);

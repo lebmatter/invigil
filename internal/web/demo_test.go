@@ -1,0 +1,91 @@
+package web_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestAdminDemoExams(t *testing.T) {
+	e := newAdminEnv(t)
+
+	list := arr(t, must(t, e.admin.ad("get_demo_exams", nil)))
+	if len(list) != 2 {
+		t.Fatalf("%d demo exams", len(list))
+	}
+	first := obj(t, list[0])
+	if first["key"] != "world_capitals_quiz" || first["imported"] != false || first["question_type"] != "Mixed" {
+		t.Fatalf("first demo exam: %v", first)
+	}
+
+	r := obj(t, must(t, e.admin.ad("import_demo_exam", map[string]any{"key": "world_capitals_quiz"})))
+	if r["created"] != true || r["title"] != "World Capitals Quiz" {
+		t.Fatalf("import: %v", r)
+	}
+	// Clicking import again adds nothing.
+	again := obj(t, must(t, e.admin.ad("import_demo_exam", map[string]any{"key": "world_capitals_quiz"})))
+	if again["created"] != false || again["name"] != r["name"] {
+		t.Fatalf("second import: %v", again)
+	}
+	exams := arr(t, must(t, e.admin.st("get_exams", map[string]any{})))
+	n := 0
+	for _, x := range exams {
+		if strings.HasPrefix(obj(t, x)["title"].(string), "World Capitals Quiz") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d World Capitals exams after two imports", n)
+	}
+	first = obj(t, arr(t, must(t, e.admin.ad("get_demo_exams", nil)))[0])
+	if first["imported"] != true || first["exam"] != r["name"] {
+		t.Fatalf("not marked imported: %v", first)
+	}
+
+	if r := e.admin.ad("import_demo_exam", map[string]any{"key": "nope"}); r.code != 404 {
+		t.Fatalf("unknown demo exam: %d", r.code)
+	}
+	wantPage(t, "settings", e.admin.get("/admin/settings"), "Demo exams", "importDemoExam(d)", `href="/practice"`)
+}
+
+func TestPracticePage(t *testing.T) {
+	s := newStudioEnv(t)
+
+	if r := s.guest.get("/practice"); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
+		t.Fatalf("guest: %d %s", r.code, r.hdr.Get("Location"))
+	}
+
+	// Before the start: instructions, the permissions dialog and Start.
+	r := s.cand.get("/practice")
+	wantPage(t, "practice", r, "Practice: World Capitals Quiz", "This is a practice run", "practiceNote",
+		"/static/js/practice.js", "var practicePaper =", `"practice":true`, `"submission_status":"Registered"`,
+		`"enable_chat":true`, `"enable_video_proctoring":true`, "preExamModal", "quiz-btn",
+		`id="chat-input"`, `id="webcam-stream"`, `"correct":`)
+	wantNot(t, "practice", r, "screenCapture.js")
+	if r.hdr.Get("Cache-Control") != "no-store" {
+		t.Errorf("practice page is cacheable")
+	}
+
+	// Under way: the exam page proper.
+	r = s.cand.get("/practice?started=1")
+	wantPage(t, "practice started", r, `"submission_status":"Started"`, "exam-timer", "/static/js/practice.js",
+		`id="chat-input"`, `id="webcam-stream"`)
+	wantNot(t, "practice started", r, "preExamModal")
+
+	wantPage(t, "practice done", s.cand.get("/practice?done=1"), "Practice complete", `href="/practice"`)
+
+	// The public exams page links to it from its header.
+	wantPage(t, "open exams", s.guest.get("/open-exams"), `<a href="/practice">Practice exam</a>`)
+
+	// Nothing was stored by opening the practice page.
+	if n := len(arr(t, must(t, s.mgr.st("get_exams", map[string]any{})))); n != 0 {
+		t.Fatalf("%d exams after the practice page", n)
+	}
+
+	// A real exam page never gets the practice script.
+	sit := newSitting(t)
+	clock.Advance(61 * time.Minute)
+	r = sit.cand.get("/exam")
+	wantPage(t, "exam", r, "examform.js")
+	wantNot(t, "exam", r, "practice.js", "practicePaper", "practiceNote", `"practice":true`)
+}

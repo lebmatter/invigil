@@ -29,6 +29,8 @@ type alertAction struct {
 type examPage struct {
 	Alert *pageAlert
 	Exam  *core.LiveExam
+	// Practice is the paper of the practice page; nil on a real exam.
+	Practice *core.PracticePaper
 }
 
 type resultPage struct {
@@ -47,6 +49,7 @@ func (a *App) examRoutes(g *echo.Group) {
 	login := auth.RequireLogin
 	g.GET("/dashboard", a.pageDashboard, login)
 	g.GET("/exam", a.pageExam, login)
+	g.GET("/practice", a.pagePractice, login)
 	g.GET("/exam/:submission", a.pageExamResult, login)
 	g.GET("/leaderboard/:submission", a.pageLeaderboard, login)
 	g.GET("/exam/invite/:code", a.pageInvite, login)
@@ -360,6 +363,50 @@ func (a *App) pageExam(c echo.Context) error {
 		}})
 	}
 	return a.render(c, http.StatusOK, "exam", examPage{Exam: exam})
+}
+
+// practiceInstructions is shown on the practice page in place of an
+// exam's own instructions.
+const practiceInstructions = `<p><strong>This is a practice run.</strong> It works like a real exam so that you can get used to the page, but nothing you do here is recorded: no answers, no video, no warnings, no score.</p>
+<ul>
+  <li>The exam runs in fullscreen, with your camera preview at the left. In a real exam the camera is recorded and leaving fullscreen or the tab is reported to the proctor.</li>
+  <li>Use the chat at the left to message your proctor. Here an automatic reply stands in for the proctor.</li>
+  <li>Some questions show a short text to read, or a quick check, before or after the question.</li>
+  <li>Answer in any order using the question numbers, and mark a question "Review later" to come back to it.</li>
+  <li>Press Submit when you are done, or let the timer run out.</li>
+</ul>`
+
+// pagePractice is the exam page over a demo paper, for getting used to it:
+// chat and camera on, as in a proctored exam. The run lives in the browser
+// (static/js/practice.js answers the page's API calls); the server stores
+// nothing and only decides which state of the page to draw.
+func (a *App) pagePractice(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	if c.QueryParam("done") != "" {
+		return a.render(c, http.StatusOK, "exam", examPage{Alert: &pageAlert{
+			Title: "Practice complete",
+			Text:  "That was a practice run: nothing was recorded and there is no score. A real exam works the same way.",
+			Actions: []alertAction{
+				{Label: "Go to Dashboard", Icon: "home", Href: "/dashboard", Primary: true},
+				{Label: "Practise again", Icon: "refresh-cw", Href: "/practice"},
+			},
+		}})
+	}
+	paper, err := a.core.PracticePaper()
+	if err != nil {
+		return err
+	}
+	status := models.SubRegistered
+	if c.QueryParam("started") != "" {
+		status = models.SubStarted
+	}
+	return a.render(c, http.StatusOK, "exam", examPage{Practice: paper, Exam: &core.LiveExam{
+		ExamSubmission: "practice", Exam: "practice", Name: "practice",
+		Title: "Practice: " + paper.Title, Instructions: practiceInstructions,
+		StartTime: time.Now(), SubmissionStatus: status, Duration: paper.Duration, IsLive: true,
+		EnableCalculator: true, EnableVideoProctoring: true, EnableChat: true, DisableCopyPaste: true,
+		ExamMode: "Exam", CurrentQs: 1, Practice: true,
+	}})
 }
 
 // pageLeaderboard shows the ranking for one of the candidate's own

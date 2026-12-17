@@ -198,8 +198,10 @@ type Exam struct {
 	Leaderboard             string    `db:"leaderboard" json:"leaderboard"`
 	LeaderboardRows         int       `db:"leaderboard_rows" json:"leaderboard_rows"`
 	CreatedBy               *int64    `db:"created_by" json:"-"`
-	CreatedAt               time.Time `db:"created_at" json:"created_at"`
-	UpdatedAt               time.Time `db:"updated_at" json:"updated_at"`
+	// DemoKey names the built-in demo exam this exam was imported from.
+	DemoKey   *string   `db:"demo_key" json:"-"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
 
 	SelectQuestions []CategorySetting `db:"-" json:"select_questions"`
 	// Access is what the caller may do with the exam: manage it, or only

@@ -69,7 +69,7 @@ describe("admin: settings", () => {
   it("says which integrations are set up, without their values", () => {
     cy.visit("/admin/settings");
     cy.get("section.view:visible .panel-body .item-title").then(($t) => {
-      expect([...$t].map((t) => t.textContent)).to.deep.eq(["Registration", "Email", "AI", "Social Sharing", "Payments", "Storage"]);
+      expect([...$t].map((t) => t.textContent)).to.deep.eq(["Registration", "Email", "AI", "Social Sharing", "Payments", "Storage", "Demo"]);
     });
     // Each block of a section says whether it is set, shown or not.
     const state = (label) => cy.contains("section.view:visible .setting-part-head", label).find(".setting-state");

@@ -792,7 +792,8 @@ function examCore() {
                         }
                     }
 
-                    if (exam["submission_status"] === "Started") {
+                    // A practice run shows the camera but records nothing.
+                    if (exam["submission_status"] === "Started" && !exam.practice) {
                         // 150 kbps gives the watermark text enough pixels to remain
                         // legible after VP8 encoding; the previous 8 kbps smeared text to
                         // unreadable noise.

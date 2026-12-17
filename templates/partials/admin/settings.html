@@ -332,7 +332,42 @@
           </div>
         </div>
 
-        <div class="actions mt-4">
+        <div class="setting-part" x-show="settingsSection === 'demo'">
+          <div class="setting-part-head">
+            <h3>Demo exams</h3>
+          </div>
+          <p class="muted small-text mb-2">Ready-made exams to try the studio, schedules and results with. Importing one adds the exam, its category and its questions; each can be imported once.</p>
+          <template x-for="d in demoExams" :key="d.key">
+            <div class="item static flush" :data-demo="d.key">
+              <div class="item-main">
+                <div class="item-title" x-text="d.title"></div>
+                <div class="item-sub" x-text="d.description"></div>
+                <div class="item-meta">
+                  <span x-text="demoExamFacts(d)"></span>
+                  <span x-show="d.imported && d.exam_title !== d.title" x-text="'Imported as ' + d.exam_title"></span>
+                </div>
+              </div>
+              <button class="small" x-show="!d.imported" @click="importDemoExam(d)" :disabled="busy">Import</button>
+              <span class="setting-state is-set" x-show="d.imported">
+                {{ template "icon" "check" }}
+                <span>Imported</span>
+              </span>
+            </div>
+          </template>
+          <p class="muted small-text mt-4" x-show="demoExams.some(function (d) { return d.imported; })">
+            Imported exams are in the <a href="/studio/exams">studio</a>.
+          </p>
+        </div>
+
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'demo'">
+          <div class="setting-part-head">
+            <h3>Practice exam</h3>
+          </div>
+          <p class="muted small-text mb-2">Anyone signed in can open the practice exam to get used to the exam page: a short mixed paper with chat and camera on. Nothing of a practice run is stored, and it works without importing anything.</p>
+          <a class="button outline small" href="/practice">Open practice exam</a>
+        </div>
+
+        <div class="actions mt-4" x-show="settingsSection !== 'demo'">
           <button @click="saveSettings()" :disabled="busy">Save settings</button>
         </div>
       </div>

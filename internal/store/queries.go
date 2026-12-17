@@ -99,6 +99,7 @@ type Queries struct {
 	InsertExam                 *sqlx.NamedStmt `query:"insert-exam"`
 	UpdateExam                 *sqlx.NamedStmt `query:"update-exam"`
 	GetExam                    *sqlx.Stmt      `query:"get-exam"`
+	QueryDemoExams             *sqlx.Stmt      `query:"query-demo-exams"`
 	ExamIDExists               *sqlx.Stmt      `query:"exam-id-exists"`
 	QueryExams                 *sqlx.Stmt      `query:"query-exams"`
 	DeleteExam                 *sqlx.Stmt      `query:"delete-exam"`

@@ -211,6 +211,13 @@ func (c *Core) freeCategoryName(name string, taken map[string]bool) (string, err
 // ImportExam creates an exam, its categories and questions from an export
 // document (staff only). The import is all-or-nothing.
 func (c *Core) ImportExam(sc Scope, doc []byte) (*models.Exam, error) {
+	return c.importExam(sc, doc, "")
+}
+
+// importExam does the import. With demoKey the exam is one of the built-in
+// demo exams: it keeps its title and is marked with the key, which the
+// database holds unique, so the same demo exam cannot be imported twice.
+func (c *Core) importExam(sc Scope, doc []byte, demoKey string) (*models.Exam, error) {
 	if err := sc.requireStaff(); err != nil {
 		return nil, err
 	}
@@ -340,7 +347,10 @@ func (c *Core) ImportExam(sc Scope, doc []byte) (*models.Exam, error) {
 
 	// The exam itself.
 	ex := in.Exam.ExamInput
-	title := strings.TrimSpace(*ex.Title) + " (Imported)"
+	title := strings.TrimSpace(*ex.Title)
+	if demoKey == "" {
+		title += " (Imported)"
+	}
 	ex.Title = &title
 	// The import lands in the caller's own team, with its categories.
 	ex.Partner, ex.Team, ex.CertificateTemplate, ex.PartnerManagesQuestions = nil, nil, nil, nil
@@ -363,6 +373,9 @@ func (c *Core) ImportExam(sc Scope, doc []byte) (*models.Exam, error) {
 	e, isNew, settings, oldSettings, oldType, err := c.prepareExam(sc, "", ex)
 	if err != nil {
 		return nil, err
+	}
+	if demoKey != "" {
+		e.DemoKey = &demoKey
 	}
 
 	tx, err := c.db.Beginx()
@@ -387,6 +400,9 @@ func (c *Core) ImportExam(sc Scope, doc []byte) (*models.Exam, error) {
 		}
 	}
 	if err := c.writeExam(tx, e, isNew, settings, oldSettings, oldType); err != nil {
+		if demoKey != "" && isUniqueViolation(err) {
+			return nil, Conflict("This demo exam has already been imported")
+		}
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

@@ -1,0 +1,373 @@
+{
+  "format_version": "1.0",
+  "exam": {
+    "title": "World Capitals Quiz",
+    "description": "Test your knowledge of world capitals.",
+    "duration": 15,
+    "question_type": "Mixed",
+    "pass_percentage": 100
+  },
+  "categories": [
+    {
+      "name": "World Capitals",
+      "title": "World Capitals"
+    }
+  ],
+  "select_questions": [
+    {
+      "question_category": "World Capitals",
+      "no_of_questions": 3,
+      "mark_per_question": 2
+    },
+    {
+      "question_category": "World Capitals",
+      "no_of_questions": 2,
+      "mark_per_question": 1
+    }
+  ],
+  "questions": [
+    {
+      "question": "What is the capital of France?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Paris",
+      "is_correct_1": true,
+      "option_2": "London",
+      "is_correct_2": false,
+      "option_3": "Berlin",
+      "is_correct_3": false,
+      "option_4": "Madrid",
+      "is_correct_4": false,
+      "help_show": "Before question",
+      "help_type": "Text",
+      "help_text": "<p>Paris has been the capital of France since 987 AD. Sitting on the Seine River, it is often called the <em>City of Light</em> and is home to the Eiffel Tower and the Louvre.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Which river runs through Paris?",
+          "choice_1": "Seine",
+          "choice_2": "Rhône",
+          "choice_3": "Loire",
+          "correct_choice": 1
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Japan?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Tokyo",
+      "is_correct_1": true,
+      "option_2": "Beijing",
+      "is_correct_2": false,
+      "option_3": "Seoul",
+      "is_correct_3": false,
+      "option_4": "Bangkok",
+      "is_correct_4": false,
+      "help_show": "After wrong answer",
+      "help_type": "Text",
+      "help_text": "<p>Tokyo became Japan's capital in 1868 during the Meiji Restoration, replacing Kyoto. It was originally a fishing village known as <em>Edo</em>.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "What was Tokyo previously known as?",
+          "choice_1": "Edo",
+          "choice_2": "Kyoto",
+          "choice_3": "Osaka",
+          "correct_choice": 1
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Australia?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Canberra",
+      "is_correct_1": true,
+      "option_2": "Sydney",
+      "is_correct_2": false,
+      "option_3": "Melbourne",
+      "is_correct_3": false,
+      "option_4": "Perth",
+      "is_correct_4": false,
+      "help_show": "Before question",
+      "help_type": "Text",
+      "help_text": "<p>Canberra was purpose-built as a compromise between rival cities Sydney and Melbourne, becoming Australia's capital in 1927. Its name derives from a local Ngunnawal word meaning <em>meeting place</em>.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Why was Canberra chosen as capital?",
+          "choice_1": "It was the largest city",
+          "choice_2": "Compromise between Sydney and Melbourne",
+          "choice_3": "It was the oldest city",
+          "correct_choice": 2
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Canada?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Ottawa",
+      "is_correct_1": true,
+      "option_2": "Toronto",
+      "is_correct_2": false,
+      "option_3": "Vancouver",
+      "is_correct_3": false,
+      "option_4": "Montreal",
+      "is_correct_4": false,
+      "help_show": "After wrong answer",
+      "help_type": "Text",
+      "help_text": "<p>Ottawa was selected as Canada's capital by Queen Victoria in 1857 due to its strategic location on the border of English-speaking Ontario and French-speaking Quebec.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Who chose Ottawa as Canada's capital?",
+          "choice_1": "King George III",
+          "choice_2": "Queen Victoria",
+          "choice_3": "Prime Minister Macdonald",
+          "correct_choice": 2
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Brazil?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Brasília",
+      "is_correct_1": true,
+      "option_2": "Rio de Janeiro",
+      "is_correct_2": false,
+      "option_3": "São Paulo",
+      "is_correct_3": false,
+      "option_4": "Salvador",
+      "is_correct_4": false,
+      "help_show": "Before question",
+      "help_type": "Text",
+      "help_text": "<p>Brasília was inaugurated as Brazil's capital on 21 April 1960, replacing Rio de Janeiro. The city was planned and built from scratch in just 41 months and is a UNESCO World Heritage Site.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Which city did Brasília replace as capital?",
+          "choice_1": "São Paulo",
+          "choice_2": "Salvador",
+          "choice_3": "Rio de Janeiro",
+          "correct_choice": 3
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Egypt?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Cairo",
+      "is_correct_1": true,
+      "option_2": "Alexandria",
+      "is_correct_2": false,
+      "option_3": "Giza",
+      "is_correct_3": false,
+      "option_4": "Luxor",
+      "is_correct_4": false,
+      "help_show": "After wrong answer",
+      "help_type": "Text",
+      "help_text": "<p>Cairo, founded in 969 AD by the Fatimid dynasty, is Egypt's capital and the largest city in the Arab world. It sits on the banks of the Nile near the ancient pyramids of Giza.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Which river does Cairo sit on?",
+          "choice_1": "Tigris",
+          "choice_2": "Euphrates",
+          "choice_3": "Nile",
+          "correct_choice": 3
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of South Korea?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Seoul",
+      "is_correct_1": true,
+      "option_2": "Busan",
+      "is_correct_2": false,
+      "option_3": "Incheon",
+      "is_correct_3": false,
+      "option_4": "Daegu",
+      "is_correct_4": false,
+      "help_show": "After wrong answer",
+      "help_type": "Text",
+      "help_text": "<p>Seoul has served as Korea's capital for over 600 years, since the founding of the Joseon dynasty in 1394. It sits on the Han River and is home to roughly half of South Korea's population.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Which dynasty established Seoul as the capital in 1394?",
+          "choice_1": "Goryeo",
+          "choice_2": "Joseon",
+          "choice_3": "Silla",
+          "correct_choice": 2
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Argentina?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Buenos Aires",
+      "is_correct_1": true,
+      "option_2": "Córdoba",
+      "is_correct_2": false,
+      "option_3": "Rosario",
+      "is_correct_3": false,
+      "option_4": "Mendoza",
+      "is_correct_4": false,
+      "help_show": "After wrong answer",
+      "help_type": "Text",
+      "help_text": "<p>Buenos Aires, meaning <em>good airs</em> in Spanish, has been Argentina's capital since 1880. It is the most populous city in the country and a major South American cultural hub.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "What does 'Buenos Aires' mean in Spanish?",
+          "choice_1": "Good airs",
+          "choice_2": "Silver river",
+          "choice_3": "New port",
+          "correct_choice": 1
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Turkey?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Ankara",
+      "is_correct_1": true,
+      "option_2": "Istanbul",
+      "is_correct_2": false,
+      "option_3": "Izmir",
+      "is_correct_3": false,
+      "option_4": "Antalya",
+      "is_correct_4": false,
+      "help_show": "After wrong answer",
+      "help_type": "Text",
+      "help_text": "<p>Ankara replaced Istanbul as Turkey's capital in 1923 when Mustafa Kemal Atatürk founded the modern Turkish Republic. Istanbul remains the country's largest city, but Ankara is the seat of government.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Who founded the modern Turkish Republic?",
+          "choice_1": "Suleiman the Magnificent",
+          "choice_2": "Mustafa Kemal Atatürk",
+          "choice_3": "Mehmed II",
+          "correct_choice": 2
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Russia?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Moscow",
+      "is_correct_1": true,
+      "option_2": "Saint Petersburg",
+      "is_correct_2": false,
+      "option_3": "Kazan",
+      "is_correct_3": false,
+      "option_4": "Novosibirsk",
+      "is_correct_4": false,
+      "help_show": "After wrong answer",
+      "help_type": "Text",
+      "help_text": "<p>Moscow has been Russia's capital since 1918, when the Bolsheviks moved the seat of government back from Saint Petersburg. The Kremlin, on the banks of the Moskva River, is the official residence of the Russian president.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Which city was Russia's capital before Moscow took over again in 1918?",
+          "choice_1": "Kazan",
+          "choice_2": "Saint Petersburg",
+          "choice_3": "Novosibirsk",
+          "correct_choice": 2
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of South Africa (administrative)?",
+      "category": "World Capitals",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Pretoria",
+      "is_correct_1": true,
+      "option_2": "Cape Town",
+      "is_correct_2": false,
+      "option_3": "Johannesburg",
+      "is_correct_3": false,
+      "option_4": "Durban",
+      "is_correct_4": false,
+      "help_show": "After wrong answer",
+      "help_type": "Text",
+      "help_text": "<p>South Africa has three capitals. <strong>Pretoria</strong> is the administrative (executive) capital; Cape Town is legislative and Bloemfontein is judicial. This arrangement dates back to the Union of South Africa in 1910.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "How many capital cities does South Africa have?",
+          "choice_1": "One",
+          "choice_2": "Two",
+          "choice_3": "Three",
+          "correct_choice": 3
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Italy?",
+      "category": "World Capitals",
+      "mark": 2,
+      "type": "User Input",
+      "possibility_1": "Rome",
+      "help_show": "After any answer",
+      "help_type": "Text",
+      "help_text": "<p>Rome has been the capital of unified Italy since 1871. The city was the heart of the Roman Empire and is home to Vatican City, the seat of the Catholic Church.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Vatican City, located inside Rome, is the seat of which religion?",
+          "choice_1": "Orthodox Christianity",
+          "choice_2": "Catholicism",
+          "choice_3": "Protestantism",
+          "correct_choice": 2
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Spain?",
+      "category": "World Capitals",
+      "mark": 2,
+      "type": "User Input",
+      "possibility_1": "Madrid",
+      "help_show": "Before question",
+      "help_type": "Text",
+      "help_text": "<p>Madrid became Spain's capital in 1561 under King Philip II. It sits near the geographic centre of the Iberian Peninsula at an elevation of about 650 metres.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Which Spanish king moved the capital to Madrid in 1561?",
+          "choice_1": "Charles V",
+          "choice_2": "Philip II",
+          "choice_3": "Ferdinand II",
+          "correct_choice": 2
+        }
+      ]
+    },
+    {
+      "question": "What is the capital of Germany?",
+      "category": "World Capitals",
+      "mark": 2,
+      "type": "User Input",
+      "possibility_1": "Berlin",
+      "help_show": "After any answer",
+      "help_type": "Text",
+      "help_text": "<p>Berlin was restored as the capital of a reunified Germany in 1990, taking over from Bonn. The Berlin Wall, which divided the city from 1961, fell in November 1989.</p>",
+      "help_quiz": [
+        {
+          "quiz_question": "Which city served as West Germany's capital before reunification?",
+          "choice_1": "Frankfurt",
+          "choice_2": "Bonn",
+          "choice_3": "Munich",
+          "correct_choice": 2
+        }
+      ]
+    }
+  ]
+}

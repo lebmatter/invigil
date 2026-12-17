@@ -49,6 +49,8 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_settings", a.adSettings)
 	o.POST("/test_storage", a.adTestStorage)
 	o.POST("/save_settings", a.adSaveSettings)
+	o.POST("/get_demo_exams", a.adDemoExams)
+	o.POST("/import_demo_exam", a.adImportDemoExam)
 	o.POST("/get_email_templates", a.adEmailTemplates)
 	o.POST("/save_email_template", a.adSaveEmailTemplate)
 }
@@ -84,6 +86,40 @@ func (a *App) pageAdmin(c echo.Context) error {
 }
 
 const adminPageSize = 50
+
+// --- demo exams --------------------------------------------------------------
+
+// adDemoExams lists the built-in demo exams for the Demo part of the
+// settings, each with the exam it was imported as, if it was.
+func (a *App) adDemoExams(c echo.Context) error {
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	list, err := a.core.DemoExams(sc)
+	if err != nil {
+		return err
+	}
+	return ok(c, list)
+}
+
+// adImportDemoExam imports one demo exam. Importing it again changes
+// nothing: "created" is then false.
+func (a *App) adImportDemoExam(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	e, created, err := a.core.ImportDemoExam(sc, in.str("key"))
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"name": e.ID, "title": e.Title, "created": created})
+}
 
 // --- users -----------------------------------------------------------------
 

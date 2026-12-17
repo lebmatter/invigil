@@ -3,7 +3,12 @@
 
 // Every exam call goes to its own URL (POST /api/submission/<fn>), so
 // rate-limit rules at a proxy can be scoped per endpoint.
+//
+// A page may set window.examTransport to answer the calls itself: the
+// practice page does (practice.js), so that a practice run stays in the
+// browser.
 function examCall(opts) {
+    if (typeof window.examTransport === "function") return window.examTransport(opts);
     return frappe.call(opts);
 }
 

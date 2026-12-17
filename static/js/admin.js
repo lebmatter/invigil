@@ -100,7 +100,10 @@ function adminApp() {
       { key: "social", label: "Social Sharing" },
       { key: "payments", label: "Payments" },
       { key: "storage", label: "Storage" },
+      { key: "demo", label: "Demo" },
     ],
+    // The built-in demo exams, each imported at most once.
+    demoExams: [],
     // What decides whether each block of a section counts as set: a saved
     // field, or an integration the server reports as configured.
     settingsParts: {
@@ -859,6 +862,28 @@ function adminApp() {
       self.run(call("get_settings")).then(function (r) {
         self.applySettings(r.settings);
         self.applySettingsMeta(r);
+      });
+      self.loadDemoExams();
+    },
+
+    loadDemoExams: function () {
+      var self = this;
+      return call("get_demo_exams").then(function (list) {
+        self.demoExams = list || [];
+      });
+    },
+
+    demoExamFacts: function (d) {
+      return d.questions + " questions from a bank of " + d.bank + " · " + d.question_type + " · " + d.duration + " min";
+    },
+
+    // Importing a demo exam twice adds nothing: the server answers with the
+    // exam that is already there.
+    importDemoExam: function (d) {
+      var self = this;
+      self.run(call("import_demo_exam", { key: d.key })).then(function (r) {
+        alertOK(r.created ? "Imported " + r.title : r.title + " is already imported");
+        return self.loadDemoExams();
       });
     },
 

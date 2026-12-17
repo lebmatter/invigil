@@ -1,0 +1,109 @@
+{
+  "format_version": "1.0",
+  "exam": {
+    "title": "Earth and Space Quiz",
+    "description": "Test your knowledge of Earth and space.",
+    "duration": 15,
+    "question_type": "Choices",
+    "pass_percentage": 100
+  },
+  "categories": [
+    {
+      "name": "Earth and Space",
+      "title": "Earth and Space"
+    }
+  ],
+  "select_questions": [
+    {
+      "question_category": "Earth and Space",
+      "no_of_questions": 5,
+      "mark_per_question": 1
+    }
+  ],
+  "questions": [
+    {
+      "question": "Which planet is known as the Red Planet?",
+      "category": "Earth and Space",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Mars",
+      "is_correct_1": true,
+      "option_2": "Venus",
+      "is_correct_2": false,
+      "option_3": "Jupiter",
+      "is_correct_3": false,
+      "option_4": "Saturn",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the largest planet in our solar system?",
+      "category": "Earth and Space",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Jupiter",
+      "is_correct_1": true,
+      "option_2": "Saturn",
+      "is_correct_2": false,
+      "option_3": "Neptune",
+      "is_correct_3": false,
+      "option_4": "Uranus",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the name of the galaxy our solar system is in?",
+      "category": "Earth and Space",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Milky Way",
+      "is_correct_1": true,
+      "option_2": "Andromeda",
+      "is_correct_2": false,
+      "option_3": "Triangulum",
+      "is_correct_3": false,
+      "option_4": "Whirlpool",
+      "is_correct_4": false
+    },
+    {
+      "question": "How many moons does Earth have?",
+      "category": "Earth and Space",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "1",
+      "is_correct_1": true,
+      "option_2": "2",
+      "is_correct_2": false,
+      "option_3": "3",
+      "is_correct_3": false,
+      "option_4": "4",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the closest star to Earth?",
+      "category": "Earth and Space",
+      "mark": 1,
+      "type": "Choices",
+      "option_1": "Sun",
+      "is_correct_1": true,
+      "option_2": "Proxima Centauri",
+      "is_correct_2": false,
+      "option_3": "Alpha Centauri A",
+      "is_correct_3": false,
+      "option_4": "Sirius",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the name of the force that holds us to the Earth?",
+      "category": "Earth and Space",
+      "mark": 2,
+      "type": "User Input",
+      "possibility_1": "Gravity"
+    },
+    {
+      "question": "What is the fifth planet from the sun?",
+      "category": "Earth and Space",
+      "mark": 2,
+      "type": "User Input",
+      "possibility_1": "Jupiter"
+    }
+  ]
+}

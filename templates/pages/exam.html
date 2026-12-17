@@ -257,6 +257,12 @@
     {{ end }}
     <div class="{{ if ne $exam.ExamMode "Training" }}col-md-9{{ else }}col-md-12{{ end }}" role="main">
       <!-- Main content -->
+      {{ if $exam.Practice }}
+      <div class="alert alert-info d-flex align-items-center justify-content-between mb-3" role="note" id="practiceNote">
+        <span><strong>Practice run.</strong> Nothing here is recorded or scored.</span>
+        <a href="/dashboard" class="btn btn-sm btn-outline-secondary">Leave practice</a>
+      </div>
+      {{ end }}
       {{ if eq $exam.SubmissionStatus "Started" }}
       <div class="row mb-3">
         <div class="col-md-6">
@@ -584,6 +590,14 @@
 <script type="text/javascript" src="/static/js/gazer.js"></script>
 {{ end }}
 <script type="text/javascript" src="/static/js/examutils.js"></script>
+{{ if .Data.Practice }}
+{{- /* The practice page: practice.js answers the page's API calls from the
+       paper below, in the browser. */}}
+<script type="text/javascript">
+  var practicePaper = {{ json .Data.Practice }};
+</script>
+<script type="text/javascript" src="/static/js/practice.js"></script>
+{{ end }}
 <script type="text/javascript" src="/static/js/inactivityDetector.js"></script>
 {{ if $exam.EnableScreenRecording }}
 <script type="text/javascript" src="/static/js/screenCapture.js"></script>

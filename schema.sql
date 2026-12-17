@@ -233,10 +233,15 @@ CREATE TABLE IF NOT EXISTS exams (
                               CHECK (leaderboard IN ('No Leaderboard', 'Exam Level', 'Schedule Level')),
     leaderboard_rows          INT NOT NULL DEFAULT 10,
     created_by                BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    -- Set on an exam imported from a built-in demo exam (Admin > Settings >
+    -- Demo); unique, so a demo exam is imported once.
+    demo_key                  TEXT,
     created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_exams_partner ON exams (partner_id);
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS demo_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_exams_demo_key ON exams (demo_key) WHERE demo_key IS NOT NULL;
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS team_id TEXT REFERENCES exam_teams(id) ON DELETE RESTRICT ON UPDATE CASCADE;
 CREATE INDEX IF NOT EXISTS idx_exams_team ON exams (team_id);
 
