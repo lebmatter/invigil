@@ -2,8 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/csv"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -47,6 +45,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/set_user_roles", a.adSetUserRoles)
 	o.POST("/send_password_link", a.adSendPasswordLink)
 	o.POST("/import_users", a.adImportUsers)
+	o.POST("/get_user_import", a.adUserImport)
 	o.POST("/get_settings", a.adSettings)
 	o.POST("/test_storage", a.adTestStorage)
 	o.POST("/save_settings", a.adSaveSettings)
@@ -234,95 +233,46 @@ func (a *App) adSendPasswordLink(c echo.Context) error {
 	return ok(c, map[string]any{"sent": true})
 }
 
-// maxImportUsers bounds one CSV import.
-const maxImportUsers = 1000
-
-// adImportUsers creates accounts from CSV text. The first row names the
+// adImportUsers queues a CSV of users for import and answers with the import,
+// which the page then follows with get_user_import. The first row names the
 // columns: email is required; first_name, last_name and roles (separated by
-// spaces, ; or |) are optional. Existing accounts are left as they are. Rows
-// that fail are reported with their line number and do not stop the rest.
+// spaces, ; or |) are optional. A file that is not a user list is refused
+// here; the accounts are created in the background. Existing accounts are
+// left as they are, and rows that fail are reported with their line number
+// and do not stop the rest.
 func (a *App) adImportUsers(c echo.Context) error {
 	in, err := readArgs(c)
 	if err != nil {
 		return err
 	}
-	rd := csv.NewReader(strings.NewReader(strings.TrimPrefix(in.str("csv"), "\ufeff")))
-	rd.FieldsPerRecord = -1
-	rd.TrimLeadingSpace = true
-	// Read row by row to keep each one's line in the file: blank lines are
-	// skipped by the reader, and a quoted cell can span several.
-	var rows [][]string
-	var lines []int
-	for {
-		row, err := rd.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return core.Invalid("The file is not valid CSV: %v", err)
-		}
-		line, _ := rd.FieldPos(0)
-		rows, lines = append(rows, row), append(lines, line)
-	}
-	if len(rows) < 2 {
-		return core.Invalid("The file needs a header row and at least one user")
-	}
-	if len(rows)-1 > maxImportUsers {
-		return core.Invalid("Import at most %d users at a time", maxImportUsers)
-	}
-	col := map[string]int{}
-	for i, h := range rows[0] {
-		col[strings.ToLower(strings.TrimSpace(h))] = i
-	}
-	if _, ok := col["email"]; !ok {
-		return core.Invalid("The first row must name the columns, and one must be \"email\"")
-	}
-	cell := func(row []string, name string) string {
-		if i, ok := col[name]; ok && i < len(row) {
-			return strings.TrimSpace(row[i])
-		}
-		return ""
-	}
 	invite := !in.has("send_invite") || in.flag("send_invite")
+	imp, err := a.core.StartUserImport(auth.User(c).ID, in.str("csv"), invite)
+	if err != nil {
+		return err
+	}
+	a.lo.Printf("admin: user %d queued import %d of %d users", auth.User(c).ID, imp.ID, imp.Total)
+	return ok(c, imp)
+}
 
-	type failure struct {
-		Line  int    `json:"line"`
-		Email string `json:"email"`
-		Error string `json:"error"`
+// adUserImport reports on an import: the one named by "id", or the latest.
+// With no import yet it answers null.
+func (a *App) adUserImport(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
 	}
-	created, existing, failed := 0, 0, []failure{}
-	for i, row := range rows[1:] {
-		email := cell(row, "email")
-		line := lines[i+1]
-		roles := strings.FieldsFunc(strings.ToLower(cell(row, "roles")), func(r rune) bool {
-			return r == ' ' || r == ';' || r == '|' || r == ','
-		})
-		if len(roles) == 0 {
-			roles = []string{models.RoleCandidate}
-		}
-		u, isNew, err := a.core.GetOrCreateUser(core.NewUser{
-			Email: email, FirstName: cell(row, "first_name"), LastName: cell(row, "last_name"), Roles: roles,
-		})
-		if err == nil && isNew && invite {
-			err = a.core.SendPasswordLink(u, a.cfg.SiteName, true)
-		}
-		switch {
-		case err != nil:
-			msg := "Could not be created"
-			if code := core.ErrCode(err); code >= 400 && code < 500 {
-				msg = err.Error()
-			} else {
-				a.lo.Printf("error: importing user on line %d: %v", line, err)
-			}
-			failed = append(failed, failure{Line: line, Email: email, Error: msg})
-		case isNew:
-			created++
-		default:
-			existing++
-		}
+	id, err := in.int("id", 0)
+	if err != nil {
+		return err
 	}
-	a.lo.Printf("admin: user %d imported users: %d created, %d existing, %d failed", auth.User(c).ID, created, existing, len(failed))
-	return ok(c, map[string]any{"created": created, "existing": existing, "failed": failed})
+	imp, err := a.core.GetUserImport(int64(id))
+	if err != nil {
+		if !in.has("id") && core.ErrCode(err) == http.StatusNotFound {
+			return ok(c, nil)
+		}
+		return err
+	}
+	return ok(c, imp)
 }
 
 // --- partners --------------------------------------------------------------

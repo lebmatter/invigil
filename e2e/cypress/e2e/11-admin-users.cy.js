@@ -228,7 +228,8 @@ describe("admin: users", () => {
     cy.get("#adminImportModal").should("have.attr", "open");
     cy.get("#import-file").selectFile({ contents: Cypress.Buffer.from(csv), fileName: "users.csv", mimeType: "text/csv" });
     cy.get("#adminImportModal").within(() => {
-      cy.contains("p", "created").should(($p) => {
+      // The users are created by the background worker; the dialog follows it.
+      cy.contains("p.import-summary", "created").should(($p) => {
         expect($p.text().replace(/\s+/g, " ")).to.contain("2 created, 1 already existed, 2 not imported.");
       });
       cy.contains("tr", "not-an-email").should("contain", "5").and("contain", "Invalid email address");
@@ -246,6 +247,23 @@ describe("admin: users", () => {
     // New users are invited; the one that existed is left alone.
     cy.mail(`${tag}-a@e2e.test`).should("have.length", 1);
     cy.mail(existing).should("have.length", 0);
+  });
+
+  it("shows an import that is still running when the dialog is reopened", () => {
+    // An import nobody is running: a worker that died left it behind, a moment ago.
+    cy.sql(
+      `INSERT INTO user_imports (status, csv, total, processed, existing)
+       VALUES ('Running', E'email\\ngone@e2e.test\\nlate@e2e.test\\n', 2, 1, 1) RETURNING id`
+    );
+    cy.contains("button", "Import CSV").click();
+    cy.get("#adminImportModal").within(() => {
+      cy.contains(".import-progress", "Importing").should(($p) => {
+        expect($p.text().replace(/\s+/g, " ")).to.contain("1 of 2 users");
+      });
+      cy.get("#import-file").should("be.disabled");
+    });
+    // Out of the way of the other tests.
+    cy.sql(`UPDATE user_imports SET status = 'Failed', csv = '' WHERE status = 'Running' RETURNING id`);
   });
 
   it("refuses a file that is not a user list", () => {

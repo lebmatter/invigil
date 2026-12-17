@@ -1,10 +1,12 @@
 package web_test
 
 import (
+	"context"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/lebmatter/invigil/internal/core"
 	"github.com/lebmatter/invigil/models"
 )
 
@@ -25,7 +27,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 
 // Calls of the admin API; all of them are for admins only.
 var adminCalls = []string{"get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
-	"send_password_link", "import_users", "get_settings", "test_storage", "save_settings", "get_email_templates", "save_email_template",
+	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "save_settings", "get_email_templates", "save_email_template",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
 	"get_teams", "save_team", "delete_team", "get_team_managers", "add_team_manager", "remove_team_manager"}
 
@@ -368,7 +370,7 @@ func TestAdminImportUsers(t *testing.T) {
 		"no rows":   "email,first_name\n",
 		"no email":  "name,first_name\nA,B\n",
 		"bad quote": "email\n\"open@example.com\n",
-		"too many":  "email\n" + strings.Repeat("x@example.com\n", 1001),
+		"too many":  "email\n" + strings.Repeat("x@example.com\n", core.MaxImportUsers+1),
 	} {
 		if r := e.admin.ad("import_users", map[string]any{"csv": text}); r.code != 400 {
 			t.Errorf("%s: %d %s", name, r.code, r.body)
@@ -382,9 +384,35 @@ func TestAdminImportUsers(t *testing.T) {
 		"mgr@example.com,Someone,Else,admin\n" +
 		"not-an-address,X,Y,\n" +
 		"wiz@example.com,W,Z,wizard\n"
+	// No import yet: there is nothing to show, which is not an error.
+	if r := must(t, e.admin.ad("get_user_import", map[string]any{})); r != nil {
+		t.Fatalf("latest import before any: %v", r)
+	}
+	if r := e.admin.ad("get_user_import", map[string]any{"id": 12345}); r.code != 404 {
+		t.Fatalf("unknown import: %d", r.code)
+	}
+
+	// The call only queues the import; the worker creates the users.
 	r := obj(t, must(t, e.admin.ad("import_users", map[string]any{"csv": text})))
-	failed := arr(t, r["failed"])
-	if r["created"] != float64(2) || r["existing"] != float64(1) || len(failed) != 2 {
+	if r["status"] != "Pending" || r["total"] != float64(5) || r["processed"] != float64(0) {
+		t.Fatalf("queued import: %v", r)
+	}
+	if _, has := r["csv"]; has {
+		t.Fatal("the answer carries the uploaded file")
+	}
+	if got := obj(t, must(t, e.admin.ad("get_users", map[string]any{})))["total"]; got != before {
+		t.Fatalf("users were created inside the request: %v", got)
+	}
+	runImport := func() {
+		t.Helper()
+		if ran, err := e.core.RunNextUserImport(context.Background(), t.Logf); !ran || err != nil {
+			t.Fatalf("running the import: %v %v", ran, err)
+		}
+	}
+	runImport()
+	r = obj(t, must(t, e.admin.ad("get_user_import", map[string]any{"id": r["id"]})))
+	failed := arr(t, r["failures"])
+	if r["status"] != "Done" || r["created"] != float64(2) || r["existing"] != float64(1) || r["failed"] != float64(2) || len(failed) != 2 {
 		t.Fatalf("import: %v", r)
 	}
 	if f := obj(t, failed[0]); f["line"] != float64(6) || f["email"] != "not-an-address" || f["error"] == "" {
@@ -392,6 +420,10 @@ func TestAdminImportUsers(t *testing.T) {
 	}
 	if obj(t, failed[1])["line"] != float64(7) {
 		t.Fatalf("second failure: %v", failed[1])
+	}
+	// Without an id the latest import is reported.
+	if latest := obj(t, must(t, e.admin.ad("get_user_import", map[string]any{}))); latest["id"] != r["id"] {
+		t.Fatalf("latest import: %v", latest)
 	}
 	if got := obj(t, must(t, e.admin.ad("get_users", map[string]any{})))["total"]; got != before+2 {
 		t.Fatalf("users after import: %v, before %v", got, before)
@@ -416,6 +448,10 @@ func TestAdminImportUsers(t *testing.T) {
 		t.Fatalf("invites sent: %d", len(mails))
 	}
 	must(t, e.admin.ad("import_users", map[string]any{"csv": "email\nquiet@example.com\n", "send_invite": 0}))
+	runImport()
+	if _, err := e.core.GetUserByEmail("quiet@example.com"); err != nil {
+		t.Fatalf("quiet user: %v", err)
+	}
 	mails = nil
 	e.core.ProcessOutbox(50, func(m models.OutboxMail) error { mails = append(mails, m); return nil })
 	if len(mails) != 0 {

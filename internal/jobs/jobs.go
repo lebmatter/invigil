@@ -51,3 +51,38 @@ func RunSweeper(ctx context.Context, s Sweeper, interval time.Duration, lo *log.
 		}
 	}
 }
+
+// Importer runs queued bulk imports. core.Core implements it.
+type Importer interface {
+	// RunNextUserImport runs the oldest waiting import to its end and
+	// reports whether there was one.
+	RunNextUserImport(ctx context.Context, logf func(format string, args ...any)) (bool, error)
+}
+
+// RunImports runs bulk user imports one at a time until ctx is cancelled. It
+// looks for work whenever wake fires, and every interval regardless: that is
+// how an import queued by another process, or left unfinished by one that
+// died, is found.
+func RunImports(ctx context.Context, im Importer, wake <-chan struct{}, interval time.Duration, lo *log.Logger) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		for ctx.Err() == nil {
+			ran, err := im.RunNextUserImport(ctx, lo.Printf)
+			if err != nil {
+				lo.Printf("jobs: running a user import: %v", err)
+				break
+			}
+			if !ran {
+				break
+			}
+			lo.Printf("jobs: a user import was run")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-wake:
+		}
+	}
+}

@@ -89,6 +89,7 @@ function adminApp() {
     userForm: { id: 0, email: "", first_name: "", last_name: "", roles: [], enabled: true, send_invite: true },
     importInvite: true,
     importResult: null,
+    importTimer: null,
 
     // settings
     settingsSection: "registration",
@@ -786,9 +787,19 @@ function adminApp() {
       });
     },
 
+    // An import runs on the server after the upload; the dialog follows it.
     openImportModal: function () {
-      this.importResult = null;
-      this.$refs.adminImportModal.showModal();
+      var self = this;
+      self.importResult = null;
+      self.$refs.adminImportModal.showModal();
+      // Show an import that is still running, e.g. after a reload.
+      call("get_user_import", {}).then(function (r) {
+        if (r && !self.importResult && self.importRunning(r)) self.followImport(r);
+      });
+    },
+
+    importRunning: function (imp) {
+      return !!imp && (imp.status === "Pending" || imp.status === "Running");
     },
 
     importUsers: function (event) {
@@ -796,17 +807,33 @@ function adminApp() {
       var file = event.target.files[0];
       event.target.value = "";
       if (!file) return;
-      if (file.size > 1024 * 1024) {
-        frappe.msgprint({ title: "Error", message: "The file is larger than 1 MB." });
+      if (file.size > 5 * 1024 * 1024) {
+        frappe.msgprint({ title: "Error", message: "The file is larger than 5 MB." });
         return;
       }
       var work = file.text().then(function (text) {
         return call("import_users", { csv: text, send_invite: self.importInvite ? 1 : 0 });
       });
       self.run(work).then(function (r) {
-        self.importResult = r;
-        self.loadUsers(1);
+        self.followImport(r);
       });
+    },
+
+    // followImport shows an import and asks again every second until it ends.
+    followImport: function (imp) {
+      var self = this;
+      self.importResult = imp;
+      clearTimeout(self.importTimer);
+      if (!self.importRunning(imp)) {
+        self.loadUsers(1);
+        return;
+      }
+      self.importTimer = setTimeout(function () {
+        call("get_user_import", { id: imp.id }).then(
+          function (r) { self.followImport(r || imp); },
+          function () { self.followImport(imp); }
+        );
+      }, 1000);
     },
 
     sendPasswordLink: function () {

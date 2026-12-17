@@ -2,6 +2,7 @@
 package models
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/lib/pq"
@@ -181,4 +182,36 @@ type OutboxMail struct {
 	Status    string `db:"status" json:"status"`
 	Attempts  int    `db:"attempts" json:"attempts"`
 	LastError string `db:"last_error" json:"last_error"`
+}
+
+// User import statuses.
+const (
+	ImportPending = "Pending"
+	ImportRunning = "Running"
+	ImportDone    = "Done"
+	ImportFailed  = "Failed"
+)
+
+// UserImport is a bulk user import and how far it has got.
+type UserImport struct {
+	ID         int64  `db:"id" json:"id"`
+	Status     string `db:"status" json:"status"`
+	SendInvite bool   `db:"send_invite" json:"send_invite"`
+	Total      int    `db:"total" json:"total"`
+	Processed  int    `db:"processed" json:"processed"`
+	Created    int    `db:"created" json:"created"`
+	Existing   int    `db:"existing" json:"existing"`
+	Failed     int    `db:"failed" json:"failed"`
+	// Failures are the first rows that failed: [{"line", "email", "error"}].
+	Failures   json.RawMessage `db:"failures" json:"failures"`
+	Error      string          `db:"error" json:"error"`
+	CreatedAt  time.Time       `db:"created_at" json:"created_at"`
+	FinishedAt *time.Time      `db:"finished_at" json:"finished_at"`
+}
+
+// ImportFailure is a row of an import that could not be created.
+type ImportFailure struct {
+	Line  int    `json:"line"`
+	Email string `json:"email"`
+	Error string `json:"error"`
 }

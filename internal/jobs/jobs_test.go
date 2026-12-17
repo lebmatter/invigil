@@ -109,3 +109,116 @@ func (s *syncWriter) Write(p []byte) (int, error) {
 	defer s.mu.Unlock()
 	return s.w.Write(p)
 }
+
+// fakeImporter has a queue of imports and runs one per call.
+type fakeImporter struct {
+	mu     sync.Mutex
+	queued int
+	ran    int
+	err    error
+}
+
+func (f *fakeImporter) RunNextUserImport(context.Context, func(string, ...any)) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return false, f.err
+	}
+	if f.queued == 0 {
+		return false, nil
+	}
+	f.queued--
+	f.ran++
+	return true, nil
+}
+
+func (f *fakeImporter) add(n int) {
+	f.mu.Lock()
+	f.queued += n
+	f.mu.Unlock()
+}
+
+func (f *fakeImporter) done() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ran
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		if cond() {
+			return
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func TestRunImports(t *testing.T) {
+	var buf syncBuffer
+	lo := log.New(&buf, "", 0)
+	f := &fakeImporter{queued: 2}
+	wake := make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		// The timed pass is far off: only wake-ups bring more work.
+		RunImports(ctx, f, wake, time.Hour, lo)
+		close(done)
+	}()
+
+	// Everything queued at the start is run, one after the other.
+	waitFor(t, "the backlog", func() bool { return f.done() == 2 })
+	// A wake-up runs what was queued since.
+	f.add(1)
+	wake <- struct{}{}
+	waitFor(t, "the woken run", func() bool { return f.done() == 3 })
+
+	// An error is logged and the worker lives on.
+	f.mu.Lock()
+	f.err = errors.New("database is down")
+	f.mu.Unlock()
+	wake <- struct{}{}
+	waitFor(t, "the error", func() bool { return strings.Contains(buf.String(), "database is down") })
+	f.mu.Lock()
+	f.err, f.queued = nil, 1
+	f.mu.Unlock()
+	wake <- struct{}{}
+	waitFor(t, "the run after the error", func() bool { return f.done() == 4 })
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("RunImports did not stop after cancel")
+	}
+}
+
+// The timed pass finds imports nobody woke the worker for.
+func TestRunImportsPolls(t *testing.T) {
+	f := &fakeImporter{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go RunImports(ctx, f, nil, 5*time.Millisecond, log.New(&syncBuffer{}, "", 0))
+	time.Sleep(15 * time.Millisecond)
+	f.add(1)
+	waitFor(t, "the polled run", func() bool { return f.done() == 1 })
+}
+
+// syncBuffer is a log sink that can be read while it is written to.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}

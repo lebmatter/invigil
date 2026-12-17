@@ -144,6 +144,52 @@ WHERE id = $1;
 SELECT id, recipient, subject, body, status, attempts, last_error FROM email_outbox WHERE id = $1;
 
 -- ---------------------------------------------------------------------------
+-- user imports
+-- ---------------------------------------------------------------------------
+-- name: insert-user-import
+INSERT INTO user_imports (created_by, send_invite, csv, total, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $5) RETURNING id;
+
+-- name: get-user-import
+SELECT id, status, send_invite, total, processed, created, existing, failed, failures, error, created_at, finished_at
+FROM user_imports WHERE id = $1;
+
+-- name: get-latest-user-import
+SELECT id, status, send_invite, total, processed, created, existing, failed, failures, error, created_at, finished_at
+FROM user_imports ORDER BY id DESC LIMIT 1;
+
+-- name: claim-user-import
+-- Takes the oldest import that is waiting, or that is Running but has not
+-- been touched since $2 (its worker died). $1 is now. SKIP LOCKED keeps two
+-- workers from taking the same one.
+UPDATE user_imports SET status = 'Running', updated_at = $1
+WHERE id = (
+    SELECT id FROM user_imports
+    WHERE status = 'Pending' OR (status = 'Running' AND updated_at < $2)
+    ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+RETURNING id, send_invite, csv, processed;
+
+-- name: advance-user-import
+-- Records one row: $2, $3 and $4 are 0 or 1 (created, existing, failed), $5
+-- is a JSON array holding the failure, or an empty one. Only the first $6
+-- failures are kept.
+UPDATE user_imports SET processed = processed + 1, created = created + $2, existing = existing + $3,
+       failed = failed + $4, updated_at = $7,
+       failures = CASE WHEN jsonb_array_length(failures) < $6 THEN failures || $5::JSONB ELSE failures END
+WHERE id = $1 AND status = 'Running';
+
+-- name: release-user-import
+-- Hands a Running import back, for the next worker to carry on with.
+UPDATE user_imports SET status = 'Pending' WHERE id = $1 AND status = 'Running';
+
+-- name: finish-user-import
+-- $2 is Done or Failed, $3 the reason it failed, $4 now. The uploaded file
+-- is dropped: it holds names and addresses and is of no further use.
+UPDATE user_imports SET status = $2, error = $3, csv = '', updated_at = $4, finished_at = $4
+WHERE id = $1 AND status = 'Running';
+
+-- ---------------------------------------------------------------------------
 -- partners
 -- ---------------------------------------------------------------------------
 -- name: insert-partner

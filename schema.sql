@@ -559,6 +559,33 @@ CREATE INDEX IF NOT EXISTS idx_outbox_pending ON email_outbox (id) WHERE status 
 -- delay.
 ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
+-- Bulk user imports. The upload is stored here and a background worker
+-- creates the accounts row by row, so an import of any size survives a
+-- restart and never holds a request open.
+CREATE TABLE IF NOT EXISTS user_imports (
+    id          BIGSERIAL PRIMARY KEY,
+    created_by  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    status      TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Running', 'Done', 'Failed')),
+    send_invite BOOLEAN NOT NULL DEFAULT TRUE,
+    -- The uploaded CSV. Emptied when the import ends.
+    csv         TEXT NOT NULL,
+    total       INT NOT NULL,
+    -- Rows dealt with so far: where a restarted import carries on from.
+    processed   INT NOT NULL DEFAULT 0,
+    created     INT NOT NULL DEFAULT 0,
+    existing    INT NOT NULL DEFAULT 0,
+    failed      INT NOT NULL DEFAULT 0,
+    -- The first rows that failed, as [{"line", "email", "error"}].
+    failures    JSONB NOT NULL DEFAULT '[]',
+    error       TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- Touched on every row, so a Running import that has gone quiet is
+    -- known to have lost its worker.
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_user_imports_open ON user_imports (id) WHERE status IN ('Pending', 'Running');
+
 CREATE TABLE IF NOT EXISTS uploads (
     id           BIGSERIAL PRIMARY KEY,
     filename     TEXT NOT NULL UNIQUE,

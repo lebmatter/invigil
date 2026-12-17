@@ -152,6 +152,7 @@ func main() {
 	go mailer.Run(ctx, co, senderSwitch, co.MailQueued(), 15*time.Second, lo)
 	go pruneSessions(ctx, au, lo)
 	go jobs.RunSweeper(ctx, co, 30*time.Second, lo)
+	go jobs.RunImports(ctx, co, co.UserImportQueued(), 30*time.Second, lo)
 
 	aiClient, err := ai.New(cfg.AI)
 	if err != nil {

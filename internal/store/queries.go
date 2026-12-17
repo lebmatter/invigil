@@ -45,6 +45,14 @@ type Queries struct {
 	MarkOutboxFailed           *sqlx.Stmt `query:"mark-outbox-failed"`
 	GetOutbox                  *sqlx.Stmt `query:"get-outbox"`
 
+	InsertUserImport    *sqlx.Stmt `query:"insert-user-import"`
+	GetUserImport       *sqlx.Stmt `query:"get-user-import"`
+	GetLatestUserImport *sqlx.Stmt `query:"get-latest-user-import"`
+	ClaimUserImport     *sqlx.Stmt `query:"claim-user-import"`
+	AdvanceUserImport   *sqlx.Stmt `query:"advance-user-import"`
+	ReleaseUserImport   *sqlx.Stmt `query:"release-user-import"`
+	FinishUserImport    *sqlx.Stmt `query:"finish-user-import"`
+
 	// Partners.
 	InsertPartner     *sqlx.Stmt `query:"insert-partner"`
 	UpdatePartner     *sqlx.Stmt `query:"update-partner"`
