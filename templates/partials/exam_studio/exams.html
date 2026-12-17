@@ -65,7 +65,7 @@
             </div>
             <div class="menu-wrap" x-show="!currentPartner">
               <button class="ghost small icon" @click.stop="toggleExamDropdown(exam.name)" aria-label="Exam actions">⋮</button>
-              <div class="menu" x-show="examDropdownOpen === exam.name" @click.outside="examDropdownOpen = null" x-cloak>
+              <div class="menu" :style="menuStyle" x-show="examDropdownOpen === exam.name" @click.outside="examDropdownOpen = null" x-cloak>
                 <button @click.stop="editExam(exam); examDropdownOpen = null">Edit</button>
                 <button @click.stop="duplicateExam(exam); examDropdownOpen = null">Duplicate</button>
                 <a :href="'/api/studio/export_exam?name=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Export JSON</a>
@@ -102,7 +102,7 @@
             </div>
             <div class="menu-wrap" x-show="!currentPartner">
               <button class="ghost small icon" @click.stop="toggleScheduleDropdown(sch.name)" aria-label="Schedule actions">⋮</button>
-              <div class="menu" x-show="scheduleDropdownOpen === sch.name" @click.outside="scheduleDropdownOpen = null" x-cloak>
+              <div class="menu" :style="menuStyle" x-show="scheduleDropdownOpen === sch.name" @click.outside="scheduleDropdownOpen = null" x-cloak>
                 <button :disabled="sch.status === 'Completed'" @click.stop="editSchedule(sch); scheduleDropdownOpen = null">Edit</button>
                 <button :disabled="sch.status === 'Completed'" @click.stop="copyScheduleInviteLink(sch); scheduleDropdownOpen = null">Copy invite link</button>
                 <hr>
@@ -149,10 +149,10 @@
 </section>
 
 <!-- Create or edit an exam -->
-<dialog id="examEditorModal" class="wide">
+<dialog id="examEditorModal" x-ref="examEditorModal" class="wide">
   <div class="dlg-head">
     <h3 x-text="examModalMode === 'create' ? 'New exam' : 'Edit exam'"></h3>
-    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-tabs">
     <div role="tablist">
@@ -370,15 +370,15 @@
     <button @click="saveExam()" :aria-busy="savingExam" data-spinner="small"
             :disabled="savingExam || !examForm.title || !examForm.duration || !examForm.description"
             x-text="examModalMode === 'create' ? 'Create exam' : 'Save exam'"></button>
-    <button type="button" class="outline push" data-dialog-close>Close</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>
 
 <!-- Create or edit a schedule -->
-<dialog id="scheduleEditorModal">
+<dialog id="scheduleEditorModal" x-ref="scheduleEditorModal">
   <div class="dlg-head">
     <h3 x-text="scheduleModalMode === 'create' ? 'New schedule' : 'Edit schedule'"></h3>
-    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
     <div data-field>
@@ -388,7 +388,7 @@
 
     <div data-field>
       <label class="req" for="schedule-datetime-picker">Start date and time</label>
-      <input type="datetime-local" id="schedule-datetime-picker" @change="setScheduleStart($event.target.value)">
+      <input type="datetime-local" id="schedule-datetime-picker" :value="scheduleStartLocal()" @change="setScheduleStart($event.target.value)">
       <small data-hint x-show="loadingConflicts">Checking for conflicts…</small>
       <small data-hint x-show="!loadingConflicts && conflictsChecked && conflictingSchedules.length === 0">No other exams are scheduled at this time.</small>
     </div>
@@ -460,15 +460,15 @@
     <button @click="saveSchedule()" :aria-busy="savingSchedule" data-spinner="small"
             :disabled="savingSchedule || !scheduleForm.schedule_name || !scheduleForm.start_date_time"
             x-text="scheduleModalMode === 'create' ? 'Create schedule' : 'Save schedule'"></button>
-    <button type="button" class="outline push" data-dialog-close>Close</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>
 
 <!-- Add candidates to a schedule -->
-<dialog id="candidateAddModal">
+<dialog id="candidateAddModal" x-ref="candidateAddModal">
   <div class="dlg-head">
     <h3>Add candidates</h3>
-    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
     <div class="seg mb-4" role="group" aria-label="How to add">
@@ -517,6 +517,6 @@
   <div class="dlg-foot">
     <button @click="addCandidates()" :aria-busy="addingCandidates" data-spinner="small"
             :disabled="addingCandidates || (candidateAddMode === 'search' && selectedUsers.length === 0) || (candidateAddMode === 'email' && !candidateEmails.trim()) || (candidateAddMode === 'batch' && !candidateBatch)">Add candidates</button>
-    <button type="button" class="outline push" data-dialog-close>Close</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>

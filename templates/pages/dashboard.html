@@ -13,9 +13,13 @@
   </div>
 
   {{ if $d.LiveFixed }}
-  <div id="liveExamBanner" role="alert" data-variant="success" class="live-banner">
-    <span><span class="live-dot"></span> A live exam is in progress. Taking you there in <strong id="liveExamCountdown">10</strong> seconds…</span>
-    <button type="button" class="outline small" id="liveExamCancel">Stay here</button>
+  {{/* A fixed-time exam is waiting: go to it after a countdown the candidate can cancel. */}}
+  <div id="liveExamBanner" role="alert" data-variant="success" class="live-banner"
+       x-data="{ seconds: 10, timer: 0 }"
+       x-init="timer = setInterval(() => { if (--seconds <= 0) { clearInterval(timer); window.location.href = '/exam'; } }, 1000)"
+       x-show="timer">
+    <span><span class="live-dot"></span> A live exam is in progress. Taking you there in <strong x-text="seconds">10</strong> seconds…</span>
+    <button type="button" class="outline small" @click="clearInterval(timer); timer = 0">Stay here</button>
   </div>
   {{ end }}
 
@@ -129,10 +133,4 @@
     {{ end }}
   </section>
 </div>
-{{ end }}
-
-{{ define "scripts" }}
-{{ if .Data.Dash.LiveFixed }}
-<script src="/static/js/dashboard.js"></script>
-{{ end }}
 {{ end }}

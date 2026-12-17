@@ -50,10 +50,10 @@
 </section>
 
 <!-- Create / edit user -->
-<dialog id="adminUserModal">
+<dialog id="adminUserModal" x-ref="adminUserModal">
   <div class="dlg-head">
     <h3 x-text="userForm.id ? 'Edit user' : 'New user'"></h3>
-    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
     <div data-field>
@@ -88,15 +88,15 @@
   <div class="dlg-foot">
     <button @click="saveUser()" :disabled="busy">Save</button>
     <button class="outline" x-show="userForm.id" @click="sendPasswordLink()" :disabled="busy">Send password link</button>
-    <button type="button" class="outline push" data-dialog-close>Close</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>
 
 <!-- Import users from CSV -->
-<dialog id="adminImportModal">
+<dialog id="adminImportModal" x-ref="adminImportModal">
   <div class="dlg-head">
     <h3>Import users</h3>
-    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
     <p class="muted">
@@ -133,6 +133,6 @@
     </template>
   </div>
   <div class="dlg-foot">
-    <button type="button" class="outline push" data-dialog-close>Close</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>

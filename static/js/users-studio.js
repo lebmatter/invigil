@@ -20,7 +20,6 @@ function usersStudioApp() {
     searchResults: [],
     selectedEmails: [],
     bulkEmailsText: "",
-    _addExistingModal: null,
 
     newUserForm: { email: "", first_name: "", last_name: "" },
 
@@ -30,7 +29,6 @@ function usersStudioApp() {
     csvDragOver: false,
 
     batchForm: { batch_name: "", description: "" },
-    _batchModal: null,
 
     get filteredBatches() {
       if (!this.batchSearchQuery) return this.batches;
@@ -52,19 +50,6 @@ function usersStudioApp() {
 
     init() {
       this.loadBatches();
-      this.$nextTick(function() {
-        var el = document.getElementById("batchCreateModal");
-        if (el) this._batchModal = frappe.dialog(el);
-        var el2 = document.getElementById("addExistingUsersModal");
-        if (el2) this._addExistingModal = frappe.dialog(el2);
-        if (typeof feather !== "undefined") feather.replace();
-      }.bind(this));
-    },
-
-    replaceIcons() {
-      this.$nextTick(function() {
-        if (typeof feather !== "undefined") feather.replace();
-      });
     },
 
     loadBatches() {
@@ -73,7 +58,6 @@ function usersStudioApp() {
         method: "studio.get_batches_with_counts",
         callback: function(r) {
           self.batches = r.message || [];
-          self.replaceIcons();
         },
       });
     },
@@ -97,7 +81,6 @@ function usersStudioApp() {
           self.batchUsers = r.message || [];
           self.loadingUsers = false;
           self.refreshBatchCount(batchName);
-          self.replaceIcons();
         },
         error: function() {
           self.loadingUsers = false;
@@ -107,8 +90,7 @@ function usersStudioApp() {
 
     openBatchModal() {
       this.batchForm = { batch_name: "", description: "" };
-      if (this._batchModal) this._batchModal.show();
-      this.replaceIcons();
+      this.$refs.batchCreateModal.showModal();
     },
 
     createBatch() {
@@ -125,7 +107,7 @@ function usersStudioApp() {
           self.creatingBatch = false;
           if (r.message) {
             self.batches.push(r.message);
-            if (self._batchModal) self._batchModal.hide();
+            self.$refs.batchCreateModal.close();
             frappe.show_alert({ message: "Batch created", indicator: "green" });
             self.selectBatch(r.message);
           }
@@ -147,7 +129,6 @@ function usersStudioApp() {
         args: { query: self.searchQuery },
         callback: function(r) {
           self.searchResults = r.message || [];
-          self.replaceIcons();
         },
       });
     },
@@ -197,8 +178,7 @@ function usersStudioApp() {
       this.searchResults = [];
       this.selectedEmails = [];
       this.bulkEmailsText = "";
-      if (this._addExistingModal) this._addExistingModal.show();
-      this.replaceIcons();
+      this.$refs.addExistingUsersModal.showModal();
     },
 
     addExistingUsersFromModal() {
@@ -229,7 +209,7 @@ function usersStudioApp() {
           if (d.skipped) parts.push(d.skipped + " already in batch");
           if (d.not_found && d.not_found.length) parts.push(d.not_found.length + " not found");
           frappe.show_alert({ message: parts.join(", ") || "Done", indicator: d.added ? "green" : "orange" });
-          if (self._addExistingModal) self._addExistingModal.hide();
+          self.$refs.addExistingUsersModal.close();
           self.selectedEmails = [];
           self.searchQuery = "";
           self.searchResults = [];
@@ -330,7 +310,6 @@ function usersStudioApp() {
       var reader = new FileReader();
       reader.onload = function(e) {
         self.parseCsv(e.target.result);
-        self.replaceIcons();
       };
       reader.readAsText(file);
     },

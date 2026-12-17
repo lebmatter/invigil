@@ -8,7 +8,6 @@
   <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg">
   <link rel="stylesheet" href="/static/vendor/frappe-website.css">
   <link rel="stylesheet" href="/static/vendor/flatpickr-4.6.13.min.css">
-  <script src="/static/vendor/jquery-3.7.0.min.js"></script>
   <script src="/static/vendor/feather-4.29.2.min.js"></script>
   <script src="/static/vendor/flatpickr-4.6.13.min.js"></script>
   <script src="/static/vendor/bootstrap-5.3.0.bundle.min.js"></script>
@@ -18,6 +17,8 @@
   <script src="/static/js/invigil.js"></script>
   <script defer src="/static/vendor/alpine-3.14.9.min.js"></script>
   <style>
+    [x-cloak] { display: none !important; }
+
     .user-email-display {
       color: #6c757d;
       font-size: 0.9rem;
@@ -83,7 +84,7 @@
 </head>
 <body data-path="{{ .Path }}">
 {{ block "navbar" . }}
-<nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom" aria-label="Main navigation">
+<nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom" aria-label="Main navigation" x-data="siteNav">
   <div class="container">
     <div class="d-flex w-100 justify-content-between align-items-center">
       <div class="d-flex align-items-center">
@@ -94,19 +95,19 @@
           <ul class="navbar-nav">
             {{ if .User }}
             {{ if and .IsPartner (not .IsManager) }}
-            <li class="nav-item">
+            <li class="nav-item" :class="{ active: current('/exam-studio') }">
               <a class="nav-link" href="/exam-studio">Studio</a>
             </li>
             {{ else }}
-            <li class="nav-item">
+            <li class="nav-item" :class="{ active: current('/dashboard') }">
               <a class="nav-link" href="/dashboard">Dashboard</a>
             </li>
             {{ if .IsManager }}
-            <li class="nav-item">
+            <li class="nav-item" :class="{ active: current('/exam-studio') }">
               <a class="nav-link" href="/exam-studio">Studio</a>
             </li>
             {{ if .IsAdmin }}
-            <li class="nav-item">
+            <li class="nav-item" :class="{ active: current('/admin') }">
               <a class="nav-link" href="/admin">Admin</a>
             </li>
             {{ end }}
@@ -127,7 +128,7 @@
             <ul class="dropdown-menu dropdown-menu-end">
               <li><a class="dropdown-item" href="/profile">Profile</a></li>
               <li><hr class="dropdown-divider"></li>
-              <li><a class="dropdown-item" href="/login" id="navbarLogout">Logout</a></li>
+              <li><a class="dropdown-item" href="/login" @click.prevent="logout()">Logout</a></li>
             </ul>
           </li>
           {{ else }}
@@ -143,6 +144,45 @@
 {{ end }}
 
 {{ block "content" . }}{{ end }}
+
+{{- /* Alerts and dialogs raised from scripts (frappe.show_alert, msgprint,
+       confirm): drawn from the Alpine store "ui" that invigil.js fills. */ -}}
+<div id="dialog-container" x-data>
+  <div id="alert-container">
+    <template x-for="a in $store.ui.alerts" :key="a.id">
+      <div class="alert desk-alert" :class="[a.indicator, a.out ? 'out' : '']" role="alert">
+        <div class="alert-message-container">
+          <div class="alert-title-container">
+            <div x-html="a.icon"></div>
+            <div class="alert-message" x-html="a.message"></div>
+          </div>
+          <div class="alert-subtitle" x-text="a.subtitle"></div>
+        </div>
+        <a class="close" href="#" aria-label="Close" x-html="$store.ui.closeIcon" @click.prevent="$store.ui.closeAlert(a)"></a>
+      </div>
+    </template>
+  </div>
+  <template x-for="d in $store.ui.dialogs" :key="d.id">
+    <div class="modal fade" tabindex="-1" role="dialog" x-init="$store.ui.open($el)" @hidden-bs-modal.dot="$store.ui.closed(d, $el)">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" x-text="d.title"></h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body msgprint" x-html="d.body"></div>
+          <template x-if="d.buttons.length">
+            <div class="modal-footer">
+              <template x-for="b in d.buttons" :key="b.label">
+                <button type="button" class="btn btn-sm" :class="b.primary ? 'btn-primary' : 'btn-secondary'" x-text="b.label" @click="$store.ui.pick(d, b, $el.closest('.modal'))"></button>
+              </template>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>
 
 {{ block "scripts" . }}{{ end }}
 

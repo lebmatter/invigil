@@ -67,7 +67,6 @@
         // error shown by frappe.call
       }
       this.importingExam = false;
-      this.replaceIcons();
     },
 
     // --- schedule examiners and batches ---
@@ -90,7 +89,6 @@
       } catch (e) {
         // error shown by frappe.call
       }
-      this.replaceIcons();
     },
 
     async searchExaminers() {
@@ -114,7 +112,6 @@
       this.scheduleExaminers.push({ examiner: u.name, full_name: u.full_name, can_proctor: true, can_evaluate: true });
       this.examinerQuery = "";
       this.examinerResults = [];
-      this.replaceIcons();
     },
 
     removeExaminer(i) {

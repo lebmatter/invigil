@@ -7,8 +7,9 @@
 //   frappe.call({method: "studio.save_exam", args})  ->  POST /api/studio/save_exam
 //   frappe.realtime.on("exam_message", fn)           ->  Server-Sent Events
 //
-// Responses keep the `{message: ...}` envelope.
-(function (window, $) {
+// Responses keep the `{message: ...}` envelope. Nothing here writes to the
+// page: alerts, dialogs and the navbar are Alpine (store "ui", data "siteNav").
+(function (window, document) {
   "use strict";
 
   var boot = window.invigilBoot || {};
@@ -43,7 +44,8 @@
   };
 
   frappe.ready = function (fn) {
-    $(fn);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
+    else fn();
   };
 
   function icon(name) {
@@ -54,6 +56,10 @@
   }
 
   // ---- alerts and dialogs --------------------------------------------------
+  //
+  // Alerts and dialogs are state, not markup: they sit in the Alpine store
+  // "ui" and the layouts draw them (the "ui" templates in base.html and
+  // console.html).
 
   var INDICATOR_ICONS = {
     green: "check-circle",
@@ -64,6 +70,51 @@
   };
 
   var TOAST_VARIANTS = { green: "success", red: "danger", orange: "warning", yellow: "warning" };
+
+  var seq = 0;
+
+  var ui = {
+    alerts: [],
+    dialogs: [],
+    closeIcon: "",
+
+    closeAlert: function (a) {
+      var self = this;
+      a.out = true;
+      setTimeout(function () {
+        self.alerts = self.alerts.filter(function (x) {
+          return x.id !== a.id;
+        });
+      }, 800);
+    },
+
+    // open runs when a dialog's element is drawn.
+    open: function (el) {
+      if (el.showModal) el.showModal();
+      else new window.bootstrap.Modal(el).show();
+    },
+
+    // hide closes a dialog's element; closed() follows from its event.
+    hide: function (el) {
+      if (el.close) el.close();
+      else window.bootstrap.Modal.getInstance(el).hide();
+    },
+
+    pick: function (d, b, el) {
+      b.clicked = true;
+      this.hide(el);
+      if (b.action) b.action();
+    },
+
+    closed: function (d, el) {
+      var inst = !el.close && window.bootstrap.Modal.getInstance(el);
+      if (inst) inst.dispose();
+      this.dialogs = this.dialogs.filter(function (x) {
+        return x.id !== d.id;
+      });
+      if (d.onClose) d.onClose();
+    },
+  };
 
   // On the Oat pages (studio, admin) an alert is an Oat toast. Callers may
   // pass a short HTML snippet; a toast shows its text only.
@@ -76,119 +127,33 @@
     return window.ot.toast(message.subtitle || "", text, opts);
   }
 
-  // frappe.dialog(el) wraps a <dialog> element as {show, hide}.
-  frappe.dialog = function (el) {
-    return {
-      show: function () {
-        if (el && !el.open) el.showModal();
-      },
-      hide: function () {
-        if (el && el.open) el.close();
-      },
-    };
-  };
-
   // frappe.show_alert("text") or frappe.show_alert({message, indicator}, seconds)
   frappe.show_alert = frappe.toast = function (message, seconds) {
     if (typeof message === "string") message = { message: message };
     seconds = seconds || 7;
     if (window.ot && window.ot.toast) return toast(message, seconds);
-    if (!$("#dialog-container").length) {
-      $('<div id="dialog-container"><div id="alert-container"></div></div>').appendTo("body");
-    }
     var indicator = (message.indicator || "blue").toLowerCase();
-    var div = $(
-      '<div class="alert desk-alert ' + frappe.utils.escape_html(indicator) + '" role="alert">' +
-        '<div class="alert-message-container"><div class="alert-title-container">' +
-        "<div>" + icon(INDICATOR_ICONS[indicator] || "info") + "</div>" +
-        '<div class="alert-message"></div></div>' +
-        '<div class="alert-subtitle"></div></div>' +
-        '<a class="close" href="#" aria-label="Close">' + icon("x") + "</a></div>"
-    );
-    // Callers pass short HTML snippets here, as they did with Frappe.
-    div.find(".alert-message").html(message.message);
-    div.find(".alert-subtitle").text(message.subtitle || "");
-    div.hide().appendTo("#alert-container").show();
-
-    function close() {
-      div.addClass("out");
-      setTimeout(function () {
-        div.remove();
-      }, 800);
-      return false;
-    }
-    div.find(".close").on("click", close);
-    setTimeout(close, Math.max(seconds - 0.8, 1) * 1000);
-    return div;
+    ui.alerts.push({
+      id: ++seq,
+      indicator: indicator,
+      icon: icon(INDICATOR_ICONS[indicator] || "info"),
+      // Callers pass short HTML snippets here, as they did with Frappe.
+      message: message.message,
+      subtitle: message.subtitle || "",
+      out: false,
+    });
+    var a = ui.alerts[ui.alerts.length - 1];
+    setTimeout(function () {
+      ui.closeAlert(a);
+    }, Math.max(seconds - 0.8, 1) * 1000);
+    return a;
   };
 
   // modal shows a message with optional buttons. onClose runs once it is
-  // gone, however it was closed. The Oat pages have no Bootstrap, so there
-  // it is a native <dialog>.
+  // gone, however it was closed.
   function modal(title, bodyHtml, buttons, onClose) {
-    if (!window.bootstrap) return nativeModal(title, bodyHtml, buttons, onClose);
-    var el = $(
-      '<div class="modal fade" tabindex="-1" role="dialog"><div class="modal-dialog"><div class="modal-content">' +
-        '<div class="modal-header"><h5 class="modal-title"></h5>' +
-        '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>' +
-        '<div class="modal-body msgprint"></div><div class="modal-footer"></div></div></div></div>'
-    );
-    el.find(".modal-title").text(title);
-    el.find(".modal-body").html(bodyHtml);
-    var footer = el.find(".modal-footer");
-    (buttons || []).forEach(function (b) {
-      $('<button type="button" class="btn btn-sm"></button>')
-        .addClass(b.primary ? "btn-primary" : "btn-secondary")
-        .text(b.label)
-        .on("click", function () {
-          b.clicked = true;
-          inst.hide();
-          if (b.action) b.action();
-        })
-        .appendTo(footer);
-    });
-    if (!buttons || !buttons.length) footer.remove();
-    el.appendTo("body");
-    var inst = new window.bootstrap.Modal(el[0]);
-    el.on("hidden.bs.modal", function () {
-      inst.dispose();
-      el.remove();
-      if (onClose) onClose();
-    });
-    inst.show();
-    return { el: el, inst: inst };
-  }
-
-  function nativeModal(title, bodyHtml, buttons, onClose) {
-    var el = $(
-      '<dialog><div class="dlg-head"><h3></h3>' +
-        '<button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button></div>' +
-        '<div class="dlg-body msgprint"></div><div class="dlg-foot"></div></dialog>'
-    );
-    var dlg = el[0];
-    el.find("h3").text(title);
-    el.find(".dlg-body").html(bodyHtml);
-    var footer = el.find(".dlg-foot");
-    (buttons || []).forEach(function (b) {
-      $('<button type="button"></button>')
-        .addClass(b.primary ? "" : "outline")
-        .text(b.label)
-        .on("click", function () {
-          b.clicked = true;
-          dlg.close();
-          if (b.action) b.action();
-        })
-        .appendTo(footer);
-    });
-    if (!buttons || !buttons.length) footer.remove();
-    else footer.children().first().addClass("push");
-    el.appendTo("body");
-    dlg.addEventListener("close", function () {
-      el.remove();
-      if (onClose) onClose();
-    });
-    dlg.showModal();
-    return { el: el, inst: { hide: function () { dlg.close(); } } };
+    ui.dialogs.push({ id: ++seq, title: title, body: bodyHtml, buttons: buttons || [], onClose: onClose });
+    return ui.dialogs[ui.dialogs.length - 1];
   }
 
   // frappe.msgprint("text") or frappe.msgprint({title, message, indicator})
@@ -215,54 +180,97 @@
     return "/api/" + method.replace(/\./g, "/");
   }
 
-  function errorMessage(xhr) {
-    var r = xhr.responseJSON;
+  function errorMessage(err) {
+    var r = err.responseJSON;
     if (r && r.message) return String(r.message);
-    if (xhr.status === 0) return "Could not reach the server. Check your connection.";
-    return "Something went wrong (" + xhr.status + ").";
+    if (err.status === 0) return "Could not reach the server. Check your connection.";
+    return "Something went wrong (" + err.status + ").";
+  }
+
+  // A failed request, shaped like the old XHR: {status, responseJSON}.
+  function failure(status, body) {
+    var err = new Error("request failed");
+    err.status = status;
+    err.responseJSON = body;
+    err.message = errorMessage(err);
+    return err;
+  }
+
+  function query(args) {
+    var q = new URLSearchParams();
+    Object.keys(args).forEach(function (k) {
+      if (args[k] !== undefined) q.append(k, args[k] == null ? "" : args[k]);
+    });
+    q = q.toString();
+    return q ? "?" + q : "";
   }
 
   // frappe.call({method, args, callback, error, always, btn, type, silent})
-  // Returns a jqXHR, so both `await` and .then/.fail/.always work. It resolves
-  // with the `{message: ...}` envelope.
+  // Returns a Promise of the `{message: ...}` envelope. A failed request
+  // rejects with an Error carrying `status` and `responseJSON`; callers that
+  // only pass callbacks need no catch.
   frappe.call = function (opts) {
     if (typeof opts === "string") opts = { method: opts, args: arguments[1], callback: arguments[2] };
     var type = (opts.type || "POST").toUpperCase();
     var args = opts.args || {};
-    var btn = opts.btn ? $(opts.btn) : null;
-    if (btn) btn.prop("disabled", true);
+    var btn = typeof opts.btn === "string" ? document.querySelector(opts.btn) : opts.btn;
+    if (btn) btn.disabled = true;
 
+    var url = opts.url && opts.url.indexOf("/api/method/") !== 0 ? opts.url : methodURL(opts.method);
     var req = {
-      url: opts.url && opts.url.indexOf("/api/method/") !== 0 ? opts.url : methodURL(opts.method),
-      type: type,
-      dataType: "json",
-      headers: { "X-CSRF-Token": frappe.csrf_token },
+      method: type,
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "X-CSRF-Token": frappe.csrf_token },
     };
     if (type === "GET") {
-      req.data = args;
+      url += query(args);
     } else {
-      req.contentType = "application/json";
-      req.data = JSON.stringify(args);
+      req.headers["Content-Type"] = "application/json";
+      req.body = JSON.stringify(args);
     }
 
-    return $.ajax(req)
-      .done(function (data) {
-        if (opts.callback) opts.callback(data);
-        if (opts.success) opts.success(data);
-      })
-      .fail(function (xhr) {
-        if (xhr.status === 401 && !opts.silent && window.location.pathname !== "/login") {
-          window.location.href =
-            "/login?redirect-to=" + encodeURIComponent(window.location.pathname + window.location.search);
-          return;
+    var p = window
+      .fetch(url, req)
+      .then(
+        function (res) {
+          return res.text().then(function (text) {
+            var data;
+            try {
+              data = JSON.parse(text);
+            } catch (e) {
+              throw failure(res.status, null);
+            }
+            if (!res.ok) throw failure(res.status, data);
+            return data;
+          });
+        },
+        function () {
+          throw failure(0, null);
         }
-        if (!opts.silent) frappe.msgprint({ title: "Error", message: frappe.utils.escape_html(errorMessage(xhr)) });
-        if (opts.error) opts.error(xhr);
-      })
-      .always(function () {
-        if (btn) btn.prop("disabled", false);
+      )
+      .then(
+        function (data) {
+          if (opts.callback) opts.callback(data);
+          if (opts.success) opts.success(data);
+          return data;
+        },
+        function (err) {
+          if (err.status === 401 && !opts.silent && window.location.pathname !== "/login") {
+            window.location.href =
+              "/login?redirect-to=" + encodeURIComponent(window.location.pathname + window.location.search);
+            throw err;
+          }
+          if (!opts.silent) frappe.msgprint({ title: "Error", message: frappe.utils.escape_html(err.message) });
+          if (opts.error) opts.error(err);
+          throw err;
+        }
+      )
+      .finally(function () {
+        if (btn) btn.disabled = false;
         if (opts.always) opts.always();
       });
+    p.catch(function () {});
+    return p;
   };
 
   // ---- realtime (Server-Sent Events) ---------------------------------------
@@ -340,29 +348,69 @@
     },
   };
 
-  // ---- page chrome ---------------------------------------------------------
+  // ---- Alpine ---------------------------------------------------------------
 
-  $(function () {
-    if (window.feather) window.feather.replace();
+  document.addEventListener("alpine:init", function () {
+    var Alpine = window.Alpine;
 
-    // Highlight the current section in the navbar.
-    var path = window.location.pathname;
-    $(".navbar-nav .nav-link[href]").each(function () {
-      var href = $(this).attr("href");
-      if (href !== "#" && (path === href || path.indexOf(href + "/") === 0)) {
-        $(this).closest(".nav-item").addClass("active");
+    ui.closeIcon = icon("x");
+    Alpine.store("ui", ui);
+    ui = Alpine.store("ui");
+
+    // x-feather="expr" draws the Feather icon the expression names, and
+    // again when it changes. On an <svg> the element becomes the icon; on
+    // anything else (<i x-feather>) the icon goes inside, with the element's
+    // class and style.
+    Alpine.directive("feather", function (el, directive, utils) {
+      var name = utils.evaluateLater(directive.expression);
+      var inPlace = el instanceof window.SVGElement;
+      var attrs = {};
+      if (!inPlace) {
+        if (el.getAttribute("class")) attrs.class = el.getAttribute("class");
+        if (el.getAttribute("style")) attrs.style = el.getAttribute("style");
+        el.removeAttribute("class");
+        el.style.cssText = "display:contents";
       }
-    });
-
-    $("#navbarLogout").on("click", function (e) {
-      e.preventDefault();
-      frappe.call({
-        method: "auth.logout",
-        silent: true,
-        always: function () {
-          window.location.href = "/login";
-        },
+      utils.effect(function () {
+        name(function (n) {
+          var ic = window.feather && window.feather.icons[n];
+          if (!inPlace) {
+            el.innerHTML = ic ? ic.toSvg(attrs) : "";
+            return;
+          }
+          if (!ic) return;
+          Object.keys(ic.attrs).forEach(function (k) {
+            if (k !== "class" && !el.hasAttribute(k)) el.setAttribute(k, ic.attrs[k]);
+          });
+          el.classList.add("feather");
+          el.innerHTML = ic.contents;
+        });
       });
     });
+
+    // The navbar and the account menu.
+    Alpine.data("siteNav", function () {
+      return {
+        // current says whether the page is at, or under, a link's address.
+        current: function (href) {
+          var path = window.location.pathname;
+          return path === href || path.indexOf(href + "/") === 0;
+        },
+        logout: function () {
+          frappe.call({
+            method: "auth.logout",
+            silent: true,
+            always: function () {
+              window.location.href = "/login";
+            },
+          });
+        },
+      };
+    });
   });
-})(window, window.jQuery);
+
+  // Icons written into the page as <i data-feather>.
+  frappe.ready(function () {
+    if (window.feather) window.feather.replace();
+  });
+})(window, document);

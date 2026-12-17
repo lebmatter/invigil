@@ -46,11 +46,11 @@ function examStudioApp() {
     categorySearchQuery: "",
 
     _cacheTimer: null,
-    _modal: null,
-    _generateModal: null,
 
     // --- Exams tab state ---
+    optionImageIndex: 0,
     examDropdownOpen: null,
+    menuStyle: {},
     scheduleDropdownOpen: null,
     exams: window.examStudioData?.exams || [],
     selectedExam: null,
@@ -133,52 +133,27 @@ function examStudioApp() {
     calendarMonthNames: ["January","February","March","April","May","June","July","August","September","October","November","December"],
     calendarDayNames: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],
 
-    _examModal: null,
-    _scheduleModal: null,
-    _candidateModal: null,
-    _newCategoryModal: null,
 
     init() {
       this.restoreState();
       this.loadOngoingSchedules();
       this.show(this.section, true);
-      this.$nextTick(() => {
-        if (typeof feather !== "undefined") feather.replace();
-        this._modal = frappe.dialog(document.getElementById("questionEditorModal"));
-        var generateModalEl = document.getElementById("generateQuestionsModal");
-        if (generateModalEl) this._generateModal = frappe.dialog(generateModalEl);
-
-        var examModalEl = document.getElementById("examEditorModal");
-        if (examModalEl) this._examModal = frappe.dialog(examModalEl);
-        var scheduleModalEl = document.getElementById("scheduleEditorModal");
-        if (scheduleModalEl) this._scheduleModal = frappe.dialog(scheduleModalEl);
-        var candidateModalEl = document.getElementById("candidateAddModal");
-        if (candidateModalEl) this._candidateModal = frappe.dialog(candidateModalEl);
-        var newCategoryModalEl = document.getElementById("newCategoryModal");
-        if (newCategoryModalEl) this._newCategoryModal = frappe.dialog(newCategoryModalEl);
-      });
     },
 
     // show opens one of the studio's sections (the sidebar links).
     show(section, initial) {
       this.section = section;
-      if (window.consoleNav) window.consoleNav.mark(section);
+      Alpine.store("nav").section = section;
       if (!initial) history.replaceState(null, "", "/exam-studio/" + section);
       if (section === "calendar") this.loadCalendarSchedules();
     },
 
-    replaceIcons() {
-      this.$nextTick(() => {
-        if (typeof feather !== "undefined") feather.replace();
-      });
-    },
 
     loadOngoingSchedules() {
       frappe.call({
         method: "studio.get_ongoing_schedules",
         callback: (r) => {
           this.ongoingSchedules = r.message || [];
-          this.replaceIcons();
         },
       });
     },
@@ -228,20 +203,17 @@ function examStudioApp() {
       } catch (e) {
         // ignore cache restore errors
       }
-      this.replaceIcons();
     },
 
     selectCategory(cat) {
       this.category = cat.name;
       this.onCategoryChange();
-      this.replaceIcons();
     },
 
     async searchCategories() {
       var q = (this.categorySearchQuery || "").trim();
       if (!q) {
         this.categories = this.allCategories;
-        this.replaceIcons();
         return;
       }
       try {
@@ -253,23 +225,20 @@ function examStudioApp() {
       } catch (e) {
         this.categories = [];
       }
-      this.replaceIcons();
     },
 
     clearCategorySearch() {
       this.categorySearchQuery = "";
       this.categories = this.allCategories;
-      this.replaceIcons();
     },
 
     openGenerateModal() {
-      if (this._generateModal) this._generateModal.show();
-      this.replaceIcons();
+      this.$refs.generateQuestionsModal.showModal();
     },
 
     async generateFromModal() {
       await this.generateQuestions();
-      if (this._generateModal) this._generateModal.hide();
+      this.$refs.generateQuestionsModal.close();
     },
 
     async onCategoryChange() {
@@ -292,7 +261,6 @@ function examStudioApp() {
         // error shown by frappe
       }
       this.loadingExisting = false;
-      this.replaceIcons();
     },
 
     stripHtml(html) {
@@ -333,10 +301,9 @@ function examStudioApp() {
       this.modalTab = "question";
       this.ensureHelpFields(this.currentQ());
       this.ensureImageFields(this.currentQ());
-      this._modal.show();
+      this.$refs.questionEditorModal.showModal();
       this.$nextTick(() => {
         this.syncEditorsToData();
-        this.replaceIcons();
       });
     },
 
@@ -355,7 +322,7 @@ function examStudioApp() {
     },
 
     closeModal() {
-      if (this._modal) this._modal.hide();
+      this.$refs.questionEditorModal.close();
     },
 
     addHelpQuiz() {
@@ -420,7 +387,6 @@ function examStudioApp() {
       }
 
       this.generatingHelpText = false;
-      this.replaceIcons();
     },
 
     // --- Image generation & upload ---
@@ -480,42 +446,42 @@ function examStudioApp() {
         frappe.show_alert({ message: "Upload failed", indicator: "red" });
       }
       event.target.value = "";
-      this.replaceIcons();
     },
 
+    // The options share one hidden file input (x-ref="optionImageInput").
     triggerOptionImageUpload(optionIndex) {
+      this.optionImageIndex = optionIndex;
+      this.$refs.optionImageInput.click();
+    },
+
+    uploadOptionImage(event) {
       var self = this;
-      var input = document.createElement("input");
-      input.type = "file";
-      input.accept = "image/*";
-      input.onchange = function(event) {
-        var file = event.target.files[0];
-        if (!file) return;
+      var optionIndex = this.optionImageIndex;
+      var file = event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
 
-        var formData = new FormData();
-        formData.append("file", file);
-        formData.append("is_private", "0");
-        formData.append("folder", "Home");
+      var formData = new FormData();
+      formData.append("file", file);
+      formData.append("is_private", "0");
+      formData.append("folder", "Home");
 
-        fetch("/api/upload", {
-          method: "POST",
-          body: formData,
-          headers: { "X-CSRF-Token": frappe.csrf_token },
+      fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+        headers: { "X-CSRF-Token": frappe.csrf_token },
+      })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          if (data.message && data.message.file_url) {
+            self.currentQ().options[optionIndex].image = data.message.file_url;
+            self.persistState();
+            frappe.show_alert({ message: "Image uploaded", indicator: "green" });
+          }
         })
-          .then(function(r) { return r.json(); })
-          .then(function(data) {
-            if (data.message && data.message.file_url) {
-              self.currentQ().options[optionIndex].image = data.message.file_url;
-              self.persistState();
-              self.replaceIcons();
-              frappe.show_alert({ message: "Image uploaded", indicator: "green" });
-            }
-          })
-          .catch(function() {
-            frappe.show_alert({ message: "Upload failed", indicator: "red" });
-          });
-      };
-      input.click();
+        .catch(function() {
+          frappe.show_alert({ message: "Upload failed", indicator: "red" });
+        });
     },
 
     async generateImage(fieldKey, textPrompt) {
@@ -547,7 +513,6 @@ function examStudioApp() {
       }
 
       this.generatingImage = null;
-      this.replaceIcons();
     },
 
     // --- File upload ---
@@ -584,7 +549,6 @@ function examStudioApp() {
       reader.onload = function(e) {
         self.fileContent = e.target.result;
         self.uploadedFile = { name: file.name, size: file.size };
-        self.replaceIcons();
       };
       reader.onerror = function() {
         self.fileError = "Failed to read file.";
@@ -597,7 +561,6 @@ function examStudioApp() {
       this.fileContent = "";
       this.fileError = "";
       if (this.$refs.fileInput) this.$refs.fileInput.value = "";
-      this.replaceIcons();
     },
 
     formatFileSize(bytes) {
@@ -641,7 +604,6 @@ function examStudioApp() {
       }
 
       this.generating = false;
-      this.replaceIcons();
     },
 
     // --- Modal actions for generated questions ---
@@ -652,7 +614,6 @@ function examStudioApp() {
       this.approvedQuestions.push(q);
       this.persistState();
       this.closeModal();
-      this.replaceIcons();
     },
 
     async regenerateFromModal() {
@@ -683,14 +644,12 @@ function examStudioApp() {
       }
 
       this.regenerating = false;
-      this.replaceIcons();
     },
 
     insertAll() {
       this.approvedQuestions.push(...this.generatedQuestions);
       this.generatedQuestions = [];
       this.persistState();
-      this.replaceIcons();
     },
 
     // --- Modal actions for approved questions ---
@@ -721,13 +680,11 @@ function examStudioApp() {
       this.approvedQuestions.splice(this.selectedIndex, 1);
       this.persistState();
       this.closeModal();
-      this.replaceIcons();
     },
 
     removeApproved(index) {
       this.approvedQuestions.splice(index, 1);
       this.persistState();
-      this.replaceIcons();
     },
 
     // --- Category ---
@@ -792,13 +749,12 @@ function examStudioApp() {
 
     openNewCategoryModal() {
       this.newCategoryName = "";
-      if (this._newCategoryModal) this._newCategoryModal.show();
-      this.replaceIcons();
+      this.$refs.newCategoryModal.showModal();
     },
 
     async createCategoryFromModal() {
       await this.createCategory();
-      if (this._newCategoryModal) this._newCategoryModal.hide();
+      this.$refs.newCategoryModal.close();
     },
 
     // --- Save all ---
@@ -859,7 +815,6 @@ function examStudioApp() {
       this.candidates = [];
       this.schedules = [];
       await this.loadSchedules(exam.name);
-      this.replaceIcons();
     },
 
     async loadSchedules(examName) {
@@ -874,14 +829,12 @@ function examStudioApp() {
         this.schedules = [];
       }
       this.loadingSchedules = false;
-      this.replaceIcons();
     },
 
     async selectSchedule(sch) {
       this.selectedSchedule = sch;
       this.candidates = [];
       await this.loadCandidates(sch.name);
-      this.replaceIcons();
     },
 
     async loadCandidates(scheduleName) {
@@ -896,7 +849,6 @@ function examStudioApp() {
         this.candidates = [];
       }
       this.loadingCandidates = false;
-      this.replaceIcons();
     },
 
     // --- Exam search ---
@@ -905,7 +857,6 @@ function examStudioApp() {
       var q = (this.examSearchQuery || "").trim();
       if (!q) {
         this.exams = window.examStudioData?.exams || [];
-        this.replaceIcons();
         return;
       }
       try {
@@ -917,16 +868,21 @@ function examStudioApp() {
       } catch (e) {
         this.exams = [];
       }
-      this.replaceIcons();
     },
 
     clearExamSearch() {
       this.examSearchQuery = "";
       this.exams = window.examStudioData?.exams || [];
-      this.replaceIcons();
     },
 
     // --- Edit shortcuts ---
+
+    // menuBelow places a row's menu (position: fixed) under its button,
+    // aligned to the button's right edge.
+    menuBelow(btn) {
+      var rect = btn.getBoundingClientRect();
+      return { top: (rect.bottom + 2) + "px", right: (window.innerWidth - rect.right) + "px", left: "auto" };
+    },
 
     toggleExamDropdown(examName) {
       if (this.examDropdownOpen === examName) {
@@ -934,16 +890,7 @@ function examStudioApp() {
         return;
       }
       this.examDropdownOpen = examName;
-      var btn = this.$event.currentTarget;
-      this.$nextTick(() => {
-        var menu = btn.closest('.menu-wrap').querySelector('.menu');
-        if (!menu) return;
-        var rect = btn.getBoundingClientRect();
-        menu.style.top = (rect.bottom + 2) + 'px';
-        menu.style.right = (window.innerWidth - rect.right) + 'px';
-        menu.style.left = 'auto';
-        this.replaceIcons();
-      });
+      this.menuStyle = this.menuBelow(this.$event.currentTarget);
     },
 
     toggleScheduleDropdown(scheduleName) {
@@ -952,16 +899,7 @@ function examStudioApp() {
         return;
       }
       this.scheduleDropdownOpen = scheduleName;
-      var btn = this.$event.currentTarget;
-      this.$nextTick(() => {
-        var menu = btn.closest('.menu-wrap').querySelector('.menu');
-        if (!menu) return;
-        var rect = btn.getBoundingClientRect();
-        menu.style.top = (rect.bottom + 2) + 'px';
-        menu.style.right = (window.innerWidth - rect.right) + 'px';
-        menu.style.left = 'auto';
-        this.replaceIcons();
-      });
+      this.menuStyle = this.menuBelow(this.$event.currentTarget);
     },
 
     copyScheduleInviteLink(sch) {
@@ -1019,7 +957,6 @@ function examStudioApp() {
         if (r.message) {
           this.exams.unshift(r.message);
           frappe.show_alert({ message: "Exam duplicated", indicator: "green" });
-          this.replaceIcons();
         }
       } catch (e) {
         // error shown by frappe
@@ -1061,7 +998,7 @@ function examStudioApp() {
         leaderboard: "No Leaderboard",
         leaderboard_rows: 10,
       };
-      if (this._examModal) this._examModal.show();
+      this.$refs.examEditorModal.showModal();
       this.syncExamEditors();
 
       try {
@@ -1123,7 +1060,6 @@ function examStudioApp() {
         if (this.$refs.examInstructionsEditor) {
           this.$refs.examInstructionsEditor.innerHTML = this.examForm.instructions || "";
         }
-        this.replaceIcons();
       });
     },
 
@@ -1196,7 +1132,7 @@ function examStudioApp() {
           leaderboard_rows: 10,
         };
       }
-      if (this._examModal) this._examModal.show();
+      this.$refs.examEditorModal.showModal();
       this.syncExamEditors();
     },
 
@@ -1206,7 +1142,6 @@ function examStudioApp() {
         no_of_questions: 1,
         mark_per_question: 1,
       });
-      this.replaceIcons();
     },
 
     async saveExam() {
@@ -1270,13 +1205,12 @@ function examStudioApp() {
           }
         }
 
-        if (this._examModal) this._examModal.hide();
+        this.$refs.examEditorModal.close();
       } catch (e) {
         // error shown by frappe
       }
 
       this.savingExam = false;
-      this.replaceIcons();
     },
 
     // --- Schedule modal ---
@@ -1308,20 +1242,16 @@ function examStudioApp() {
         };
       }
       this.loadScheduleStaffing(mode === "edit" && sch ? sch : null);
-      if (this._scheduleModal) this._scheduleModal.show();
-      this._initScheduleDatetime();
+      this.$refs.scheduleEditorModal.showModal();
       if (this.scheduleForm.start_date_time) {
         this.checkConflicts(this.scheduleForm.start_date_time);
       }
-      this.replaceIcons();
     },
 
     // The start time is a native datetime-local input; the form keeps it as
     // "YYYY-MM-DD HH:MM:SS".
-    _initScheduleDatetime() {
-      var el = document.getElementById("schedule-datetime-picker");
-      if (!el) return;
-      el.value = (this.scheduleForm.start_date_time || "").replace(" ", "T").slice(0, 16);
+    scheduleStartLocal() {
+      return (this.scheduleForm.start_date_time || "").replace(" ", "T").slice(0, 16);
     },
 
     setScheduleStart(value) {
@@ -1354,7 +1284,6 @@ function examStudioApp() {
         this.conflictsChecked = false;
       }
       this.loadingConflicts = false;
-      this.replaceIcons();
     },
 
     async saveSchedule() {
@@ -1405,13 +1334,12 @@ function examStudioApp() {
           await this.loadSchedules(this.selectedExam.name);
         }
 
-        if (this._scheduleModal) this._scheduleModal.hide();
+        this.$refs.scheduleEditorModal.close();
       } catch (e) {
         // error shown by frappe
       }
 
       this.savingSchedule = false;
-      this.replaceIcons();
     },
 
     // --- Candidate modal ---
@@ -1423,8 +1351,7 @@ function examStudioApp() {
       this.candidateSearchResults = [];
       this.selectedUsers = [];
       this.candidateBatch = "";
-      if (this._candidateModal) this._candidateModal.show();
-      this.replaceIcons();
+      this.$refs.candidateAddModal.showModal();
     },
 
     async searchUsers() {
@@ -1493,13 +1420,12 @@ function examStudioApp() {
           }
         }
 
-        if (this._candidateModal) this._candidateModal.hide();
+        this.$refs.candidateAddModal.close();
       } catch (e) {
         // error shown by frappe
       }
 
       this.addingCandidates = false;
-      this.replaceIcons();
     },
 
     // --- Calendar methods ---
@@ -1510,7 +1436,6 @@ function examStudioApp() {
         callback: (r) => {
           this.calendarSchedules = r.message || [];
           this.calendarLoaded = true;
-          this.replaceIcons();
         },
       });
     },

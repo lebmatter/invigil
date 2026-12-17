@@ -123,6 +123,8 @@ function adminApp() {
     detailScreenshots: [],
     detailMediaNote: "",
     detailGaze: "",
+    // What GazeCharts.renderAll() worked out, for the text beside the charts.
+    gaze: null,
     currentVideo: "",
     extraMinutes: 0,
     reassignProctor: "",
@@ -176,15 +178,12 @@ function adminApp() {
         })
         .finally(function () {
           self.busy = false;
-          self.$nextTick(function () {
-            if (window.feather) window.feather.replace();
-          });
         });
     },
 
     show: function (tab, initial) {
       this.tab = tab;
-      if (window.consoleNav) window.consoleNav.mark(tab);
+      Alpine.store("nav").section = tab;
       if (!initial) history.replaceState(null, "", "/admin/" + tab);
       if (this.loaded[tab]) return;
       this.loaded[tab] = true;
@@ -318,10 +317,11 @@ function adminApp() {
       self.detailScreenshots = [];
       self.detailMediaNote = "";
       self.detailGaze = "";
+      self.gaze = null;
       self.currentVideo = "";
       self.run(call("get_submission", { submission: id })).then(function (d) {
         self.setDetail(d);
-        frappe.dialog(document.getElementById("adminSubmissionModal")).show();
+        self.$refs.adminSubmissionModal.showModal();
         self.loadDetailExtras(id);
       });
     },
@@ -364,16 +364,13 @@ function adminApp() {
         }
         self.detailGaze = "shown";
         self.$nextTick(function () {
-          var canvas = document.getElementById("admin-gaze-timeline");
+          var canvas = self.$refs.gazeTimeline;
           canvas.width = Math.max(400, canvas.parentElement.clientWidth - 4);
           canvas.height = 420;
-          GazeCharts.renderAll({
+          self.gaze = GazeCharts.renderAll({
             retinaLog: g.retina_location_log,
-            timelineCanvas: "admin-gaze-timeline",
-            captionEl: "admin-gaze-caption",
-            pieCanvas: "admin-gaze-pie",
-            breakdownEl: "admin-gaze-breakdown",
-            scoreEl: "admin-gaze-score",
+            timelineCanvas: canvas,
+            pieCanvas: self.$refs.gazePie,
             faceCountChanges: g.face_count_changes || 0,
             examStartedTime: g.exam_started_time,
             examSubmittedTime: g.exam_submitted_time,
@@ -621,7 +618,7 @@ function adminApp() {
       this.userForm = u
         ? { id: u.id, email: u.email, first_name: u.first_name, last_name: u.last_name, roles: (u.roles || []).slice(), enabled: u.enabled, was: u }
         : { id: 0, email: "", first_name: "", last_name: "", roles: ["candidate"], enabled: true, send_invite: true };
-      frappe.dialog(document.getElementById("adminUserModal")).show();
+      this.$refs.adminUserModal.showModal();
     },
 
     saveUser: function () {
@@ -644,7 +641,7 @@ function adminApp() {
         }
       }
       self.run(work).then(function () {
-        frappe.dialog(document.getElementById("adminUserModal")).hide();
+        self.$refs.adminUserModal.close();
         alertOK("User saved");
         self.loadUsers(self.userPage);
       });
@@ -652,7 +649,7 @@ function adminApp() {
 
     openImportModal: function () {
       this.importResult = null;
-      frappe.dialog(document.getElementById("adminImportModal")).show();
+      this.$refs.adminImportModal.showModal();
     },
 
     importUsers: function (event) {

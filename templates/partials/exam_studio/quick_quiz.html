@@ -35,7 +35,7 @@
             <!-- The actions work on the selected quiz. -->
             <div class="menu-wrap" x-show="selectedQuiz && selectedQuiz.name === quiz.name && editData">
               <button class="ghost small icon" @click.stop="toggleQuizDropdown(quiz.name)" aria-label="Quiz actions">⋮</button>
-              <div class="menu" x-show="quizDropdownOpen === quiz.name" @click.outside="quizDropdownOpen = null" x-cloak>
+              <div class="menu" :style="menuStyle" x-show="quizDropdownOpen === quiz.name" @click.outside="quizDropdownOpen = null" x-cloak>
                 <button @click.stop="openSettingsModal(); quizDropdownOpen = null">Settings</button>
                 <button @click.stop="duplicateQuiz(); quizDropdownOpen = null">Duplicate</button>
                 <button @click.stop="copyShareLink(); quizDropdownOpen = null" x-show="editData && editData.status === 'Published'">Copy share link</button>
@@ -161,12 +161,12 @@
   </div>
 
   <!-- Quiz settings (new or existing) -->
-  <dialog id="quizSettingsModal">
+  <dialog id="quizSettingsModal" x-ref="quizSettingsModal">
     <template x-if="modalData">
       <div>
         <div class="dlg-head">
           <h3 x-text="modalData.name ? 'Quiz settings' : 'New quiz'"></h3>
-          <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+          <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
         </div>
         <div class="dlg-body">
           <div data-field>
@@ -225,17 +225,17 @@
         </div>
         <div class="dlg-foot">
           <button @click="confirmModal()" :disabled="!modalData.title.trim()" x-text="modalData.name ? 'Save settings' : 'Create quiz'"></button>
-          <button type="button" class="outline push" data-dialog-close>Cancel</button>
+          <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
         </div>
       </div>
     </template>
   </dialog>
 
   <!-- Add questions to the quiz -->
-  <dialog id="quizGenerateModal">
+  <dialog id="quizGenerateModal" x-ref="quizGenerateModal">
     <div class="dlg-head">
       <h3>Add questions</h3>
-      <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+      <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="dlg-tabs">
       <div role="tablist">
@@ -301,7 +301,7 @@
               :disabled="aiGenerating || !aiTopic.trim() || !aiConfigured">Generate questions</button>
       <button x-show="addQuestionTab === 'import'" @click="importFromModal()" :disabled="!importCategory">Import questions</button>
       <button x-show="addQuestionTab === 'manual'" @click="addManualFromModal()" :disabled="!manualQuestion.trim()">Add question</button>
-      <button type="button" class="outline push" data-dialog-close>Close</button>
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     </div>
   </dialog>
 </section>

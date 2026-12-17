@@ -121,12 +121,12 @@
 </section>
 
 <!-- Question editor -->
-<dialog id="questionEditorModal" class="wide">
+<dialog id="questionEditorModal" x-ref="questionEditorModal" class="wide">
   <template x-if="currentQ()">
     <div>
       <div class="dlg-head">
         <h3>Question <span class="badge" :data-variant="currentQ()._existing ? 'secondary' : 'warning'" x-text="currentQ()._existing ? 'Saved' : 'Not saved'"></span></h3>
-        <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+        <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
       </div>
       <div class="dlg-tabs">
         <div role="tablist">
@@ -304,6 +304,7 @@
 
         {{ template "imagerow" dict "src" "currentQ().helper_text_image" "label" "'Help text'" "prompt" "'Illustration for the learning content'" "field" "'helper_text_image'" "text" "currentQ().question" "upload" "$refs.helperImageInput.click()" }}
         <input type="file" accept="image/*" x-ref="helperImageInput" hidden @change="uploadImage($event, 'helper_text_image')">
+        <input type="file" accept="image/*" x-ref="optionImageInput" hidden @change="uploadOptionImage($event)">
       </div>
 
       <!-- Actions depend on where the question was opened from -->
@@ -321,17 +322,17 @@
             <button class="outline" data-variant="danger" @click="removeFromModal()">Remove</button>
           </div>
         </template>
-        <button type="button" class="outline push" data-dialog-close>Close</button>
+        <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
       </div>
     </div>
   </template>
 </dialog>
 
 <!-- Generate questions -->
-<dialog id="generateQuestionsModal">
+<dialog id="generateQuestionsModal" x-ref="generateQuestionsModal">
   <div class="dlg-head">
     <h3>Generate questions</h3>
-    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
     <div data-field>
@@ -390,15 +391,15 @@
   <div class="dlg-foot">
     <button @click="generateFromModal()" :aria-busy="generating" data-spinner="small"
             :disabled="generating || !category || (!prompt.trim() && !fileContent) || !aiConfigured">Generate questions</button>
-    <button type="button" class="outline push" data-dialog-close>Close</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>
 
 <!-- New category -->
-<dialog id="newCategoryModal" class="narrow">
+<dialog id="newCategoryModal" x-ref="newCategoryModal" class="narrow">
   <div class="dlg-head">
     <h3>New category</h3>
-    <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
     <label class="req" for="new-category-name">Category name</label>
@@ -406,6 +407,6 @@
   </div>
   <div class="dlg-foot">
     <button @click="createCategoryFromModal()" :disabled="!newCategoryName.trim()">Create category</button>
-    <button type="button" class="outline push" data-dialog-close>Cancel</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
   </div>
 </dialog>

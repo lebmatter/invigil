@@ -13,7 +13,6 @@ function quizStudioApp() {
     modalData: null,
 
     // Add questions modal
-    _quizGenerateModal: null,
     addQuestionTab: "generate",
     aiTopic: "",
     aiCount: 5,
@@ -32,6 +31,7 @@ function quizStudioApp() {
 
     // Dropdowns
     quizDropdownOpen: null,
+    menuStyle: {},
     questionDropdownOpen: null,
 
     // Submissions
@@ -56,10 +56,6 @@ function quizStudioApp() {
       this.aiConfigured = (window.examStudioData && window.examStudioData.aiConfigured) || this.$el.dataset.aiConfigured === "true";
       this.loadQuizzes();
       this.loadCategories();
-      this.$nextTick(() => {
-        var el = document.getElementById("quizGenerateModal");
-        if (el) this._quizGenerateModal = frappe.dialog(el);
-      });
     },
 
     randomPin() {
@@ -71,27 +67,15 @@ function quizStudioApp() {
       return pin;
     },
 
-    replaceIcons() {
-      this.$nextTick(function () {
-        if (typeof feather !== "undefined") feather.replace();
-      });
-    },
 
     // --- Modal ---
 
     _showModal() {
-      this.replaceIcons();
-      var el = document.getElementById("quizSettingsModal");
-      if (el) {
-        frappe.dialog(el).show();
-      }
+      this.$refs.quizSettingsModal.showModal();
     },
 
     _hideModal() {
-      var el = document.getElementById("quizSettingsModal");
-      if (el) {
-        frappe.dialog(el).hide();
-      }
+      this.$refs.quizSettingsModal.close();
     },
 
     openNewQuizModal() {
@@ -117,15 +101,8 @@ function quizStudioApp() {
     },
 
     _positionDropdown(btnEl) {
-      this.$nextTick(() => {
-        var menu = btnEl.closest('.menu-wrap').querySelector('.menu');
-        if (!menu) return;
-        var rect = btnEl.getBoundingClientRect();
-        menu.style.top = (rect.bottom + 2) + 'px';
-        menu.style.right = (window.innerWidth - rect.right) + 'px';
-        menu.style.left = 'auto';
-        this.replaceIcons();
-      });
+      var rect = btnEl.getBoundingClientRect();
+      this.menuStyle = { top: (rect.bottom + 2) + "px", right: (window.innerWidth - rect.right) + "px", left: "auto" };
     },
 
     toggleQuizDropdown(quizName) {
@@ -178,7 +155,6 @@ function quizStudioApp() {
         self._hideModal();
         self.saveQuiz();
       }
-      self.replaceIcons();
     },
 
     // --- Quiz CRUD ---
@@ -189,7 +165,6 @@ function quizStudioApp() {
         method: "quizstudio.get_quiz_list",
         callback: function (r) {
           self.quizzes = (r.message && r.message.quizzes) || [];
-          self.replaceIcons();
         },
       });
     },
@@ -208,7 +183,6 @@ function quizStudioApp() {
           self.analytics = null;
           self.submissionTab = "responses";
           self.loadSubmissions();
-          self.replaceIcons();
         },
       });
     },
@@ -226,7 +200,6 @@ function quizStudioApp() {
           if (self.selectedQuiz) self.selectedQuiz.name = r.message.name;
           self.loadQuizzes();
           frappe.show_alert({ message: "Quiz saved", indicator: "green" });
-          self.replaceIcons();
         },
         error: function () {
           self.saving = false;
@@ -246,7 +219,6 @@ function quizStudioApp() {
           self.submissions = [];
           self.loadQuizzes();
           frappe.show_alert({ message: "Quiz archived", indicator: "orange" });
-          self.replaceIcons();
         },
       });
     },
@@ -306,13 +278,11 @@ function quizStudioApp() {
         is_correct_4: 0,
       });
       this.editingQuestionIdx = this.editData.questions.length - 1;
-      this.replaceIcons();
     },
 
     editQuestion(idx) {
       this.editingQuestionIdx =
         this.editingQuestionIdx === idx ? -1 : idx;
-      this.replaceIcons();
     },
 
     removeQuestion(idx) {
@@ -330,8 +300,7 @@ function quizStudioApp() {
     // --- AI generation ---
 
     openQuizGenerateModal() {
-      if (this._quizGenerateModal) this._quizGenerateModal.show();
-      this.replaceIcons();
+      this.$refs.quizGenerateModal.showModal();
     },
 
     generateFromModal() {
@@ -340,7 +309,7 @@ function quizStudioApp() {
       var checkDone = setInterval(function () {
         if (!self.aiGenerating) {
           clearInterval(checkDone);
-          if (self._quizGenerateModal) self._quizGenerateModal.hide();
+          self.$refs.quizGenerateModal.close();
         }
       }, 200);
     },
@@ -348,7 +317,7 @@ function quizStudioApp() {
     importFromModal() {
       var self = this;
       this.importQuestions();
-      if (this._quizGenerateModal) this._quizGenerateModal.hide();
+      this.$refs.quizGenerateModal.close();
     },
 
     addManualFromModal() {
@@ -368,8 +337,7 @@ function quizStudioApp() {
       this.manualQuestion = "";
       this.manualOptions = ["", "", "", ""];
       this.manualCorrect = 1;
-      if (this._quizGenerateModal) this._quizGenerateModal.hide();
-      this.replaceIcons();
+      this.$refs.quizGenerateModal.close();
     },
 
     generateQuestions() {
@@ -394,7 +362,6 @@ function quizStudioApp() {
             message: newQs.length + " questions generated",
             indicator: "green",
           });
-          self.replaceIcons();
         },
         error: function () {
           self.aiGenerating = false;
@@ -435,7 +402,6 @@ function quizStudioApp() {
             message: newQs.length + " questions imported",
             indicator: "green",
           });
-          self.replaceIcons();
         },
       });
     },

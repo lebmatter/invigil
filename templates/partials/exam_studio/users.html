@@ -144,10 +144,10 @@
   </div>
 
   <!-- Add existing users to the batch -->
-  <dialog id="addExistingUsersModal">
+  <dialog id="addExistingUsersModal" x-ref="addExistingUsersModal">
     <div class="dlg-head">
       <h3>Add existing users</h3>
-      <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+      <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="dlg-body">
       <div class="seg mb-4" role="group" aria-label="How to add">
@@ -184,15 +184,15 @@
     <div class="dlg-foot">
       <button @click="addExistingUsersFromModal()" :aria-busy="addingUsers" data-spinner="small"
               :disabled="addingUsers || (existingAddMode === 'search' && selectedEmails.length === 0) || (existingAddMode === 'emails' && !bulkEmailsText.trim())">Add to batch</button>
-      <button type="button" class="outline push" data-dialog-close>Close</button>
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     </div>
   </dialog>
 
   <!-- New batch -->
-  <dialog id="batchCreateModal">
+  <dialog id="batchCreateModal" x-ref="batchCreateModal">
     <div class="dlg-head">
       <h3>New batch</h3>
-      <button type="button" class="ghost small icon" data-dialog-close aria-label="Close">&times;</button>
+      <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="dlg-body">
       <div data-field>
@@ -207,7 +207,7 @@
     <div class="dlg-foot">
       <button @click="createBatch()" :aria-busy="creatingBatch" data-spinner="small"
               :disabled="creatingBatch || !batchForm.batch_name.trim()">Create batch</button>
-      <button type="button" class="outline push" data-dialog-close>Close</button>
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     </div>
   </dialog>
 </section>

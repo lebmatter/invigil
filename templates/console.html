@@ -18,7 +18,6 @@
   <link rel="stylesheet" href="/static/vendor/oat-1.1.0.min.css">
   <link rel="stylesheet" href="/static/css/invigil-oat-theme.css">
   <link rel="stylesheet" href="/static/css/console.css">
-  <script src="/static/vendor/jquery-3.7.0.min.js"></script>
   <script>
     window.invigilBoot = {{ json .Boot }};
   </script>
@@ -35,18 +34,40 @@
     </svg>
 {{ end }}
 {{ define "user-menu" }}
-  <ot-dropdown>
+  <ot-dropdown x-data="siteNav">
     <button class="ghost small user-button" popovertarget="user-menu" aria-label="Account menu">
       <figure data-variant="avatar" class="small" aria-hidden="true">{{ initials .User.FullName }}</figure>
       <span class="user-email">{{ .User.Email }}</span>
     </button>
     <div popover id="user-menu">
       <a role="menuitem" href="/profile">Profile</a>
-      <button role="menuitem" type="button" data-theme-toggle>Dark mode</button>
+      <button role="menuitem" type="button" @click="$store.theme.toggle()" x-text="$store.theme.dark ? 'Light mode' : 'Dark mode'">Dark mode</button>
       <hr>
-      <a role="menuitem" href="/login" id="navbarLogout">Log out</a>
+      <a role="menuitem" href="/login" @click.prevent="logout()">Log out</a>
     </div>
   </ot-dropdown>
+{{ end }}
+{{- /* Dialogs raised from scripts (frappe.msgprint, frappe.confirm): drawn
+       from the Alpine store "ui" that invigil.js fills. Alerts are Oat toasts. */ -}}
+{{ define "ui-dialogs" }}
+<div x-data>
+<template x-for="d in $store.ui.dialogs" :key="d.id">
+  <dialog x-init="$store.ui.open($el)" @close="$store.ui.closed(d, $el)">
+    <div class="dlg-head">
+      <h3 x-text="d.title"></h3>
+      <button type="button" class="ghost small icon" aria-label="Close" @click="$store.ui.hide($el.closest('dialog'))">&times;</button>
+    </div>
+    <div class="dlg-body msgprint" x-html="d.body"></div>
+    <template x-if="d.buttons.length">
+      <div class="dlg-foot">
+        <template x-for="(b, i) in d.buttons" :key="b.label">
+          <button type="button" :class="{ outline: !b.primary, push: i === 0 }" x-text="b.label" @click="$store.ui.pick(d, b, $el.closest('dialog'))"></button>
+        </template>
+      </div>
+    </template>
+  </dialog>
+</template>
+</div>
 {{ end }}
 <!DOCTYPE html>
 <html lang="en">
@@ -69,12 +90,12 @@
 </header>
 
 {{ if .User }}
-<aside data-sidebar>
+<aside data-sidebar x-data>
   <nav aria-label="Sections">
     <ul>
       {{/* A partner-only account has no exams of its own, so no dashboard. */}}
       {{ if not (and .IsPartner (not .IsManager)) }}
-      <li><a href="/dashboard" data-home>{{ template "icon" "layout-dashboard" }} Dashboard</a></li>
+      <li><a href="/dashboard" data-home :aria-current="$store.nav.app === 'dashboard' && 'page'">{{ template "icon" "layout-dashboard" }} Dashboard</a></li>
       {{ end }}
       <li><a href="/open-exams">{{ template "icon" "world" }} Open exams</a></li>
     </ul>
@@ -82,25 +103,25 @@
     {{ if or .IsManager .IsPartner }}
     <h6>Studio</h6>
     <ul>
-      <li><a href="/exam-studio/exams" data-nav="studio" data-section="exams">{{ template "icon" "clipboard-list" }} Exams</a></li>
-      <li><a href="/exam-studio/questions" data-nav="studio" data-section="questions">{{ template "icon" "help-circle" }} Questions</a></li>
-      <li><a href="/exam-studio/quiz" data-nav="studio" data-section="quiz">{{ template "icon" "bolt" }} Quick quiz</a></li>
-      <li><a href="/exam-studio/batches" data-nav="studio" data-section="batches">{{ template "icon" "users-group" }} Batches</a></li>
-      <li><a href="/exam-studio/calendar" data-nav="studio" data-section="calendar">{{ template "icon" "calendar" }} Calendar</a></li>
+      <li><a href="/exam-studio/exams" data-nav="studio" data-section="exams" x-bind="navLink">{{ template "icon" "clipboard-list" }} Exams</a></li>
+      <li><a href="/exam-studio/questions" data-nav="studio" data-section="questions" x-bind="navLink">{{ template "icon" "help-circle" }} Questions</a></li>
+      <li><a href="/exam-studio/quiz" data-nav="studio" data-section="quiz" x-bind="navLink">{{ template "icon" "bolt" }} Quick quiz</a></li>
+      <li><a href="/exam-studio/batches" data-nav="studio" data-section="batches" x-bind="navLink">{{ template "icon" "users-group" }} Batches</a></li>
+      <li><a href="/exam-studio/calendar" data-nav="studio" data-section="calendar" x-bind="navLink">{{ template "icon" "calendar" }} Calendar</a></li>
     </ul>
     {{ end }}
     {{ if .IsAdmin }}
     <h6>Admin</h6>
     <ul>
-      <li><a href="/admin/overview" data-nav="admin" data-section="overview">{{ template "icon" "chart-bar" }} Overview</a></li>
-      <li><a href="/admin/schedules" data-nav="admin" data-section="schedules">{{ template "icon" "calendar-clock" }} Schedules</a></li>
-      <li><a href="/admin/submissions" data-nav="admin" data-section="submissions">{{ template "icon" "inbox" }} Submissions</a></li>
-      <li><a href="/admin/certificates" data-nav="admin" data-section="certificates">{{ template "icon" "certificate" }} Certificates</a></li>
-      <li><a href="/admin/payments" data-nav="admin" data-section="payments">{{ template "icon" "credit-card" }} Payments</a></li>
-      <li><a href="/admin/partners" data-nav="admin" data-section="partners">{{ template "icon" "building" }} Partners</a></li>
-      <li><a href="/admin/users" data-nav="admin" data-section="users">{{ template "icon" "users" }} Users</a></li>
-      <li><a href="/admin/settings" data-nav="admin" data-section="settings">{{ template "icon" "settings" }} Settings</a></li>
-      <li><a href="/admin/email" data-nav="admin" data-section="email">{{ template "icon" "mail" }} Email templates</a></li>
+      <li><a href="/admin/overview" data-nav="admin" data-section="overview" x-bind="navLink">{{ template "icon" "chart-bar" }} Overview</a></li>
+      <li><a href="/admin/schedules" data-nav="admin" data-section="schedules" x-bind="navLink">{{ template "icon" "calendar-clock" }} Schedules</a></li>
+      <li><a href="/admin/submissions" data-nav="admin" data-section="submissions" x-bind="navLink">{{ template "icon" "inbox" }} Submissions</a></li>
+      <li><a href="/admin/certificates" data-nav="admin" data-section="certificates" x-bind="navLink">{{ template "icon" "certificate" }} Certificates</a></li>
+      <li><a href="/admin/payments" data-nav="admin" data-section="payments" x-bind="navLink">{{ template "icon" "credit-card" }} Payments</a></li>
+      <li><a href="/admin/partners" data-nav="admin" data-section="partners" x-bind="navLink">{{ template "icon" "building" }} Partners</a></li>
+      <li><a href="/admin/users" data-nav="admin" data-section="users" x-bind="navLink">{{ template "icon" "users" }} Users</a></li>
+      <li><a href="/admin/settings" data-nav="admin" data-section="settings" x-bind="navLink">{{ template "icon" "settings" }} Settings</a></li>
+      <li><a href="/admin/email" data-nav="admin" data-section="email" x-bind="navLink">{{ template "icon" "mail" }} Email templates</a></li>
     </ul>
     {{ end }}
   </nav>
@@ -111,6 +132,7 @@
 {{ block "content" . }}{{ end }}
 </main>
 
+{{ template "ui-dialogs" . }}
 {{ block "scripts" . }}{{ end }}
 </body>
 </html>

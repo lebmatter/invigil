@@ -161,7 +161,7 @@ func TestOpenExamsPage(t *testing.T) {
 	r := s.guest.get("/open-exams")
 	// Guests get the studio's header with a way to log in, and no sidebar.
 	wantPage(t, "empty", r, "Public Exams", "No public exams available", "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`, `class="site-logo" href="/open-exams"`, "site-footer")
-	wantNot(t, "empty", r, "data-sidebar>", "/exam-studio", `href="/admin`, "user-menu", "bootstrap")
+	wantNot(t, "empty", r, "<aside data-sidebar", "/exam-studio", `href="/admin`, "user-menu", "bootstrap")
 
 	_, code := s.publicExam("Open Finals", true, 0)
 	_, paidCode := s.publicExam("Paid <i>Finals</i>", true, 499)
@@ -175,7 +175,7 @@ func TestOpenExamsPage(t *testing.T) {
 	r = s.cand.get("/open-exams")
 	// Signed in, the page still has the header only: account menu, no sidebar.
 	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule", "user-menu", `href="/dashboard"`)
-	wantNot(t, "candidate", r, "Login to Register", "data-sidebar>", "data-home")
+	wantNot(t, "candidate", r, "Login to Register", "<aside data-sidebar", "data-home")
 
 	if r := s.guest.get("/exams"); r.code != 302 || r.hdr.Get("Location") != "/open-exams" {
 		t.Fatalf("/exams: %d", r.code)
@@ -211,7 +211,7 @@ func TestDashboardPage(t *testing.T) {
 	// Live: the card opens the exam and the page offers to go there.
 	clock.Advance(61 * time.Minute)
 	r = s.cand.get("/dashboard")
-	wantPage(t, "live", r, "Start Exam", `href="/exam"`, `id="liveExamBanner"`, "/static/js/dashboard.js", "No upcoming sessions")
+	wantPage(t, "live", r, "Start Exam", `href="/exam"`, `id="liveExamBanner"`, "window.location.href = '/exam'", "No upcoming sessions")
 	must(t, s.cand.sub("start_exam", map[string]any{"exam_submission": s.sub}))
 	wantPage(t, "started", s.cand.get("/dashboard"), "Continue Exam")
 
