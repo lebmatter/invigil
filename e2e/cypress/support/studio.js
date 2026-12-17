@@ -104,7 +104,7 @@ export function seedTeam(manager) {
 // openStudio opens a section of the studio and waits for it to be drawn.
 export function openStudio(section) {
   cy.visit("/studio/" + (section || "exams"));
-  cy.get("section.view:visible h1").should("be.visible");
+  cy.get("section.view:visible .page-head h2").should("be.visible");
 }
 
 // panel yields one of the visible section's panels by its heading.

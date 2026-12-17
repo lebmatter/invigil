@@ -2,50 +2,12 @@
 <section class="view" x-show="tab === 'submissions'" x-cloak>
   <div class="page-head">
     <div>
-      <h1>Submissions</h1>
+      <h1>Submissions <span class="count" x-text="tables.submissions.total" x-show="tables.submissions.total > 0"></span></h1>
       <p>Every candidate's attempt, across all schedules.</p>
     </div>
   </div>
 
-  <article class="panel">
-    <div class="panel-tools">
-      <input type="search" placeholder="Candidate name, email or submission id" aria-label="Search submissions"
-             x-model="subSearch" @input.debounce.300ms="loadSubmissions(1)">
-      <select aria-label="Filter by status" x-model="subStatus" @change="loadSubmissions(1)">
-        <option value="">All statuses</option>
-        <template x-for="s in subStatuses" :key="s"><option :value="s" x-text="s"></option></template>
-      </select>
-      <select aria-label="Filter by schedule" x-model="subSchedule" @change="loadSubmissions(1)">
-        <option value="">All schedules</option>
-        <template x-for="s in schedules" :key="s.name"><option :value="s.name" x-text="s.name"></option></template>
-      </select>
-    </div>
-
-    <div class="table">
-      <table>
-        <thead>
-          <tr><th>Candidate</th><th>Exam</th><th>Schedule</th><th>Status</th><th>Marks</th><th>Result</th><th></th></tr>
-        </thead>
-        <tbody>
-          <template x-if="submissions.length === 0">
-            <tr><td colspan="7" class="empty-row">No submissions found.</td></tr>
-          </template>
-          <template x-for="r in submissions" :key="r.name">
-            <tr>
-              <td><span x-text="r.candidate_name"></span><span class="sub" x-text="r.candidate"></span></td>
-              <td x-text="r.exam_title"></td>
-              <td x-text="r.exam_schedule"></td>
-              <td><span class="badge" :data-variant="statusVariant(r.status)" x-text="r.status"></span></td>
-              <td class="num" x-text="r.total_marks + ' / ' + r.exam_total_marks"></td>
-              <td x-text="r.result_status"></td>
-              <td class="align-right"><button class="outline small" @click="openSubmission(r.name)">Open</button></td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
-    {{ template "pager" dict "page" "subPage" "size" "subPageSize" "total" "subTotal" "load" "loadSubmissions" }}
-  </article>
+  {{ template "datatable" "submissions" }}
 </section>
 
 <!-- Submission detail: opened from the dashboard, a schedule or the list -->

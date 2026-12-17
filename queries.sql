@@ -30,7 +30,9 @@ SELECT u.*, COALESCE(ARRAY(SELECT role FROM user_roles r WHERE r.user_id = u.id 
 FROM users u WHERE u.oidc_subject = $1 AND $1 != '';
 
 -- name: query-users
--- $1 search text, $2 role filter ('' = any), $3 offset, $4 limit
+-- $1 search text, $2 role filter ('' = any), $3 offset, $4 limit,
+-- $5 sort column ('' = newest first), $6 'asc' or 'desc',
+-- $7 'active' or 'disabled' ('' = both)
 SELECT u.*, COALESCE(ARRAY(SELECT role FROM user_roles r WHERE r.user_id = u.id ORDER BY role), '{}') AS roles,
        COALESCE((SELECT partner_id FROM partner_users pu WHERE pu.user_id = u.id), '') AS partner_id,
        COALESCE(ARRAY(SELECT team_id FROM exam_team_managers m WHERE m.user_id = u.id ORDER BY team_id), '{}') AS teams,
@@ -39,7 +41,13 @@ SELECT u.*, COALESCE(ARRAY(SELECT role FROM user_roles r WHERE r.user_id = u.id 
 FROM users u
 WHERE ($1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%')
   AND ($2 = '' OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = $2))
-ORDER BY u.id DESC
+  AND ($7 = '' OR u.enabled = ($7 = 'active'))
+ORDER BY
+  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'name' THEN LOWER(u.full_name) WHEN 'email' THEN LOWER(u.email) END END ASC,
+  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'name' THEN LOWER(u.full_name) WHEN 'email' THEN LOWER(u.email) END END DESC,
+  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'last_login' THEN EXTRACT(EPOCH FROM u.last_login) WHEN 'enabled' THEN u.enabled::INT END END ASC NULLS FIRST,
+  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'last_login' THEN EXTRACT(EPOCH FROM u.last_login) WHEN 'enabled' THEN u.enabled::INT END END DESC NULLS LAST,
+  u.id DESC
 OFFSET $3 LIMIT $4;
 
 -- name: update-user-profile
@@ -438,6 +446,30 @@ WHERE ($1 = '' OR e.partner_id = $1)
   AND ($2 = '' OR e.title ILIKE '%' || $2 || '%')
 ORDER BY GREATEST(e.updated_at, COALESCE((SELECT MAX(s.start_date_time) FROM schedules s WHERE s.exam_id = e.id), e.updated_at)) DESC, e.id
 LIMIT $3;
+
+-- name: query-admin-exams
+-- The admin page's exam list: every exam, a page at a time.
+-- $1 search (title or id), $2 question type ('' = any), $3 team ('' = any,
+-- '-' = exams of no team), $4 partner ('' = any, '-' = exams of no partner),
+-- $5 'public' or 'private' ('' = both), $6 offset, $7 limit,
+-- $8 sort column ('' = most recently edited first), $9 'asc' or 'desc'.
+SELECT e.id, e.title, e.exam_mode, e.question_type, e.total_questions, e.total_marks, e.duration,
+       e.pass_percentage, e.is_public, e.team_id, e.partner_id, e.updated_at,
+       (SELECT COUNT(*) FROM schedules s WHERE s.exam_id = e.id) AS schedule_count,
+       COUNT(*) OVER () AS total
+FROM exams e
+WHERE ($1 = '' OR e.title ILIKE '%' || $1 || '%' OR e.id ILIKE '%' || $1 || '%')
+  AND ($2 = '' OR e.question_type = $2)
+  AND ($3 = '' OR ($3 = '-' AND e.team_id IS NULL) OR e.team_id = $3)
+  AND ($4 = '' OR ($4 = '-' AND e.partner_id IS NULL) OR e.partner_id = $4)
+  AND ($5 = '' OR e.is_public = ($5 = 'public'))
+ORDER BY
+  CASE WHEN $9 = 'asc' THEN CASE $8 WHEN 'title' THEN LOWER(e.title) WHEN 'type' THEN e.question_type WHEN 'team' THEN LOWER(COALESCE(e.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(e.partner_id, '')) END END ASC,
+  CASE WHEN $9 = 'desc' THEN CASE $8 WHEN 'title' THEN LOWER(e.title) WHEN 'type' THEN e.question_type WHEN 'team' THEN LOWER(COALESCE(e.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(e.partner_id, '')) END END DESC,
+  CASE WHEN $9 = 'asc' THEN CASE $8 WHEN 'questions' THEN e.total_questions WHEN 'marks' THEN e.total_marks WHEN 'duration' THEN e.duration WHEN 'schedules' THEN (SELECT COUNT(*) FROM schedules s WHERE s.exam_id = e.id) WHEN 'public' THEN e.is_public::INT WHEN 'updated' THEN EXTRACT(EPOCH FROM e.updated_at) END END ASC NULLS FIRST,
+  CASE WHEN $9 = 'desc' THEN CASE $8 WHEN 'questions' THEN e.total_questions WHEN 'marks' THEN e.total_marks WHEN 'duration' THEN e.duration WHEN 'schedules' THEN (SELECT COUNT(*) FROM schedules s WHERE s.exam_id = e.id) WHEN 'public' THEN e.is_public::INT WHEN 'updated' THEN EXTRACT(EPOCH FROM e.updated_at) END END DESC NULLS LAST,
+  e.updated_at DESC, e.id
+OFFSET $6 LIMIT $7;
 
 -- name: delete-exam
 DELETE FROM exams WHERE id = $1;
@@ -881,7 +913,8 @@ WHERE id = $1 AND status = 'Submitted';
 -- ---------------------------------------------------------------------------
 -- name: query-admin-submissions
 -- $1 search (candidate email or name, or a submission id), $2 status
--- ('' = any), $3 schedule ('' = any), $4 offset, $5 limit. Newest first.
+-- ('' = any), $3 schedule ('' = any), $4 offset, $5 limit,
+-- $6 sort column ('' = newest first), $7 'asc' or 'desc'.
 SELECT sub.id, sub.status, sub.result_status, sub.evaluation_status, sub.total_marks, sub.warning_count,
        sub.attention_score, sub.additional_time_given, sub.exam_started_time, sub.exam_submitted_time,
        u.email AS candidate, u.full_name AS candidate_name,
@@ -895,7 +928,12 @@ JOIN exams e ON e.id = sub.exam_id
 WHERE ($1 = '' OR sub.id = $1 OR u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%')
   AND ($2 = '' OR sub.status = $2)
   AND ($3 = '' OR sub.schedule_id = $3)
-ORDER BY sub.created_at DESC, sub.id
+ORDER BY
+  CASE WHEN $7 = 'asc' THEN CASE $6 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'schedule' THEN LOWER(sub.schedule_id) WHEN 'status' THEN sub.status WHEN 'result' THEN sub.result_status END END ASC,
+  CASE WHEN $7 = 'desc' THEN CASE $6 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'schedule' THEN LOWER(sub.schedule_id) WHEN 'status' THEN sub.status WHEN 'result' THEN sub.result_status END END DESC,
+  CASE WHEN $7 = 'asc' THEN CASE $6 WHEN 'marks' THEN sub.total_marks WHEN 'started' THEN EXTRACT(EPOCH FROM sub.exam_started_time) END END ASC NULLS FIRST,
+  CASE WHEN $7 = 'desc' THEN CASE $6 WHEN 'marks' THEN sub.total_marks WHEN 'started' THEN EXTRACT(EPOCH FROM sub.exam_started_time) END END DESC NULLS LAST,
+  sub.created_at DESC, sub.id
 OFFSET $4 LIMIT $5;
 
 -- name: query-leaderboard
@@ -943,7 +981,8 @@ WHERE id = $1 AND status = 'Created';
 UPDATE payments SET status = 'Failed', updated_at = $2 WHERE id = $1 AND status = 'Created';
 
 -- name: query-payments
--- $1 search (candidate, exam, order or payment id), $2 status ('' = any), $3 offset, $4 limit. Newest first.
+-- $1 search (candidate, exam, order or payment id), $2 status ('' = any), $3 offset, $4 limit,
+-- $5 sort column ('' = newest first), $6 'asc' or 'desc'.
 SELECT p.id, p.candidate_id, p.schedule_id, p.exam_id, p.submission_id, p.razorpay_order_id, p.razorpay_payment_id,
        p.amount, p.currency, p.status, p.created_at, p.updated_at,
        u.email AS candidate, u.full_name AS candidate_name, e.title AS exam_title, COUNT(*) OVER () AS total
@@ -953,7 +992,12 @@ JOIN exams e ON e.id = p.exam_id
 WHERE ($1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%' OR e.title ILIKE '%' || $1 || '%'
        OR p.razorpay_order_id = $1 OR p.razorpay_payment_id = $1)
   AND ($2 = '' OR p.status = $2)
-ORDER BY p.created_at DESC, p.id
+ORDER BY
+  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'status' THEN p.status WHEN 'order' THEN p.razorpay_order_id END END ASC,
+  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'status' THEN p.status WHEN 'order' THEN p.razorpay_order_id END END DESC,
+  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'date' THEN EXTRACT(EPOCH FROM p.created_at) WHEN 'amount' THEN p.amount END END ASC NULLS FIRST,
+  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'date' THEN EXTRACT(EPOCH FROM p.created_at) WHEN 'amount' THEN p.amount END END DESC NULLS LAST,
+  p.created_at DESC, p.id
 OFFSET $3 LIMIT $4;
 
 -- ---------------------------------------------------------------------------
@@ -1126,7 +1170,8 @@ JOIN users u ON u.id = c.candidate_id
 WHERE c.id = $1;
 
 -- name: query-certificates
--- $1 search (certificate id, candidate name or email, exam title), $2 offset, $3 limit. Newest first.
+-- $1 search (certificate id, candidate name or email, exam title), $2 offset, $3 limit,
+-- $4 sort column ('' = newest first), $5 'asc' or 'desc'.
 SELECT c.id, c.exam_id, c.schedule_id, c.submission_id, c.candidate_id, c.candidate_name, c.issue_date,
        c.expiry_date, c.certificate_template_id, c.saved_params, c.email_sent_at, c.created_at,
        e.title AS exam_title, e.partner_id, e.team_id, u.email AS candidate, COUNT(*) OVER () AS total
@@ -1135,7 +1180,12 @@ JOIN exams e ON e.id = c.exam_id
 JOIN users u ON u.id = c.candidate_id
 WHERE ($1 = '' OR c.id ILIKE '%' || $1 || '%' OR c.candidate_name ILIKE '%' || $1 || '%'
        OR u.email ILIKE '%' || $1 || '%' OR e.title ILIKE '%' || $1 || '%')
-ORDER BY c.created_at DESC, c.id
+ORDER BY
+  CASE WHEN $5 = 'asc' THEN CASE $4 WHEN 'name' THEN c.id WHEN 'candidate' THEN LOWER(c.candidate_name) WHEN 'exam' THEN LOWER(e.title) END END ASC,
+  CASE WHEN $5 = 'desc' THEN CASE $4 WHEN 'name' THEN c.id WHEN 'candidate' THEN LOWER(c.candidate_name) WHEN 'exam' THEN LOWER(e.title) END END DESC,
+  CASE WHEN $5 = 'asc' THEN CASE $4 WHEN 'issued' THEN c.issue_date - DATE '2000-01-01' WHEN 'expires' THEN c.expiry_date - DATE '2000-01-01' WHEN 'emailed' THEN EXTRACT(EPOCH FROM c.email_sent_at) END END ASC NULLS FIRST,
+  CASE WHEN $5 = 'desc' THEN CASE $4 WHEN 'issued' THEN c.issue_date - DATE '2000-01-01' WHEN 'expires' THEN c.expiry_date - DATE '2000-01-01' WHEN 'emailed' THEN EXTRACT(EPOCH FROM c.email_sent_at) END END DESC NULLS LAST,
+  c.created_at DESC, c.id
 OFFSET $2 LIMIT $3;
 
 -- name: get-submission-certificate-id
@@ -1153,12 +1203,23 @@ INSERT INTO certificate_verifications (certificate_id, verified_by_id, result, i
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: query-certificate-verifications
--- $1 offset, $2 limit. Newest first.
+-- $1 offset, $2 limit, $3 search (certificate id, candidate, exam or who
+-- checked), $4 result ('' = any), $5 sort column ('' = newest first),
+-- $6 'asc' or 'desc'.
 SELECT v.id, v.certificate_id, v.result, v.ip_address, v.candidate_name, v.exam_title, v.created_at,
-       COALESCE((SELECT u.email FROM users u WHERE u.id = v.verified_by_id), '') AS verified_by,
+       COALESCE(u.email, '') AS verified_by,
        COUNT(*) OVER () AS total
 FROM certificate_verifications v
-ORDER BY v.created_at DESC, v.id DESC
+LEFT JOIN users u ON u.id = v.verified_by_id
+WHERE ($3 = '' OR v.certificate_id ILIKE '%' || $3 || '%' OR v.candidate_name ILIKE '%' || $3 || '%'
+       OR v.exam_title ILIKE '%' || $3 || '%' OR u.email ILIKE '%' || $3 || '%')
+  AND ($4 = '' OR v.result = $4)
+ORDER BY
+  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'certificate' THEN v.certificate_id WHEN 'result' THEN v.result WHEN 'candidate' THEN LOWER(v.candidate_name) WHEN 'exam' THEN LOWER(v.exam_title) WHEN 'verified_by' THEN LOWER(COALESCE(u.email, '')) END END ASC,
+  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'certificate' THEN v.certificate_id WHEN 'result' THEN v.result WHEN 'candidate' THEN LOWER(v.candidate_name) WHEN 'exam' THEN LOWER(v.exam_title) WHEN 'verified_by' THEN LOWER(COALESCE(u.email, '')) END END DESC,
+  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'when' THEN EXTRACT(EPOCH FROM v.created_at) END END ASC NULLS FIRST,
+  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'when' THEN EXTRACT(EPOCH FROM v.created_at) END END DESC NULLS LAST,
+  v.created_at DESC, v.id DESC
 OFFSET $1 LIMIT $2;
 
 -- ---------------------------------------------------------------------------

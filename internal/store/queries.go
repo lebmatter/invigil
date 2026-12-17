@@ -102,6 +102,7 @@ type Queries struct {
 	QueryDemoExams             *sqlx.Stmt      `query:"query-demo-exams"`
 	ExamIDExists               *sqlx.Stmt      `query:"exam-id-exists"`
 	QueryExams                 *sqlx.Stmt      `query:"query-exams"`
+	QueryAdminExams            *sqlx.Stmt      `query:"query-admin-exams"`
 	DeleteExam                 *sqlx.Stmt      `query:"delete-exam"`
 	GetExamCategorySettings    *sqlx.Stmt      `query:"get-exam-category-settings"`
 	DeleteExamCategorySettings *sqlx.Stmt      `query:"delete-exam-category-settings"`

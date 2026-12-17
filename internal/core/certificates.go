@@ -353,7 +353,7 @@ func (c *Core) ResendCertificate(u *models.User, id string) error {
 }
 
 // QueryCertificates lists issued certificates for staff, newest first.
-func (c *Core) QueryCertificates(u *models.User, search string, offset, limit int) ([]Certificate, int, error) {
+func (c *Core) QueryCertificates(u *models.User, search string, sort Sort, offset, limit int) ([]Certificate, int, error) {
 	if err := staffOnly(u); err != nil {
 		return nil, 0, err
 	}
@@ -361,7 +361,8 @@ func (c *Core) QueryCertificates(u *models.User, search string, offset, limit in
 		limit = 50
 	}
 	out := []Certificate{}
-	if err := c.q.QueryCertificates.Select(&out, strings.TrimSpace(search), max(offset, 0), limit); err != nil {
+	by, dir := sort.args("name", "candidate", "exam", "issued", "expires", "emailed")
+	if err := c.q.QueryCertificates.Select(&out, strings.TrimSpace(search), max(offset, 0), limit, by, dir); err != nil {
 		return nil, 0, err
 	}
 	total := 0
@@ -506,16 +507,29 @@ type VerificationLog struct {
 	Total         int       `db:"total" json:"-"`
 }
 
-// CertificateVerifications lists verification requests for staff.
-func (c *Core) CertificateVerifications(u *models.User, offset, limit int) ([]VerificationLog, int, error) {
+// VerificationFilter narrows and orders the verification log. Result is
+// one of the Verify* results.
+type VerificationFilter struct {
+	Search string
+	Result string
+	Sort   Sort
+}
+
+// CertificateVerifications lists verification requests for staff, newest
+// first.
+func (c *Core) CertificateVerifications(u *models.User, f VerificationFilter, offset, limit int) ([]VerificationLog, int, error) {
 	if err := staffOnly(u); err != nil {
 		return nil, 0, err
 	}
+	if !oneOf(f.Result, "", VerifyValid, VerifyExpired, VerifyNotFound) {
+		return nil, 0, Invalid("Unknown result: %s", f.Result)
+	}
+	by, dir := f.Sort.args("when", "certificate", "result", "candidate", "exam", "verified_by")
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 	out := []VerificationLog{}
-	if err := c.q.QueryCertificateVerifications.Select(&out, max(offset, 0), limit); err != nil {
+	if err := c.q.QueryCertificateVerifications.Select(&out, max(offset, 0), limit, strings.TrimSpace(f.Search), f.Result, by, dir); err != nil {
 		return nil, 0, err
 	}
 	total := 0

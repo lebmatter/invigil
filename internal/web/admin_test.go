@@ -26,7 +26,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 }
 
 // Calls of the admin API; all of them are for admins only.
-var adminCalls = []string{"get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
+var adminCalls = []string{"get_exams", "get_exam_options", "get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
 	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "save_settings", "get_email_templates", "save_email_template",
 	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
@@ -475,4 +475,82 @@ func TestAdminTestStorage(t *testing.T) {
 	if !strings.Contains(e.logs.String(), "storage check") {
 		t.Fatal("the failure was not logged")
 	}
+}
+
+// Every list of the admin page takes a page size and a sort column.
+func TestAdminLists(t *testing.T) {
+	s := newStudioEnv(t)
+	adm := s.adm()
+	seed(t, s.mgr, "Lists", 4)
+	s.mkExam("Zeta exam", "Lists", "")
+	s.mkExam("Alpha exam", "Lists", "")
+	s.mkExam("Mid exam", "Lists", "")
+
+	titles := func(body map[string]any) []string {
+		t.Helper()
+		out := []string{}
+		for _, e := range arr(t, obj(t, must(t, adm.ad("get_exams", body)))["exams"]) {
+			out = append(out, obj(t, e)["title"].(string))
+		}
+		return out
+	}
+	if got := titles(map[string]any{"sort": "title"}); len(got) != 3 || got[0] != "Alpha exam" || got[2] != "Zeta exam" {
+		t.Fatalf("exams by title: %v", got)
+	}
+	if got := titles(map[string]any{"sort": "title", "dir": "desc"}); got[0] != "Zeta exam" {
+		t.Fatalf("exams by title, descending: %v", got)
+	}
+	if got := titles(map[string]any{"search": "mid"}); len(got) != 1 || got[0] != "Mid exam" {
+		t.Fatalf("exam search: %v", got)
+	}
+	page := obj(t, must(t, adm.ad("get_exams", map[string]any{"sort": "title", "page": 2, "page_size": 2})))
+	if page["total"] != float64(3) || page["page"] != float64(2) || page["page_size"] != float64(2) || len(arr(t, page["exams"])) != 1 {
+		t.Fatalf("second page of exams: %v", page)
+	}
+	// A page size out of range falls back to the usual one.
+	if page := obj(t, must(t, adm.ad("get_exams", map[string]any{"page_size": 5000}))); page["page_size"] != float64(50) {
+		t.Fatalf("page size: %v", page["page_size"])
+	}
+	if r := adm.ad("get_exams", map[string]any{"question_type": "Essay"}); r.code != 400 {
+		t.Fatalf("unknown question type: %d", r.code)
+	}
+
+	opts := obj(t, must(t, adm.ad("get_exam_options", map[string]any{})))
+	if cats := arr(t, opts["categories"]); len(cats) != 1 || cats[0] != "Lists" {
+		t.Fatalf("exam options: %v", opts)
+	}
+	for _, k := range []string{"teams", "partners", "certificate_templates"} {
+		arr(t, opts[k])
+	}
+
+	// Each list answers for each of its sort columns, both ways.
+	lists := map[string][]string{
+		"get_users":                     {"name", "email", "last_login", "enabled"},
+		"get_submissions":               {"candidate", "exam", "schedule", "status", "result", "marks", "started"},
+		"get_certificates":              {"name", "candidate", "exam", "issued", "expires", "emailed"},
+		"get_payments":                  {"date", "candidate", "exam", "amount", "status", "order"},
+		"get_certificate_verifications": {"when", "certificate", "result", "candidate", "exam", "verified_by"},
+		"get_exams":                     {"title", "type", "team", "partner", "questions", "marks", "duration", "schedules", "public", "updated"},
+	}
+	for fn, cols := range lists {
+		for _, col := range append(cols, "no-such-column") {
+			for _, dir := range []string{"asc", "desc"} {
+				if r := adm.ad(fn, map[string]any{"sort": col, "dir": dir, "page_size": 20}); r.code != 200 {
+					t.Errorf("%s sorted by %s %s: %d %s", fn, col, dir, r.code, r.body)
+				}
+			}
+		}
+	}
+	if r := adm.ad("get_users", map[string]any{"status": "asleep"}); r.code != 400 {
+		t.Errorf("unknown user status: %d", r.code)
+	}
+	if got := obj(t, must(t, adm.ad("get_users", map[string]any{"status": "disabled"})))["total"]; got != float64(0) {
+		t.Errorf("disabled users: %v", got)
+	}
+	if r := adm.ad("get_certificate_verifications", map[string]any{"result": "Maybe"}); r.code != 400 {
+		t.Errorf("unknown verification result: %d", r.code)
+	}
+	must(t, adm.ad("get_certificate_verifications", map[string]any{"search": "abc", "result": "Valid"}))
+
+	wantPage(t, "exams section", adm.get("/admin/exams"), `tab: "exams"`, `data-table="exams"`, "adminExamModal", `href="/admin/exams"`)
 }

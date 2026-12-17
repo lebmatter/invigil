@@ -130,16 +130,15 @@ func (a *App) adCertificates(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	page, err := in.int("page", 1)
+	p, err := readListPage(in)
 	if err != nil {
 		return err
 	}
-	page = max(page, 1)
-	list, total, err := a.core.QueryCertificates(auth.User(c), in.str("search"), (page-1)*adminPageSize, adminPageSize)
+	list, total, err := a.core.QueryCertificates(auth.User(c), in.str("search"), p.Sort, p.offset(), p.Size)
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]any{"certificates": list, "total": total, "page": page, "page_size": adminPageSize})
+	return p.reply(c, "certificates", list, total)
 }
 
 func (a *App) adResendCertificate(c echo.Context) error {
@@ -158,16 +157,16 @@ func (a *App) adCertVerifications(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	page, err := in.int("page", 1)
+	p, err := readListPage(in)
 	if err != nil {
 		return err
 	}
-	page = max(page, 1)
-	list, total, err := a.core.CertificateVerifications(auth.User(c), (page-1)*adminPageSize, adminPageSize)
+	f := core.VerificationFilter{Search: in.str("search"), Result: in.str("result"), Sort: p.Sort}
+	list, total, err := a.core.CertificateVerifications(auth.User(c), f, p.offset(), p.Size)
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]any{"verifications": list, "total": total, "page": page, "page_size": adminPageSize})
+	return p.reply(c, "verifications", list, total)
 }
 
 func (a *App) adSendCertificates(c echo.Context) error {

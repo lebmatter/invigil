@@ -6,6 +6,8 @@ import { person, choiceExam, submissionOf } from "../support/ops";
 
 const panel = () => cy.get('input[aria-label="Search payments"]').closest("article.panel");
 const rows = () => panel().find("tbody tr");
+// The facts of one order: the dialog its row opens.
+const facts = () => cy.get("#adminInfoModal[open]");
 const search = (text) => panel().find('input[aria-label="Search payments"]').clear().type(text);
 const status = (value) => panel().find('select[aria-label="Payment status"]').select(value);
 
@@ -69,14 +71,21 @@ describe("admin payments", () => {
         cy.contains("td", "INR 499.00");
         cy.contains(".badge", "Paid");
         cy.contains("td.mono", s.payment);
-        cy.contains("button", "Submission").should("be.visible");
       });
       panel().contains("tbody tr", s.open).within(() => {
         cy.contains("td", s.b.email);
         cy.contains(".badge", "Created");
         // Never paid: no payment id, and no attempt to open.
         cy.get("td.mono").eq(1).should("have.text", "—");
-        cy.contains("button", "Submission").should("not.be.visible");
+      });
+      // An order opens as its facts; one never paid has no attempt to go to.
+      panel().contains("tbody tr", s.open).click();
+      facts().within(() => {
+        cy.contains("h3", "Payment");
+        cy.contains("dd.mono", s.open);
+        cy.contains("dd", s.schedule);
+        cy.contains("button", "Submission").should("not.exist");
+        cy.contains(".dlg-foot button", "Close").click();
       });
       panel().contains("tbody tr", s.failed).should("contain", "INR 499.50").contains(".badge", "Failed");
 
@@ -90,6 +99,13 @@ describe("admin payments", () => {
       status("");
       rows().should("have.length", 3);
 
+      // By amount, highest first.
+      const amount = () => panel().contains("th", "Amount");
+      amount().find("button").click();
+      amount().find("button").click();
+      amount().should("have.attr", "aria-sort", "descending");
+      rows().first().should("contain", s.failed);
+
       // By candidate, by order id and by payment id.
       search(s.b.email);
       rows().should("have.length", 2).and("contain", s.open).and("contain", s.failed);
@@ -99,7 +115,9 @@ describe("admin payments", () => {
       rows().should("have.length", 1).and("contain", s.paid);
 
       // A paid order leads to the attempt it paid for.
-      panel().contains("tbody tr", s.paid).contains("button", "Submission").click();
+      panel().contains("tbody tr", s.paid).click();
+      facts().contains("dd.mono", s.payment);
+      facts().contains("button", "Submission").click();
       cy.get("#adminSubmissionModal[open]").within(() => {
         cy.contains("h3", s.a.name);
         cy.contains("p", s.schedule);

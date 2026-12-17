@@ -102,8 +102,10 @@ describe("admin: settings", () => {
 describe("admin: email templates", () => {
   let original;
   // A template's row in the list, by its exact id.
-  const templateItem = (id) =>
-    cy.contains("section.view:visible .panel-body .item-title", new RegExp(`^${Cypress._.escapeRegExp(id)}$`)).closest(".item");
+  // The row of one email in the list, and the dialog it opens.
+  const templateRow = (id) =>
+    cy.contains('[data-table="email"] tbody td:first-of-type', new RegExp(`^${Cypress._.escapeRegExp(id)}$`)).closest("tr");
+  const modal = () => cy.get("#adminEmailModal[open]");
 
   beforeEach(() => {
     cy.loginAdmin();
@@ -130,14 +132,18 @@ describe("admin: email templates", () => {
 
       cy.visit("/admin/email");
       cy.contains("h1", "Email templates");
-      cy.get("section.view:visible .panel-body .item").should("have.length", original.length);
-      templateItem(invite.id).click();
-      cy.contains("section.view:visible h2", invite.id);
+      cy.get('[data-table="email"] tbody tr.row-link').should("have.length", original.length);
+      templateRow(invite.id).click();
+      modal().contains("h3", invite.id);
       cy.get("#email-subject").should("have.value", invite.subject).clear().type(`${marker} for you`);
       cy.get("#email-body").should("have.value", invite.body);
-      cy.contains("section.view:visible button", "Save template").click();
+      modal().contains("button", "Save template").click();
       cy.toast("Template saved");
-      templateItem(invite.id).should("contain", `${marker} for you`);
+      cy.get("#adminEmailModal").should("not.have.attr", "open");
+      templateRow(invite.id).should("contain", `${marker} for you`);
+      // The list is searched by subject as well as by name.
+      cy.get('input[aria-label="Search email templates"]').type(marker);
+      cy.get('[data-table="email"] tbody tr.row-link').should("have.length", 1).and("contain", invite.id);
 
       cy.api("admin.create_user", { email: second, first_name: "Dua", send_invite: 1 });
       cy.mail(second).its("0.subject").should("eq", `${marker} for you`);
@@ -146,14 +152,14 @@ describe("admin: email templates", () => {
 
   it("refuses a template that does not parse, or an empty one", () => {
     cy.visit("/admin/email");
-    cy.get("section.view:visible .panel-body .item").first().click();
+    cy.get('[data-table="email"] tbody tr.row-link').first().click();
     cy.get("#email-body").clear().type("<p>Hello {{ .Name </p>", { parseSpecialCharSequences: false });
-    cy.contains("section.view:visible button", "Save template").click();
+    modal().contains("button", "Save template").click();
     cy.uiDialog().should("contain", "Body template error");
     closeDialog();
 
     cy.get("#email-subject").clear();
-    cy.contains("section.view:visible button", "Save template").click();
+    modal().contains("button", "Save template").click();
     cy.uiDialog().should("contain", "subject and body are required");
 
     cy.api("admin.save_email_template", { id: "no-such-template", subject: "x", body: "y" }, { raw: true }).its("status").should("eq", 404);
@@ -161,8 +167,23 @@ describe("admin: email templates", () => {
 });
 
 describe("admin: partners", () => {
-  const partnerItem = (name) => cy.contains("section.view:visible .panel-body .item", name);
-  const save = () => cy.contains("section.view:visible .actions button", "Save").click();
+  // The list of partners, the row of one (searched for: the list is paged)
+  // and the dialog a row opens.
+  const table = () => cy.get('[data-table="partners"]');
+  const modal = () => cy.get("#adminPartnerModal[open]");
+  const closeModal = () => modal().find(".dlg-foot").contains("button", "Close").click();
+  const partnerRow = (name) => {
+    cy.get('input[aria-label="Search partners"]').then(($in) => {
+      if ($in.val() !== name) cy.wrap($in).clear({ force: true }).type(name, { force: true });
+    });
+    return table().contains("tbody tr", name);
+  };
+  const members = (name) =>
+    table()
+      .contains("th", "Members")
+      .then(($th) => $th.parent().children("th").index($th))
+      .then((i) => partnerRow(name).find("td").eq(i));
+  const save = () => modal().find(".dlg-foot").contains("button", "Save").click();
 
   beforeEach(() => {
     cy.loginAdmin();
@@ -173,7 +194,7 @@ describe("admin: partners", () => {
   it("creates a partner with a logo", () => {
     const name = uid("Partner");
     cy.contains("button", "+ New partner").click();
-    cy.contains("h2", "New partner");
+    modal().contains("h3", "New partner");
     save();
     cy.uiDialog().should("contain", "Partner name is required");
     closeDialog();
@@ -193,7 +214,11 @@ describe("admin: partners", () => {
     cy.get('img[alt="Partner logo"]').should("be.visible").and("have.attr", "src").and("match", /^\/uploads\/.+\.png$/);
     save();
     cy.toast("Partner saved");
-    partnerItem(name).should("contain", "0 members");
+    // The saved partner stays open, to be given its members.
+    modal().contains("h3", name);
+    closeModal();
+    partnerRow(name).should("contain", "A training company").contains(".badge", "Active");
+    members(name).should("have.text", "0");
 
     cy.api("admin.get_partners").then((list) => {
       const p = list.find((x) => x.name === name);
@@ -223,29 +248,30 @@ describe("admin: partners", () => {
     const roles = () =>
       cy.sql("SELECT role FROM user_roles r JOIN users u ON u.id = r.user_id WHERE u.email = $1", [who]).then((rows) => rows.map((r) => r.role));
 
-    partnerItem(name).click();
-    cy.contains("No members.").should("be.visible");
+    partnerRow(name).click();
+    modal().contains("No members.").should("be.visible");
     cy.get('input[aria-label="Member email"]').type(who + "{enter}");
-    cy.contains("section.view:visible .item.static", "Mel Member").should("contain", who);
-    partnerItem(name).should("contain", "1 members");
+    modal().contains(".item.static", "Mel Member").should("contain", who);
+    members(name).should("have.text", "1");
     roles().should("include", "partner");
 
     // The member now works in the studio, inside this partner.
     cy.login(who);
     cy.visit("/studio");
-    cy.contains("h1", "Exams").contains(".badge", name);
+    cy.contains("h2", "Exams").contains(".badge", name);
 
     // One partner per person.
     cy.loginAdmin();
     cy.visit("/admin/partners");
-    partnerItem(other).click();
+    partnerRow(other).click();
     cy.get('input[aria-label="Member email"]').type(who + "{enter}");
     cy.uiDialog().should("contain", "This user already belongs to a partner");
     closeDialog();
+    closeModal();
 
-    partnerItem(name).click();
-    cy.contains("section.view:visible .item.static", who).contains("button", "Remove").click();
-    cy.contains("No members.").should("be.visible");
+    partnerRow(name).click();
+    modal().contains(".item.static", who).contains("button", "Remove").click();
+    modal().contains("No members.").should("be.visible");
     roles().should("not.include", "partner");
     cy.login(who);
     cy.request({ url: "/studio", failOnStatusCode: false }).its("status").should("eq", 403);
@@ -265,11 +291,17 @@ describe("admin: partners", () => {
     offered().should("include", name);
 
     cy.visit("/admin/partners");
-    partnerItem(name).click();
-    cy.contains("section.view:visible label", "Active").find("input").uncheck();
+    partnerRow(name).click();
+    modal().contains("label", "Active").find("input").uncheck();
     save();
     cy.toast("Partner saved");
-    partnerItem(name).contains(".badge", "Inactive").should("be.visible");
+    closeModal();
+    partnerRow(name).contains(".badge", "Inactive").should("be.visible");
+    // The status filter keeps it, or leaves it out.
+    table().find('select[aria-label="Filter by status"]').select("Active");
+    table().contains("td.empty-row", "No partners found.");
+    table().find('select[aria-label="Filter by status"]').select("Inactive");
+    partnerRow(name).should("be.visible");
 
     offered().should("not.include", name);
   });
@@ -282,15 +314,16 @@ describe("admin: partners", () => {
     cy.api("admin.add_partner_user", { partner: name, email: who });
     cy.reload();
 
-    partnerItem(name).click();
-    cy.contains("section.view:visible .actions button", "Delete").click();
+    partnerRow(name).click();
+    modal().find(".dlg-foot").contains("button", "Delete").click();
     cy.confirmDialog("No");
-    partnerItem(name).should("exist");
+    modal().contains("h3", name);
 
-    cy.contains("section.view:visible .actions button", "Delete").click();
+    modal().find(".dlg-foot").contains("button", "Delete").click();
     cy.confirmDialog("Yes");
-    cy.contains("section.view:visible .panel-body .item", name).should("not.exist");
-    cy.contains("Select a partner").should("be.visible");
+    // The dialog closes with the partner gone from the list.
+    cy.get("#adminPartnerModal").should("not.have.attr", "open");
+    table().contains("td.empty-row", "No partners found.");
     // Its member is an ordinary user again.
     cy.sql("SELECT 1 FROM user_roles r JOIN users u ON u.id = r.user_id WHERE u.email = $1 AND r.role = 'partner'", [who]).should("have.length", 0);
   });

@@ -38,9 +38,9 @@ function running() {
     .then(() => s);
 }
 
-// The list of schedules (left) and the board of the open one (right).
-const list = () => cy.contains("section.view article.panel", "All statuses");
-const board = () => cy.contains("section.view article.panel", "Export results (CSV)");
+// The list of schedules, and the board of one: the dialog its row opens.
+const list = () => cy.get('[data-table="schedules"]');
+const board = () => cy.get("#adminScheduleModal[open]");
 const row = (who) => board().contains("tbody tr", who.email);
 const count = (status) => board().contains(".badge.outline", new RegExp(`^${status}: `)).find("strong");
 
@@ -62,38 +62,51 @@ describe("admin schedules: list", () => {
     cy.visit("/admin/schedules");
     cy.contains("h1", "Schedules");
     cy.then(() => {
-      const item = (name) => list().contains(".item", name);
+      // The list is paged and other specs leave schedules behind: this
+      // test looks at the schedules of its own exam.
+      list().find('input[aria-label="Search schedules"]').type(s.exam.title);
+      const rows = () => list().find("tbody tr.row-link");
+      const item = (name) => list().contains("tbody tr", name);
+      rows().should("have.length", 3);
       item(s.ongoing).within(() => {
         cy.contains(".badge", "Ongoing");
-        cy.contains(".item-sub", s.exam.title);
-        cy.contains("1 candidates");
+        cy.contains("td", s.exam.title);
+        cy.get("td").last().should("have.text", "1");
       });
       item(s.upcoming).contains(".badge", "Upcoming");
       item(s.completed).contains(".badge", "Completed");
-      item(s.completed).contains("0 candidates");
-      board().should("not.exist");
-      cy.contains(".panel .empty", "Select a schedule");
+      item(s.completed).find("td").last().should("have.text", "0");
+      // What runs now comes first, then what is coming, then the past.
+      rows().eq(0).should("contain", s.ongoing);
+      rows().eq(1).should("contain", s.upcoming);
+      rows().eq(2).should("contain", s.completed);
+      cy.get("#adminScheduleModal").should("not.have.attr", "open");
 
       // Each status shows its own schedules only.
       const only = (status, shown) => {
         list().find('select[aria-label="Filter by status"]').select(status);
-        [s.ongoing, s.upcoming, s.completed].forEach((name) => {
-          if (name === shown) item(name).should("be.visible");
-          else list().should("not.contain", name);
-        });
-        list().find(".item .badge").each(($b) => expect($b.text()).to.eq(status));
-        // The count beside the heading follows the filter.
-        list()
-          .find(".item")
-          .its("length")
-          .then((n) => list().find("h2 .count").should("have.text", String(n)));
+        rows().should("have.length", 1).and("contain", shown);
+        list().find("tbody .badge").each(($b) => expect($b.text()).to.eq(status));
+        list().find(".panel-foot").should("contain", "1–1 of 1");
       };
       only("Upcoming", s.upcoming);
       only("Completed", s.completed);
       only("Ongoing", s.ongoing);
 
       list().find('select[aria-label="Filter by status"]').select("All statuses");
-      [s.ongoing, s.upcoming, s.completed].forEach((name) => item(name).should("be.visible"));
+      rows().should("have.length", 3);
+
+      // A column header sorts the list: by candidates, most first.
+      const head = () => list().contains("th", "Candidates");
+      head().find("button").click();
+      head().find("button").click();
+      head().should("have.attr", "aria-sort", "descending");
+      rows().eq(0).should("contain", s.ongoing);
+
+      // The exam filter offers the exams that have schedules.
+      list().find('input[aria-label="Search schedules"]').clear();
+      list().find('select[aria-label="Filter by exam"]').select(s.exam.title);
+      rows().should("have.length", 3);
     });
   });
 });
@@ -102,14 +115,15 @@ describe("admin schedules: board", () => {
   it("shows the candidates of a schedule and a count per status", () => {
     running().then((s) => {
       cy.visit("/admin/schedules");
-      list().contains(".item", s.schedule).click();
+      list().find('input[aria-label="Search schedules"]').type(s.schedule);
+      list().contains("tbody tr", s.schedule).click();
 
       board().within(() => {
-        cy.contains("h2", s.schedule).contains(".badge", "Ongoing");
+        cy.contains("h3", s.schedule);
+        cy.contains(".dlg-body > div > .actions .badge", "Ongoing");
         cy.contains("Refreshes every 30 seconds").should("be.visible");
         cy.contains("p", s.exam.title);
       });
-      list().contains(".item", s.schedule).should("have.class", "active");
       count("Submitted").should("have.text", "1");
       count("Started").should("have.text", "1");
       count("Registered").should("have.text", "1");
@@ -132,8 +146,8 @@ describe("admin schedules: board", () => {
       board().contains("a", "Proctor archive").should("not.be.visible");
       board().contains("button", "Send certificates").should("not.be.visible");
 
-      // "Open" on a row opens that attempt.
-      row(s.a).contains("button", "Open").click();
+      // A row opens that attempt, over the board.
+      row(s.a).click();
       cy.get("#adminSubmissionModal[open]").within(() => {
         cy.contains("h3", s.a.name);
         cy.contains(s.a.email);
@@ -145,7 +159,8 @@ describe("admin schedules: board", () => {
     running().then((s) => {
       cy.shiftSchedule(s.schedule, -180);
       cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
-      board().contains("h2", s.schedule).contains(".badge", "Completed");
+      board().contains("h3", s.schedule);
+      board().contains(".dlg-body > div > .actions .badge", "Completed");
       board().find("tbody tr").should("have.length", 3);
       // Time ran out: the paper under way was handed in, the unused
       // registration closed.
@@ -327,7 +342,7 @@ describe("admin schedules: board", () => {
   it("copies the schedule's invite link", () => {
     running().then((s) => {
       cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
-      board().contains("h2", s.schedule);
+      board().contains("h3", s.schedule);
       // The clipboard itself is the browser's; the test stands in for it.
       cy.window().then((win) => {
         cy.stub(win.navigator.clipboard, "writeText").resolves().as("copied");

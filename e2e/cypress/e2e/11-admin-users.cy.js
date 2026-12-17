@@ -123,7 +123,7 @@ describe("admin: users", () => {
     const who = email("edit");
     cy.ensureUser({ email: who, first_name: "Eddy", last_name: "Before" });
     searchFor(who);
-    row(who).contains("button", "Edit").click();
+    row(who).click();
     cy.get("#adminUserModal").within(() => {
       cy.contains("h3", "Edit user");
       cy.get("#user-email").should("be.disabled").and("have.value", who);
@@ -150,7 +150,7 @@ describe("admin: users", () => {
     // The new roles count at once: the studio opens for the new manager.
     cy.login(who);
     cy.visit("/studio");
-    cy.contains("h1", "Exams");
+    cy.contains("h1", "Studio");
   });
 
   it("disables an account, which signs the user out for good, and enables it again", () => {
@@ -158,7 +158,7 @@ describe("admin: users", () => {
     cy.ensureUser({ email: who });
     const setEnabled = (on) => {
       searchFor(who);
-      row(who).contains("button", "Edit").click();
+      row(who).click();
       cy.get("#adminUserModal").within(() => {
         const box = cy.contains("label", "Account enabled").find("input");
         if (on) box.check();
@@ -184,7 +184,7 @@ describe("admin: users", () => {
   it("does not let an admin disable or demote themselves", () => {
     const me = Cypress.expose("adminEmail");
     searchFor(me);
-    row(me).contains("button", "Edit").click();
+    row(me).click();
     cy.get("#adminUserModal").within(() => {
       cy.contains("label", "Account enabled").find("input").should("be.disabled");
       cy.get('input[type=checkbox][value="admin"]').uncheck();
@@ -205,7 +205,7 @@ describe("admin: users", () => {
     const who = email("relink");
     cy.ensureUser({ email: who });
     searchFor(who);
-    row(who).contains("button", "Edit").click();
+    row(who).click();
     cy.get("#adminUserModal").contains("button", "Send password link").click();
     cy.toast("Password link sent");
     cy.mailLink(who, /set-password\?token=/).should("contain", "/set-password?token=");
@@ -272,8 +272,8 @@ describe("admin: users", () => {
     cy.uiDialog().should("contain", 'one must be "email"');
   });
 
-  it("pages through a long list", () => {
-    // More than one page of 50: add users straight to the database.
+  it("pages through a long list, by the page size chosen", () => {
+    // More than two pages of 20: add users straight to the database.
     const tag = uid("page");
     cy.sql(
       `INSERT INTO users (email, first_name, full_name)
@@ -282,13 +282,54 @@ describe("admin: users", () => {
     );
     cy.reload();
     searchFor(tag);
+    const foot = () => cy.get("section.view:visible .datatable .panel-foot");
+    cy.get("section.view:visible tbody tr").should("have.length", 20);
+    foot().should("contain", "1–20 of 55").and("contain", "Page 1 of 3");
+    foot().contains("button", "Previous").should("be.disabled");
+    foot().contains("button", "Next").click();
+    foot().should("contain", "21–40 of 55").and("contain", "Page 2 of 3");
+
+    // A larger page starts again from the first row.
+    foot().find('select[aria-label="Rows per page"]').select("50");
     cy.get("section.view:visible tbody tr").should("have.length", 50);
-    cy.contains("section.view:visible .panel-foot", "Page 1 of 2").within(() => {
-      cy.contains("button", "Previous").should("be.disabled");
-      cy.contains("button", "Next").click();
-    });
-    cy.contains("section.view:visible .panel-foot", "Page 2 of 2");
+    foot().should("contain", "1–50 of 55").and("contain", "Page 1 of 2");
+    foot().contains("button", "Next").click();
+    foot().should("contain", "Page 2 of 2");
     cy.get("section.view:visible tbody tr").should("have.length", 5);
-    cy.contains("section.view:visible .panel-foot button", "Next").should("be.disabled");
+    foot().contains("button", "Next").should("be.disabled");
+  });
+
+  it("sorts by a column, both ways, and filters by status", () => {
+    const tag = uid("sort");
+    ["b", "c", "a"].forEach((x) => cy.ensureUser({ email: `${tag}-${x}@e2e.test`, first_name: x.toUpperCase(), last_name: tag }));
+    cy.reload();
+    searchFor(tag);
+    const emails = (...want) =>
+      cy.get("section.view:visible tbody tr.row-link").should(($rows) => {
+        expect($rows.toArray().map((r) => r.cells[1].innerText.trim())).to.deep.eq(want.map((x) => `${tag}-${x}@e2e.test`));
+      });
+    const head = () => cy.contains("section.view:visible th", "Email");
+    // As created, newest first.
+    emails("a", "c", "b");
+    head().find("button").click();
+    head().should("have.attr", "aria-sort", "ascending");
+    emails("a", "b", "c");
+    head().find("button").click();
+    head().should("have.attr", "aria-sort", "descending");
+    emails("c", "b", "a");
+    // A third click puts the list back in its own order.
+    head().find("button").click();
+    head().should("not.have.attr", "aria-sort");
+    emails("a", "c", "b");
+
+    cy.api("admin.get_users", { search: `${tag}-b` }).then((r) => cy.api("admin.set_user_enabled", { user: r.users[0].id, enabled: 0 }));
+    cy.get('select[aria-label="Filter by status"]:visible').select("Disabled");
+    emails("b");
+    cy.get('select[aria-label="Filter by status"]:visible').select("Active");
+    emails("a", "c");
+    // "Clear" drops the search and the filters together.
+    cy.contains("section.view:visible .panel-tools button", "Clear").click();
+    cy.get('input[aria-label="Search users"]').should("have.value", "");
+    cy.get('select[aria-label="Filter by status"]:visible').should("have.value", "");
   });
 });

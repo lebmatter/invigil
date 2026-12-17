@@ -95,9 +95,17 @@ describe("admin submissions: list", () => {
       search("no-such-candidate-anywhere");
       rows().should("have.length", 1).and("contain", "No submissions found.");
 
-      // "Open" shows the attempt.
-      search(s.a.email);
-      panel().contains("tbody tr", s.a.email).contains("button", "Open").click();
+      // The schedule's attempts by marks, highest first.
+      panel().find('input[aria-label="Search submissions"]').clear();
+      panel().find('select[aria-label="Filter by schedule"]').select(s.schedule);
+      const marks = () => panel().contains("th", "Marks");
+      marks().find("button").click();
+      marks().find("button").click();
+      marks().should("have.attr", "aria-sort", "descending");
+      rows().should("have.length", 3).first().should("contain", s.a.email);
+
+      // A row opens the attempt.
+      panel().contains("tbody tr", s.a.email).click();
       dialog().contains("h3", s.a.name);
     });
   });

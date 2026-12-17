@@ -42,7 +42,9 @@ describe("admin: demo exams", () => {
     cy.reload();
     cy.get('[data-setting="demo"]').click();
     cy.get('[data-demo="world_capitals_quiz"]').contains(".setting-state", "Imported").should("be.visible");
+    // The studio lists the latest exams; other specs leave many behind.
     cy.visit("/studio/exams");
+    cy.get('input[aria-label="Search exams"]').type("World Capitals");
     cy.contains("World Capitals Quiz");
   });
 });

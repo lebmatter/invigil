@@ -1,134 +1,95 @@
-{{/* pager draws Previous / Next under a paged table. It is given the
-     names of the page, page-size and total fields and of the loader. */}}
-{{ define "pager" }}
-<div class="panel-foot" x-show="{{ .total }} > {{ .size }}">
-  <button class="outline small" :disabled="{{ .page }} <= 1" @click="{{ .load }}({{ .page }} - 1)">Previous</button>
-  <span x-text="'Page ' + {{ .page }} + ' of ' + Math.ceil({{ .total }} / {{ .size }})"></span>
-  <button class="outline small" :disabled="{{ .page }} * {{ .size }} >= {{ .total }}" @click="{{ .load }}({{ .page }} + 1)">Next</button>
-</div>
-{{ end }}
-
 <!-- Schedules -->
 <section class="view" x-show="tab === 'schedules'" x-cloak>
   <div class="page-head">
     <div>
-      <h1>Schedules</h1>
+      <h1>Schedules <span class="count" x-text="tables.schedules.total" x-show="tables.schedules.total > 0"></span></h1>
       <p>Follow a schedule while it runs and close it out afterwards. Schedules are created in the Studio.</p>
     </div>
   </div>
-
-  <div class="cols cols-2">
-    <article class="panel">
-      <div class="panel-head">
-        <h2>Schedules <span class="count" x-text="filteredSchedules.length" x-show="schedules.length > 0"></span></h2>
-      </div>
-      <div class="panel-tools">
-        <select aria-label="Filter by status" x-model="scheduleStatus">
-          <option value="">All statuses</option>
-          <option>Ongoing</option>
-          <option>Upcoming</option>
-          <option>Completed</option>
-        </select>
-      </div>
-      <div class="panel-body">
-        <div class="empty" x-show="filteredSchedules.length === 0"><strong>No schedules</strong>Create one from an exam in the Studio.</div>
-        <template x-for="s in filteredSchedules" :key="s.name">
-          <div class="item" :class="{ active: board && board.schedule.name === s.name }" @click="openBoard(s.name)">
-            <div class="item-main">
-              <div class="item-title" x-text="s.name"></div>
-              <div class="item-sub" x-text="s.exam_title + ' · ' + frappe.datetime.str_to_user(s.start_date_time)"></div>
-              <div class="item-meta">
-                <span class="badge" :data-variant="statusVariant(s.status)" x-text="s.status"></span>
-                <span x-text="s.candidate_count + ' candidates'"></span>
-              </div>
-            </div>
-          </div>
-        </template>
-      </div>
-    </article>
-
-    <div>
-      <div class="panel" x-show="!board"><div class="empty"><strong>Select a schedule</strong>Its candidates and actions show here.</div></div>
-      <template x-if="board">
-        <article class="panel">
-          <div class="panel-head">
-            <h2>
-              <span x-text="board.schedule.name"></span>
-              <span class="badge" :data-variant="statusVariant(board.schedule.status)" x-text="board.schedule.status"></span>
-            </h2>
-            <div class="actions">
-              <span class="muted small-text" x-show="board.schedule.status === 'Ongoing'">Refreshes every 30 seconds</span>
-              <button class="outline small" @click="openBoard(board.schedule.name)" :disabled="busy">Refresh</button>
-            </div>
-          </div>
-          <div class="panel-pad">
-            <p class="muted small-text">
-              <span x-text="board.schedule.exam_title"></span> ·
-              <span x-text="frappe.datetime.str_to_user(board.schedule.start_date_time)"></span> to
-              <span x-text="frappe.datetime.str_to_user(board.schedule.end_date_time)"></span>
-            </p>
-            <div class="actions mb-4">
-              <template x-for="st in Object.keys(board.counts).sort()" :key="st">
-                <span class="badge outline"><span x-text="st"></span>: <strong x-text="board.counts[st]"></strong></span>
-              </template>
-            </div>
-
-            <div class="actions mb-4">
-              <a class="button outline small" :href="'/admin/export/results?schedule=' + encodeURIComponent(board.schedule.name)">Export results (CSV)</a>
-              <a class="button outline small" :href="'/admin/export/answers?schedule=' + encodeURIComponent(board.schedule.name)">Export answers (CSV)</a>
-              <button class="outline small" @click="recomputeSchedule()" :disabled="busy">Recompute results</button>
-              <a class="button outline small" x-show="board.schedule.status === 'Completed'"
-                 :href="'/proctor-archive?exam_schedule=' + encodeURIComponent(board.schedule.name)">Proctor archive</a>
-              <button class="outline small" x-show="board.schedule.certificate_template" @click="sendCertificates()" :disabled="busy">Send certificates</button>
-              <button class="outline small" @click="copyInvite()">Copy invite link</button>
-              <button class="outline small push" data-variant="danger" @click="terminateConfirm = ''; terminating = !terminating">Force terminate…</button>
-            </div>
-
-            <div role="alert" data-variant="danger" class="mb-4" x-show="terminating">
-              <div>
-                This ends every exam of this schedule that is registered or under way. It cannot be undone.
-                Type the schedule name <strong x-text="board.schedule.name"></strong> to confirm.
-                <div class="line mt-2">
-                  <input type="text" aria-label="Schedule name to confirm" x-model="terminateConfirm" autocomplete="off">
-                  <button class="small" data-variant="danger" @click="terminateSchedule()"
-                          :disabled="busy || terminateConfirm.trim() !== board.schedule.name">Terminate all</button>
-                </div>
-              </div>
-            </div>
-
-            <div data-field>
-              <label for="bulk-emails">Add candidates</label>
-              <textarea id="bulk-emails" rows="2" x-model="bulkEmails" placeholder="One email per line, or separated by commas"></textarea>
-            </div>
-            <button class="small" @click="addCandidates()" :disabled="busy || !bulkEmails.trim()">Add</button>
-          </div>
-
-          <div class="table">
-            <table>
-              <thead>
-                <tr><th>Candidate</th><th>Status</th><th>Marks</th><th>Result</th><th>Warnings</th><th>Attention</th><th></th></tr>
-              </thead>
-              <tbody>
-                <template x-if="board.submissions.length === 0">
-                  <tr><td colspan="7" class="empty-row">No candidates yet.</td></tr>
-                </template>
-                <template x-for="r in board.submissions" :key="r.name">
-                  <tr>
-                    <td><span x-text="r.candidate_name"></span><span class="sub" x-text="r.candidate"></span></td>
-                    <td><span class="badge" :data-variant="statusVariant(r.status)" x-text="r.status"></span></td>
-                    <td class="num" x-text="r.total_marks + ' / ' + r.exam_total_marks"></td>
-                    <td x-text="r.result_status"></td>
-                    <td class="num" x-text="r.warning_count"></td>
-                    <td class="num" x-text="r.status === 'Registered' ? '' : r.attention_score"></td>
-                    <td class="align-right"><button class="outline small" @click="openSubmission(r.name)">Open</button></td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-          <div class="panel-foot" x-show="board.truncated">Showing the first 200. Use Submissions to see the rest.</div>
-        </article>
-      </template>
-    </div>
-  </div>
+  {{ template "datatable" "schedules" }}
 </section>
+
+<!-- A schedule's board: its candidates and what can be done with it -->
+<dialog id="adminScheduleModal" x-ref="adminScheduleModal" class="wide" @close="if ($event.target === $el) board = null">
+  <div class="dlg-head">
+    <h3 x-text="board ? board.schedule.name : 'Schedule'"></h3>
+    {{ template "dlg-close" }}
+  </div>
+  <div class="dlg-body">
+    <template x-if="board">
+      <div>
+        <div class="actions mb-4">
+          <span class="badge" :data-variant="statusVariant(board.schedule.status)" x-text="board.schedule.status"></span>
+          <span class="muted small-text" x-show="board.schedule.status === 'Ongoing'">Refreshes every 30 seconds</span>
+          <button class="outline small push" @click="openBoard(board.schedule.name)" :disabled="busy">Refresh</button>
+        </div>
+        <p class="muted small-text">
+          <span x-text="board.schedule.exam_title"></span> ·
+          <span x-text="frappe.datetime.str_to_user(board.schedule.start_date_time)"></span> to
+          <span x-text="frappe.datetime.str_to_user(board.schedule.end_date_time)"></span>
+        </p>
+        <div class="actions mb-4">
+          <template x-for="st in Object.keys(board.counts).sort()" :key="st">
+            <span class="badge outline"><span x-text="st"></span>: <strong x-text="board.counts[st]"></strong></span>
+          </template>
+        </div>
+
+        <div class="actions mb-4">
+          <a class="button outline small" :href="'/admin/export/results?schedule=' + encodeURIComponent(board.schedule.name)">Export results (CSV)</a>
+          <a class="button outline small" :href="'/admin/export/answers?schedule=' + encodeURIComponent(board.schedule.name)">Export answers (CSV)</a>
+          <button class="outline small" @click="recomputeSchedule()" :disabled="busy">Recompute results</button>
+          <a class="button outline small" x-show="board.schedule.status === 'Completed'"
+             :href="'/proctor-archive?exam_schedule=' + encodeURIComponent(board.schedule.name)">Proctor archive</a>
+          <button class="outline small" x-show="board.schedule.certificate_template" @click="sendCertificates()" :disabled="busy">Send certificates</button>
+          <button class="outline small" @click="copyInvite()">Copy invite link</button>
+          <button class="outline small push" data-variant="danger" @click="terminateConfirm = ''; terminating = !terminating">Force terminate…</button>
+        </div>
+
+        <div role="alert" data-variant="danger" class="mb-4" x-show="terminating">
+          <div>
+            This ends every exam of this schedule that is registered or under way. It cannot be undone.
+            Type the schedule name <strong x-text="board.schedule.name"></strong> to confirm.
+            <div class="line mt-2">
+              <input type="text" aria-label="Schedule name to confirm" x-model="terminateConfirm" autocomplete="off">
+              <button class="small" data-variant="danger" @click="terminateSchedule()"
+                      :disabled="busy || terminateConfirm.trim() !== board.schedule.name">Terminate all</button>
+            </div>
+          </div>
+        </div>
+
+        <div data-field>
+          <label for="bulk-emails">Add candidates</label>
+          <textarea id="bulk-emails" rows="2" x-model="bulkEmails" placeholder="One email per line, or separated by commas"></textarea>
+        </div>
+        <button class="small mb-4" @click="addCandidates()" :disabled="busy || !bulkEmails.trim()">Add</button>
+
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>Candidate</th><th>Status</th><th>Marks</th><th>Result</th><th>Warnings</th><th>Attention</th></tr>
+            </thead>
+            <tbody>
+              <template x-if="board.submissions.length === 0">
+                <tr><td colspan="6" class="empty-row">No candidates yet.</td></tr>
+              </template>
+              <template x-for="r in board.submissions" :key="r.name">
+                <tr class="row-link" tabindex="0" @click="openSubmission(r.name)" @keydown.enter.self="openSubmission(r.name)">
+                  <td><span x-text="r.candidate_name"></span><span class="sub" x-text="r.candidate"></span></td>
+                  <td><span class="badge" :data-variant="statusVariant(r.status)" x-text="r.status"></span></td>
+                  <td class="num" x-text="r.total_marks + ' / ' + r.exam_total_marks"></td>
+                  <td x-text="r.result_status"></td>
+                  <td class="num" x-text="r.warning_count"></td>
+                  <td class="num" x-text="r.status === 'Registered' ? '' : r.attention_score"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small-text mt-2" x-show="board.truncated">Showing the first 200. Use Submissions to see the rest.</p>
+      </div>
+    </template>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+  </div>
+</dialog>

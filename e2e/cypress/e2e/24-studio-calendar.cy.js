@@ -271,15 +271,15 @@ describe("studio calendar, as an admin", () => {
     });
     cy.section("studio", "calendar");
     cy.location("pathname").should("eq", "/studio/calendar");
-    cy.contains("section.view:visible h1", "Calendar");
+    cy.contains("section.view:visible .page-head h2", "Calendar");
     cy.get('.studio-tabs a[data-section="calendar"]').should("have.attr", "aria-current", "page");
     listRow(exam.title).should("exist");
     cy.section("studio", "batches");
     cy.location("pathname").should("eq", "/studio/batches");
-    cy.contains("section.view:visible h1", "Batches");
+    cy.contains("section.view:visible .page-head h2", "Batches");
     cy.section("studio", "exams");
     cy.location("pathname").should("eq", "/studio/exams");
-    cy.contains("section.view:visible h1", "Exams");
+    cy.contains("section.view:visible .page-head h2", "Exams");
     cy.window().its("stayedOnPage").should("eq", true);
   });
 });

@@ -35,16 +35,15 @@ func (a *App) adPayments(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	page, err := in.int("page", 1)
+	p, err := readListPage(in)
 	if err != nil {
 		return err
 	}
-	page = max(page, 1)
-	list, total, err := a.core.QueryPayments(auth.User(c), in.str("search"), in.str("status"), (page-1)*adminPageSize, adminPageSize)
+	list, total, err := a.core.QueryPayments(auth.User(c), in.str("search"), in.str("status"), p.Sort, p.offset(), p.Size)
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]any{"payments": list, "total": total, "page": page, "page_size": adminPageSize})
+	return p.reply(c, "payments", list, total)
 }
 
 func (a *App) adSubmissions(c echo.Context) error {
@@ -52,19 +51,18 @@ func (a *App) adSubmissions(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	page, err := in.int("page", 1)
+	p, err := readListPage(in)
 	if err != nil {
 		return err
 	}
-	page = max(page, 1)
 	list, total, err := a.core.QuerySubmissions(auth.User(c), core.SubmissionFilter{
 		Search: in.str("search"), Status: in.str("status"), Schedule: in.str("schedule"),
-		Offset: (page - 1) * adminPageSize, Limit: adminPageSize,
+		Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
 	})
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]any{"submissions": list, "total": total, "page": page, "page_size": adminPageSize})
+	return p.reply(c, "submissions", list, total)
 }
 
 func (a *App) adSubmission(c echo.Context) error {

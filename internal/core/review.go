@@ -150,6 +150,7 @@ type SubmissionFilter struct {
 	Search   string
 	Status   string
 	Schedule string
+	Sort     Sort
 	Offset   int
 	Limit    int
 }
@@ -178,7 +179,8 @@ func (c *Core) QuerySubmissions(u *models.User, f SubmissionFilter) ([]Submissio
 	}
 	f.Offset = max(f.Offset, 0)
 	out := []SubmissionRow{}
-	err := c.q.QueryAdminSubmissions.Select(&out, strings.TrimSpace(f.Search), f.Status, strings.TrimSpace(f.Schedule), f.Offset, f.Limit)
+	by, dir := f.Sort.args("candidate", "exam", "schedule", "status", "result", "marks", "started")
+	err := c.q.QueryAdminSubmissions.Select(&out, strings.TrimSpace(f.Search), f.Status, strings.TrimSpace(f.Schedule), f.Offset, f.Limit, by, dir)
 	if err != nil {
 		return nil, 0, err
 	}

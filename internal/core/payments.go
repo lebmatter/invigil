@@ -182,7 +182,7 @@ func (c *Core) VerifyPayment(u *models.User, orderID, paymentID, signature strin
 }
 
 // QueryPayments lists payments for staff, newest first.
-func (c *Core) QueryPayments(u *models.User, search, status string, offset, limit int) ([]Payment, int, error) {
+func (c *Core) QueryPayments(u *models.User, search, status string, sort Sort, offset, limit int) ([]Payment, int, error) {
 	if err := staffOnly(u); err != nil {
 		return nil, 0, err
 	}
@@ -193,7 +193,8 @@ func (c *Core) QueryPayments(u *models.User, search, status string, offset, limi
 		limit = 50
 	}
 	out := []Payment{}
-	if err := c.q.QueryPayments.Select(&out, strings.TrimSpace(search), status, max(offset, 0), limit); err != nil {
+	by, dir := sort.args("date", "candidate", "exam", "amount", "status", "order")
+	if err := c.q.QueryPayments.Select(&out, strings.TrimSpace(search), status, max(offset, 0), limit, by, dir); err != nil {
 		return nil, 0, err
 	}
 	total := 0

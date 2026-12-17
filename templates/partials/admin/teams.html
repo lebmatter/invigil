@@ -2,100 +2,78 @@
 <section class="view" x-show="tab === 'teams'" x-cloak>
   <div class="page-head">
     <div>
-      <h1>Teams</h1>
-      <p>A team keeps its exams and questions to itself. Its managers see only their teams, and what other teams share with them.</p>
+      <h1>Teams <span class="count" x-text="tables.teams.total" x-show="tables.teams.total > 0"></span></h1>
+      <p>A team keeps its exams and questions to itself. Its managers see only their teams, and what other teams share with them. Until there is a team, every manager sees every exam and question.</p>
     </div>
-    <button @click="newTeam()">+ New team</button>
+    <button @click="openTeam()">+ New team</button>
   </div>
+  {{ template "datatable" "teams" }}
+</section>
 
-  <div class="cols cols-2">
-    <article class="panel">
-      <div class="panel-head">
-        <h2>Teams <span class="count" x-text="teams.length" x-show="teams.length > 0"></span></h2>
-      </div>
-      <div class="panel-body">
-        <div class="empty" x-show="teams.length === 0"><strong>No teams yet</strong>Until there is one, every manager sees every exam and question.</div>
-        <template x-for="t in teams" :key="t.name">
-          <div class="item" :class="{ active: team && team.name === t.name }" @click="selectTeam(t)">
-            <div class="item-main">
-              <div class="item-title" x-text="t.name"></div>
-              <div class="item-meta">
-                <span x-text="t.manager_count + (t.manager_count === 1 ? ' manager' : ' managers')"></span>
-                <span x-text="t.exam_count + (t.exam_count === 1 ? ' exam' : ' exams')"></span>
-                <span x-text="t.category_count + (t.category_count === 1 ? ' question category' : ' question categories')"></span>
-              </div>
-              <div class="item-meta">
-                <span x-text="'Questions: ' + visibilityLabel(t.questions_visibility, t.questions_teams)"></span>
-                <span x-text="'Results: ' + visibilityLabel(t.results_visibility, t.results_teams)"></span>
-              </div>
-            </div>
-          </div>
-        </template>
-      </div>
-    </article>
-
+<!-- Create or edit a team, and its managers -->
+<dialog id="adminTeamModal" x-ref="adminTeamModal" class="mid">
+  <div class="dlg-head">
+    <h3 x-text="team && team.name ? team.name : 'New team'"></h3>
+    {{ template "dlg-close" }}
+  </div>
+  <template x-if="team">
     <div>
-      <div class="panel" x-show="!team"><div class="empty"><strong>Select a team</strong>Its visibility and managers show here.</div></div>
-      <template x-if="team">
-        <article class="panel">
-          <div class="panel-head"><h2 x-text="team.name ? team.name : 'New team'"></h2></div>
-          <div class="panel-pad">
-            <div data-field x-show="!team.name">
-              <label for="team-name" class="req">Name</label>
-              <input id="team-name" type="text" x-model="teamForm.team_name" maxlength="140">
-            </div>
-            <div data-field>
-              <label for="team-desc">Description</label>
-              <textarea id="team-desc" rows="2" x-model="teamForm.description"></textarea>
-            </div>
+      <div class="dlg-body">
+        <div data-field x-show="!team.name">
+          <label for="team-name" class="req">Name</label>
+          <input id="team-name" type="text" x-model="teamForm.team_name" maxlength="140">
+        </div>
+        <div data-field>
+          <label for="team-desc">Description</label>
+          <textarea id="team-desc" rows="2" x-model="teamForm.description"></textarea>
+        </div>
 
-            <h4 class="mt-6">Visibility</h4>
-            <p class="muted small-text">Who, besides this team's managers, can see its content. Other teams can read what is shared and use shared questions in their own exams; they cannot change it. Admins see everything.</p>
-            <template x-for="kind in teamKinds" :key="kind.key">
-              <div data-field>
-                <label :for="'team-vis-' + kind.key" x-text="kind.label"></label>
-                <select :id="'team-vis-' + kind.key" x-model="teamForm[kind.key + '_visibility']">
-                  <option value="team">This team only</option>
-                  <option value="all">All teams</option>
-                  <option value="selected">Selected teams</option>
-                </select>
-                <small data-hint x-text="kind.hint"></small>
-                <div class="checks col mt-2" x-show="teamForm[kind.key + '_visibility'] === 'selected'">
-                  <p class="muted small-text" x-show="otherTeams().length === 0">There are no other teams yet.</p>
-                  <template x-for="o in otherTeams()" :key="kind.key + '-' + o.name">
-                    <label><input type="checkbox" :value="o.name" x-model="teamForm[kind.key + '_teams']"> <span x-text="o.name"></span></label>
-                  </template>
-                </div>
-              </div>
-            </template>
-
-            <div class="actions">
-              <button @click="saveTeam()" :disabled="busy">Save</button>
-              <button class="outline push" data-variant="danger" x-show="team.name" @click="deleteTeam()" :disabled="busy">Delete</button>
-            </div>
-
-            <div x-show="team.name">
-              <h4 class="mt-6">Managers</h4>
-              <p class="muted small-text">Managers get the manager role. One person can manage several teams.</p>
-              <div class="line mb-2">
-                <input type="email" placeholder="user@example.com" aria-label="Manager email"
-                       x-model="teamManagerEmail" @keydown.enter="addTeamManager()">
-                <button class="small" @click="addTeamManager()" :disabled="busy || !teamManagerEmail.trim()">Add</button>
-              </div>
-              <p class="muted small-text" x-show="teamManagers.length === 0">No managers.</p>
-              <template x-for="m in teamManagers" :key="m.id">
-                <div class="item static flush">
-                  <div class="item-main">
-                    <div class="item-title" x-text="m.full_name || m.name"></div>
-                    <div class="item-sub" x-text="m.name"></div>
-                  </div>
-                  <button class="outline small" @click="removeTeamManager(m)" :disabled="busy">Remove</button>
-                </div>
+        <h4 class="mt-6">Visibility</h4>
+        <p class="muted small-text">Who, besides this team's managers, can see its content. Other teams can read what is shared and use shared questions in their own exams; they cannot change it. Admins see everything.</p>
+        <template x-for="kind in teamKinds" :key="kind.key">
+          <div data-field>
+            <label :for="'team-vis-' + kind.key" x-text="kind.label"></label>
+            <select :id="'team-vis-' + kind.key" x-model="teamForm[kind.key + '_visibility']">
+              <option value="team">This team only</option>
+              <option value="all">All teams</option>
+              <option value="selected">Selected teams</option>
+            </select>
+            <small data-hint x-text="kind.hint"></small>
+            <div class="checks col mt-2" x-show="teamForm[kind.key + '_visibility'] === 'selected'">
+              <p class="muted small-text" x-show="otherTeams().length === 0">There are no other teams yet.</p>
+              <template x-for="o in otherTeams()" :key="kind.key + '-' + o.name">
+                <label><input type="checkbox" :value="o.name" x-model="teamForm[kind.key + '_teams']"> <span x-text="o.name"></span></label>
               </template>
             </div>
           </div>
-        </article>
-      </template>
+        </template>
+
+
+        <div x-show="team.name">
+          <h4 class="mt-6">Managers</h4>
+          <p class="muted small-text">Managers get the manager role. One person can manage several teams.</p>
+          <div class="line mb-2">
+            <input type="email" placeholder="user@example.com" aria-label="Manager email"
+                   x-model="teamManagerEmail" @keydown.enter="addTeamManager()">
+            <button class="small" @click="addTeamManager()" :disabled="busy || !teamManagerEmail.trim()">Add</button>
+          </div>
+          <p class="muted small-text" x-show="teamManagers.length === 0">No managers.</p>
+          <template x-for="m in teamManagers" :key="m.id">
+            <div class="item static flush">
+              <div class="item-main">
+                <div class="item-title" x-text="m.full_name || m.name"></div>
+                <div class="item-sub" x-text="m.name"></div>
+              </div>
+              <button class="outline small" @click="removeTeamManager(m)" :disabled="busy">Remove</button>
+            </div>
+          </template>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button @click="saveTeam()" :disabled="busy">Save</button>
+        <button class="outline" data-variant="danger" x-show="team.name" @click="deleteTeam()" :disabled="busy">Delete</button>
+        <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+      </div>
     </div>
-  </div>
-</section>
+  </template>
+</dialog>

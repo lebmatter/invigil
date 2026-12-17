@@ -105,7 +105,7 @@ func TestPaidRegistration(t *testing.T) {
 		t.Fatalf("unknown status: %d", r.code)
 	}
 
-	wantPage(t, "payments tab", s.adm().get("/admin/payments"), "Payments", "loadPayments(1)")
+	wantPage(t, "payments tab", s.adm().get("/admin/payments"), "Payments", `data-table="payments"`, "adminInfoModal")
 	if r := s.cand.get("/admin/payments"); r.code == 200 {
 		t.Fatal("a candidate opened the payments tab")
 	}

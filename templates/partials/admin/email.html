@@ -6,36 +6,28 @@
       <p>The wording of the emails the site sends.</p>
     </div>
   </div>
-
-  <div class="cols cols-2">
-    <article class="panel">
-      <div class="panel-head"><h2>Emails</h2></div>
-      <div class="panel-body">
-        <template x-for="t in emailTemplates" :key="t.id">
-          <div class="item" :class="{ active: emailForm.id === t.id }" @click="selectEmail(t)">
-            <div class="item-main">
-              <div class="item-title" x-text="t.id"></div>
-              <div class="item-sub" x-text="t.subject"></div>
-            </div>
-          </div>
-        </template>
-      </div>
-    </article>
-
-    <article class="panel" x-show="emailForm.id">
-      <div class="panel-head"><h2 x-text="emailForm.id"></h2></div>
-      <div class="panel-pad">
-        <div data-field>
-          <label for="email-subject">Subject</label>
-          <input id="email-subject" type="text" x-model="emailForm.subject" maxlength="300">
-        </div>
-        <div data-field>
-          <label for="email-body">Body (HTML)</label>
-          <textarea id="email-body" class="code" rows="14" x-model="emailForm.body"></textarea>
-          <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
-        </div>
-        <button @click="saveEmail()" :disabled="busy">Save template</button>
-      </div>
-    </article>
-  </div>
+  {{ template "datatable" "email" }}
 </section>
+
+<!-- Edit an email -->
+<dialog id="adminEmailModal" x-ref="adminEmailModal" class="wide">
+  <div class="dlg-head">
+    <h3 x-text="emailForm.id"></h3>
+    {{ template "dlg-close" }}
+  </div>
+  <div class="dlg-body">
+    <div data-field>
+      <label for="email-subject">Subject</label>
+      <input id="email-subject" type="text" x-model="emailForm.subject" maxlength="300">
+    </div>
+    <div data-field>
+      <label for="email-body">Body (HTML)</label>
+      <textarea id="email-body" class="code" rows="14" x-model="emailForm.body"></textarea>
+      <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button @click="saveEmail()" :disabled="busy">Save template</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+  </div>
+</dialog>

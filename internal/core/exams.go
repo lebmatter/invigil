@@ -530,6 +530,67 @@ func (c *Core) QueryExams(sc Scope, search string, limit int) ([]models.Exam, er
 	return out, nil
 }
 
+// ExamRow is one line of the admin page's exam list.
+type ExamRow struct {
+	ID             string    `db:"id" json:"name"`
+	Title          string    `db:"title" json:"title"`
+	ExamMode       string    `db:"exam_mode" json:"exam_mode"`
+	QuestionType   string    `db:"question_type" json:"question_type"`
+	TotalQuestions int       `db:"total_questions" json:"total_questions"`
+	TotalMarks     int       `db:"total_marks" json:"total_marks"`
+	Duration       int       `db:"duration" json:"duration"`
+	PassPercentage float64   `db:"pass_percentage" json:"pass_percentage"`
+	IsPublic       bool      `db:"is_public" json:"is_public"`
+	TeamID         *string   `db:"team_id" json:"team"`
+	PartnerID      *string   `db:"partner_id" json:"partner"`
+	UpdatedAt      time.Time `db:"updated_at" json:"updated_at"`
+	ScheduleCount  int       `db:"schedule_count" json:"schedule_count"`
+	Total          int       `db:"total" json:"-"`
+}
+
+// ExamFilter narrows and orders the admin page's exam list. Team and
+// Partner take a name, or "-" for exams that have none. Visibility is
+// "public" or "private".
+type ExamFilter struct {
+	Search       string
+	QuestionType string
+	Team         string
+	Partner      string
+	Visibility   string
+	Sort         Sort
+	Offset       int
+	Limit        int
+}
+
+// ListExams is the admin page's exam list: every exam of the site, a page
+// at a time, most recently edited first. It is for admins only.
+func (c *Core) ListExams(sc Scope, f ExamFilter) ([]ExamRow, int, error) {
+	if !sc.All {
+		return nil, 0, Forbidden("")
+	}
+	if !oneOf(f.QuestionType, "", models.TypeChoices, models.TypeUserInput, models.TypeMixed) {
+		return nil, 0, Invalid("Unknown question type: %s", f.QuestionType)
+	}
+	if !oneOf(f.Visibility, "", "public", "private") {
+		return nil, 0, Invalid("Unknown visibility: %s", f.Visibility)
+	}
+	if f.Limit <= 0 || f.Limit > 200 {
+		f.Limit = 50
+	}
+	by, dir := f.Sort.args("title", "type", "team", "partner", "questions", "marks", "duration", "schedules", "public", "updated")
+	out := []ExamRow{}
+	err := c.q.QueryAdminExams.Select(&out, strings.TrimSpace(f.Search), f.QuestionType, strings.TrimSpace(f.Team),
+		strings.TrimSpace(f.Partner), f.Visibility, max(f.Offset, 0), f.Limit, by, dir)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := 0
+	if len(out) > 0 {
+		total = out[0].Total
+	}
+	return out, total, nil
+}
+
 // ExamQuestions lists the questions picked for an exam.
 func (c *Core) ExamQuestions(sc Scope, id string) ([]models.ExamQuestion, error) {
 	if _, err := c.GetExam(sc, id); err != nil {

@@ -2,47 +2,40 @@
 <section class="view" x-show="tab === 'payments'" x-cloak>
   <div class="page-head">
     <div>
-      <h1>Payments</h1>
+      <h1>Payments <span class="count" x-text="tables.payments.total" x-show="tables.payments.total > 0"></span></h1>
       <p>Refunds and settlements are handled in the payment gateway's own dashboard.</p>
     </div>
   </div>
-
-  <article class="panel">
-    <div class="panel-tools">
-      <input type="search" placeholder="Candidate, exam, order id or payment id" aria-label="Search payments"
-             x-model="paySearch" @input.debounce.300ms="loadPayments(1)">
-      <select aria-label="Payment status" x-model="payStatus" @change="loadPayments(1)">
-        <option value="">Any status</option>
-        <option value="Paid">Paid</option>
-        <option value="Created">Created (not completed)</option>
-        <option value="Failed">Failed</option>
-      </select>
-    </div>
-    <div class="table">
-      <table>
-        <thead><tr><th>Date</th><th>Candidate</th><th>Exam</th><th class="align-right">Amount</th><th>Status</th><th>Order</th><th>Payment</th><th></th></tr></thead>
-        <tbody>
-          <template x-if="payments.length === 0">
-            <tr><td colspan="8" class="empty-row">No payments.</td></tr>
-          </template>
-          <template x-for="p in payments" :key="p.name">
-            <tr>
-              <td x-text="frappe.datetime.str_to_user(p.created_at)"></td>
-              <td><span x-text="p.candidate_name"></span><span class="sub" x-text="p.candidate"></span></td>
-              <td x-text="p.exam_title"></td>
-              <td class="align-right num" x-text="p.currency + ' ' + Number(p.amount).toFixed(2)"></td>
-              <td><span class="badge" :data-variant="statusVariant(p.status)" x-text="p.status"></span></td>
-              <td class="mono" x-text="p.razorpay_order_id"></td>
-              <td class="mono" x-text="p.razorpay_payment_id || '—'"></td>
-              <td class="align-right">
-                <button class="outline small" x-show="p.exam_submission" @click="openPaymentSubmission(p)">Submission</button>
-              </td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
-    {{ template "pager" dict "page" "payPage" "size" "payPageSize" "total" "payTotal" "load" "loadPayments" }}
-  </article>
+  {{ template "datatable" "payments" }}
   <p class="muted small-text">An order left at “Created” was opened but never paid.</p>
 </section>
+
+<!-- A record that is only read: a payment, an issued certificate, a verification -->
+<dialog id="adminInfoModal" x-ref="adminInfoModal">
+  <div class="dlg-head">
+    <h3 x-text="info.title"></h3>
+    {{ template "dlg-close" }}
+  </div>
+  <div class="dlg-body">
+    <dl class="facts">
+      <template x-for="f in info.fields" :key="f.label">
+        <div>
+          <dt x-text="f.label"></dt>
+          <dd :class="{ mono: f.mono }">
+            <template x-if="f.badge"><span class="badge" :data-variant="statusVariant(f.value)" x-text="f.value"></span></template>
+            <template x-if="!f.badge"><span x-text="f.value"></span></template>
+          </dd>
+        </div>
+      </template>
+    </dl>
+  </div>
+  <div class="dlg-foot">
+    <template x-for="a in info.actions" :key="a.label">
+      <span>
+        <template x-if="a.href"><a class="button" :href="a.href" target="_blank" rel="noopener" x-text="a.label"></a></template>
+        <template x-if="!a.href"><button type="button" class="outline" @click="a.run()" :disabled="busy" x-text="a.label"></button></template>
+      </span>
+    </template>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+  </div>
+</dialog>

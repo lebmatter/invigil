@@ -149,8 +149,45 @@ func (c *Core) GetUserByOIDCSubject(sub string) (*models.User, error) {
 	return &u, nil
 }
 
+// Sort is how a paged list is ordered: by one of the columns its query
+// knows, ascending unless Desc. The zero value is the list's own order.
+type Sort struct {
+	By   string
+	Desc bool
+}
+
+// args are the query's two sort arguments. A column the list does not
+// sort by leaves the list in its own order.
+func (s Sort) args(known ...string) (string, string) {
+	if !oneOf(s.By, known...) {
+		return "", "asc"
+	}
+	if s.Desc {
+		return s.By, "desc"
+	}
+	return s.By, "asc"
+}
+
+// UserFilter narrows and orders the list of users. Status is "active" or
+// "disabled".
+type UserFilter struct {
+	Search string
+	Role   string
+	Status string
+	Sort   Sort
+}
+
 // QueryUsers searches users by email or name, optionally filtered by role.
 func (c *Core) QueryUsers(search, role string, offset, limit int) ([]models.User, int, error) {
+	return c.FilterUsers(UserFilter{Search: search, Role: role}, offset, limit)
+}
+
+// FilterUsers is QueryUsers with every filter of the admin page's list.
+func (c *Core) FilterUsers(f UserFilter, offset, limit int) ([]models.User, int, error) {
+	if !oneOf(f.Status, "", "active", "disabled") {
+		return nil, 0, Invalid("Unknown status: %s", f.Status)
+	}
+	by, dir := f.Sort.args("name", "email", "last_login", "enabled")
 	if limit <= 0 || limit > 500 {
 		limit = 50
 	}
@@ -158,7 +195,7 @@ func (c *Core) QueryUsers(search, role string, offset, limit int) ([]models.User
 		offset = 0
 	}
 	out := []models.User{}
-	if err := c.q.QueryUsers.Select(&out, strings.TrimSpace(search), role, offset, limit); err != nil {
+	if err := c.q.QueryUsers.Select(&out, strings.TrimSpace(f.Search), f.Role, offset, limit, by, dir, f.Status); err != nil {
 		return nil, 0, err
 	}
 	total := 0

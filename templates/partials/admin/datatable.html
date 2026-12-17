@@ -1,0 +1,69 @@
+{{/* datatable draws one list of the admin page: search and filters, a
+     table whose headers sort, and pages. It is given the name of the table
+     in the page script's "tables" (static/js/admin.js, dataTable). A row
+     opens its record in a dialog. */}}
+{{ define "datatable" }}
+<article class="panel datatable" data-table="{{ . }}" x-data="{ t: tables.{{ . }} }">
+  <div class="panel-tools">
+    <input type="search" :placeholder="t.hint" :aria-label="'Search ' + t.noun"
+           x-model="t.search" @input.debounce.300ms="t.load(1)">
+    <template x-for="f in t.filters" :key="f.key">
+      <select :aria-label="f.label" x-model="t.filter[f.key]" @change="t.load(1)">
+        <option value="" x-text="f.all"></option>
+        <template x-for="o in t.options(f)" :key="o.value">
+          <option :value="o.value" x-text="o.label" :selected="o.value === t.filter[f.key]"></option>
+        </template>
+      </select>
+    </template>
+    <button type="button" class="ghost small" x-show="t.narrowed()" @click="t.clear()">Clear</button>
+  </div>
+
+  <div class="table">
+    <table>
+      <thead>
+        <tr>
+          <template x-for="c in t.columns" :key="c.key">
+            <th :class="c.cls" :aria-sort="t.ariaSort(c)">
+              <template x-if="c.sort !== false">
+                <button type="button" class="th-sort" @click="t.sortBy(c)" :title="'Sort by ' + c.label.toLowerCase()">
+                  <span x-text="c.label"></span>
+                </button>
+              </template>
+              <template x-if="c.sort === false"><span x-text="c.label"></span></template>
+            </th>
+          </template>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-if="t.rows.length === 0">
+          <tr><td :colspan="t.columns.length" class="empty-row" x-text="t.loading ? 'Loading…' : t.empty"></td></tr>
+        </template>
+        <template x-for="r in t.rows" :key="t.id(r)">
+          <tr class="row-link" tabindex="0" @click="t.open(r)" @keydown.enter.self="t.open(r)">
+            <template x-for="c in t.columns" :key="c.key">
+              {{/* On one line: a cell holds its text and nothing else, not even spaces. */}}
+              <td :class="c.cls"><template x-if="c.type === 'badge'"><span class="badge" :data-variant="t.variant(c, r)" x-text="t.val(c, r)"></span></template><template x-if="c.type === 'badges'"><span class="badges"><template x-for="b in t.val(c, r)" :key="b"><span class="badge" data-variant="secondary" x-text="b"></span></template></span></template><template x-if="!c.type"><span x-text="t.val(c, r)"></span></template><template x-if="!!c.sub"><span class="sub" x-text="t.sub(c, r)"></span></template></td>
+            </template>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel-foot">
+    <span class="dt-summary" x-text="t.summary()"></span>
+    <label class="dt-size push">
+      Rows per page
+      <select aria-label="Rows per page" x-model.number="t.size" @change="t.load(1)">
+        <template x-for="n in t.sizes" :key="n"><option :value="n" x-text="n" :selected="n === t.size"></option></template>
+      </select>
+    </label>
+    <button type="button" class="outline small" :disabled="t.page <= 1" @click="t.load(t.page - 1)">Previous</button>
+    <span class="dt-page" x-text="'Page ' + t.page + ' of ' + t.pages()"></span>
+    <button type="button" class="outline small" :disabled="t.page >= t.pages()" @click="t.load(t.page + 1)">Next</button>
+  </div>
+</article>
+{{ end }}
+
+{{/* dlg-close is the × of a dialog's head. */}}
+{{ define "dlg-close" }}<button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>{{ end }}

@@ -39,7 +39,7 @@ export function pickCategory(title) {
 // openQuestions opens the Questions section, optionally on a category.
 export function openQuestions(category) {
   cy.visit("/studio/questions");
-  cy.contains("section.view:visible h1", "Questions");
+  cy.contains("section.view:visible .page-head h2", "Questions");
   if (category) pickCategory(category);
 }
 

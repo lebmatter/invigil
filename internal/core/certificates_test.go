@@ -61,7 +61,7 @@ func newCertified(t *testing.T) *certified {
 
 func (x *certified) certOf(t *testing.T, submission string) string {
 	t.Helper()
-	list, _, err := x.c.QueryCertificates(x.mgr, "", 0, 0)
+	list, _, err := x.c.QueryCertificates(x.mgr, "", core.Sort{}, 0, 0)
 	noErr(t, err)
 	for _, ct := range list {
 		if ct.SubmissionID == submission {
@@ -87,7 +87,7 @@ func TestIssueCertificates(t *testing.T) {
 		t.Fatalf("issued twice: %+v", res)
 	}
 
-	list, total, err := c.QueryCertificates(x.mgr, "", 0, 0)
+	list, total, err := c.QueryCertificates(x.mgr, "", core.Sort{}, 0, 0)
 	noErr(t, err)
 	if total != 1 || list[0].SubmissionID != x.passedID || !strings.HasPrefix(list[0].ID, "CERT-") || len(list[0].ID) != 17 ||
 		list[0].ExamTitle != "Certified" || list[0].EmailSentAt == nil || list[0].ExpiryDate == nil {
@@ -101,11 +101,11 @@ func TestIssueCertificates(t *testing.T) {
 		t.Fatal("a failed paper got a certificate")
 	}
 	for _, q := range []string{id, "certified", "pass"} {
-		if _, n, err := c.QueryCertificates(x.mgr, q, 0, 0); err != nil || n != 1 {
+		if _, n, err := c.QueryCertificates(x.mgr, q, core.Sort{}, 0, 0); err != nil || n != 1 {
 			t.Errorf("search %q: %d %v", q, n, err)
 		}
 	}
-	if _, n, _ := c.QueryCertificates(x.mgr, "nothing-like-this", 0, 0); n != 0 {
+	if _, n, _ := c.QueryCertificates(x.mgr, "nothing-like-this", core.Sort{}, 0, 0); n != 0 {
 		t.Errorf("search matched %d", n)
 	}
 
@@ -312,15 +312,15 @@ func TestVerifyCertificate(t *testing.T) {
 		t.Fatalf("expired: %+v", v)
 	}
 
-	logs, total, err := c.CertificateVerifications(x.mgr, 0, 0)
+	logs, total, err := c.CertificateVerifications(x.mgr, core.VerificationFilter{}, 0, 0)
 	noErr(t, err)
 	if total != 3 || logs[0].Result != core.VerifyExpired || logs[0].IPAddress != "10.0.0.2" ||
 		logs[0].VerifiedBy != "stranger@example.com" || logs[1].Result != core.VerifyNotFound || logs[2].Result != core.VerifyValid {
 		t.Fatalf("log: %d %+v", total, logs)
 	}
-	_, _, err = c.CertificateVerifications(x.stranger, 0, 0)
+	_, _, err = c.CertificateVerifications(x.stranger, core.VerificationFilter{}, 0, 0)
 	wantCode(t, err, 403)
-	_, _, err = c.QueryCertificates(x.stranger, "", 0, 0)
+	_, _, err = c.QueryCertificates(x.stranger, "", core.Sort{}, 0, 0)
 	wantCode(t, err, 403)
 
 	// Guessing ids in bulk is cut off.

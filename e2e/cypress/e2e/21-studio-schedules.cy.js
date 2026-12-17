@@ -388,7 +388,7 @@ describe("studio schedules, as an admin", () => {
 
     cy.shiftSchedule(name, -600);
     cy.reload();
-    cy.get("section.view:visible h1").should("be.visible");
+    cy.get("section.view:visible .page-head h2").should("be.visible");
     panel("Exams").find(".item").should("have.length.greaterThan", 0);
     cy.contains('section.view:visible > [role="alert"]', live.title).should("not.exist");
   });

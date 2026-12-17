@@ -38,6 +38,8 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/remove_team_manager", a.adRemoveTeamManager)
 	a.adminOpsRoutes(o, g, admin)
 
+	o.POST("/get_exams", a.adExams)
+	o.POST("/get_exam_options", a.adExamOptions)
 	o.POST("/get_users", a.adUsers)
 	o.POST("/create_user", a.adCreateUser)
 	o.POST("/update_user", a.adUpdateUser)
@@ -61,7 +63,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 // (templates/console.html). Schedules and submissions can be opened on one
 // item: /admin/schedules/<schedule>, /admin/submissions/<submission>.
 var adminSections = map[string]bool{
-	"schedules": true, "submissions": true, "certificates": true, "payments": true,
+	"exams": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
 	"partners": true, "teams": true, "users": true, "settings": true, "email": true,
 }
 
@@ -88,6 +90,107 @@ func (a *App) pageAdmin(c echo.Context) error {
 }
 
 const adminPageSize = 50
+
+// listPage is the part of a list call every table of the admin page sends
+// alike: which page, how many rows a page, and the order.
+type listPage struct {
+	Page, Size int
+	Sort       core.Sort
+}
+
+// offset is the number of rows before the page.
+func (p listPage) offset() int { return (p.Page - 1) * p.Size }
+
+// reply answers a list call: the rows under their name, with the total and
+// the page they are.
+func (p listPage) reply(c echo.Context, name string, rows any, total int) error {
+	return ok(c, map[string]any{name: rows, "total": total, "page": p.Page, "page_size": p.Size})
+}
+
+// readListPage reads "page", "page_size" (1 to 100; 50 when absent), "sort"
+// and "dir" ("desc" for descending). A sort column the list does not know
+// leaves it in its own order.
+func readListPage(in args) (listPage, error) {
+	page, err := in.int("page", 1)
+	if err != nil {
+		return listPage{}, err
+	}
+	size, err := in.int("page_size", adminPageSize)
+	if err != nil {
+		return listPage{}, err
+	}
+	if size < 1 || size > 100 {
+		size = adminPageSize
+	}
+	return listPage{
+		Page: max(page, 1), Size: size,
+		Sort: core.Sort{By: in.str("sort"), Desc: in.str("dir") == "desc"},
+	}, nil
+}
+
+// --- exams -------------------------------------------------------------------
+
+// adExams lists every exam of the site. One exam is read, saved and deleted
+// through the studio's calls.
+func (a *App) adExams(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	p, err := readListPage(in)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	list, total, err := a.core.ListExams(sc, core.ExamFilter{
+		Search: in.str("search"), QuestionType: in.str("question_type"), Team: in.str("team"),
+		Partner: in.str("partner"), Visibility: in.str("visibility"),
+		Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
+	})
+	if err != nil {
+		return err
+	}
+	return p.reply(c, "exams", list, total)
+}
+
+// adExamOptions is what the exam form chooses from: question categories,
+// teams, partners and certificate templates, by name.
+func (a *App) adExamOptions(c echo.Context) error {
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	cats, err := a.core.QueryCategories(sc, "", 0)
+	if err != nil {
+		return err
+	}
+	teams, err := a.core.QueryTeams()
+	if err != nil {
+		return err
+	}
+	partners, err := a.core.QueryPartners(false)
+	if err != nil {
+		return err
+	}
+	templates, err := a.core.CertificateTemplateIDs()
+	if err != nil {
+		return err
+	}
+	out := map[string][]string{"categories": {}, "teams": {}, "partners": {}, "certificate_templates": templates}
+	for _, v := range cats {
+		out["categories"] = append(out["categories"], v.ID)
+	}
+	for _, v := range teams {
+		out["teams"] = append(out["teams"], v.ID)
+	}
+	for _, v := range partners {
+		out["partners"] = append(out["partners"], v.ID)
+	}
+	return ok(c, out)
+}
 
 // --- demo exams --------------------------------------------------------------
 
@@ -161,20 +264,20 @@ func (a *App) adUsers(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	page, err := in.int("page", 1)
+	p, err := readListPage(in)
 	if err != nil {
 		return err
 	}
-	page = max(page, 1)
 	role := in.str("role")
 	if role != "" && !models.ValidRole(role) {
 		return core.Invalid("Unknown role: %s", role)
 	}
-	users, total, err := a.core.QueryUsers(in.str("search"), role, (page-1)*adminPageSize, adminPageSize)
+	f := core.UserFilter{Search: in.str("search"), Role: role, Status: in.str("status"), Sort: p.Sort}
+	users, total, err := a.core.FilterUsers(f, p.offset(), p.Size)
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]any{"users": users, "total": total, "page": page, "page_size": adminPageSize})
+	return p.reply(c, "users", users, total)
 }
 
 // targetUser loads the user a call names in its "user" argument (an id).

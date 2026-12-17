@@ -445,7 +445,7 @@ describe("studio batches, as an admin", () => {
     cy.get("section.view:visible").contains("button", /delete/i).should("not.exist");
     cy.api("studio.delete_batch", { batch_name: batch }).should("deep.eq", { ok: true });
     cy.reload();
-    cy.get("section.view:visible h1").should("be.visible");
+    cy.get("section.view:visible .page-head h2").should("be.visible");
     panel("Batches").find(".item").should("have.length.greaterThan", 0);
     panel("Batches").contains(".item-title", exactly(batch)).should("not.exist");
     cy.sql("SELECT id FROM batches WHERE id = $1", [batch]).should("have.length", 0);

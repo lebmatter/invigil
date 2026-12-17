@@ -2,7 +2,7 @@
 <section class="view" x-show="tab === 'users'" x-cloak>
   <div class="page-head">
     <div>
-      <h1>Users <span class="count" x-text="userTotal" x-show="userTotal > 0"></span></h1>
+      <h1>Users <span class="count" x-text="tables.users.total" x-show="tables.users.total > 0"></span></h1>
       <p>Accounts, their roles and sign-in status.</p>
     </div>
     <div class="actions">
@@ -11,42 +11,7 @@
     </div>
   </div>
 
-  <article class="panel">
-    <div class="panel-tools">
-      <input type="search" placeholder="Search by name or email" aria-label="Search users"
-             x-model="userSearch" @input.debounce.300ms="loadUsers(1)">
-      <select aria-label="Filter by role" x-model="userRole" @change="loadUsers(1)">
-        <option value="">All roles</option>
-        <template x-for="r in roles" :key="r"><option :value="r" x-text="r"></option></template>
-      </select>
-    </div>
-
-    <div class="table">
-      <table>
-        <thead>
-          <tr><th>Name</th><th>Email</th><th>Roles</th><th>Last login</th><th>Status</th><th></th></tr>
-        </thead>
-        <tbody>
-          <template x-if="users.length === 0">
-            <tr><td colspan="6" class="empty-row">No users found.</td></tr>
-          </template>
-          <template x-for="u in users" :key="u.id">
-            <tr>
-              <td x-text="u.full_name"></td>
-              <td x-text="u.email"></td>
-              <td>
-                <template x-for="r in u.roles" :key="r"><span class="badge" data-variant="secondary" x-text="r"></span></template>
-              </td>
-              <td x-text="u.last_login ? frappe.datetime.str_to_user(u.last_login) : 'Never'"></td>
-              <td><span class="badge" :data-variant="u.enabled ? 'success' : 'danger'" x-text="u.enabled ? 'Active' : 'Disabled'"></span></td>
-              <td class="align-right"><button class="outline small" @click="openUserModal(u)">Edit</button></td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
-    {{ template "pager" dict "page" "userPage" "size" "userPageSize" "total" "userTotal" "load" "loadUsers" }}
-  </article>
+  {{ template "datatable" "users" }}
 </section>
 
 <!-- Create / edit user -->

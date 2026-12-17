@@ -1,5 +1,7 @@
-// Admin page, for admins only. Everything shown comes through x-text, so
-// nothing a user typed is ever inserted as HTML.
+// Admin page, for admins only. Each section is one list (see dataTable) whose
+// rows open in a dialog. What is shown comes through x-text, so nothing a
+// user typed is inserted as HTML; the one exception is an exam's description
+// and instructions, which the server sanitises when they are saved.
 function adminApp() {
   var data = window.adminData || {};
 
@@ -54,6 +56,285 @@ function adminApp() {
     return out;
   }
 
+
+  // The component, once Alpine has made it: what the tables below call back.
+  var app = null;
+
+  function when(v) {
+    return v ? frappe.datetime.str_to_user(v) : "";
+  }
+
+  function day(v) {
+    return v ? String(v).slice(0, 10) : "";
+  }
+
+  function plural(n, one, many) {
+    return n + " " + (n === 1 ? one : many);
+  }
+
+  // dataTable is one list of the page, and every list is one: a search box,
+  // filters on the columns that have few values, sorting on a column, and
+  // pages. A row opens its record in a dialog.
+  //
+  // A table with `fetch` asks the server for each page; one with `list`
+  // loads all of its rows once and searches, sorts and pages them here.
+  //
+  // A column is { key, label, value(row) } with, as needed: sub(row) for a
+  // second line, type ("badge", "badges"), variant(row) for a badge's
+  // colour, cls for the cell, sort (false for a column that cannot be
+  // sorted) and order(row) for what a `list` table sorts it by.
+  function dataTable(def) {
+    var filter = {};
+    (def.filters || []).forEach(function (f) {
+      filter[f.key] = "";
+    });
+    return {
+      noun: def.noun,
+      hint: def.hint || "Search",
+      empty: def.empty,
+      columns: def.columns,
+      filters: def.filters || [],
+      search: "",
+      filter: filter,
+      sort: "",
+      dir: "asc",
+      page: 1,
+      size: 20,
+      sizes: [20, 50, 100],
+      total: 0,
+      rows: [],
+      // Every row of a `list` table, as loaded.
+      all: [],
+      fetched: false,
+      loading: false,
+      seq: 0,
+
+      id: function (r) {
+        return r && r[def.id || "name"];
+      },
+
+      open: function (r) {
+        def.open(r);
+      },
+
+      // What a cell shows. Alpine can ask once more for a row it is taking
+      // away, so a missing row is an empty cell.
+      val: function (c, r) {
+        return r ? c.value(r) : c.type === "badges" ? [] : "";
+      },
+
+      sub: function (c, r) {
+        return r ? c.sub(r) : "";
+      },
+
+      variant: function (c, r) {
+        if (!r) return "secondary";
+        return c.variant ? c.variant(r) : statusVariant(c.value(r));
+      },
+
+      options: function (f) {
+        var list = typeof f.options === "function" ? f.options() : f.options;
+        return (list || []).map(function (o) {
+          return typeof o === "string" ? { value: o, label: o } : o;
+        });
+      },
+
+      narrowed: function () {
+        var t = this;
+        return t.search !== "" || Object.keys(t.filter).some(function (k) {
+          return t.filter[k] !== "";
+        });
+      },
+
+      clear: function () {
+        var t = this;
+        t.search = "";
+        Object.keys(t.filter).forEach(function (k) {
+          t.filter[k] = "";
+        });
+        t.load(1);
+      },
+
+      // A column header sorts ascending, then descending, then not at all.
+      sortBy: function (c) {
+        if (this.sort !== c.key) {
+          this.sort = c.key;
+          this.dir = "asc";
+        } else if (this.dir === "asc") {
+          this.dir = "desc";
+        } else {
+          this.sort = "";
+        }
+        this.load(1);
+      },
+
+      ariaSort: function (c) {
+        if (this.sort !== c.key) return null;
+        return this.dir === "asc" ? "ascending" : "descending";
+      },
+
+      pages: function () {
+        return Math.max(1, Math.ceil(this.total / this.size));
+      },
+
+      summary: function () {
+        if (!this.total) return this.loading ? "Loading…" : "Nothing to show";
+        var from = (this.page - 1) * this.size + 1;
+        return from + "–" + Math.min(this.total, from + this.size - 1) + " of " + this.total;
+      },
+
+      load: function (page) {
+        var t = this;
+        var seq = ++t.seq;
+        page = page || 1;
+        if (def.list) {
+          if (t.fetched) {
+            t.page = page;
+            t.view();
+            return Promise.resolve();
+          }
+          t.loading = true;
+          return app.run(def.list()).then(function (rows) {
+            if (seq !== t.seq) return;
+            t.all = rows || [];
+            t.fetched = true;
+            t.page = page;
+            t.view();
+          }).finally(function () {
+            if (seq === t.seq) t.loading = false;
+          });
+        }
+        var args = { search: t.search, page: page, page_size: t.size, sort: t.sort, dir: t.dir };
+        Object.keys(t.filter).forEach(function (k) {
+          args[k] = t.filter[k];
+        });
+        t.loading = true;
+        return app.run(def.fetch(args)).then(function (r) {
+          // An answer overtaken by a later question is dropped.
+          if (seq !== t.seq) return;
+          t.rows = r[def.rows] || [];
+          t.total = r.total;
+          t.page = r.page;
+          // The last page emptied, e.g. after a delete: show the one before.
+          if (!t.rows.length && t.total && t.page > 1) return t.load(t.pages());
+        }).finally(function () {
+          if (seq === t.seq) t.loading = false;
+        });
+      },
+
+      // reload asks the server again and stays on the page.
+      reload: function () {
+        this.fetched = false;
+        return this.load(this.page);
+      },
+
+      // view works out the page of a `list` table from all of its rows.
+      view: function () {
+        var t = this;
+        var q = t.search.trim().toLowerCase();
+        var rows = t.all.filter(function (r) {
+          if (q && def.text(r).toLowerCase().indexOf(q) === -1) return false;
+          return t.filters.every(function (f) {
+            var want = t.filter[f.key];
+            return !want || (f.test ? f.test(r, want) : String(r[f.key]) === want);
+          });
+        });
+        var col = t.columns.find(function (c) {
+          return c.key === t.sort;
+        });
+        if (col) {
+          var val = col.order || col.value;
+          var sign = t.dir === "desc" ? -1 : 1;
+          rows = rows.slice().sort(function (a, b) {
+            var x = val(a), y = val(b);
+            if (typeof x === "string" || typeof y === "string") {
+              return sign * String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" });
+            }
+            return sign * ((x > y) - (x < y));
+          });
+        }
+        t.total = rows.length;
+        t.page = Math.min(Math.max(t.page, 1), t.pages());
+        t.rows = rows.slice((t.page - 1) * t.size, t.page * t.size);
+      },
+    };
+  }
+
+  function newExamForm() {
+    return {
+      name: "",
+      title: "",
+      exam_mode: "Exam",
+      duration: 60,
+      pass_percentage: 50,
+      question_type: "Choices",
+      description: "",
+      instructions: "",
+      randomize_questions: false,
+      select_questions: [],
+      enable_certification: false,
+      expiry: 1,
+      certificate_template: "",
+      partner: "",
+      team: "",
+      partner_manages_questions: false,
+      is_public: false,
+      enable_payment: false,
+      price: 0,
+      enable_video_proctoring: false,
+      enable_screen_recording: false,
+      enable_chat: false,
+      enable_calculator: true,
+      max_warning_count: 3,
+      image: "",
+      show_result: "After Schedule Completion",
+      show_result_after_date: "",
+      evaluation_ends_in_days: 3,
+      disable_copy_paste: true,
+      leaderboard: "No Leaderboard",
+      leaderboard_rows: 10,
+    };
+  }
+
+  function examFormFrom(e) {
+    var f = newExamForm();
+    Object.keys(f).forEach(function (k) {
+      if (e[k] !== undefined && e[k] !== null) f[k] = e[k];
+    });
+    f.select_questions = (e.select_questions || []).map(function (q) {
+      return { question_category: q.question_category, no_of_questions: q.no_of_questions, mark_per_question: q.mark_per_question };
+    });
+    f.show_result_after_date = String(e.show_result_after_date || "").substring(0, 16).replace(" ", "T");
+    return f;
+  }
+
+  function newTeamForm() {
+    return { team_name: "", description: "", questions_visibility: "team", questions_teams: [], results_visibility: "team", results_teams: [] };
+  }
+
+  function visibilityLabel(visibility, teams) {
+    if (visibility === "all") return "All teams";
+    if (visibility === "selected") return (teams || []).join(", ") || "Selected teams";
+    return "This team only";
+  }
+
+  // upload sends the file an <input type=file> holds and answers with its
+  // address on this site.
+  function upload(event) {
+    var file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return null;
+    var form = new FormData();
+    form.append("file", file);
+    return fetch("/api/upload", { method: "POST", body: form, headers: { "X-CSRF-Token": frappe.csrf_token } })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          if (r.ok && d.message && d.message.file_url) return d.message.file_url;
+          throw new Error(typeof d.message === "string" ? d.message : "Upload failed");
+        });
+      });
+  }
+
   return {
     tab: data.tab || "schedules",
     roles: data.roles || [],
@@ -61,31 +342,266 @@ function adminApp() {
     busy: false,
     loaded: {},
 
+    // Every list of the page (see dataTable).
+    tables: {
+      exams: dataTable({
+        noun: "exams", hint: "Search by title", empty: "No exams found.", rows: "exams",
+        fetch: function (args) { return call("get_exams", args); },
+        open: function (r) { app.openExam(r); },
+        columns: [
+          { key: "title", label: "Exam", value: function (r) { return r.title; }, sub: function (r) { return r.name; } },
+          { key: "type", label: "Questions type", value: function (r) { return r.question_type; } },
+          { key: "questions", label: "Questions", cls: "num", value: function (r) { return r.total_questions; } },
+          { key: "marks", label: "Marks", cls: "num", value: function (r) { return r.total_marks; } },
+          { key: "duration", label: "Duration", cls: "num", value: function (r) { return r.duration + " min"; } },
+          { key: "schedules", label: "Schedules", cls: "num", value: function (r) { return r.schedule_count; } },
+          { key: "team", label: "Team", value: function (r) { return r.team || "—"; } },
+          { key: "partner", label: "Partner", value: function (r) { return r.partner || "—"; } },
+          { key: "public", label: "Listing", type: "badge", value: function (r) { return r.is_public ? "Public" : "Private"; },
+            variant: function (r) { return r.is_public ? "success" : "secondary"; } },
+          { key: "updated", label: "Updated", value: function (r) { return when(r.updated_at); } },
+        ],
+        filters: [
+          { key: "question_type", label: "Filter by question type", all: "All question types", options: ["Choices", "User Input", "Mixed"] },
+          { key: "team", label: "Filter by team", all: "All teams",
+            options: function () { return [{ value: "-", label: "No team" }].concat(app.examOptions.teams); } },
+          { key: "partner", label: "Filter by partner", all: "All partners",
+            options: function () { return [{ value: "-", label: "No partner" }].concat(app.examOptions.partners); } },
+          { key: "visibility", label: "Filter by listing", all: "Public and private",
+            options: [{ value: "public", label: "Public" }, { value: "private", label: "Private" }] },
+        ],
+      }),
+
+      schedules: dataTable({
+        noun: "schedules", hint: "Search by schedule or exam", empty: "No schedules found.",
+        list: function () {
+          return call("get_schedules").then(function (list) {
+            // Running exams first, then what is coming, then the past.
+            var order = { Ongoing: 0, Upcoming: 1, Completed: 2 };
+            return list.sort(function (a, b) {
+              return order[a.status] - order[b.status] || (a.start_date_time < b.start_date_time ? 1 : -1);
+            });
+          });
+        },
+        text: function (r) { return r.name + " " + r.exam_title; },
+        open: function (r) { app.openBoard(r.name); },
+        columns: [
+          { key: "name", label: "Schedule", value: function (r) { return r.name; } },
+          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
+          { key: "start", label: "Starts", value: function (r) { return when(r.start_date_time); }, order: function (r) { return r.start_date_time; } },
+          { key: "end", label: "Ends", value: function (r) { return when(r.end_date_time); }, order: function (r) { return r.end_date_time; } },
+          { key: "type", label: "Type", value: function (r) { return r.schedule_type; } },
+          { key: "status", label: "Status", type: "badge", value: function (r) { return r.status; } },
+          { key: "candidates", label: "Candidates", cls: "num", value: function (r) { return r.candidate_count; } },
+        ],
+        filters: [
+          { key: "status", label: "Filter by status", all: "All statuses", options: ["Ongoing", "Upcoming", "Completed"] },
+          { key: "exam_title", label: "Filter by exam", all: "All exams",
+            options: function () {
+              var seen = {};
+              app.tables.schedules.all.forEach(function (s) { seen[s.exam_title] = true; });
+              return Object.keys(seen).sort();
+            } },
+        ],
+      }),
+
+      submissions: dataTable({
+        noun: "submissions", hint: "Candidate name, email or submission id", empty: "No submissions found.", rows: "submissions",
+        fetch: function (args) { return call("get_submissions", args); },
+        open: function (r) { app.openSubmission(r.name); },
+        columns: [
+          { key: "candidate", label: "Candidate", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
+          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
+          { key: "schedule", label: "Schedule", value: function (r) { return r.exam_schedule; } },
+          { key: "status", label: "Status", type: "badge", value: function (r) { return r.status; } },
+          { key: "marks", label: "Marks", cls: "num", value: function (r) { return r.total_marks + " / " + r.exam_total_marks; } },
+          { key: "result", label: "Result", value: function (r) { return r.result_status; } },
+          { key: "started", label: "Started", value: function (r) { return when(r.exam_started_time); } },
+        ],
+        filters: [
+          { key: "status", label: "Filter by status", all: "All statuses",
+            options: ["Registered", "Started", "Submitted", "Terminated", "Not Attempted", "Registration Cancelled"] },
+          { key: "schedule", label: "Filter by schedule", all: "All schedules",
+            options: function () { return app.tables.schedules.all.map(function (s) { return s.name; }); } },
+        ],
+      }),
+
+      certificates: dataTable({
+        noun: "certificates", hint: "Certificate id, candidate or exam", empty: "No certificates yet.", rows: "certificates",
+        fetch: function (args) { return call("get_certificates", args); },
+        open: function (r) { app.openCertificate(r); },
+        columns: [
+          { key: "name", label: "Certificate", cls: "mono", value: function (r) { return r.name; } },
+          { key: "candidate", label: "Candidate", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
+          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
+          { key: "issued", label: "Issued", cls: "num", value: function (r) { return day(r.issue_date); } },
+          { key: "expires", label: "Expires", cls: "num", value: function (r) { return day(r.expiry_date) || "Never"; } },
+          { key: "emailed", label: "Emailed", value: function (r) { return when(r.email_sent_at) || "No"; } },
+        ],
+      }),
+
+      certTemplates: dataTable({
+        noun: "certificate templates", hint: "Search by name", empty: "No templates yet.",
+        list: function () { return call("get_certificate_templates"); },
+        text: function (r) { return r.name; },
+        open: function (r) { app.openCertTemplate(r); },
+        columns: [
+          { key: "name", label: "Template", value: function (r) { return r.name; } },
+          { key: "exams", label: "Used by", cls: "num", value: function (r) { return plural(r.exam_count, "exam", "exams"); }, order: function (r) { return r.exam_count; } },
+          { key: "updated", label: "Updated", value: function (r) { return when(r.updated_at); }, order: function (r) { return r.updated_at; } },
+        ],
+        filters: [
+          { key: "used", label: "Filter by use", all: "Used or not",
+            options: [{ value: "yes", label: "Used by an exam" }, { value: "no", label: "Not used" }],
+            test: function (r, want) { return (r.exam_count > 0) === (want === "yes"); } },
+        ],
+      }),
+
+      verifications: dataTable({
+        noun: "verifications", hint: "Certificate id, candidate, exam or who checked", id: "id",
+        empty: "Nobody has verified a certificate yet.", rows: "verifications",
+        fetch: function (args) { return call("get_certificate_verifications", args); },
+        open: function (r) { app.openVerification(r); },
+        columns: [
+          { key: "when", label: "When", value: function (r) { return when(r.created_at); } },
+          { key: "certificate", label: "Certificate", cls: "mono", value: function (r) { return r.certificate_id; } },
+          { key: "result", label: "Result", type: "badge", value: function (r) { return r.result; } },
+          { key: "candidate", label: "Candidate", value: function (r) { return r.candidate_name; } },
+          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
+          { key: "verified_by", label: "Checked by", value: function (r) { return r.verified_by; } },
+          { key: "ip", label: "IP address", cls: "mono", sort: false, value: function (r) { return r.ip_address; } },
+        ],
+        filters: [
+          { key: "result", label: "Filter by result", all: "All results", options: ["Valid", "Expired", "Not Found"] },
+        ],
+      }),
+
+      payments: dataTable({
+        noun: "payments", hint: "Candidate, exam, order id or payment id", empty: "No payments.", rows: "payments",
+        fetch: function (args) { return call("get_payments", args); },
+        open: function (r) { app.openPayment(r); },
+        columns: [
+          { key: "date", label: "Date", value: function (r) { return when(r.created_at); } },
+          { key: "candidate", label: "Candidate", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
+          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
+          { key: "amount", label: "Amount", cls: "align-right num", value: function (r) { return r.currency + " " + Number(r.amount).toFixed(2); } },
+          { key: "status", label: "Status", type: "badge", value: function (r) { return r.status; } },
+          { key: "order", label: "Order", cls: "mono", value: function (r) { return r.razorpay_order_id; } },
+          { key: "payment", label: "Payment", cls: "mono", sort: false, value: function (r) { return r.razorpay_payment_id || "—"; } },
+        ],
+        filters: [
+          { key: "status", label: "Payment status", all: "Any status",
+            options: [{ value: "Paid", label: "Paid" }, { value: "Created", label: "Created (not completed)" }, { value: "Failed", label: "Failed" }] },
+        ],
+      }),
+
+      partners: dataTable({
+        noun: "partners", hint: "Search by name or description", empty: "No partners found.",
+        list: function () { return call("get_partners"); },
+        text: function (r) { return r.name + " " + (r.description || ""); },
+        open: function (r) { app.openPartner(r); },
+        columns: [
+          { key: "name", label: "Partner", value: function (r) { return r.name; } },
+          { key: "description", label: "Description", value: function (r) { return r.description || ""; } },
+          { key: "members", label: "Members", cls: "num", value: function (r) { return r.user_count; } },
+          { key: "status", label: "Status", type: "badge", value: function (r) { return r.is_active ? "Active" : "Inactive"; },
+            variant: function (r) { return r.is_active ? "success" : "secondary"; } },
+          { key: "updated", label: "Updated", value: function (r) { return when(r.updated_at); }, order: function (r) { return r.updated_at; } },
+        ],
+        filters: [
+          { key: "status", label: "Filter by status", all: "All statuses", options: ["Active", "Inactive"],
+            test: function (r, want) { return !!r.is_active === (want === "Active"); } },
+        ],
+      }),
+
+      teams: dataTable({
+        noun: "teams", hint: "Search by name or description", empty: "No teams found.",
+        list: function () { return call("get_teams"); },
+        text: function (r) { return r.name + " " + (r.description || ""); },
+        open: function (r) { app.openTeam(r); },
+        columns: [
+          { key: "name", label: "Team", value: function (r) { return r.name; }, sub: function (r) { return r.description || ""; } },
+          { key: "managers", label: "Managers", cls: "num", value: function (r) { return r.manager_count; } },
+          { key: "exams", label: "Exams", cls: "num", value: function (r) { return r.exam_count; } },
+          { key: "categories", label: "Question categories", cls: "num", value: function (r) { return r.category_count; } },
+          { key: "questions", label: "Questions shared with", value: function (r) { return visibilityLabel(r.questions_visibility, r.questions_teams); } },
+          { key: "results", label: "Results shared with", value: function (r) { return visibilityLabel(r.results_visibility, r.results_teams); } },
+        ],
+        filters: [
+          { key: "questions_visibility", label: "Filter by question sharing", all: "Questions: any sharing",
+            options: [{ value: "team", label: "Questions: this team only" }, { value: "all", label: "Questions: all teams" }, { value: "selected", label: "Questions: selected teams" }] },
+          { key: "results_visibility", label: "Filter by result sharing", all: "Results: any sharing",
+            options: [{ value: "team", label: "Results: this team only" }, { value: "all", label: "Results: all teams" }, { value: "selected", label: "Results: selected teams" }] },
+        ],
+      }),
+
+      users: dataTable({
+        noun: "users", hint: "Search by name or email", empty: "No users found.", rows: "users", id: "id",
+        fetch: function (args) { return call("get_users", args); },
+        open: function (r) { app.openUserModal(r); },
+        columns: [
+          { key: "name", label: "Name", value: function (r) { return r.full_name; } },
+          { key: "email", label: "Email", value: function (r) { return r.email; } },
+          { key: "roles", label: "Roles", type: "badges", sort: false, value: function (r) { return r.roles || []; } },
+          { key: "last_login", label: "Last login", value: function (r) { return when(r.last_login) || "Never"; } },
+          { key: "enabled", label: "Status", type: "badge", value: function (r) { return r.enabled ? "Active" : "Disabled"; },
+            variant: function (r) { return r.enabled ? "success" : "danger"; } },
+        ],
+        filters: [
+          { key: "role", label: "Filter by role", all: "All roles", options: data.roles || [] },
+          { key: "status", label: "Filter by status", all: "Active and disabled",
+            options: [{ value: "active", label: "Active" }, { value: "disabled", label: "Disabled" }] },
+        ],
+      }),
+
+      email: dataTable({
+        noun: "email templates", hint: "Search by email or subject", empty: "No email templates found.", id: "id",
+        list: function () { return call("get_email_templates"); },
+        text: function (r) { return r.id + " " + r.subject; },
+        open: function (r) { app.openEmail(r); },
+        columns: [
+          { key: "id", label: "Email", value: function (r) { return r.id; } },
+          { key: "subject", label: "Subject", value: function (r) { return r.subject; } },
+        ],
+      }),
+    },
+
+    // A record that is only read (a payment, a certificate, a verification),
+    // in the same dialog as the ones that are edited.
+    info: { title: "", fields: [], actions: [] },
+
+    // exams
+    examForm: newExamForm(),
+    examTab: "details",
+    examTabs: [
+      { key: "details", label: "Details" },
+      { key: "questions", label: "Questions" },
+      { key: "proctoring", label: "Proctoring" },
+      { key: "results", label: "Results" },
+      { key: "certificate", label: "Certificate" },
+      { key: "payment", label: "Payment" },
+      { key: "partner", label: "Partner" },
+    ],
+    // What the exam form chooses from, by name.
+    examOptions: { categories: [], teams: [], partners: [], certificate_templates: [] },
+
     // partners
-    partners: [],
     partner: null,
     partnerForm: { partner_name: "", description: "", logo: "", is_active: true },
+    members: [],
+    memberEmail: "",
 
     // exam teams
-    teams: [],
     team: null,
-    teamForm: { team_name: "", description: "", questions_visibility: "team", questions_teams: [], results_visibility: "team", results_teams: [] },
+    teamForm: newTeamForm(),
     teamManagers: [],
     teamManagerEmail: "",
     teamKinds: [
       { key: "questions", label: "Questions", hint: "The team's question categories and their questions." },
       { key: "results", label: "Results", hint: "Candidates, scores, result exports and analytics of the team's exams." },
     ],
-    members: [],
-    memberEmail: "",
 
     // users
-    users: [],
-    userTotal: 0,
-    userPage: 1,
-    userPageSize: 50,
-    userSearch: "",
-    userRole: "",
     userForm: { id: 0, email: "", first_name: "", last_name: "", roles: [], enabled: true, send_invite: true },
     importInvite: true,
     importResult: null,
@@ -152,51 +668,22 @@ function adminApp() {
       { key: "microsoft", label: "Microsoft Graph", covers: "Outlook and Microsoft 365" },
     ],
 
-    // email templates
-    emailTemplates: [],
-    emailForm: { id: "", subject: "", body: "" },
 
-    // payments
-    payments: [],
-    payTotal: 0,
-    payPage: 1,
-    payPageSize: 50,
-    paySearch: "",
-    payStatus: "",
+    // email templates
+    emailForm: { id: "", subject: "", body: "" },
 
     // certificates
     certView: "issued",
-    certificates: [],
-    certTotal: 0,
-    certPage: 1,
-    certPageSize: 50,
-    certSearch: "",
-    certTemplates: [],
     certForm: { name: "", html_template: "", isNew: false },
     certPreview: "",
-    verifications: [],
-    verTotal: 0,
-    verPage: 1,
-    verPageSize: 50,
 
     // schedules
-    schedules: [],
-    schedulesLoaded: false,
-    scheduleStatus: "",
     board: null,
     terminating: false,
     terminateConfirm: "",
     bulkEmails: "",
 
     // submissions
-    submissions: [],
-    subTotal: 0,
-    subPage: 1,
-    subPageSize: 50,
-    subSearch: "",
-    subStatus: "",
-    subSchedule: "",
-    subStatuses: ["Registered", "Started", "Submitted", "Terminated", "Not Attempted", "Registration Cancelled"],
     detail: null,
     detailMessages: [],
     detailVideos: [],
@@ -210,13 +697,6 @@ function adminApp() {
     reassignProctor: "",
     reassignEvaluator: "",
 
-    get filteredSchedules() {
-      var want = this.scheduleStatus;
-      return this.schedules.filter(function (s) {
-        return !want || s.status === want;
-      });
-    },
-
     get detailOpen() {
       var st = this.detail && this.detail.submission.status;
       return st === "Registered" || st === "Started";
@@ -224,14 +704,16 @@ function adminApp() {
 
     init: function () {
       var self = this;
+      app = self;
       self.show(self.tab, true);
       // /admin/schedules/<name> and /admin/submissions/<id> open on that item.
       if (data.item && self.tab === "schedules") self.openBoard(data.item);
       if (data.item && self.tab === "submissions") self.openSubmission(data.item);
-      // A running schedule's board keeps itself current while it is on screen.
+      // A running schedule's board keeps itself current while it is on
+      // screen and nothing is open over it.
       setInterval(function () {
-        if (self.tab !== "schedules" || !self.board || self.board.schedule.status !== "Ongoing") return;
-        if (document.hidden || self.busy || self.terminating || document.querySelector("dialog[open]")) return;
+        if (!self.board || self.board.schedule.status !== "Ongoing" || !self.$refs.adminScheduleModal.open) return;
+        if (document.hidden || self.busy || self.terminating || document.querySelectorAll("dialog[open]").length > 1) return;
         self.refreshBoard();
       }, 30000);
     },
@@ -256,43 +738,139 @@ function adminApp() {
       if (!initial) history.replaceState(null, "", "/admin/" + tab);
       if (this.loaded[tab]) return;
       this.loaded[tab] = true;
-      if (tab === "schedules") this.loadSchedules();
+      var t = this.tables;
+      if (tab === "exams") {
+        this.loadExamOptions();
+        t.exams.load(1);
+      }
+      if (tab === "schedules") t.schedules.load(1);
       if (tab === "submissions") {
-        this.loadSchedules();
-        this.loadSubmissions(1);
+        // The schedules are what the list can be narrowed to.
+        t.schedules.load(1);
+        t.submissions.load(1);
       }
-      if (tab === "certificates") {
-        this.loadCertificates(1);
-        this.loadCertTemplates();
-      }
-      if (tab === "payments") this.loadPayments(1);
-      if (tab === "partners") this.loadPartners();
-      if (tab === "teams") this.loadTeams();
-      if (tab === "users") this.loadUsers(1);
+      if (tab === "certificates") t.certificates.load(1);
+      if (tab === "payments") t.payments.load(1);
+      if (tab === "partners") t.partners.load(1);
+      if (tab === "teams") t.teams.load(1);
+      if (tab === "users") t.users.load(1);
       if (tab === "settings") this.loadSettings();
-      if (tab === "email") this.loadEmailTemplates();
+      if (tab === "email") t.email.load(1);
     },
 
-    // ---- schedules ---------------------------------------------------------
+    // The certificates section has three lists; each loads when first shown.
+    showCerts: function (view) {
+      this.certView = view;
+      var t = view === "templates" ? this.tables.certTemplates : view === "log" ? this.tables.verifications : null;
+      if (t && !this.loaded["cert-" + view]) {
+        this.loaded["cert-" + view] = true;
+        t.load(1);
+      }
+    },
 
-    loadSchedules: function () {
+    showInfo: function (info) {
+      this.info = { title: info.title, fields: info.fields, actions: info.actions || [] };
+      this.$refs.adminInfoModal.showModal();
+    },
+
+    // ---- exams -------------------------------------------------------------
+
+    loadExamOptions: function () {
       var self = this;
-      if (self.schedulesLoaded) return Promise.resolve();
-      self.schedulesLoaded = true;
-      return self.run(call("get_schedules")).then(function (list) {
-        // Running exams first, then what is coming, then the past.
-        var order = { Ongoing: 0, Upcoming: 1, Completed: 2 };
-        self.schedules = list.sort(function (a, b) {
-          return order[a.status] - order[b.status] || (a.start_date_time < b.start_date_time ? 1 : -1);
+      return call("get_exam_options").then(function (o) {
+        self.examOptions = o;
+      }).catch(function () {});
+    },
+
+    // The two rich text boxes are not bound to the form: they are filled
+    // when the dialog opens and read as they are typed in.
+    syncExamEditors: function () {
+      var self = this;
+      self.$nextTick(function () {
+        self.$refs.examDescriptionEditor.innerHTML = self.examForm.description || "";
+        self.$refs.examInstructionsEditor.innerHTML = self.examForm.instructions || "";
+      });
+    },
+
+    execFormat: function (command) {
+      document.execCommand(command, false, null);
+    },
+
+    // openExam shows an exam's form, or an empty one for a new exam. What
+    // an exam holds is read and written through the studio's calls.
+    openExam: function (row) {
+      var self = this;
+      self.examTab = "details";
+      self.loadExamOptions();
+      if (!row) {
+        self.examForm = newExamForm();
+        self.$refs.adminExamModal.showModal();
+        self.syncExamEditors();
+        return;
+      }
+      self.run(apiCall({ method: "studio.get_exam_detail", args: { name: row.name } })).then(function (r) {
+        self.examForm = examFormFrom(r.message);
+        self.$refs.adminExamModal.showModal();
+        self.syncExamEditors();
+      });
+    },
+
+    addExamCategory: function () {
+      this.examForm.select_questions.push({ question_category: "", no_of_questions: 1, mark_per_question: 1 });
+    },
+
+    examTotal: function (marks) {
+      return this.examForm.select_questions.reduce(function (sum, c) {
+        return sum + (c.no_of_questions || 0) * (marks ? c.mark_per_question || 0 : 1);
+      }, 0);
+    },
+
+    uploadExamImage: function (event) {
+      var self = this;
+      var work = upload(event);
+      if (!work) return;
+      self.run(work).then(function (url) {
+        self.examForm.image = url;
+      });
+    },
+
+    saveExam: function () {
+      var self = this;
+      var f = self.examForm;
+      var payload = Object.assign({}, f, {
+        select_questions: f.select_questions.filter(function (q) { return q.question_category; }),
+        show_result_after_date: f.show_result === "After Specific Date" ? f.show_result_after_date : "",
+      });
+      if (!f.name) delete payload.name;
+      self.run(apiCall({ method: "studio.save_exam", args: { data: JSON.stringify(payload) } })).then(function () {
+        self.$refs.adminExamModal.close();
+        alertOK(f.name ? "Exam saved" : "Exam created");
+        self.tables.exams.reload();
+      });
+    },
+
+    deleteExam: function () {
+      var self = this;
+      frappe.confirm("Delete this exam? Its schedules, submissions and certificates are deleted with it.", function () {
+        self.run(apiCall({ method: "studio.delete_exam", args: { name: self.examForm.name } })).then(function () {
+          self.$refs.adminExamModal.close();
+          alertOK("Exam deleted");
+          self.tables.exams.reload();
         });
       });
     },
 
+    // ---- schedules ---------------------------------------------------------
+
+    // openBoard shows a schedule's board in its dialog, or brings an open
+    // one up to date.
     openBoard: function (name) {
       var self = this;
       self.terminating = false;
       return self.run(call("get_schedule_board", { schedule: name })).then(function (b) {
         self.board = b;
+        var modal = self.$refs.adminScheduleModal;
+        if (!modal.open) modal.showModal();
       });
     },
 
@@ -335,6 +913,7 @@ function adminApp() {
         // Addresses that were refused stay in the box to be corrected.
         self.bulkEmails = (r.invalid_users || []).join("\n");
         self.openBoard(self.board.schedule.name);
+        self.tables.schedules.reload();
       });
     },
 
@@ -349,18 +928,15 @@ function adminApp() {
       }
     },
 
-    // ---- submissions -------------------------------------------------------
-
-    loadSubmissions: function (page) {
+    sendCertificates: function () {
       var self = this;
-      var args = { search: self.subSearch, status: self.subStatus, schedule: self.subSchedule, page: page };
-      return self.run(call("get_submissions", args)).then(function (r) {
-        self.submissions = r.submissions;
-        self.subTotal = r.total;
-        self.subPage = r.page;
-        self.subPageSize = r.page_size;
+      self.run(call("send_certificates", { schedule: self.board.schedule.name })).then(function (r) {
+        alertOK(r.issued ? r.issued + " certificate(s) issued and emailed" : "Nobody new to certify");
+        if (self.loaded.certificates) self.tables.certificates.load(1);
       });
     },
+
+    // ---- submissions -------------------------------------------------------
 
     setDetail: function (d) {
       this.detail = d;
@@ -439,8 +1015,9 @@ function adminApp() {
       });
     },
 
+    // After a change to a submission: the lists that show it.
     refreshLists: function () {
-      if (this.loaded.submissions) this.loadSubmissions(this.subPage);
+      if (this.loaded.submissions) this.tables.submissions.reload();
       if (this.board) this.openBoard(this.board.schedule.name);
     },
 
@@ -481,37 +1058,25 @@ function adminApp() {
 
     // ---- certificates ------------------------------------------------------
 
-    sendCertificates: function () {
+    openCertificate: function (ct) {
       var self = this;
-      self.run(call("send_certificates", { schedule: self.board.schedule.name })).then(function (r) {
-        alertOK(r.issued ? r.issued + " certificate(s) issued and emailed" : "Nobody new to certify");
-        if (self.loaded.certificates) self.loadCertificates(1);
-      });
-    },
-
-    // ---- payments ----------------------------------------------------------
-    loadPayments: function (page) {
-      var self = this;
-      return self.run(call("get_payments", { search: self.paySearch, status: self.payStatus, page: page })).then(function (r) {
-        self.payments = r.payments;
-        self.payTotal = r.total;
-        self.payPage = r.page;
-        self.payPageSize = r.page_size;
-      });
-    },
-
-    openPaymentSubmission: function (p) {
-      this.show("submissions");
-      this.openSubmission(p.exam_submission);
-    },
-
-    loadCertificates: function (page) {
-      var self = this;
-      return self.run(call("get_certificates", { search: self.certSearch, page: page })).then(function (r) {
-        self.certificates = r.certificates;
-        self.certTotal = r.total;
-        self.certPage = r.page;
-        self.certPageSize = r.page_size;
+      self.showInfo({
+        title: "Certificate",
+        fields: [
+          { label: "Certificate id", value: ct.name, mono: true },
+          { label: "Candidate", value: ct.candidate_name },
+          { label: "Email", value: ct.candidate },
+          { label: "Exam", value: ct.exam_title },
+          { label: "Schedule", value: ct.exam_schedule },
+          { label: "Template", value: ct.certificate_template || "Default" },
+          { label: "Issued", value: day(ct.issue_date) },
+          { label: "Expires", value: day(ct.expiry_date) || "Never" },
+          { label: "Emailed", value: when(ct.email_sent_at) || "No" },
+        ],
+        actions: [
+          { label: "View", href: "/certificate/" + encodeURIComponent(ct.name) },
+          { label: "Resend", run: function () { self.resendCertificate(ct); } },
+        ],
       });
     },
 
@@ -519,25 +1084,32 @@ function adminApp() {
       var self = this;
       self.run(call("resend_certificate", { certificate: ct.name })).then(function () {
         alertOK("Certificate emailed to " + ct.candidate);
-        self.loadCertificates(self.certPage);
+        self.$refs.adminInfoModal.close();
+        self.tables.certificates.reload();
       });
     },
 
-    loadCertTemplates: function () {
-      var self = this;
-      return self.run(call("get_certificate_templates")).then(function (list) {
-        self.certTemplates = list;
+    openVerification: function (v) {
+      this.showInfo({
+        title: "Certificate verification",
+        fields: [
+          { label: "When", value: when(v.created_at) },
+          { label: "Certificate id", value: v.certificate_id, mono: true },
+          { label: "Result", value: v.result, badge: true },
+          { label: "Candidate", value: v.candidate_name || "—" },
+          { label: "Exam", value: v.exam_title || "—" },
+          { label: "Checked by", value: v.verified_by || "—" },
+          { label: "IP address", value: v.ip_address || "—", mono: true },
+        ],
       });
     },
 
-    selectCertTemplate: function (t) {
-      this.certForm = { name: t.name, html_template: t.html_template, isNew: false };
+    // openCertTemplate shows a template's form, or an empty one for a new
+    // template.
+    openCertTemplate: function (t) {
+      this.certForm = t ? { name: t.name, html_template: t.html_template, isNew: false } : { name: "", html_template: "", isNew: true };
       this.certPreview = "";
-    },
-
-    newCertTemplate: function () {
-      this.certForm = { name: "", html_template: "", isNew: true };
-      this.certPreview = "";
+      this.$refs.adminCertTemplateModal.showModal();
     },
 
     saveCertTemplate: function () {
@@ -546,7 +1118,7 @@ function adminApp() {
       self.run(call("save_certificate_template", args)).then(function (t) {
         alertOK("Template saved");
         self.certForm = { name: t.name, html_template: t.html_template, isNew: false };
-        self.loadCertTemplates();
+        self.tables.certTemplates.reload();
       });
     },
 
@@ -561,74 +1133,78 @@ function adminApp() {
       var self = this;
       frappe.confirm("Delete this certificate template?", function () {
         self.run(call("delete_certificate_template", { name: self.certForm.name })).then(function () {
-          self.certForm = { name: "", html_template: "", isNew: false };
-          self.certPreview = "";
-          self.loadCertTemplates();
+          self.$refs.adminCertTemplateModal.close();
+          self.tables.certTemplates.reload();
         });
       });
     },
 
-    loadVerifications: function (page) {
+    // ---- payments ----------------------------------------------------------
+
+    openPayment: function (p) {
       var self = this;
-      return self.run(call("get_certificate_verifications", { page: page })).then(function (r) {
-        self.verifications = r.verifications;
-        self.verTotal = r.total;
-        self.verPage = r.page;
-        self.verPageSize = r.page_size;
+      self.showInfo({
+        title: "Payment",
+        fields: [
+          { label: "Date", value: when(p.created_at) },
+          { label: "Status", value: p.status, badge: true },
+          { label: "Amount", value: p.currency + " " + Number(p.amount).toFixed(2) },
+          { label: "Candidate", value: p.candidate_name },
+          { label: "Email", value: p.candidate },
+          { label: "Exam", value: p.exam_title },
+          { label: "Schedule", value: p.exam_schedule },
+          { label: "Order id", value: p.razorpay_order_id, mono: true },
+          { label: "Payment id", value: p.razorpay_payment_id || "—", mono: true },
+          { label: "Last change", value: when(p.updated_at) },
+        ],
+        // An order that was never paid has no attempt to open.
+        actions: p.exam_submission ? [{ label: "Submission", run: function () { self.openPaymentSubmission(p); } }] : [],
       });
+    },
+
+    openPaymentSubmission: function (p) {
+      this.$refs.adminInfoModal.close();
+      this.show("submissions");
+      this.openSubmission(p.exam_submission);
     },
 
     // ---- partners ----------------------------------------------------------
 
-    loadPartners: function () {
-      var self = this;
-      return self.run(call("get_partners")).then(function (list) {
-        self.partners = list;
-      });
-    },
-
-    newPartner: function () {
-      this.partner = { name: "" };
-      this.partnerForm = { partner_name: "", description: "", logo: "", is_active: true };
-      this.members = [];
+    // openPartner shows a partner's form and members, or an empty form for
+    // a new partner.
+    openPartner: function (p) {
+      this.selectPartner(p || { name: "" });
+      this.$refs.adminPartnerModal.showModal();
     },
 
     selectPartner: function (p) {
       var self = this;
       self.partner = p;
-      self.partnerForm = { partner_name: p.name, description: p.description || "", logo: p.logo || "", is_active: !!p.is_active };
+      self.partnerForm = { partner_name: p.name, description: p.description || "", logo: p.logo || "", is_active: p.name ? !!p.is_active : true };
       self.members = [];
+      self.memberEmail = "";
+      if (!p.name) return;
       self.run(call("get_partner_users", { partner: p.name })).then(function (list) {
         self.members = list;
       });
     },
 
+    // A saved partner stays open: a new one can be given its members.
     savePartner: function () {
       var self = this;
       var args = Object.assign({ name: self.partner.name }, self.partnerForm);
       self.run(call("save_partner", args)).then(function (p) {
         alertOK("Partner saved");
-        return self.loadPartners().then(function () {
-          self.selectPartner(p);
-        });
+        self.selectPartner(p);
+        self.tables.partners.reload();
       });
     },
 
     // The logo is uploaded first; it is kept once the partner is saved.
     uploadPartnerLogo: function (event) {
       var self = this;
-      var file = event.target.files[0];
-      event.target.value = "";
-      if (!file) return;
-      var form = new FormData();
-      form.append("file", file);
-      var work = fetch("/api/upload", { method: "POST", body: form, headers: { "X-CSRF-Token": frappe.csrf_token } })
-        .then(function (r) {
-          return r.json().catch(function () { return {}; }).then(function (d) {
-            if (r.ok && d.message && d.message.file_url) return d.message.file_url;
-            throw new Error(typeof d.message === "string" ? d.message : "Upload failed");
-          });
-        });
+      var work = upload(event);
+      if (!work) return;
       self.run(work).then(function (url) {
         self.partnerForm.logo = url;
         alertOK("Logo uploaded. Save to keep it.");
@@ -639,8 +1215,8 @@ function adminApp() {
       var self = this;
       frappe.confirm("Delete this partner? Its exams and questions must be removed first.", function () {
         self.run(call("delete_partner", { partner: self.partner.name })).then(function () {
-          self.partner = null;
-          self.loadPartners();
+          self.$refs.adminPartnerModal.close();
+          self.tables.partners.reload();
         });
       });
     },
@@ -648,9 +1224,8 @@ function adminApp() {
     addMember: function () {
       var self = this;
       self.run(call("add_partner_user", { partner: self.partner.name, email: self.memberEmail.trim() })).then(function () {
-        self.memberEmail = "";
         self.selectPartner(self.partner);
-        self.loadPartners();
+        self.tables.partners.reload();
       });
     },
 
@@ -658,42 +1233,34 @@ function adminApp() {
       var self = this;
       self.run(call("remove_partner_user", { partner: self.partner.name, user: m.id })).then(function () {
         self.selectPartner(self.partner);
-        self.loadPartners();
+        self.tables.partners.reload();
       });
     },
 
     // ---- exam teams --------------------------------------------------------
 
-    loadTeams: function () {
-      var self = this;
-      return self.run(call("get_teams")).then(function (list) {
-        self.teams = list;
-      });
-    },
-
-    visibilityLabel: function (visibility, teams) {
-      if (visibility === "all") return "all teams";
-      if (visibility === "selected") return (teams || []).join(", ") || "selected teams";
-      return "this team only";
-    },
-
     // The teams this one can share with.
     otherTeams: function () {
       var self = this;
-      return self.teams.filter(function (t) {
+      return self.tables.teams.all.filter(function (t) {
         return !self.team || t.name !== self.team.name;
       });
     },
 
-    newTeam: function () {
-      this.team = { name: "" };
-      this.teamForm = { team_name: "", description: "", questions_visibility: "team", questions_teams: [], results_visibility: "team", results_teams: [] };
-      this.teamManagers = [];
+    // openTeam shows a team's form and managers, or an empty form for a new
+    // team.
+    openTeam: function (t) {
+      this.selectTeam(t || { name: "" });
+      this.$refs.adminTeamModal.showModal();
     },
 
     selectTeam: function (t) {
       var self = this;
       self.team = t;
+      self.teamForm = newTeamForm();
+      self.teamManagers = [];
+      self.teamManagerEmail = "";
+      if (!t.name) return;
       self.teamForm = {
         team_name: t.name,
         description: t.description || "",
@@ -702,20 +1269,19 @@ function adminApp() {
         results_visibility: t.results_visibility || "team",
         results_teams: (t.results_teams || []).slice(),
       };
-      self.teamManagers = [];
       self.run(call("get_team_managers", { team: t.name })).then(function (list) {
         self.teamManagers = list;
       });
     },
 
+    // A saved team stays open: a new one can be given its managers.
     saveTeam: function () {
       var self = this;
       var args = Object.assign({ name: self.team.name }, self.teamForm);
       self.run(call("save_team", args)).then(function (t) {
         alertOK("Team saved");
-        return self.loadTeams().then(function () {
-          self.selectTeam(t);
-        });
+        self.selectTeam(t);
+        self.tables.teams.reload();
       });
     },
 
@@ -723,8 +1289,8 @@ function adminApp() {
       var self = this;
       frappe.confirm("Delete this team? Its exams and question categories must be moved or deleted first.", function () {
         self.run(call("delete_team", { team: self.team.name })).then(function () {
-          self.team = null;
-          self.loadTeams();
+          self.$refs.adminTeamModal.close();
+          self.tables.teams.reload();
         });
       });
     },
@@ -732,9 +1298,8 @@ function adminApp() {
     addTeamManager: function () {
       var self = this;
       self.run(call("add_team_manager", { team: self.team.name, email: self.teamManagerEmail.trim() })).then(function () {
-        self.teamManagerEmail = "";
         self.selectTeam(self.team);
-        self.loadTeams();
+        self.tables.teams.reload();
       });
     },
 
@@ -742,21 +1307,11 @@ function adminApp() {
       var self = this;
       self.run(call("remove_team_manager", { team: self.team.name, user: m.id })).then(function () {
         self.selectTeam(self.team);
-        self.loadTeams();
+        self.tables.teams.reload();
       });
     },
 
     // ---- users -------------------------------------------------------------
-
-    loadUsers: function (page) {
-      var self = this;
-      return self.run(call("get_users", { search: self.userSearch, role: self.userRole, page: page })).then(function (r) {
-        self.users = r.users;
-        self.userTotal = r.total;
-        self.userPage = r.page;
-        self.userPageSize = r.page_size;
-      });
-    },
 
     openUserModal: function (u) {
       this.userForm = u
@@ -787,7 +1342,7 @@ function adminApp() {
       self.run(work).then(function () {
         self.$refs.adminUserModal.close();
         alertOK("User saved");
-        self.loadUsers(self.userPage);
+        self.tables.users.reload();
       });
     },
 
@@ -829,7 +1384,7 @@ function adminApp() {
       self.importResult = imp;
       clearTimeout(self.importTimer);
       if (!self.importRunning(imp)) {
-        self.loadUsers(1);
+        self.tables.users.load(1);
         return;
       }
       self.importTimer = setTimeout(function () {
@@ -946,25 +1501,17 @@ function adminApp() {
 
     // ---- email templates ---------------------------------------------------
 
-    loadEmailTemplates: function () {
-      var self = this;
-      self.run(call("get_email_templates")).then(function (list) {
-        self.emailTemplates = list;
-        if (list.length && !self.emailForm.id) self.selectEmail(list[0]);
-      });
-    },
-
-    selectEmail: function (t) {
+    openEmail: function (t) {
       this.emailForm = { id: t.id, subject: t.subject, body: t.body };
+      this.$refs.adminEmailModal.showModal();
     },
 
     saveEmail: function () {
       var self = this;
-      self.run(call("save_email_template", self.emailForm)).then(function (t) {
+      self.run(call("save_email_template", self.emailForm)).then(function () {
+        self.$refs.adminEmailModal.close();
         alertOK("Template saved");
-        self.emailTemplates = self.emailTemplates.map(function (e) {
-          return e.id === t.id ? t : e;
-        });
+        self.tables.email.reload();
       });
     },
   };

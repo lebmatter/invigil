@@ -97,7 +97,7 @@ describe("roles", () => {
         cy.get("aside a[data-studio]").should("have.length", studio ? 1 : 0);
         cy.get('aside a[data-nav="studio"]').should("not.exist");
         cy.get("aside").contains("h6", "Admin").should(role === "admin" ? "exist" : "not.exist");
-        cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 9 : 0);
+        cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 10 : 0);
 
         const subheading = {
           candidate: "Your live and upcoming exams.",

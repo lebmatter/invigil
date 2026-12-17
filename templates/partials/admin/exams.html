@@ -1,0 +1,249 @@
+{{ define "richbar" }}
+<div class="rich-bar">
+  <button type="button" class="ghost small" @click="execFormat('bold')" title="Bold"><b>B</b></button>
+  <button type="button" class="ghost small" @click="execFormat('italic')" title="Italic"><i>I</i></button>
+  <button type="button" class="ghost small" @click="execFormat('underline')" title="Underline"><u>U</u></button>
+  <button type="button" class="ghost small" @click="execFormat('insertUnorderedList')" title="Bullet list">• List</button>
+  <button type="button" class="ghost small" @click="execFormat('insertOrderedList')" title="Numbered list">1. List</button>
+  <button type="button" class="ghost small" @click="execFormat('removeFormat')" title="Clear formatting">Clear</button>
+</div>
+{{ end }}
+
+<!-- Exams: every exam of the site. Schedules, candidates and questions are worked on in the Studio. -->
+<section class="view" x-show="tab === 'exams'" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Exams <span class="count" x-text="tables.exams.total" x-show="tables.exams.total > 0"></span></h1>
+      <p>Every exam of the site and its settings. Schedules and questions are worked on in the Studio.</p>
+    </div>
+    <button @click="openExam()">+ New exam</button>
+  </div>
+  {{ template "datatable" "exams" }}
+</section>
+
+<!-- Create or edit an exam -->
+<dialog id="adminExamModal" x-ref="adminExamModal" class="wide">
+  <div class="dlg-head">
+    <h3 x-text="examForm.name ? 'Edit exam' : 'New exam'"></h3>
+    {{ template "dlg-close" }}
+  </div>
+  <div class="dlg-tabs">
+    <div role="tablist">
+      <template x-for="s in examTabs" :key="s.key">
+        <button role="tab" :aria-selected="examTab === s.key" @click="examTab = s.key">
+          <span x-text="s.label"></span>
+          <span class="count" x-show="s.key === 'questions' && examForm.select_questions.length > 0" x-text="examForm.select_questions.length"></span>
+        </button>
+      </template>
+    </div>
+  </div>
+  <div class="dlg-body">
+
+    <!-- Details -->
+    <div x-show="examTab === 'details'">
+      <div class="row">
+        <div class="col-8" data-field>
+          <label class="req" for="ax-title">Title</label>
+          <input id="ax-title" type="text" x-model="examForm.title" maxlength="140" placeholder="Exam title">
+        </div>
+        <div class="col-4" data-field>
+          <label>Mode</label>
+          <div class="seg" role="group" aria-label="Mode">
+            <template x-for="m in ['Exam', 'Training']" :key="m">
+              <button type="button" :aria-pressed="examForm.exam_mode === m" @click="examForm.exam_mode = m" x-text="m"></button>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col-3" data-field>
+          <label class="req" for="ax-duration">Duration (minutes)</label>
+          <input id="ax-duration" type="number" x-model.number="examForm.duration" min="1">
+        </div>
+        <div class="col-3" data-field>
+          <label for="ax-pass">Pass percentage</label>
+          <input id="ax-pass" type="number" x-model.number="examForm.pass_percentage" min="0" max="100" step="0.01">
+        </div>
+        <div class="col-6" data-field>
+          <label>Question type</label>
+          <div class="seg" role="group" aria-label="Question type">
+            <template x-for="t in ['Choices', 'User Input', 'Mixed']" :key="t">
+              <button type="button" :aria-pressed="examForm.question_type === t" @click="examForm.question_type = t" x-text="t"></button>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div data-field>
+        <label for="ax-team">Team</label>
+        <select id="ax-team" x-model="examForm.team">
+          <option value="">No team</option>
+          <template x-for="t in examOptions.teams" :key="t"><option :value="t" x-text="t" :selected="t === examForm.team"></option></template>
+        </select>
+        <small data-hint>Only this team's managers and admins see the exam. An exam of no team is open to every manager.</small>
+      </div>
+      <div data-field>
+        <label class="req">Description</label>
+        <div class="rich">
+          {{ template "richbar" }}
+          <div class="rich-editor" contenteditable="true" x-ref="examDescriptionEditor" aria-label="Description"
+               @input="examForm.description = $event.target.innerHTML" data-placeholder="What the exam covers"></div>
+        </div>
+      </div>
+      <div data-field>
+        <label>Instructions (optional)</label>
+        <div class="rich">
+          {{ template "richbar" }}
+          <div class="rich-editor" contenteditable="true" x-ref="examInstructionsEditor" aria-label="Instructions"
+               @input="examForm.instructions = $event.target.innerHTML" data-placeholder="Instructions for candidates"></div>
+        </div>
+      </div>
+      <label><input type="checkbox" x-model="examForm.randomize_questions"> Randomize question order</label>
+    </div>
+
+    <!-- Questions -->
+    <div x-show="examTab === 'questions'">
+      <div class="line mb-4">
+        <p class="muted" style="flex:1;margin:0">Which categories to pull questions from, and how many from each. Changing this draws the exam's questions again.</p>
+        <button type="button" class="outline small" @click="addExamCategory()">+ Add category</button>
+      </div>
+      <div class="empty" x-show="examForm.select_questions.length === 0"><strong>No categories added</strong>Add a category to pull questions into this exam.</div>
+      <template x-for="(cat, ci) in examForm.select_questions" :key="ci">
+        <div class="line mb-2">
+          <select x-model="cat.question_category" aria-label="Category" style="flex:3">
+            <option value="">Select a category…</option>
+            <template x-for="c in examOptions.categories" :key="ci + '-' + c">
+              <option :value="c" x-text="c" :selected="c === cat.question_category"></option>
+            </template>
+          </select>
+          <input type="number" x-model.number="cat.no_of_questions" min="1" placeholder="Questions" aria-label="Number of questions">
+          <input type="number" x-model.number="cat.mark_per_question" min="1" placeholder="Marks each" aria-label="Marks per question">
+          <button type="button" class="ghost small icon" @click="examForm.select_questions.splice(ci, 1)" aria-label="Remove category">&times;</button>
+        </div>
+      </template>
+      <p class="muted" x-show="examForm.select_questions.length > 0">
+        <strong x-text="examTotal(false)"></strong> questions · <strong x-text="examTotal(true)"></strong> marks
+      </p>
+    </div>
+
+    <!-- Proctoring -->
+    <div x-show="examTab === 'proctoring'">
+      <p class="muted" x-show="examForm.exam_mode !== 'Exam'">Proctoring settings apply to Exam mode only.</p>
+      <div x-show="examForm.exam_mode === 'Exam'">
+        <div class="checks col mb-4">
+          <label><input type="checkbox" x-model="examForm.enable_video_proctoring"> Video proctoring</label>
+          <label><input type="checkbox" x-model="examForm.enable_screen_recording"> Screen recording</label>
+          <label><input type="checkbox" x-model="examForm.enable_chat"> Chat with the proctor</label>
+          <label><input type="checkbox" x-model="examForm.enable_calculator"> Calculator</label>
+        </div>
+        <div data-field>
+          <label for="ax-warnings">Warnings before the exam is terminated</label>
+          <input id="ax-warnings" class="narrow" type="number" x-model.number="examForm.max_warning_count" min="1">
+        </div>
+      </div>
+      <label><input type="checkbox" x-model="examForm.disable_copy_paste"> Disable copy and paste during the exam</label>
+    </div>
+
+    <!-- Results -->
+    <div x-show="examTab === 'results'">
+      <div class="row">
+        <div class="col-6" data-field>
+          <label for="ax-show-result">Show result to candidates</label>
+          <select id="ax-show-result" x-model="examForm.show_result">
+            <option value="After Schedule Completion">After the schedule is completed</option>
+            <option value="After Exam Submission">Right after submission</option>
+            <option value="After Specific Date">After a specific date</option>
+            <option value="Do Not Show Score">Do not show the score</option>
+          </select>
+        </div>
+        <div class="col-6" data-field x-show="examForm.show_result === 'After Specific Date'">
+          <label class="req" for="ax-result-date">Show result after</label>
+          <input id="ax-result-date" type="datetime-local" x-model="examForm.show_result_after_date">
+        </div>
+      </div>
+      <div data-field x-show="examForm.question_type !== 'Choices'">
+        <label for="ax-eval-days">Evaluation ends in (days after the schedule)</label>
+        <input id="ax-eval-days" class="narrow" type="number" x-model.number="examForm.evaluation_ends_in_days" min="0">
+      </div>
+      <div class="row">
+        <div class="col-6" data-field>
+          <label for="ax-leaderboard">Leaderboard</label>
+          <select id="ax-leaderboard" x-model="examForm.leaderboard">
+            <option value="No Leaderboard">No leaderboard</option>
+            <option value="Exam Level">Across all schedules of the exam</option>
+            <option value="Schedule Level">Per schedule</option>
+          </select>
+        </div>
+        <div class="col-6" data-field x-show="examForm.leaderboard !== 'No Leaderboard'">
+          <label for="ax-leaderboard-rows">Leaderboard rows</label>
+          <input id="ax-leaderboard-rows" type="number" x-model.number="examForm.leaderboard_rows" min="1" max="100">
+        </div>
+      </div>
+      <div data-field>
+        <label for="ax-image">Exam image</label>
+        <div class="line">
+          <img class="thumb" x-show="examForm.image" :src="examForm.image" alt="">
+          <input id="ax-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" @change="uploadExamImage($event)" :disabled="busy">
+          <button type="button" class="outline small" x-show="examForm.image" @click="examForm.image = ''">Remove</button>
+        </div>
+        <small data-hint>Shown on exam cards. PNG, JPEG, GIF or WebP.</small>
+      </div>
+    </div>
+
+    <!-- Certificate -->
+    <div x-show="examTab === 'certificate'">
+      <div data-field>
+        <label><input type="checkbox" x-model="examForm.enable_certification"> Issue a certificate to candidates who pass</label>
+      </div>
+      <div class="row" x-show="examForm.enable_certification">
+        <div class="col-8" data-field>
+          <label for="ax-cert-template">Certificate template</label>
+          <select id="ax-cert-template" x-model="examForm.certificate_template">
+            <option value="">None</option>
+            <template x-for="t in examOptions.certificate_templates" :key="t">
+              <option :value="t" x-text="t" :selected="t === examForm.certificate_template"></option>
+            </template>
+          </select>
+        </div>
+        <div class="col-4" data-field>
+          <label for="ax-cert-expiry">Valid for (years)</label>
+          <input id="ax-cert-expiry" type="number" x-model.number="examForm.expiry" min="0">
+          <small data-hint>0 for no expiry.</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- Payment -->
+    <div x-show="examTab === 'payment'">
+      <div class="checks col">
+        <label><input type="checkbox" x-model="examForm.is_public"> Public exam, listed on the open exams page</label>
+        <label x-show="examForm.is_public"><input type="checkbox" x-model="examForm.enable_payment"> Require payment to register</label>
+      </div>
+      <div data-field class="mt-4" x-show="examForm.is_public && examForm.enable_payment">
+        <label for="ax-price">Price (₹)</label>
+        <input id="ax-price" class="narrow" type="number" x-model.number="examForm.price" min="0" step="0.01" placeholder="0.00">
+      </div>
+    </div>
+
+    <!-- Partner -->
+    <div x-show="examTab === 'partner'">
+      <div data-field>
+        <label for="ax-partner">Partner</label>
+        <select id="ax-partner" x-model="examForm.partner">
+          <option value="">None</option>
+          <template x-for="p in examOptions.partners" :key="p"><option :value="p" x-text="p" :selected="p === examForm.partner"></option></template>
+        </select>
+      </div>
+      <div data-field x-show="examForm.partner">
+        <label><input type="checkbox" x-model="examForm.partner_manages_questions"> Partner manages the questions</label>
+      </div>
+    </div>
+
+  </div>
+  <div class="dlg-foot">
+    <button @click="saveExam()" :disabled="busy || !examForm.title || !examForm.duration || !examForm.description"
+            x-text="examForm.name ? 'Save exam' : 'Create exam'"></button>
+    <a class="button outline" href="/studio/exams" x-show="examForm.name">Open the Studio</a>
+    <button class="outline" data-variant="danger" x-show="examForm.name" @click="deleteExam()" :disabled="busy">Delete</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+  </div>
+</dialog>

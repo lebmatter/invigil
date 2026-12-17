@@ -54,10 +54,25 @@ function issued() {
 }
 
 const view = (name) => cy.contains('[role="group"][aria-label="View"] button', name);
-const templates = () => cy.contains("section.view article.panel", "+ New");
-const editor = () => cy.contains("section.view article.panel", "Template (a whole HTML page)");
-const issuedPanel = () => cy.get('input[aria-label="Search certificates"]').closest("article.panel");
-const logPanel = () => cy.contains("section.view article.panel", "Checked by");
+// The three lists of the section, and the dialogs their rows open: the
+// template editor, and the facts of an issued certificate.
+const templates = () => cy.get('[data-table="certTemplates"]');
+const editor = () => cy.get("#adminCertTemplateModal[open]");
+const closeEditor = () => editor().find(".dlg-foot").contains("button", "Close").click();
+const issuedPanel = () => cy.get('[data-table="certificates"]');
+const logPanel = () => cy.get('[data-table="verifications"]');
+const facts = () => cy.get("#adminInfoModal[open]");
+const board = () => cy.get("#adminScheduleModal[open]");
+
+// templateRow finds a template in its list, which is paged, by searching.
+function templateRow(name) {
+  templates()
+    .find('input[aria-label="Search certificate templates"]')
+    .then(($in) => {
+      if ($in.val() !== name) cy.wrap($in).clear({ force: true }).type(name, { force: true });
+    });
+  return templates().contains("tbody tr", name);
+}
 // Template text is full of braces, which cy.type would read as key names.
 const typeTemplate = (text) => editor().find("#cert-tpl-html").clear().type(text, { parseSpecialCharSequences: false, delay: 0 });
 
@@ -72,9 +87,9 @@ describe("admin certificates: templates", () => {
     view("Issued").should("have.attr", "aria-pressed", "true");
     view("Templates").click();
 
-    cy.contains(".panel .empty", "Select a template").should("be.visible");
-    templates().contains(".item", DEFAULT_TEMPLATE).click();
-    templates().contains(".item", DEFAULT_TEMPLATE).should("have.class", "active");
+    cy.get("#adminCertTemplateModal").should("not.have.attr", "open");
+    templateRow(DEFAULT_TEMPLATE).click();
+    editor().contains("h3", DEFAULT_TEMPLATE);
     editor().find("#cert-tpl-html").invoke("val").should("include", "{{ .StudentName }}").and("include", "{{ .CertificateID }}");
     // The name of a saved template is not editable.
     editor().find("#cert-tpl-name").should("not.be.visible");
@@ -96,7 +111,8 @@ describe("admin certificates: templates", () => {
     const name = uid("Template");
     cy.visit("/admin/certificates");
     view("Templates").click();
-    templates().contains("button", "+ New").click();
+    cy.contains("section.view:visible button", "+ New template").click();
+    editor().contains("h3", "New certificate template");
     editor().find("#cert-tpl-name").should("be.visible").type(name);
     editor().contains("button", "Delete").should("not.be.visible");
 
@@ -126,14 +142,18 @@ describe("admin certificates: templates", () => {
 
     editor().contains("button", "Save template").click();
     cy.toast("Template saved");
-    templates().contains(".item", name).should("have.class", "active").and("contain", "0 exams");
+    // The saved template stays open, under its name, and is in the list.
+    editor().contains("h3", name);
     editor().find("#cert-tpl-name").should("not.be.visible");
+    templateRow(name).should("contain", "0 exams");
     cy.sql("SELECT html_template FROM certificate_templates WHERE id = $1", [name]).its("0.html_template").should("include", "First draft");
 
     // Change it: pick another template, come back, edit, save.
-    templates().contains(".item", DEFAULT_TEMPLATE).click();
+    closeEditor();
+    templateRow(DEFAULT_TEMPLATE).click();
     editor().find("#cert-tpl-html").invoke("val").should("not.include", "First draft");
-    templates().contains(".item", name).click();
+    closeEditor();
+    templateRow(name).click();
     editor().find("#cert-tpl-html").invoke("val").should("include", "First draft");
     typeTemplate(templateHTML("Second draft"));
     editor().contains("button", "Save template").click();
@@ -146,11 +166,12 @@ describe("admin certificates: templates", () => {
     editor().contains("button", "Delete").click();
     cy.uiDialog().should("contain", "Delete this certificate template?");
     cy.confirmDialog("No");
-    templates().contains(".item", name).should("exist");
+    editor().contains("h3", name);
     editor().contains("button", "Delete").click();
     cy.confirmDialog("Yes");
-    templates().should("not.contain", name);
-    cy.contains(".panel .empty", "Select a template").should("be.visible");
+    // The dialog closes with the template gone from the list.
+    cy.get("#adminCertTemplateModal").should("not.have.attr", "open");
+    templates().contains("td.empty-row", "No templates yet.");
     cy.sql("SELECT id FROM certificate_templates WHERE id = $1", [name]).should("have.length", 0);
   });
 
@@ -161,14 +182,20 @@ describe("admin certificates: templates", () => {
 
     cy.visit("/admin/certificates");
     view("Templates").click();
-    templates().contains(".item", name).should("contain", "1 exams").click();
+    templateRow(name).should("contain", "1 exam").click();
     editor().contains("button", "Delete").click();
     cy.confirmDialog("Yes");
     cy.uiDialog().should("contain", "An exam still uses this template");
     cy.uiDialog().find("button").first().click();
     cy.sql("SELECT id FROM certificate_templates WHERE id = $1", [name]).should("have.length", 1);
+    // Used or not is something the list filters by.
+    closeEditor();
+    templates().find('select[aria-label="Filter by use"]').select("Not used");
+    templates().contains("td.empty-row", "No templates yet.");
+    templates().find('select[aria-label="Filter by use"]').select("Used by an exam");
+    templateRow(name).should("be.visible");
 
-    templates().contains("button", "+ New").click();
+    cy.contains("section.view:visible button", "+ New template").click();
     typeTemplate(templateHTML("No name"));
     editor().contains("button", "Save template").click();
     cy.uiDialog().should("contain", "Give the template a plain name");
@@ -185,8 +212,9 @@ describe("admin certificates: issuing", () => {
   it("sends certificates to those who passed a completed schedule and lists them", () => {
     certified().then((s) => {
       cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
-      cy.contains("section.view article.panel h2", s.schedule).contains(".badge", "Completed");
-      cy.contains("section.view button", "Send certificates").should("be.visible").click();
+      board().contains("h3", s.schedule);
+      board().contains(".dlg-body > div > .actions .badge", "Completed");
+      board().contains("button", "Send certificates").should("be.visible").click();
       cy.toast("1 certificate(s) issued and emailed");
 
       // One certificate, for the candidate who passed, valid two years.
@@ -204,7 +232,7 @@ describe("admin certificates: issuing", () => {
       });
 
       // Sending again finds nobody new.
-      cy.contains("section.view button", "Send certificates").click();
+      board().contains("button", "Send certificates").click();
       cy.toast("Nobody new to certify");
       cy.sql("SELECT COUNT(*)::int AS n FROM certificates WHERE schedule_id = $1", [s.schedule]).its("0.n").should("eq", 1);
 
@@ -219,6 +247,7 @@ describe("admin certificates: issuing", () => {
         cy.mail(s.b.email).should("have.length", 0);
 
         // The issued list: found by candidate, by exam and by id.
+        board().find(".dlg-foot").contains("button", "Close").click();
         cy.section("admin", "certificates");
         cy.location("pathname").should("eq", "/admin/certificates");
         const search = (text) => issuedPanel().find('input[aria-label="Search certificates"]').clear().type(text);
@@ -230,7 +259,17 @@ describe("admin certificates: issuing", () => {
           cy.get("td").eq(3).invoke("text").should("match", /^\d{4}-\d\d-\d\d$/);
           cy.get("td").eq(4).invoke("text").should("match", /^\d{4}-\d\d-\d\d$/);
           cy.get("td").eq(5).should("not.have.text", "No");
+        });
+        // The row opens the certificate's facts, with a link to its page.
+        issuedPanel().contains("tbody tr", s.cert).click();
+        facts().within(() => {
+          cy.contains("h3", "Certificate");
+          cy.contains("dd.mono", s.cert);
+          cy.contains("dd", s.a.email);
+          cy.contains("dd", s.schedule);
+          cy.contains("dd", s.template);
           cy.contains("a", "View").should("have.attr", "href", `/certificate/${s.cert}`).and("have.attr", "target", "_blank");
+          cy.contains(".dlg-foot button", "Close").click();
         });
         search(s.exam.title);
         issuedPanel().find("tbody tr").should("have.length", 1).and("contain", s.cert);
@@ -272,8 +311,10 @@ describe("admin certificates: issuing", () => {
       cy.mail(s.a.email).should("have.length", 1);
       cy.visit("/admin/certificates");
       issuedPanel().find('input[aria-label="Search certificates"]').type(s.cert);
-      issuedPanel().find("tbody tr").should("have.length", 1).contains("button", "Resend").click();
+      issuedPanel().find("tbody tr").should("have.length", 1).and("contain", s.cert).click();
+      facts().contains("button", "Resend").click();
       cy.toast(`Certificate emailed to ${s.a.email}`);
+      cy.get("#adminInfoModal").should("not.have.attr", "open");
 
       cy.mail(s.a.email).then((mails) => {
         expect(mails).to.have.length(2);
@@ -289,8 +330,8 @@ describe("admin certificates: issuing", () => {
     choiceExam(1).then(({ exam }) => {
       cy.seedSchedule(exam.name).then((schedule) => {
         cy.visit(`/admin/schedules/${encodeURIComponent(schedule.name)}`);
-        cy.contains("section.view article.panel h2", schedule.name);
-        cy.contains("section.view button", "Send certificates").should("not.be.visible");
+        board().contains("h3", schedule.name);
+        board().contains("button", "Send certificates").should("not.be.visible");
         cy.api("admin.send_certificates", { schedule: schedule.name }, { raw: true }).then((res) => {
           expect(res.status).to.eq(400);
           expect(res.body.message).to.include("This exam does not issue certificates");
@@ -349,9 +390,13 @@ describe("admin certificates: verification", () => {
         logPanel().should("not.be.visible");
         view("Verification log").click();
         logPanel().should("be.visible");
+        // The log is searched by who checked, and filtered by the result.
+        logPanel().find('input[aria-label="Search verifications"]').type(v.email);
+        logPanel().find('select[aria-label="Filter by result"]').select("Not Found");
+        logPanel().find("tbody tr").should("have.length", 1).and("contain", bogus);
+        logPanel().find('select[aria-label="Filter by result"]').select("All results");
         logPanel()
-          .find("tbody tr")
-          .filter(`:contains("${v.email}")`)
+          .find("tbody tr.row-link")
           .should("have.length", 3)
           .then(($rows) => {
             const cells = (i) => [...$rows[i].querySelectorAll("td")].map((td) => td.textContent.trim());

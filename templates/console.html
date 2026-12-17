@@ -104,6 +104,7 @@
     {{ if .IsAdmin }}
     <h6>Admin</h6>
     <ul>
+      <li><a href="/admin/exams" data-nav="admin" data-section="exams" x-bind="navLink">{{ template "icon" "file-text" }} Exams</a></li>
       <li><a href="/admin/schedules" data-nav="admin" data-section="schedules" x-bind="navLink">{{ template "icon" "calendar-clock" }} Schedules</a></li>
       <li><a href="/admin/submissions" data-nav="admin" data-section="submissions" x-bind="navLink">{{ template "icon" "inbox" }} Submissions</a></li>
       <li><a href="/admin/certificates" data-nav="admin" data-section="certificates" x-bind="navLink">{{ template "icon" "certificate" }} Certificates</a></li>

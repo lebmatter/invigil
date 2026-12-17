@@ -9,7 +9,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function openQuizzes() {
   cy.visit("/studio/quiz");
-  cy.contains("section.view:visible h1", "Quick quiz");
+  cy.contains("section.view:visible .page-head h2", "Quick quiz");
 }
 
 // quizItem yields the list row of the quiz with exactly this title.
