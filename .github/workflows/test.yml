@@ -36,8 +36,50 @@ jobs:
       - name: Format
         run: test -z "$(gofmt -l .)"
       - name: Test
-        run: make test
+        run: make test-unit
       - name: Coverage gate
         run: make cover
       - name: Build
         run: make build
+
+  # The Cypress end-to-end tests, against a server built from this commit.
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: invigil
+          # Throwaway credential for the CI-only service container.
+          POSTGRES_PASSWORD: invigil
+          POSTGRES_DB: invigil_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U invigil"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      INVIGIL_TEST_DB: postgres://invigil:invigil@127.0.0.1:5432/invigil_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: End-to-end tests
+        run: make test-e2e
+      - name: Keep the screenshots and server log of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure
+          path: |
+            e2e/cypress/screenshots
+            e2e/.tmp/*.log
+          if-no-files-found: ignore

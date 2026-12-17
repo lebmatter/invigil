@@ -118,6 +118,7 @@ queries.sql       every SQL statement, by name
 templates/        Go html/template pages and partials
 static/           CSS, JavaScript and pinned third-party assets
 loadtest/         load test of the exam-taking path
+e2e/              Cypress end-to-end tests and the Go runner that hosts them
 ```
 
 The API is `POST /api/<group>/<function>` with JSON or form arguments. A
@@ -127,16 +128,26 @@ from the `invigil_csrf` cookie in an `X-CSRF-Token` header.
 
 ## Tests
 
-Tests need a PostgreSQL they can create schemas in. Point `INVIGIL_TEST_DB`
-at it (see `internal/testutil`), then:
+The Go tests need a PostgreSQL they can create schemas in. Point
+`INVIGIL_TEST_DB` at it (see `internal/testutil`), then:
 
 ```sh
-make test     # go vet, then all tests with the race detector
-make cover    # fails if internal/core or internal/auth drop below 80%
+make test        # everything: test-unit, then test-e2e
+make test-unit   # go vet, then the Go tests with the race detector
+make test-e2e    # the Cypress end-to-end tests, in a real browser
+make cover       # fails if internal/core or internal/auth drop below 80%
 ```
 
-Without a reachable database the tests that need one are skipped locally and
-fail in CI.
+Without a reachable database the Go tests that need one are skipped locally
+and fail in CI.
+
+The end-to-end tests cover the site as its users see it: signing in, user
+management and roles, exam teams, the studio, taking an exam, proctoring,
+evaluation, certificates, quick quizzes and the admin page. They need Node
+22 or newer as well. Each run builds the server from the working tree and
+starts it on its own port with an empty database on the same test
+PostgreSQL, so it does not touch a development site or its data. See
+[e2e/README.md](e2e/README.md).
 
 ## Deploying
 
