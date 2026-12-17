@@ -76,6 +76,11 @@ Cypress.Commands.add("loginAdmin", () => {
 // logout ends whatever session the browser has, without touching the
 // sessions cy.login keeps for other tests.
 Cypress.Commands.add("logout", () => {
+  // Leave the page first: one that is still polling or reloading a list
+  // would otherwise run into the missing session and raise an error.
+  cy.window({ log: false }).then((win) => {
+    win.location.href = "about:blank";
+  });
   cy.clearAllCookies();
 });
 

@@ -1,0 +1,276 @@
+// Admin > Users: accounts, roles, invites, enabling and the CSV import.
+import { email, uid, PASSWORD } from "../support/commands";
+
+const row = (who) => cy.contains("section.view:visible tbody tr", who);
+
+function searchFor(text) {
+  cy.get('input[aria-label="Search users"]').clear().type(text);
+}
+
+describe("admin: users", () => {
+  beforeEach(() => {
+    cy.loginAdmin();
+    cy.visit("/admin/users");
+    cy.contains("h1", "Users");
+  });
+
+  it("lists accounts with their roles and filters them", () => {
+    const tag = uid("flt");
+    const cand = `${tag}-c@e2e.test`;
+    const proc = `${tag}-p@e2e.test`;
+    cy.ensureUser({ email: cand, first_name: "Cora", last_name: tag });
+    cy.ensureUser({ email: proc, first_name: "Pat", last_name: tag, roles: ["proctor", "evaluator"] });
+    cy.reload();
+
+    row(Cypress.expose("adminEmail")).within(() => {
+      cy.contains(".badge", "admin");
+      cy.contains(".badge", "Active");
+    });
+
+    // By name, then narrowed by role.
+    searchFor(tag);
+    cy.get("section.view:visible tbody tr").should("have.length", 2);
+    row(proc).within(() => {
+      cy.contains("td", `Pat ${tag}`);
+      cy.contains(".badge", "proctor");
+      cy.contains(".badge", "evaluator");
+      cy.contains("td", "Never");
+    });
+    cy.get('select[aria-label="Filter by role"]').select("proctor");
+    cy.get("section.view:visible tbody tr").should("have.length", 1).and("contain", proc);
+    cy.get('select[aria-label="Filter by role"]').select("candidate");
+    cy.get("section.view:visible tbody tr").should("have.length", 1).and("contain", cand);
+
+    searchFor("no-such-user-anywhere");
+    cy.contains("td.empty-row", "No users found.");
+  });
+
+  it("creates a user with an invite, and the invited user sets a password", () => {
+    const who = email("invite");
+    cy.contains("button", "+ New user").click();
+    cy.get("#adminUserModal").should("have.attr", "open");
+    cy.get("#adminUserModal").within(() => {
+      cy.contains("h3", "New user");
+      cy.get("#user-email").type(who);
+      cy.get("#user-first").type("Ivy");
+      cy.get("#user-last").type("Invited");
+      // A new user is a candidate unless told otherwise.
+      cy.get('input[type=checkbox][value="candidate"]').should("be.checked");
+      cy.get('input[type=checkbox][value="evaluator"]').check();
+      cy.contains("label", "Email a link to set a password").find("input").should("be.checked");
+      cy.contains("button", "Save").click();
+    });
+    cy.toast("User saved");
+    cy.get("#adminUserModal").should("not.have.attr", "open");
+
+    searchFor(who);
+    row(who).within(() => {
+      cy.contains("td", "Ivy Invited");
+      cy.contains(".badge", "candidate");
+      cy.contains(".badge", "evaluator");
+    });
+
+    cy.mail(who).should((mails) => {
+      expect(mails).to.have.length(1);
+      expect(mails[0].body).to.contain("Ivy");
+    });
+    cy.mailLink(who, /set-password\?token=/).then((link) => {
+      cy.logout();
+      cy.visit(link);
+      cy.contains(`Choose a password for ${who}.`);
+      cy.get("#password").type(PASSWORD);
+      cy.get("#confirm").type(PASSWORD);
+      cy.contains("button", "Save password").click();
+      cy.location("pathname").should("eq", "/dashboard");
+      cy.get(".user-email").should("have.text", who);
+    });
+
+    // The first sign-in shows in the list.
+    cy.loginAdmin();
+    cy.visit("/admin/users");
+    searchFor(who);
+    row(who).should("not.contain", "Never");
+  });
+
+  it("creates a user without an invite when asked not to send one", () => {
+    const who = email("quiet");
+    cy.contains("button", "+ New user").click();
+    cy.get("#adminUserModal").within(() => {
+      cy.get("#user-email").type(who);
+      cy.get("#user-first").type("Quinn");
+      cy.contains("label", "Email a link to set a password").find("input").uncheck();
+      cy.contains("button", "Save").click();
+    });
+    cy.toast("User saved");
+    cy.mail(who).should("have.length", 0);
+    cy.sql("SELECT password_hash FROM users WHERE email = $1", [who]).its("0.password_hash").should("eq", "");
+  });
+
+  it("refuses a duplicate or malformed email and keeps the dialog open", () => {
+    cy.contains("button", "+ New user").click();
+    cy.get("#user-email").type(Cypress.expose("adminEmail"));
+    cy.get("#user-first").type("Again");
+    cy.get("#adminUserModal").contains("button", "Save").click();
+    cy.uiDialog().should("contain", "already exists").find('button[aria-label="Close"]').click();
+    cy.get("#adminUserModal").should("have.attr", "open");
+
+    cy.get("#user-email").clear().type("not-an-email");
+    cy.get("#adminUserModal").contains("button", "Save").click();
+    cy.uiDialog().should("contain", "Invalid email address");
+  });
+
+  it("edits a user's name and roles", () => {
+    const who = email("edit");
+    cy.ensureUser({ email: who, first_name: "Eddy", last_name: "Before" });
+    searchFor(who);
+    row(who).contains("button", "Edit").click();
+    cy.get("#adminUserModal").within(() => {
+      cy.contains("h3", "Edit user");
+      cy.get("#user-email").should("be.disabled").and("have.value", who);
+      cy.get("#user-last").clear().type("After");
+      cy.get('input[type=checkbox][value="proctor"]').check();
+      cy.get('input[type=checkbox][value="manager"]').check();
+      cy.get('input[type=checkbox][value="candidate"]').uncheck();
+      cy.contains("button", "Save").click();
+    });
+    cy.toast("User saved");
+    row(who).within(() => {
+      cy.contains("td", "Eddy After");
+      cy.contains(".badge", "proctor");
+      cy.contains(".badge", "manager");
+      cy.contains(".badge", "candidate").should("not.exist");
+    });
+    cy.sql(
+      "SELECT array_agg(role ORDER BY role) AS roles FROM user_roles r JOIN users u ON u.id = r.user_id WHERE u.email = $1",
+      [who]
+    )
+      .its("0.roles")
+      .should("eq", "{manager,proctor}");
+
+    // The new roles count at once: the studio opens for the new manager.
+    cy.login(who);
+    cy.visit("/studio");
+    cy.contains("h1", "Exams");
+  });
+
+  it("disables an account, which signs the user out for good, and enables it again", () => {
+    const who = email("toggle");
+    cy.ensureUser({ email: who });
+    const setEnabled = (on) => {
+      searchFor(who);
+      row(who).contains("button", "Edit").click();
+      cy.get("#adminUserModal").within(() => {
+        const box = cy.contains("label", "Account enabled").find("input");
+        if (on) box.check();
+        else box.uncheck();
+        cy.contains("button", "Save").click();
+      });
+      cy.toast("User saved");
+    };
+
+    setEnabled(false);
+    row(who).contains(".badge", "Disabled");
+    cy.logout();
+    cy.api("auth.login", { email: who, password: PASSWORD }, { raw: true }).its("status").should("be.gte", 400);
+
+    cy.loginAdmin();
+    cy.visit("/admin/users");
+    setEnabled(true);
+    row(who).contains(".badge", "Active");
+    cy.logout();
+    cy.api("auth.login", { email: who, password: PASSWORD }, { raw: true }).its("status").should("eq", 200);
+  });
+
+  it("does not let an admin disable or demote themselves", () => {
+    const me = Cypress.expose("adminEmail");
+    searchFor(me);
+    row(me).contains("button", "Edit").click();
+    cy.get("#adminUserModal").within(() => {
+      cy.contains("label", "Account enabled").find("input").should("be.disabled");
+      cy.get('input[type=checkbox][value="admin"]').uncheck();
+      cy.contains("button", "Save").click();
+    });
+    cy.uiDialog().should("contain", "You cannot remove your own admin role");
+    cy.api("admin.get_users", { search: me }).its("users.0.roles").should("include", "admin");
+
+    cy.api("admin.get_users", { search: me }).then((r) => {
+      cy.api("admin.set_user_enabled", { user: r.users[0].id, enabled: 0 }, { raw: true }).then((res) => {
+        expect(res.status).to.eq(400);
+        expect(res.body.message).to.eq("You cannot disable your own account");
+      });
+    });
+  });
+
+  it("sends a password link on request", () => {
+    const who = email("relink");
+    cy.ensureUser({ email: who });
+    searchFor(who);
+    row(who).contains("button", "Edit").click();
+    cy.get("#adminUserModal").contains("button", "Send password link").click();
+    cy.toast("Password link sent");
+    cy.mailLink(who, /set-password\?token=/).should("contain", "/set-password?token=");
+  });
+
+  it("imports users from a CSV file and reports each row that failed", () => {
+    const tag = uid("csv");
+    const existing = `${tag}-old@e2e.test`;
+    cy.ensureUser({ email: existing });
+    const csv = [
+      "email,first_name,last_name,roles",
+      `${tag}-a@e2e.test,Ada,Import,`,
+      `${tag}-b@e2e.test,Ben,Import,proctor evaluator`,
+      `${existing},Old,Timer,`,
+      `not-an-email,Bad,Row,`,
+      `${tag}-c@e2e.test,Cy,Import,wizard`,
+    ].join("\n");
+
+    cy.contains("button", "Import CSV").click();
+    cy.get("#adminImportModal").should("have.attr", "open");
+    cy.get("#import-file").selectFile({ contents: Cypress.Buffer.from(csv), fileName: "users.csv", mimeType: "text/csv" });
+    cy.get("#adminImportModal").within(() => {
+      cy.contains("p", "created").should(($p) => {
+        expect($p.text().replace(/\s+/g, " ")).to.contain("2 created, 1 already existed, 2 not imported.");
+      });
+      cy.contains("tr", "not-an-email").should("contain", "5").and("contain", "Invalid email address");
+      cy.contains("tr", `${tag}-c@e2e.test`).should("contain", "6").and("contain", "Unknown role: wizard");
+      cy.contains("button", "Close").click();
+    });
+
+    searchFor(tag);
+    cy.get("section.view:visible tbody tr").should("have.length", 3);
+    row(`${tag}-a@e2e.test`).contains(".badge", "candidate");
+    row(`${tag}-b@e2e.test`).within(() => {
+      cy.contains(".badge", "proctor");
+      cy.contains(".badge", "evaluator");
+    });
+    // New users are invited; the one that existed is left alone.
+    cy.mail(`${tag}-a@e2e.test`).should("have.length", 1);
+    cy.mail(existing).should("have.length", 0);
+  });
+
+  it("refuses a file that is not a user list", () => {
+    cy.contains("button", "Import CSV").click();
+    cy.get("#import-file").selectFile({ contents: Cypress.Buffer.from("name\nSomebody\n"), fileName: "bad.csv", mimeType: "text/csv" });
+    cy.uiDialog().should("contain", 'one must be "email"');
+  });
+
+  it("pages through a long list", () => {
+    // More than one page of 50: add users straight to the database.
+    const tag = uid("page");
+    cy.sql(
+      `INSERT INTO users (email, first_name, full_name)
+       SELECT $1 || '-' || n || '@e2e.test', 'Page', 'Page ' || n FROM generate_series(1, 55) n RETURNING id`,
+      [tag]
+    );
+    cy.reload();
+    searchFor(tag);
+    cy.get("section.view:visible tbody tr").should("have.length", 50);
+    cy.contains("section.view:visible .panel-foot", "Page 1 of 2").within(() => {
+      cy.contains("button", "Previous").should("be.disabled");
+      cy.contains("button", "Next").click();
+    });
+    cy.contains("section.view:visible .panel-foot", "Page 2 of 2");
+    cy.get("section.view:visible tbody tr").should("have.length", 5);
+    cy.contains("section.view:visible .panel-foot button", "Next").should("be.disabled");
+  });
+});
