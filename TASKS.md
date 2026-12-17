@@ -129,4 +129,5 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Dashboard on the same layout and theme (sidebar shows Studio to staff and partners only, Admin to admins only)
 - [x] `/open-exams` on the same header and theme, without the sidebar (guests get "Log in"); "Open exams" link in the sidebar
 - [x] Public layout (`templates/public.html`) for `/open-exams`: centred logo, login at the right end, slot for header links, footer
+- [x] Front end on Alpine throughout, no jQuery: alerts, dialogs and navigation are Alpine stores drawn by the layouts; every page script is an Alpine component (camera, recording, gaze and canvas charts stay plain JS); `x-feather` directive for icons; vendored jQuery removed
 - [ ] `--upgrade` with versioned migrations (planned; not needed until a release changes existing tables)
