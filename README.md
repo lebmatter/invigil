@@ -71,15 +71,37 @@ which are on (never their values):
 | proctor | `/proctor` for the schedules they are assigned to |
 | evaluator | `/evaluate` for the submissions they are assigned |
 | partner | `/studio` and analytics, limited to their own partner's content |
-| manager | Studio and analytics. `/admin` and its API are for admins only |
+| manager | Studio and analytics, within their exam teams (see below). `/admin` and its API are for admins only |
 | admin | Everything |
 
 Everyone lands on `/dashboard`, which shows each role its own blocks:
-what is running and waiting (the whole site for staff, their own partner
-for partners), assigned proctoring and evaluation, and the user's own exams.
+what is running and waiting (the whole site for admins, their teams for
+managers, their own partner for partners), assigned proctoring and
+evaluation, and the user's own exams.
+
+### Exam teams
+
+For training and exams that should stay inside a department, an admin
+makes exam teams in `/admin/teams` and names each team's managers. A
+manager can manage several teams.
+
+- A team owns exams (with their schedules, submissions, results and
+  certificates) and question categories (with their questions). What a
+  manager creates goes to their team.
+- A manager sees and changes only their teams' content. Content of no team
+  is open to every manager, so an installation without teams works as
+  before. An admin sees everything.
+- Per team, the admin sets who else can see its **questions** and its
+  **results**: this team only (the default), all teams, or selected teams.
+  Shared questions can be read and used in the other team's exams; shared
+  results cover the candidate list, scores, the results export and
+  analytics. Shared content is never editable, and sharing results does not
+  show the questions.
+- Batches and quick quizzes are not team-owned.
+- A team that still owns exams or categories cannot be deleted.
 
 Content (categories, questions, exams, schedules, batches, quizzes) is made
-in `/studio`. Users, partners, submissions, certificates, payments and
+in `/studio`. Users, partners, exam teams, submissions, certificates, payments and
 settings are in `/admin`.
 
 ## Layout

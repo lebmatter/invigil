@@ -24,6 +24,17 @@ function adminApp() {
     partners: [],
     partner: null,
     partnerForm: { partner_name: "", description: "", logo: "", is_active: true },
+
+    // exam teams
+    teams: [],
+    team: null,
+    teamForm: { team_name: "", description: "", questions_visibility: "team", questions_teams: [], results_visibility: "team", results_teams: [] },
+    teamManagers: [],
+    teamManagerEmail: "",
+    teamKinds: [
+      { key: "questions", label: "Questions", hint: "The team's question categories and their questions." },
+      { key: "results", label: "Results", hint: "Candidates, scores, result exports and analytics of the team's exams." },
+    ],
     members: [],
     memberEmail: "",
 
@@ -171,6 +182,7 @@ function adminApp() {
       }
       if (tab === "payments") this.loadPayments(1);
       if (tab === "partners") this.loadPartners();
+      if (tab === "teams") this.loadTeams();
       if (tab === "users") this.loadUsers(1);
       if (tab === "settings") this.loadSettings();
       if (tab === "email") this.loadEmailTemplates();
@@ -562,6 +574,90 @@ function adminApp() {
       self.run(call("remove_partner_user", { partner: self.partner.name, user: m.id })).then(function () {
         self.selectPartner(self.partner);
         self.loadPartners();
+      });
+    },
+
+    // ---- exam teams --------------------------------------------------------
+
+    loadTeams: function () {
+      var self = this;
+      return self.run(call("get_teams")).then(function (list) {
+        self.teams = list;
+      });
+    },
+
+    visibilityLabel: function (visibility, teams) {
+      if (visibility === "all") return "all teams";
+      if (visibility === "selected") return (teams || []).join(", ") || "selected teams";
+      return "this team only";
+    },
+
+    // The teams this one can share with.
+    otherTeams: function () {
+      var self = this;
+      return self.teams.filter(function (t) {
+        return !self.team || t.name !== self.team.name;
+      });
+    },
+
+    newTeam: function () {
+      this.team = { name: "" };
+      this.teamForm = { team_name: "", description: "", questions_visibility: "team", questions_teams: [], results_visibility: "team", results_teams: [] };
+      this.teamManagers = [];
+    },
+
+    selectTeam: function (t) {
+      var self = this;
+      self.team = t;
+      self.teamForm = {
+        team_name: t.name,
+        description: t.description || "",
+        questions_visibility: t.questions_visibility || "team",
+        questions_teams: (t.questions_teams || []).slice(),
+        results_visibility: t.results_visibility || "team",
+        results_teams: (t.results_teams || []).slice(),
+      };
+      self.teamManagers = [];
+      self.run(call("get_team_managers", { team: t.name })).then(function (list) {
+        self.teamManagers = list;
+      });
+    },
+
+    saveTeam: function () {
+      var self = this;
+      var args = Object.assign({ name: self.team.name }, self.teamForm);
+      self.run(call("save_team", args)).then(function (t) {
+        alertOK("Team saved");
+        return self.loadTeams().then(function () {
+          self.selectTeam(t);
+        });
+      });
+    },
+
+    deleteTeam: function () {
+      var self = this;
+      frappe.confirm("Delete this team? Its exams and question categories must be moved or deleted first.", function () {
+        self.run(call("delete_team", { team: self.team.name })).then(function () {
+          self.team = null;
+          self.loadTeams();
+        });
+      });
+    },
+
+    addTeamManager: function () {
+      var self = this;
+      self.run(call("add_team_manager", { team: self.team.name, email: self.teamManagerEmail.trim() })).then(function () {
+        self.teamManagerEmail = "";
+        self.selectTeam(self.team);
+        self.loadTeams();
+      });
+    },
+
+    removeTeamManager: function (m) {
+      var self = this;
+      self.run(call("remove_team_manager", { team: self.team.name, user: m.id })).then(function () {
+        self.selectTeam(self.team);
+        self.loadTeams();
       });
     },
 

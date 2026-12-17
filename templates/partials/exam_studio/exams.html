@@ -61,14 +61,16 @@
                 <span x-text="exam.duration + ' min'"></span>
                 <span x-show="exam.certificate_template">Certificate</span>
                 <span x-show="exam.enable_payment && exam.price" x-text="'₹' + exam.price"></span>
+                <span class="badge outline" x-show="exam.team" x-text="exam.team" title="Exam team"></span>
+                <span class="badge" data-variant="secondary" x-show="resultsOnly(exam)" title="Another team shares this exam's results with yours">Results only</span>
               </div>
             </div>
             <div class="menu-wrap" x-show="!currentPartner">
               <button class="ghost small icon" @click.stop="toggleExamDropdown(exam.name)" aria-label="Exam actions">⋮</button>
               <div class="menu" :style="menuStyle" x-show="examDropdownOpen === exam.name" @click.outside="examDropdownOpen = null" x-cloak>
-                <button @click.stop="editExam(exam); examDropdownOpen = null">Edit</button>
-                <button @click.stop="duplicateExam(exam); examDropdownOpen = null">Duplicate</button>
-                <a :href="'/api/studio/export_exam?name=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Export JSON</a>
+                <button x-show="!resultsOnly(exam)" @click.stop="editExam(exam); examDropdownOpen = null">Edit</button>
+                <button x-show="!resultsOnly(exam)" @click.stop="duplicateExam(exam); examDropdownOpen = null">Duplicate</button>
+                <a x-show="!resultsOnly(exam)" :href="'/api/studio/export_exam?name=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Export JSON</a>
                 <a :href="'/exam-analytics?exam=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Analyse exam</a>
               </div>
             </div>
@@ -81,7 +83,7 @@
     <article class="panel">
       <div class="panel-head">
         <h2>Schedules <span class="count" x-text="schedules.length" x-show="schedules.length > 0"></span></h2>
-        <button class="small" @click="openScheduleModal('create')" x-show="selectedExam && !currentPartner">+ New</button>
+        <button class="small" @click="openScheduleModal('create')" x-show="selectedExam && !currentPartner && !resultsOnly(selectedExam)">+ New</button>
       </div>
       <div class="panel-body">
         <div class="empty" x-show="!selectedExam"><strong>Select an exam</strong>Its schedules show here.</div>
@@ -103,11 +105,11 @@
             <div class="menu-wrap" x-show="!currentPartner">
               <button class="ghost small icon" @click.stop="toggleScheduleDropdown(sch.name)" aria-label="Schedule actions">⋮</button>
               <div class="menu" :style="menuStyle" x-show="scheduleDropdownOpen === sch.name" @click.outside="scheduleDropdownOpen = null" x-cloak>
-                <button :disabled="sch.status === 'Completed'" @click.stop="editSchedule(sch); scheduleDropdownOpen = null">Edit</button>
-                <button :disabled="sch.status === 'Completed'" @click.stop="copyScheduleInviteLink(sch); scheduleDropdownOpen = null">Copy invite link</button>
-                <hr>
+                <button x-show="!resultsOnly(selectedExam)" :disabled="sch.status === 'Completed'" @click.stop="editSchedule(sch); scheduleDropdownOpen = null">Edit</button>
+                <button x-show="!resultsOnly(selectedExam)" :disabled="sch.status === 'Completed'" @click.stop="copyScheduleInviteLink(sch); scheduleDropdownOpen = null">Copy invite link</button>
+                <hr x-show="!resultsOnly(selectedExam)">
                 <!-- These three wait for the schedule to be completed. -->
-                <button x-show="sch.certificate_template" :disabled="sch.status !== 'Completed'" @click.stop="sendScheduleCertificates(sch); scheduleDropdownOpen = null">Send certificates</button>
+                <button x-show="sch.certificate_template && !resultsOnly(selectedExam)" :disabled="sch.status !== 'Completed'" @click.stop="sendScheduleCertificates(sch); scheduleDropdownOpen = null">Send certificates</button>
                 <button :disabled="sch.status !== 'Completed'" @click.stop="exportScheduleResultsCsv(sch); scheduleDropdownOpen = null">Export results (CSV)</button>
                 <a :class="{ off: sch.status !== 'Completed' }" :href="sch.status === 'Completed' ? '/exam-analytics?exam=' + encodeURIComponent(selectedExam.name) + '&schedule=' + encodeURIComponent(sch.name) : '#'" @click.stop="scheduleDropdownOpen = null">Analyse schedule</a>
               </div>
@@ -121,7 +123,7 @@
     <article class="panel">
       <div class="panel-head">
         <h2>Candidates <span class="count" x-text="candidates.length" x-show="candidates.length > 0"></span></h2>
-        <button class="small" @click="openCandidateModal()" x-show="selectedSchedule && selectedSchedule.status !== 'Completed' && !currentPartner">+ Add</button>
+        <button class="small" @click="openCandidateModal()" x-show="selectedSchedule && selectedSchedule.status !== 'Completed' && !currentPartner && !resultsOnly(selectedExam)">+ Add</button>
       </div>
       <div class="panel-body">
         <div class="empty" x-show="!selectedSchedule"><strong>Select a schedule</strong>Its candidates show here.</div>
@@ -169,6 +171,16 @@
 
     <!-- Details -->
     <div x-show="examModalTab === 'details'">
+      <div data-field x-show="teamChoices(examForm.team).length > 0">
+        <label for="exam-team">Team</label>
+        <select id="exam-team" class="narrow" x-model="examForm.team">
+          <template x-if="isAdmin || !examForm.team"><option value="">No team</option></template>
+          <template x-for="t in teamChoices(examForm.team)" :key="'et-' + t">
+            <option :value="t" x-text="t" :selected="examForm.team === t"></option>
+          </template>
+        </select>
+        <small data-hint>Only this team's managers and admins see the exam. An exam of no team is open to every manager.</small>
+      </div>
       <div class="row">
         <div class="col-8" data-field>
           <label class="req" for="exam-title">Title</label>

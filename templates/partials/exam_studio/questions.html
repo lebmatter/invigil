@@ -58,9 +58,22 @@
             <div class="item-main">
               <div class="item-title" x-text="cat.title"></div>
               <div class="item-sub" x-text="(cat.question_count || 0) + ' questions'"></div>
+              <div class="item-meta" x-show="cat.team">
+                <span class="badge outline" x-text="cat.team" title="Exam team"></span>
+                <span class="badge" data-variant="secondary" x-show="cat.access === 'view'" title="Shared by another team: you can use these questions, not change them">Shared, read only</span>
+              </div>
             </div>
           </div>
         </template>
+      </div>
+      <div class="panel-foot" x-show="currentCategory() && !categoryReadOnly() && teamChoices(currentCategory()?.team).length > 0">
+        <label for="category-team">Team of this category</label>
+        <select id="category-team" :value="currentCategory()?.team || ''" @change="moveCategory($event.target.value)">
+          <template x-if="isAdmin || !currentCategory()?.team"><option value="">No team</option></template>
+          <template x-for="t in teamChoices(currentCategory()?.team)" :key="'ct-' + t">
+            <option :value="t" x-text="t" :selected="(currentCategory()?.team || '') === t"></option>
+          </template>
+        </select>
       </div>
     </article>
 
@@ -70,7 +83,7 @@
         <h2>Generated <span class="count" x-text="generatedQuestions.length" x-show="generatedQuestions.length > 0"></span></h2>
         <div class="actions" x-show="!currentPartner">
           <button class="outline small" @click="insertAll()" x-show="generatedQuestions.length > 0">Approve all</button>
-          <button class="small" @click="openGenerateModal()" :disabled="!aiConfigured || !category">+ Generate</button>
+          <button class="small" @click="openGenerateModal()" :disabled="!aiConfigured || !category || categoryReadOnly()">+ Generate</button>
         </div>
       </div>
       <div class="panel-body">
@@ -95,6 +108,7 @@
       <div class="panel-head">
         <h2>Approved <span class="count" x-text="approvedQuestions.length" x-show="approvedQuestions.length > 0"></span></h2>
         <button class="small" @click="openNewQuestionModal()" x-show="currentPartner && category">+ New</button>
+        <span class="badge" data-variant="secondary" x-show="categoryReadOnly()">Read only</span>
       </div>
       <div class="panel-body">
         <div class="empty" x-show="approvedQuestions.length === 0"><strong>No questions</strong>Approved questions of the selected category show here.</div>
@@ -112,7 +126,7 @@
         </template>
       </div>
       <div class="panel-foot" x-show="approvedQuestions.length > 0">
-        <button class="w-100" @click="saveAll()" :aria-busy="saving" data-spinner="small" :disabled="saving"
+        <button class="w-100" @click="saveAll()" :aria-busy="saving" data-spinner="small" :disabled="saving || categoryReadOnly()"
                 x-text="'Save all (' + approvedQuestions.length + ')'"></button>
       </div>
     </article>
@@ -404,6 +418,16 @@
   <div class="dlg-body">
     <label class="req" for="new-category-name">Category name</label>
     <input id="new-category-name" type="text" x-model="newCategoryName" placeholder="e.g. General Knowledge" @keydown.enter="createCategoryFromModal()">
+    <div data-field class="mt-4" x-show="isAdmin ? allTeams.length > 0 : allTeams.length > 1">
+      <label for="new-category-team">Team</label>
+      <select id="new-category-team" x-model="newCategoryTeam">
+        <template x-if="isAdmin"><option value="">No team</option></template>
+        <template x-for="t in allTeams" :key="'nct-' + t">
+          <option :value="t" x-text="t" :selected="newCategoryTeam === t"></option>
+        </template>
+      </select>
+      <small data-hint>Only this team's managers and admins see the category and its questions.</small>
+    </div>
   </div>
   <div class="dlg-foot">
     <button @click="createCategoryFromModal()" :disabled="!newCategoryName.trim()">Create category</button>

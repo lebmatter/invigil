@@ -1,5 +1,14 @@
 function examStudioApp() {
+  // Exam teams the user can file an exam or a category under. An admin may
+  // also choose none; what a manager creates goes to a team of theirs.
+  var teams = window.examStudioData?.teams || [];
+  var isAdmin = !!window.examStudioData?.isAdmin;
+  var defaultTeam = isAdmin ? "" : (teams[0] || "");
+
   return {
+    allTeams: teams,
+    isAdmin: isAdmin,
+    newCategoryTeam: defaultTeam,
     section: window.examStudioData?.section || "exams",
     currentPartner: window.examStudioData?.currentPartner || "",
     partnerName: window.examStudioData?.partnerName || "",
@@ -84,6 +93,7 @@ function examStudioApp() {
       expiry: 0,
       certificate_template: "",
       partner: "",
+      team: defaultTeam,
       partner_manages_questions: false,
       is_public: false,
       enable_payment: false,
@@ -208,6 +218,48 @@ function examStudioApp() {
     selectCategory(cat) {
       this.category = cat.name;
       this.onCategoryChange();
+    },
+
+    // The selected category, as listed.
+    currentCategory() {
+      var self = this;
+      return this.allCategories.concat(this.categories).find(function (c) { return c.name === self.category; }) || null;
+    },
+
+    // A category another team shares can be read and used, not changed.
+    categoryReadOnly() {
+      var cat = this.currentCategory();
+      return !!cat && cat.access === "view";
+    },
+
+    // Whether this exam is only shared for its results.
+    resultsOnly(exam) {
+      return !!exam && exam.access === "view";
+    },
+
+    // Teams to offer for a row that is in team now: an admin's and a
+    // manager's own, plus the current one.
+    teamChoices(current) {
+      var list = this.allTeams.slice();
+      if (current && list.indexOf(current) < 0) list.push(current);
+      return list;
+    },
+
+    async moveCategory(team) {
+      var cat = this.currentCategory();
+      if (!cat || (cat.team || "") === team) return;
+      try {
+        const r = await frappe.call({ method: "studio.set_category_team", args: { name: cat.name, team: team } });
+        if (r.message) {
+          var moved = r.message.team || "";
+          this.allCategories.concat(this.categories).forEach(function (c) {
+            if (c.name === cat.name) c.team = moved;
+          });
+          frappe.show_alert({ message: moved ? "Category moved to " + moved : "Category taken out of its team", indicator: "green" });
+        }
+      } catch (e) {
+        // error shown by frappe
+      }
     },
 
     async searchCategories() {
@@ -696,7 +748,7 @@ function examStudioApp() {
       try {
         const r = await frappe.call({
           method: "studio.create_category",
-          args: { title: name },
+          args: { title: name, team: this.newCategoryTeam },
         });
 
         if (r.message) {
@@ -704,6 +756,8 @@ function examStudioApp() {
             name: r.message.name,
             title: r.message.title,
             question_count: 0,
+            team: r.message.team || "",
+            access: "manage",
           };
           this.allCategories.unshift(newCat);
           this.categories.unshift(newCat);
@@ -981,6 +1035,7 @@ function examStudioApp() {
         expiry: 0,
         certificate_template: "",
         partner: "",
+        team: defaultTeam,
         partner_manages_questions: false,
         is_public: false,
         enable_payment: false,
@@ -1023,6 +1078,7 @@ function examStudioApp() {
           this.examForm.expiry = detail.expiry || 1;
           this.examForm.certificate_template = detail.certificate_template || "";
           this.examForm.partner = detail.partner || "";
+          this.examForm.team = detail.team || "";
           this.examForm.partner_manages_questions = detail.partner_manages_questions || false;
           this.examForm.is_public = detail.is_public || false;
           this.examForm.enable_payment = detail.enable_payment || false;
@@ -1088,6 +1144,7 @@ function examStudioApp() {
           expiry: (exam.expiry != null ? exam.expiry : 0),
           certificate_template: exam.certificate_template || "",
           partner: exam.partner || "",
+          team: exam.team || "",
           partner_manages_questions: exam.partner_manages_questions || false,
           is_public: exam.is_public || false,
           enable_payment: exam.enable_payment || false,
@@ -1114,6 +1171,7 @@ function examStudioApp() {
           expiry: 0,
           certificate_template: "",
           partner: "",
+          team: defaultTeam,
           partner_manages_questions: false,
           is_public: false,
           enable_payment: false,
@@ -1165,6 +1223,7 @@ function examStudioApp() {
           expiry: this.examForm.expiry,
           certificate_template: this.examForm.certificate_template,
           partner: this.examForm.partner,
+          team: this.examForm.team,
           partner_manages_questions: this.examForm.partner_manages_questions,
           is_public: this.examForm.is_public,
           enable_payment: this.examForm.enable_payment,
