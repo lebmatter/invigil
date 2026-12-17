@@ -20,21 +20,19 @@ describe("admin: settings", () => {
     const share = `I scored {score}/{max_score} in {exam_name} ${uid("s")}`;
     cy.visit("/admin/settings");
     cy.contains("h1", "Settings");
-    cy.get('[data-setting="linkedin"]').click();
+    cy.get('[data-setting="social"]').click();
     cy.get("#set-linkedin").clear().type(share, { parseSpecialCharSequences: false });
-    cy.get('[data-setting="x"]').click();
     cy.get("#set-x").clear().type("Passed {exam_name}!", { parseSpecialCharSequences: false });
-    cy.get('[data-setting="textModel"]').click();
+    cy.get('[data-setting="ai"]').click();
     cy.get("#set-text-model").clear().type("e2e-text");
     cy.contains("button", "Save settings").click();
     cy.toast("Settings saved");
 
     cy.reload();
-    cy.get('[data-setting="linkedin"]').click();
+    cy.get('[data-setting="social"]').click();
     cy.get("#set-linkedin").should("have.value", share);
-    cy.get('[data-setting="x"]').click();
     cy.get("#set-x").should("have.value", "Passed {exam_name}!");
-    cy.get('[data-setting="textModel"]').click();
+    cy.get('[data-setting="ai"]').click();
     cy.get("#set-text-model").should("have.value", "e2e-text");
   });
 
@@ -70,9 +68,13 @@ describe("admin: settings", () => {
 
   it("says which integrations are set up, without their values", () => {
     cy.visit("/admin/settings");
-    const state = (label) => cy.contains("section.view:visible .item", label).find(".setting-state");
+    cy.get("section.view:visible .panel-body .item-title").then(($t) => {
+      expect([...$t].map((t) => t.textContent)).to.deep.eq(["Registration", "Email", "AI", "Social Sharing", "Payments", "Storage"]);
+    });
+    // Each block of a section says whether it is set, shown or not.
+    const state = (label) => cy.contains("section.view:visible .setting-part-head", label).find(".setting-state");
     // The test server has the (fake) AI provider and nothing else.
-    state("AI generation").should("contain.text", "Set");
+    state("AI generation").invoke("text").should("match", /^\s*Set\s*$/);
     state("Outgoing email").should("contain.text", "Not set");
     state("Recordings bucket (S3)").should("contain.text", "Not set");
     state("Single sign-on (OIDC)").should("contain.text", "Not set");

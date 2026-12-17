@@ -91,19 +91,29 @@ function adminApp() {
     importResult: null,
 
     // settings
-    settingsSection: "domains",
+    settingsSection: "registration",
     settingsSections: [
-      { key: "domains", field: "allowed_email_domains", label: "Allowed email domains" },
-      { key: "linkedin", field: "linkedin_share_text", label: "LinkedIn share text" },
-      { key: "x", field: "x_share_text", label: "X share text" },
-      { key: "ai", config: "ai", label: "AI generation" },
-      { key: "textModel", field: "default_text_model", label: "AI text model" },
-      { key: "imageModel", field: "default_image_model", label: "AI image model" },
-      { key: "email", config: "smtp", label: "Outgoing email" },
-      { key: "storage", config: "storage", label: "Recordings bucket (S3)" },
-      { key: "oidc", config: "oidc", label: "Single sign-on (OIDC)" },
-      { key: "payments", config: "payments", label: "Online payments (Razorpay)" },
+      { key: "registration", label: "Registration" },
+      { key: "email", label: "Email" },
+      { key: "ai", label: "AI" },
+      { key: "social", label: "Social Sharing" },
+      { key: "payments", label: "Payments" },
+      { key: "storage", label: "Storage" },
     ],
+    // What decides whether each block of a section counts as set: a saved
+    // field, or an integration the server reports as configured.
+    settingsParts: {
+      domains: { field: "allowed_email_domains" },
+      oidc: { config: "oidc" },
+      email: { config: "smtp" },
+      ai: { config: "ai" },
+      textModel: { field: "default_text_model" },
+      imageModel: { field: "default_image_model" },
+      linkedin: { field: "linkedin_share_text" },
+      x: { field: "x_share_text" },
+      payments: { config: "payments" },
+      storage: { config: "storage" },
+    },
     settingsForm: newSettingsForm(),
     settingsSaved: newSettingsForm(),
     configured: {},
@@ -825,9 +835,10 @@ function adminApp() {
       });
     },
 
-    isSectionSet: function (section) {
-      if (section.field) return String(this.settingsSaved[section.field] || "").trim() !== "";
-      return !!this.configured[section.config];
+    isPartSet: function (key) {
+      var part = this.settingsParts[key];
+      if (part.field) return String(this.settingsSaved[part.field] || "").trim() !== "";
+      return !!this.configured[part.config];
     },
 
     settingsTitle: function () {

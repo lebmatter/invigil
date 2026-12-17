@@ -16,10 +16,6 @@
             <div class="item-main">
               <div class="item-title" x-text="s.label"></div>
             </div>
-            <span class="setting-state" :class="{ 'is-set': isSectionSet(s) }">
-              {{ template "icon" "check" }}
-              <span x-text="isSectionSet(s) ? 'Set' : 'Not set'"></span>
-            </span>
           </div>
         </template>
       </div>
@@ -28,7 +24,14 @@
     <article class="panel">
       <div class="panel-head"><h2 x-text="settingsTitle()"></h2></div>
       <div class="panel-pad">
-        <div x-show="settingsSection === 'domains'">
+        <div class="setting-part" x-show="settingsSection === 'registration'">
+          <div class="setting-part-head">
+            <h3>Allowed email domains</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('domains') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('domains') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
           <div data-field>
             <label for="set-domains">Allowed email domains</label>
             <input id="set-domains" type="text" x-model="settingsForm.allowed_email_domains" placeholder="example.com, example.org">
@@ -36,14 +39,61 @@
           </div>
         </div>
 
-        <div x-show="settingsSection === 'linkedin'">
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'registration'">
+          <div class="setting-part-head">
+            <h3>Single sign-on (OIDC)</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('oidc') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('oidc') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
+          <label class="mb-4"><input type="checkbox" x-model="settingsForm.oidc.enabled"> Enable single sign-on</label>
+          <div data-field>
+            <label for="set-oidc-url">Provider URL</label>
+            <input id="set-oidc-url" type="url" x-model="settingsForm.oidc.provider_url" placeholder="https://idp.example.com">
+          </div>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="set-oidc-id">Client ID</label>
+              <input id="set-oidc-id" type="text" autocomplete="off" x-model="settingsForm.oidc.client_id">
+            </div>
+            <div class="col-6" data-field>
+              <label for="set-oidc-secret">Client secret</label>
+              <input id="set-oidc-secret" type="password" autocomplete="off" x-model="settingsForm.oidc.client_secret"
+                     :placeholder="secrets.oidc.client_secret ? 'Saved — leave blank to keep' : ''">
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="set-oidc-name">Login button label</label>
+              <input id="set-oidc-name" type="text" x-model="settingsForm.oidc.provider_name" placeholder="SSO">
+            </div>
+          </div>
+          <label><input type="checkbox" x-model="settingsForm.oidc.auto_create"> Create candidate accounts on first sign-in</label>
+        </div>
+
+        <div class="setting-part" x-show="settingsSection === 'social'">
+          <div class="setting-part-head">
+            <h3>LinkedIn share text</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('linkedin') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('linkedin') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
           <div data-field>
             <label for="set-linkedin">LinkedIn share text</label>
             <textarea id="set-linkedin" rows="2" x-model="settingsForm.linkedin_share_text"></textarea>
           </div>
         </div>
 
-        <div x-show="settingsSection === 'x'">
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'social'">
+          <div class="setting-part-head">
+            <h3>X share text</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('x') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('x') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
           <div data-field>
             <label for="set-x">X share text</label>
             <textarea id="set-x" rows="2" x-model="settingsForm.x_share_text"></textarea>
@@ -51,7 +101,14 @@
           </div>
         </div>
 
-        <div x-show="settingsSection === 'ai'">
+        <div class="setting-part" x-show="settingsSection === 'ai'">
+          <div class="setting-part-head">
+            <h3>AI generation</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('ai') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('ai') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
           <p class="muted small-text mb-2">Choose how the studio connects to an AI provider.</p>
           <div class="provider-list">
             <template x-for="p in aiProviders" :key="p.key">
@@ -73,21 +130,42 @@
           </div>
         </div>
 
-        <div x-show="settingsSection === 'textModel'">
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'ai'">
+          <div class="setting-part-head">
+            <h3>AI text model</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('textModel') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('textModel') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
           <div data-field>
             <label for="set-text-model">AI text model</label>
             <input id="set-text-model" type="text" x-model="settingsForm.default_text_model" placeholder="openai/gpt-4o-mini">
           </div>
         </div>
 
-        <div x-show="settingsSection === 'imageModel'">
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'ai'">
+          <div class="setting-part-head">
+            <h3>AI image model</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('imageModel') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('imageModel') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
           <div data-field>
             <label for="set-image-model">AI image model</label>
             <input id="set-image-model" type="text" x-model="settingsForm.default_image_model" placeholder="openai/gpt-image-1">
           </div>
         </div>
 
-        <div x-show="settingsSection === 'email'">
+        <div class="setting-part" x-show="settingsSection === 'email'">
+          <div class="setting-part-head">
+            <h3>Outgoing email</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('email') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('email') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
           <p class="muted small-text mb-2">Choose how outgoing email is delivered.</p>
           <div class="adapter-list">
             <template x-for="a in emailAdapters" :key="a.key">
@@ -189,7 +267,14 @@
           </div>
         </div>
 
-        <div x-show="settingsSection === 'storage'">
+        <div class="setting-part" x-show="settingsSection === 'storage'">
+          <div class="setting-part-head">
+            <h3>Recordings bucket (S3)</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('storage') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('storage') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
           <div class="row">
             <div class="col-6" data-field>
               <label for="set-s3-bucket">Bucket</label>
@@ -225,33 +310,14 @@
           </div>
         </div>
 
-        <div x-show="settingsSection === 'oidc'">
-          <label class="mb-4"><input type="checkbox" x-model="settingsForm.oidc.enabled"> Enable single sign-on</label>
-          <div data-field>
-            <label for="set-oidc-url">Provider URL</label>
-            <input id="set-oidc-url" type="url" x-model="settingsForm.oidc.provider_url" placeholder="https://idp.example.com">
+        <div class="setting-part" x-show="settingsSection === 'payments'">
+          <div class="setting-part-head">
+            <h3>Online payments (Razorpay)</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('payments') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('payments') ? 'Set' : 'Not set'"></span>
+            </span>
           </div>
-          <div class="row">
-            <div class="col-6" data-field>
-              <label for="set-oidc-id">Client ID</label>
-              <input id="set-oidc-id" type="text" autocomplete="off" x-model="settingsForm.oidc.client_id">
-            </div>
-            <div class="col-6" data-field>
-              <label for="set-oidc-secret">Client secret</label>
-              <input id="set-oidc-secret" type="password" autocomplete="off" x-model="settingsForm.oidc.client_secret"
-                     :placeholder="secrets.oidc.client_secret ? 'Saved — leave blank to keep' : ''">
-            </div>
-          </div>
-          <div class="row">
-            <div class="col-6" data-field>
-              <label for="set-oidc-name">Login button label</label>
-              <input id="set-oidc-name" type="text" x-model="settingsForm.oidc.provider_name" placeholder="SSO">
-            </div>
-          </div>
-          <label><input type="checkbox" x-model="settingsForm.oidc.auto_create"> Create candidate accounts on first sign-in</label>
-        </div>
-
-        <div x-show="settingsSection === 'payments'">
           <p class="muted small-text mb-2">Razorpay opens its hosted checkout for paid public exams. Card details never reach this server.</p>
           <div class="row">
             <div class="col-6" data-field>
