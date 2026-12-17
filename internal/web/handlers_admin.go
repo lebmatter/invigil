@@ -51,6 +51,8 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/save_settings", a.adSaveSettings)
 	o.POST("/get_demo_exams", a.adDemoExams)
 	o.POST("/import_demo_exam", a.adImportDemoExam)
+	o.POST("/get_demo_quizzes", a.adDemoQuizzes)
+	o.POST("/import_demo_quiz", a.adImportDemoQuiz)
 	o.POST("/get_email_templates", a.adEmailTemplates)
 	o.POST("/save_email_template", a.adSaveEmailTemplate)
 }
@@ -119,6 +121,37 @@ func (a *App) adImportDemoExam(c echo.Context) error {
 		return err
 	}
 	return ok(c, map[string]any{"name": e.ID, "title": e.Title, "created": created})
+}
+
+// adDemoQuizzes lists the built-in demo quick quizzes, as adDemoExams does
+// the exams.
+func (a *App) adDemoQuizzes(c echo.Context) error {
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	list, err := a.core.DemoQuizzes(sc)
+	if err != nil {
+		return err
+	}
+	return ok(c, list)
+}
+
+// adImportDemoQuiz imports one demo quick quiz, once.
+func (a *App) adImportDemoQuiz(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	id, title, created, err := a.core.ImportDemoQuiz(sc, in.str("key"))
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"name": id, "title": title, "created": created})
 }
 
 // --- users -----------------------------------------------------------------

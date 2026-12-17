@@ -1,4 +1,4 @@
-// The demo exams (Admin > Settings > Demo) and the practice page (/practice):
+// The demo exams and quick quizzes (Admin > Settings > Demo) and the practice page (/practice):
 // an exam page over a demo paper whose run never leaves the browser.
 import { fakeFullscreen, enterFullscreen, newCandidate } from "../support/exam";
 
@@ -44,6 +44,44 @@ describe("admin: demo exams", () => {
     cy.get('[data-demo="world_capitals_quiz"]').contains(".setting-state", "Imported").should("be.visible");
     cy.visit("/studio/exams");
     cy.contains("World Capitals Quiz");
+  });
+});
+
+describe("admin: demo quick quizzes", () => {
+  it("imports the simple and the live quiz, each once, as drafts", () => {
+    cy.loginAdmin();
+    cy.sql("DELETE FROM quizzes WHERE demo_key IS NOT NULL");
+    cy.visit("/admin/settings");
+    cy.get('[data-setting="demo"]').click();
+    cy.contains("h3", "Demo quick quizzes").should("be.visible");
+
+    [
+      ["quiz_simple", "Earth and Space Quick Quiz", "Simple, self-paced"],
+      ["quiz_kahoot", "World Capitals Live Quiz", "Kahoot style"],
+    ].forEach(([key, title, kind]) => {
+      cy.get(`[data-demo="${key}"]`).within(() => {
+        cy.contains(".item-title", title);
+        cy.contains(".item-meta", kind);
+        cy.contains("button", "Import").click();
+      });
+      cy.toast(`Imported ${title} as a draft`);
+      cy.get(`[data-demo="${key}"]`).within(() => {
+        cy.contains(".setting-state", "Imported").should("be.visible");
+        cy.contains("button", "Import").should("not.be.visible");
+      });
+      cy.api("admin.import_demo_quiz", { key }).its("created").should("eq", false);
+    });
+
+    cy.sql("SELECT title, quiz_mode, status, pin_code FROM quizzes WHERE demo_key IS NOT NULL ORDER BY demo_key").then((rows) => {
+      expect(rows.map((r) => r.quiz_mode)).to.deep.eq(["Kahoot", "Simple"]);
+      rows.forEach((r) => {
+        expect(r.status).to.eq("Draft");
+        expect(r.pin_code).to.match(/^\d{6}$/);
+      });
+    });
+    cy.visit("/studio/quiz");
+    cy.contains("Earth and Space Quick Quiz");
+    cy.contains("World Capitals Live Quiz");
   });
 });
 

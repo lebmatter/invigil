@@ -109,3 +109,56 @@ func TestPracticePaper(t *testing.T) {
 		t.Fatalf("%d exams after a practice paper", len(exams))
 	}
 }
+
+func TestDemoQuizzesImportOnce(t *testing.T) {
+	c := setup(t)
+
+	if _, err := c.DemoQuizzes(core.Scope{Partner: "p"}); core.ErrCode(err) != 403 {
+		t.Fatalf("partner listing demo quizzes: %v", err)
+	}
+	list, err := c.DemoQuizzes(staff)
+	noErr(t, err)
+	if len(list) != 2 || list[0].QuizMode != core.QuizSimple || list[0].Questions != 5 ||
+		list[1].QuizMode != core.QuizKahoot || list[1].Questions != 11 || list[0].Imported || list[1].Imported {
+		t.Fatalf("demo quizzes: %+v", list)
+	}
+	if _, _, _, err := c.ImportDemoQuiz(staff, "world_capitals_quiz"); core.ErrCode(err) != 404 {
+		t.Fatalf("an exam's key as a quiz: %v", err)
+	}
+
+	for _, d := range list {
+		id, title, created, err := c.ImportDemoQuiz(staff, d.Key)
+		noErr(t, err)
+		if !created || title != d.Title {
+			t.Fatalf("%s: created=%v %q", d.Key, created, title)
+		}
+		q, err := c.GetQuiz(staff, id)
+		noErr(t, err)
+		// A draft with a PIN of its own, one right answer per question.
+		if q.QuizMode != d.QuizMode || q.Status != core.QuizDraft || len(q.PinCode) != 6 || len(q.Questions) != d.Questions {
+			t.Fatalf("%s: %+v", d.Key, q)
+		}
+		again, _, created, err := c.ImportDemoQuiz(staff, d.Key)
+		noErr(t, err)
+		if created || again != id {
+			t.Fatalf("%s imported twice: created=%v %s != %s", d.Key, created, again, id)
+		}
+		// It can be published as it is.
+		pub := core.QuizPublished
+		_, err = c.SaveQuiz(staff, core.QuizInput{Name: id, Status: &pub})
+		noErr(t, err)
+		// A copy is an ordinary quiz and does not stand in for the import.
+		_, err = c.DuplicateQuiz(staff, id)
+		noErr(t, err)
+	}
+	all, err := c.Quizzes(staff)
+	noErr(t, err)
+	if len(all) != 4 {
+		t.Fatalf("%d quizzes after importing both twice and copying each", len(all))
+	}
+	list, err = c.DemoQuizzes(staff)
+	noErr(t, err)
+	if !list[0].Imported || !list[1].Imported || list[1].Quiz == "" {
+		t.Fatalf("not marked imported: %+v", list)
+	}
+}

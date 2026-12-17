@@ -28,7 +28,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 // Calls of the admin API; all of them are for admins only.
 var adminCalls = []string{"get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
 	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "save_settings", "get_email_templates", "save_email_template",
-	"get_demo_exams", "import_demo_exam",
+	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
 	"get_teams", "save_team", "delete_team", "get_team_managers", "add_team_manager", "remove_team_manager"}
 

@@ -361,6 +361,33 @@
 
         <div class="setting-part setting-part-next" x-show="settingsSection === 'demo'">
           <div class="setting-part-head">
+            <h3>Demo quick quizzes</h3>
+          </div>
+          <p class="muted small-text mb-2">One quick quiz of each kind: a simple one that everyone answers in their own time, and a live one run by a host. Each is imported once, as a draft with a PIN; publish it in the studio to play it.</p>
+          <template x-for="d in demoQuizzes" :key="d.key">
+            <div class="item static flush" :data-demo="d.key">
+              <div class="item-main">
+                <div class="item-title" x-text="d.title"></div>
+                <div class="item-sub" x-text="d.description"></div>
+                <div class="item-meta">
+                  <span x-text="demoQuizFacts(d)"></span>
+                  <span x-show="d.imported && d.quiz_title !== d.title" x-text="'Imported as ' + d.quiz_title"></span>
+                </div>
+              </div>
+              <button class="small" x-show="!d.imported" @click="importDemoQuiz(d)" :disabled="busy">Import</button>
+              <span class="setting-state is-set" x-show="d.imported">
+                {{ template "icon" "check" }}
+                <span>Imported</span>
+              </span>
+            </div>
+          </template>
+          <p class="muted small-text mt-4" x-show="demoQuizzes.some(function (d) { return d.imported; })">
+            Imported quizzes are under <a href="/studio/quiz">Quick quiz</a> in the studio.
+          </p>
+        </div>
+
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'demo'">
+          <div class="setting-part-head">
             <h3>Practice exam</h3>
           </div>
           <p class="muted small-text mb-2">Anyone signed in can open the practice exam to get used to the exam page: a short mixed paper with chat and camera on. Nothing of a practice run is stored, and it works without importing anything.</p>

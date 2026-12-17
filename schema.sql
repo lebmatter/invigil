@@ -473,9 +473,13 @@ CREATE TABLE IF NOT EXISTS quizzes (
     live_question_idx         INT NOT NULL DEFAULT -1,
     live_question_at          TIMESTAMPTZ,
     created_by                BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    -- Set on a quiz imported from a built-in demo quiz; unique, as on exams.
+    demo_key                  TEXT,
     created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS demo_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_quizzes_demo_key ON quizzes (demo_key) WHERE demo_key IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS quiz_questions (
     id             BIGSERIAL PRIMARY KEY,

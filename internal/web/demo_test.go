@@ -45,7 +45,22 @@ func TestAdminDemoExams(t *testing.T) {
 	if r := e.admin.ad("import_demo_exam", map[string]any{"key": "nope"}); r.code != 404 {
 		t.Fatalf("unknown demo exam: %d", r.code)
 	}
-	wantPage(t, "settings", e.admin.get("/admin/settings"), "Demo exams", "importDemoExam(d)", `href="/practice"`)
+	quizzes := arr(t, must(t, e.admin.ad("get_demo_quizzes", nil)))
+	if len(quizzes) != 2 || obj(t, quizzes[1])["quiz_mode"] != "Kahoot" {
+		t.Fatalf("demo quizzes: %v", quizzes)
+	}
+	q := obj(t, must(t, e.admin.ad("import_demo_quiz", map[string]any{"key": "quiz_kahoot"})))
+	if q["created"] != true || q["title"] != "World Capitals Live Quiz" {
+		t.Fatalf("quiz import: %v", q)
+	}
+	if again := obj(t, must(t, e.admin.ad("import_demo_quiz", map[string]any{"key": "quiz_kahoot"}))); again["created"] != false || again["name"] != q["name"] {
+		t.Fatalf("second quiz import: %v", again)
+	}
+	if r := e.admin.ad("import_demo_quiz", map[string]any{"key": "nope"}); r.code != 404 {
+		t.Fatalf("unknown demo quiz: %d", r.code)
+	}
+	wantPage(t, "settings", e.admin.get("/admin/settings"), "Demo exams", "importDemoExam(d)", `href="/practice"`,
+		"Demo quick quizzes", "importDemoQuiz(d)")
 }
 
 func TestPracticePage(t *testing.T) {

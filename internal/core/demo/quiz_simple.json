@@ -1,0 +1,68 @@
+{
+  "title": "Earth and Space Quick Quiz",
+  "description": "A self-paced quiz: share the link and everyone answers in their own time.",
+  "quiz_mode": "Simple",
+  "access_type": "PIN",
+  "theme": "Default",
+  "marks_per_question": 1,
+  "show_correct_after_answer": true,
+  "allow_multiple_attempts": true,
+  "show_leaderboard": true,
+  "questions": [
+    {
+      "question": "Which planet is known as the Red Planet?",
+      "option_1": "Mars",
+      "is_correct_1": true,
+      "option_2": "Venus",
+      "is_correct_2": false,
+      "option_3": "Jupiter",
+      "is_correct_3": false,
+      "option_4": "Saturn",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the largest planet in our solar system?",
+      "option_1": "Uranus",
+      "is_correct_1": false,
+      "option_2": "Jupiter",
+      "is_correct_2": true,
+      "option_3": "Saturn",
+      "is_correct_3": false,
+      "option_4": "Neptune",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the name of the galaxy our solar system is in?",
+      "option_1": "Triangulum",
+      "is_correct_1": false,
+      "option_2": "Whirlpool",
+      "is_correct_2": false,
+      "option_3": "Milky Way",
+      "is_correct_3": true,
+      "option_4": "Andromeda",
+      "is_correct_4": false
+    },
+    {
+      "question": "How many moons does Earth have?",
+      "option_1": "2",
+      "is_correct_1": false,
+      "option_2": "3",
+      "is_correct_2": false,
+      "option_3": "4",
+      "is_correct_3": false,
+      "option_4": "1",
+      "is_correct_4": true
+    },
+    {
+      "question": "What is the closest star to Earth?",
+      "option_1": "Sun",
+      "is_correct_1": true,
+      "option_2": "Proxima Centauri",
+      "is_correct_2": false,
+      "option_3": "Alpha Centauri A",
+      "is_correct_3": false,
+      "option_4": "Sirius",
+      "is_correct_4": false
+    }
+  ]
+}

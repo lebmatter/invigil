@@ -104,6 +104,7 @@ function adminApp() {
     ],
     // The built-in demo exams, each imported at most once.
     demoExams: [],
+    demoQuizzes: [],
     // What decides whether each block of a section counts as set: a saved
     // field, or an integration the server reports as configured.
     settingsParts: {
@@ -868,8 +869,22 @@ function adminApp() {
 
     loadDemoExams: function () {
       var self = this;
-      return call("get_demo_exams").then(function (list) {
-        self.demoExams = list || [];
+      return Promise.all([call("get_demo_exams"), call("get_demo_quizzes")]).then(function (lists) {
+        self.demoExams = lists[0] || [];
+        self.demoQuizzes = lists[1] || [];
+      });
+    },
+
+    demoQuizFacts: function (d) {
+      return d.questions + " questions · " + (d.quiz_mode === "Kahoot" ? "Live, hosted (Kahoot style)" : "Simple, self-paced");
+    },
+
+    // Lands in the studio as a draft with a PIN, ready to publish.
+    importDemoQuiz: function (d) {
+      var self = this;
+      self.run(call("import_demo_quiz", { key: d.key })).then(function (r) {
+        alertOK(r.created ? "Imported " + r.title + " as a draft" : r.title + " is already imported");
+        return self.loadDemoExams();
       });
     },
 

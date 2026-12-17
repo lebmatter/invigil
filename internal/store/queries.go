@@ -234,6 +234,7 @@ type Queries struct {
 
 	QuizIDExists             *sqlx.Stmt `query:"quiz-id-exists"`
 	InsertQuiz               *sqlx.Stmt `query:"insert-quiz"`
+	QueryDemoQuizzes         *sqlx.Stmt `query:"query-demo-quizzes"`
 	UpdateQuiz               *sqlx.Stmt `query:"update-quiz"`
 	SetQuizStatus            *sqlx.Stmt `query:"set-quiz-status"`
 	SetQuizLive              *sqlx.Stmt `query:"set-quiz-live"`

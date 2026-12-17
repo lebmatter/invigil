@@ -72,6 +72,119 @@ func strOr(s *string) string {
 	return *s
 }
 
+// demoQuizKeys lists the demo quick quizzes: one of each mode.
+var demoQuizKeys = []string{"quiz_simple", "quiz_kahoot"}
+
+// DemoQuiz describes a built-in demo quick quiz and whether it is imported.
+type DemoQuiz struct {
+	Key         string `json:"key"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	QuizMode    string `json:"quiz_mode"`
+	Questions   int    `json:"questions"`
+	// Quiz and QuizTitle name the imported quiz ("" when not imported).
+	Quiz      string `json:"quiz"`
+	QuizTitle string `json:"quiz_title"`
+	Imported  bool   `json:"imported"`
+}
+
+func demoQuizDoc(key string) (*QuizInput, error) {
+	for _, k := range demoQuizKeys {
+		if k != key {
+			continue
+		}
+		raw, err := demoFS.ReadFile("demo/" + key + ".json")
+		if err != nil {
+			return nil, err
+		}
+		var in QuizInput
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return nil, fmt.Errorf("demo quiz %s: %w", key, err)
+		}
+		return &in, nil
+	}
+	return nil, NotFound("Demo quiz")
+}
+
+// DemoQuizzes lists the built-in demo quick quizzes (staff only).
+func (c *Core) DemoQuizzes(sc Scope) ([]DemoQuiz, error) {
+	if err := sc.requireStaff(); err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		ID      string `db:"id"`
+		Title   string `db:"title"`
+		DemoKey string `db:"demo_key"`
+	}
+	if err := c.q.QueryDemoQuizzes.Select(&rows); err != nil {
+		return nil, err
+	}
+	out := make([]DemoQuiz, 0, len(demoQuizKeys))
+	for _, key := range demoQuizKeys {
+		in, err := demoQuizDoc(key)
+		if err != nil {
+			return nil, err
+		}
+		d := DemoQuiz{Key: key, Title: strOr(in.Title), Description: strOr(in.Description), QuizMode: strOr(in.QuizMode)}
+		if in.Questions != nil {
+			d.Questions = len(*in.Questions)
+		}
+		for _, r := range rows {
+			if r.DemoKey == key {
+				d.Quiz, d.QuizTitle, d.Imported = r.ID, r.Title, true
+			}
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// ImportDemoQuiz imports a built-in demo quick quiz (staff only), as a
+// draft with a PIN of its own, ready to be published. One that is already
+// imported is left as it is: its id is returned and created is false.
+func (c *Core) ImportDemoQuiz(sc Scope, key string) (id, title string, created bool, err error) {
+	if err := sc.requireStaff(); err != nil {
+		return "", "", false, err
+	}
+	in, err := demoQuizDoc(key)
+	if err != nil {
+		return "", "", false, err
+	}
+	existing := func() (string, string, error) {
+		list, err := c.DemoQuizzes(sc)
+		if err != nil {
+			return "", "", err
+		}
+		for _, d := range list {
+			if d.Key == key && d.Imported {
+				return d.Quiz, d.QuizTitle, nil
+			}
+		}
+		return "", "", nil
+	}
+	if id, title, err = existing(); err != nil || id != "" {
+		return id, title, false, err
+	}
+
+	pin := fmt.Sprintf("%06d", rand.Intn(1000000))
+	in.PinCode = &pin
+	q := &Quiz{QuizMode: QuizSimple, Status: QuizDraft, AccessType: QuizAccessPIN, TimerSeconds: 30, Theme: "Default",
+		MarksPerQuestion: 1, ShowCorrectAfterAnswer: true, LiveQuestionIdx: -1, DemoKey: &key}
+	if err := in.apply(q); err != nil {
+		return "", "", false, err
+	}
+	if err := c.insertQuiz(sc, q); err != nil {
+		if ErrCode(err) == 409 {
+			// Someone imported it at the same moment.
+			if id, title, lerr := existing(); lerr == nil && id != "" {
+				return id, title, false, nil
+			}
+		}
+		return "", "", false, err
+	}
+	return q.ID, q.Title, true, nil
+}
+
 // DemoExams lists the built-in demo exams (staff only).
 func (c *Core) DemoExams(sc Scope) ([]DemoExam, error) {
 	if err := sc.requireStaff(); err != nil {

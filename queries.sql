@@ -1171,8 +1171,12 @@ SELECT EXISTS (SELECT 1 FROM quizzes WHERE id = $1);
 INSERT INTO quizzes (id, title, partner_id, short_uuid, quiz_mode, status, access_type, pin_code, image,
                      timer_enabled, timer_seconds, theme, marks_per_question, randomize_questions,
                      show_correct_after_answer, allow_multiple_attempts, show_leaderboard, description,
-                     total_questions, created_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $21);
+                     total_questions, created_by, created_at, updated_at, demo_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $21, $22);
+
+-- name: query-demo-quizzes
+-- The quizzes imported from the built-in demo quizzes.
+SELECT id, title, demo_key FROM quizzes WHERE demo_key IS NOT NULL;
 
 -- name: update-quiz
 UPDATE quizzes

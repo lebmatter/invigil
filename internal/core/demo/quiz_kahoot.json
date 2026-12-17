@@ -1,0 +1,135 @@
+{
+  "title": "World Capitals Live Quiz",
+  "description": "A hosted quiz: the host puts up one question at a time and everyone answers against the clock.",
+  "quiz_mode": "Kahoot",
+  "access_type": "PIN",
+  "theme": "Fun Neon",
+  "marks_per_question": 1,
+  "timer_enabled": true,
+  "timer_seconds": 20,
+  "show_correct_after_answer": true,
+  "show_leaderboard": true,
+  "questions": [
+    {
+      "question": "What is the capital of France?",
+      "option_1": "Paris",
+      "is_correct_1": true,
+      "option_2": "London",
+      "is_correct_2": false,
+      "option_3": "Berlin",
+      "is_correct_3": false,
+      "option_4": "Madrid",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the capital of Japan?",
+      "option_1": "Bangkok",
+      "is_correct_1": false,
+      "option_2": "Tokyo",
+      "is_correct_2": true,
+      "option_3": "Beijing",
+      "is_correct_3": false,
+      "option_4": "Seoul",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the capital of Australia?",
+      "option_1": "Melbourne",
+      "is_correct_1": false,
+      "option_2": "Perth",
+      "is_correct_2": false,
+      "option_3": "Canberra",
+      "is_correct_3": true,
+      "option_4": "Sydney",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the capital of Canada?",
+      "option_1": "Toronto",
+      "is_correct_1": false,
+      "option_2": "Vancouver",
+      "is_correct_2": false,
+      "option_3": "Montreal",
+      "is_correct_3": false,
+      "option_4": "Ottawa",
+      "is_correct_4": true
+    },
+    {
+      "question": "What is the capital of Brazil?",
+      "option_1": "Brasília",
+      "is_correct_1": true,
+      "option_2": "Rio de Janeiro",
+      "is_correct_2": false,
+      "option_3": "São Paulo",
+      "is_correct_3": false,
+      "option_4": "Salvador",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the capital of Egypt?",
+      "option_1": "Luxor",
+      "is_correct_1": false,
+      "option_2": "Cairo",
+      "is_correct_2": true,
+      "option_3": "Alexandria",
+      "is_correct_3": false,
+      "option_4": "Giza",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the capital of South Korea?",
+      "option_1": "Incheon",
+      "is_correct_1": false,
+      "option_2": "Daegu",
+      "is_correct_2": false,
+      "option_3": "Seoul",
+      "is_correct_3": true,
+      "option_4": "Busan",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the capital of Argentina?",
+      "option_1": "Córdoba",
+      "is_correct_1": false,
+      "option_2": "Rosario",
+      "is_correct_2": false,
+      "option_3": "Mendoza",
+      "is_correct_3": false,
+      "option_4": "Buenos Aires",
+      "is_correct_4": true
+    },
+    {
+      "question": "What is the capital of Turkey?",
+      "option_1": "Ankara",
+      "is_correct_1": true,
+      "option_2": "Istanbul",
+      "is_correct_2": false,
+      "option_3": "Izmir",
+      "is_correct_3": false,
+      "option_4": "Antalya",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the capital of Russia?",
+      "option_1": "Novosibirsk",
+      "is_correct_1": false,
+      "option_2": "Moscow",
+      "is_correct_2": true,
+      "option_3": "Saint Petersburg",
+      "is_correct_3": false,
+      "option_4": "Kazan",
+      "is_correct_4": false
+    },
+    {
+      "question": "What is the capital of South Africa (administrative)?",
+      "option_1": "Johannesburg",
+      "is_correct_1": false,
+      "option_2": "Durban",
+      "is_correct_2": false,
+      "option_3": "Pretoria",
+      "is_correct_3": true,
+      "option_4": "Cape Town",
+      "is_correct_4": false
+    }
+  ]
+}

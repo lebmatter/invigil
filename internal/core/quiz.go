@@ -99,8 +99,10 @@ type Quiz struct {
 	LiveQuestionIdx        int        `db:"live_question_idx" json:"-"`
 	LiveQuestionAt         *time.Time `db:"live_question_at" json:"-"`
 	CreatedBy              *int64     `db:"created_by" json:"-"`
-	CreatedAt              time.Time  `db:"created_at" json:"-"`
-	UpdatedAt              time.Time  `db:"updated_at" json:"modified"`
+	// DemoKey names the built-in demo quiz this quiz was imported from.
+	DemoKey   *string   `db:"demo_key" json:"-"`
+	CreatedAt time.Time `db:"created_at" json:"-"`
+	UpdatedAt time.Time `db:"updated_at" json:"modified"`
 
 	Questions []QuizQuestion `db:"-" json:"questions"`
 }
@@ -355,7 +357,10 @@ func (c *Core) insertQuiz(sc Scope, q *Quiz) error {
 	}
 	if _, err := tx.Stmtx(c.q.InsertQuiz).Exec(q.ID, q.Title, q.PartnerID, q.ShortUUID, q.QuizMode, q.Status, q.AccessType,
 		q.PinCode, q.Image, q.TimerEnabled, q.TimerSeconds, q.Theme, q.MarksPerQuestion, q.RandomizeQuestions,
-		q.ShowCorrectAfterAnswer, q.AllowMultipleAttempts, q.ShowLeaderboard, q.Description, q.TotalQuestions, by, c.now()); err != nil {
+		q.ShowCorrectAfterAnswer, q.AllowMultipleAttempts, q.ShowLeaderboard, q.Description, q.TotalQuestions, by, c.now(), q.DemoKey); err != nil {
+		if q.DemoKey != nil && isUniqueViolation(err) {
+			return Conflict("This demo quiz has already been imported")
+		}
 		return err
 	}
 	if err := c.writeQuizQuestions(tx, q); err != nil {
@@ -423,6 +428,8 @@ func (c *Core) DuplicateQuiz(sc Scope, id string) (*Quiz, error) {
 	dup.Title = cleanLine(src.Title, maxQuizTitle-7) + " (Copy)"
 	dup.Status = QuizDraft
 	dup.LiveQuestionIdx, dup.LiveQuestionAt = -1, nil
+	// A copy of a demo quiz is an ordinary quiz.
+	dup.DemoKey = nil
 	if p := sc.stamp(); p != nil {
 		dup.PartnerID = p
 	}
