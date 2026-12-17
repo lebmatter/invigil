@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (LOWER(email));
+-- Finds the account at a single sign-on login; a subject belongs to one account.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_oidc_subject ON users (oidc_subject) WHERE oidc_subject <> '';
 
 CREATE TABLE IF NOT EXISTS user_roles (
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -521,6 +523,8 @@ CREATE TABLE IF NOT EXISTS quiz_submissions (
     created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_quiz_submissions_quiz ON quiz_submissions (quiz_id, archived, status);
+-- Finds a participant's paper on every call they make during a quiz.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_quiz_submissions_token ON quiz_submissions (token_hash) WHERE token_hash <> '';
 
 CREATE TABLE IF NOT EXISTS quiz_answers (
     submission_id   BIGINT NOT NULL REFERENCES quiz_submissions(id) ON DELETE CASCADE,
