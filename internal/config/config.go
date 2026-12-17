@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -63,6 +64,14 @@ type Config struct {
 	Storage media.S3Config `koanf:"storage"`
 
 	AI ai.Config `koanf:"ai"`
+
+	Certificates struct {
+		// PDFCommand is a program and its arguments, separated by
+		// spaces, that turns an HTML page on standard input into a PDF
+		// on standard output. Empty leaves certificate mails with the
+		// link only.
+		PDFCommand string `koanf:"pdf_command"`
+	} `koanf:"certificates"`
 
 	// Payments is the Razorpay gateway for paid public exams.
 	Payments payments.Config `koanf:"payments"`
@@ -168,7 +177,19 @@ func (c *Config) validate() error {
 	if _, err := c.ProxyNets(); err != nil {
 		return err
 	}
+	if argv := c.PDFCommand(); len(argv) > 0 {
+		if _, err := exec.LookPath(argv[0]); err != nil {
+			return fmt.Errorf("certificates.pdf_command: %q cannot be run: %v", argv[0], err)
+		}
+	}
 	return nil
+}
+
+// PDFCommand returns certificates.pdf_command as a program and its
+// arguments. It is split at spaces and run directly, not through a shell, so
+// quotes, pipes and variables have no meaning in it.
+func (c *Config) PDFCommand() []string {
+	return strings.Fields(c.Certificates.PDFCommand)
 }
 
 // ProxyNets returns app.trusted_proxies as networks. A bare address means

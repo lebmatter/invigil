@@ -94,7 +94,7 @@ func main() {
 	if !gateway.Enabled() {
 		lo.Println("payments: no gateway keys configured; paid exams cannot be registered for online")
 	}
-	opt := core.Opt{RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub, Payments: gateway}
+	opt := core.Opt{RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub, Payments: gateway, PDFCommand: cfg.PDFCommand()}
 	if cfg.Storage.Enabled() {
 		bucket, err := media.NewS3(cfg.Storage)
 		if err != nil {
@@ -149,7 +149,9 @@ func main() {
 		lo.Println("smtp is not configured: outgoing mail will be written to this log")
 	}
 	senderSwitch := mailer.NewSwitch(sender)
-	go mailer.Run(ctx, co, senderSwitch, co.MailQueued(), 15*time.Second, lo)
+	// With certificates.pdf_command set, a certificate's mail carries the
+	// certificate as a PDF.
+	go mailer.Run(ctx, co, mailer.Attaching(senderSwitch, co.MailAttachments, lo), co.MailQueued(), 15*time.Second, lo)
 	go pruneSessions(ctx, au, lo)
 	go jobs.RunSweeper(ctx, co, 30*time.Second, lo)
 	go jobs.RunImports(ctx, co, co.UserImportQueued(), 30*time.Second, lo)

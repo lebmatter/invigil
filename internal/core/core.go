@@ -56,6 +56,10 @@ type Opt struct {
 	// Notify pushes realtime events to users' open pages. Nil drops them;
 	// every page also polls, so events are only ever a speed-up.
 	Notify Notifier
+	// PDFCommand is a program and its arguments that reads an HTML page
+	// on standard input and writes it as a PDF to standard output. Empty
+	// means certificates are emailed as a link only.
+	PDFCommand []string
 }
 
 // Notifier delivers a realtime event to one user.

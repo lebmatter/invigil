@@ -182,6 +182,17 @@ type OutboxMail struct {
 	Status    string `db:"status" json:"status"`
 	Attempts  int    `db:"attempts" json:"attempts"`
 	LastError string `db:"last_error" json:"last_error"`
+	// CertificateID is set on the mail that carries a certificate's link.
+	CertificateID *string `db:"certificate_id" json:"certificate_id,omitempty"`
+	// Attachments are added when the mail is sent; they are not stored.
+	Attachments []Attachment `db:"-" json:"-"`
+}
+
+// Attachment is a file sent with a mail.
+type Attachment struct {
+	Name        string
+	ContentType string
+	Data        []byte
 }
 
 // User import statuses.

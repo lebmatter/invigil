@@ -43,8 +43,12 @@ func setup(t *testing.T) *core.Core {
 		RootURL:    "http://invigil.test",
 		Now:        clock.Now,
 		BcryptCost: bcrypt.MinCost,
+		PDFCommand: pdfCommand,
 	})
 }
+
+// pdfCommand is the PDF command of the next Core that setup returns.
+var pdfCommand []string
 
 // recorder is a core.Notifier that keeps what it was sent.
 type recorder struct {

@@ -10,7 +10,9 @@ import (
 	"io"
 	"log"
 	"mime"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"sync"
@@ -239,7 +241,7 @@ func (g *Gmail) Send(m models.OutboxMail) error {
 	if err != nil {
 		return fmt.Errorf("gmail api token: %w", err)
 	}
-	raw, err := mimeMessage(g.cfg.From, m.Recipient, m.Subject, m.Body)
+	raw, err := mimeMessage(g.cfg.From, m.Recipient, m.Subject, m.Body, m.Attachments)
 	if err != nil {
 		return err
 	}
@@ -277,7 +279,8 @@ func headerValue(v string) string {
 	return strings.NewReplacer("\r", "", "\n", "").Replace(v)
 }
 
-func mimeMessage(from, to, subject, htmlBody string) ([]byte, error) {
+// mimeMessage builds an HTML mail, as multipart/mixed when it has files.
+func mimeMessage(from, to, subject, htmlBody string, files []models.Attachment) ([]byte, error) {
 	if err := validAddress(from); err != nil {
 		return nil, err
 	}
@@ -292,9 +295,48 @@ func mimeMessage(from, to, subject, htmlBody string) ([]byte, error) {
 	fmt.Fprintf(&b, "To: %s\r\n", headerValue(strings.TrimSpace(to)))
 	fmt.Fprintf(&b, "Subject: %s\r\n", mime.QEncoding.Encode("UTF-8", headerValue(subject)))
 	fmt.Fprintf(&b, "MIME-Version: 1.0\r\n")
-	fmt.Fprintf(&b, "Content-Type: text/html; charset=UTF-8\r\n")
-	fmt.Fprintf(&b, "Content-Transfer-Encoding: 8bit\r\n\r\n")
-	b.WriteString(htmlBody)
+	if len(files) == 0 {
+		fmt.Fprintf(&b, "Content-Type: text/html; charset=UTF-8\r\n")
+		fmt.Fprintf(&b, "Content-Transfer-Encoding: 8bit\r\n\r\n")
+		b.WriteString(htmlBody)
+		return b.Bytes(), nil
+	}
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	fmt.Fprintf(&b, "Content-Type: multipart/mixed; boundary=%s\r\n\r\n", w.Boundary())
+	part, err := w.CreatePart(textproto.MIMEHeader{
+		"Content-Type":              {"text/html; charset=UTF-8"},
+		"Content-Transfer-Encoding": {"8bit"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := part.Write([]byte(htmlBody)); err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		part, err := w.CreatePart(textproto.MIMEHeader{
+			"Content-Type":              {attachmentType(f)},
+			"Content-Transfer-Encoding": {"base64"},
+			"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": attachmentName(f)})},
+		})
+		if err != nil {
+			return nil, err
+		}
+		// Lines of 76 characters, as RFC 2045 asks.
+		enc := base64.StdEncoding.EncodeToString(f.Data)
+		for len(enc) > 0 {
+			n := min(76, len(enc))
+			if _, err := part.Write([]byte(enc[:n] + "\r\n")); err != nil {
+				return nil, err
+			}
+			enc = enc[n:]
+		}
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	b.Write(body.Bytes())
 	return b.Bytes(), nil
 }
 
@@ -378,19 +420,29 @@ func (m *Microsoft) Send(msg models.OutboxMail) error {
 	if api == "" {
 		api = "https://graph.microsoft.com/v1.0/users/" + url.PathEscape(m.cfg.From) + "/sendMail"
 	}
-	payload := map[string]any{
-		"message": map[string]any{
-			"subject": headerValue(msg.Subject),
-			"body": map[string]string{
-				"contentType": "HTML",
-				"content":     msg.Body,
-			},
-			"toRecipients": []map[string]any{{
-				"emailAddress": map[string]string{"address": strings.TrimSpace(msg.Recipient)},
-			}},
+	message := map[string]any{
+		"subject": headerValue(msg.Subject),
+		"body": map[string]string{
+			"contentType": "HTML",
+			"content":     msg.Body,
 		},
-		"saveToSentItems": false,
+		"toRecipients": []map[string]any{{
+			"emailAddress": map[string]string{"address": strings.TrimSpace(msg.Recipient)},
+		}},
 	}
+	if len(msg.Attachments) > 0 {
+		files := make([]map[string]any, 0, len(msg.Attachments))
+		for _, f := range msg.Attachments {
+			files = append(files, map[string]any{
+				"@odata.type":  "#microsoft.graph.fileAttachment",
+				"name":         attachmentName(f),
+				"contentType":  attachmentType(f),
+				"contentBytes": base64.StdEncoding.EncodeToString(f.Data),
+			})
+		}
+		message["attachments"] = files
+	}
+	payload := map[string]any{"message": message, "saveToSentItems": false}
 	raw, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, api, bytes.NewReader(raw))
 	if err != nil {

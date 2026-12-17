@@ -144,6 +144,28 @@ loaded from outside the site, and only on the registration page of a paid
 exam. Card details go to Razorpay and never reach Invigil; it stores the
 order id, payment id and amount. Refunds are made in the Razorpay dashboard.
 
+### Certificates as PDF
+
+A certificate is a page at `/certificate/<id>`; its holder prints it or saves
+it as a PDF from the browser, and the email they get carries the link. To
+also attach the certificate to that email as a PDF file, set
+`certificates.pdf_command` to a program that reads an HTML page on standard
+input and writes the PDF to standard output, for example `weasyprint - -`.
+
+- The program must be installed where Invigil runs. The container image
+  holds only the Invigil binary, so build your own image on top of one that
+  has the renderer, or run the binary on a host that does.
+- The command is split at spaces and started directly, not through a shell.
+  It gets `PATH`, `HOME` and the locale and font variables, and none of the
+  `INVIGIL_*` settings. A run is stopped after 60 seconds, and a file over
+  10 MB is dropped.
+- When the PDF cannot be made, the mail is sent with the link alone and the
+  reason is logged. Invigil refuses to start if the program is not found.
+- The renderer loads whatever a certificate template refers to (images,
+  fonts, style sheets), from the network too. Only admins can edit
+  templates; keep them to sources you trust, or block the renderer's
+  outbound access.
+
 ### AI generation
 
 Off unless `INVIGIL_AI__API_KEY` is set. When on, prompts and any reference

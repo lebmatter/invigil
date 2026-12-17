@@ -119,12 +119,18 @@ func (c *Core) RenderEmail(id string, data map[string]any) (subject, body string
 // QueueEmail puts a mail in the outbox and wakes the mailer worker, which
 // delivers it.
 func (c *Core) QueueEmail(to, subject, body string) (int64, error) {
+	return c.queueEmail(to, subject, body, nil)
+}
+
+// queueEmail queues a mail. certificate names the certificate it is about,
+// which the mailer attaches as a PDF when it can (MailAttachments).
+func (c *Core) queueEmail(to, subject, body string, certificate *string) (int64, error) {
 	to, err := NormalizeEmail(to)
 	if err != nil {
 		return 0, err
 	}
 	var id int64
-	if err := c.q.InsertOutbox.Get(&id, to, subject, body, c.now()); err != nil {
+	if err := c.q.InsertOutbox.Get(&id, to, subject, body, c.now(), certificate); err != nil {
 		return 0, err
 	}
 	wake(c.mailWake)

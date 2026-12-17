@@ -107,6 +107,12 @@ func TestMicrosoftSender(t *testing.T) {
 							Address string `json:"address"`
 						} `json:"emailAddress"`
 					} `json:"toRecipients"`
+					Attachments []struct {
+						Type         string `json:"@odata.type"`
+						Name         string `json:"name"`
+						ContentType  string `json:"contentType"`
+						ContentBytes string `json:"contentBytes"`
+					} `json:"attachments"`
 				} `json:"message"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Message.Subject != "Hi" ||
@@ -114,6 +120,18 @@ func TestMicrosoftSender(t *testing.T) {
 				len(body.Message.ToRecipients) != 1 || body.Message.ToRecipients[0].EmailAddress.Address != "to@example.com" {
 				http.Error(w, "bad message", 400)
 				return
+			}
+			// The second mail of the test carries a file.
+			if n := len(body.Message.Attachments); n != int(sendCalls.Load())-1 {
+				http.Error(w, "unexpected attachments", 400)
+				return
+			} else if n == 1 {
+				a := body.Message.Attachments[0]
+				data, err := base64.StdEncoding.DecodeString(a.ContentBytes)
+				if err != nil || string(data) != "%PDF-1.4" || a.Name != "c.pdf" || a.ContentType != "application/pdf" || a.Type != "#microsoft.graph.fileAttachment" {
+					http.Error(w, "bad attachment", 400)
+					return
+				}
 			}
 			w.WriteHeader(http.StatusAccepted)
 		default:
@@ -134,6 +152,7 @@ func TestMicrosoftSender(t *testing.T) {
 		if err := s.Send(m); err != nil {
 			t.Fatal(err)
 		}
+		m.Attachments = []models.Attachment{{Name: "c.pdf", ContentType: "application/pdf", Data: []byte("%PDF-1.4")}}
 	}
 	if tokenCalls.Load() != 1 || sendCalls.Load() != 2 {
 		t.Fatalf("token calls %d send calls %d", tokenCalls.Load(), sendCalls.Load())

@@ -122,8 +122,9 @@ ON CONFLICT (id) DO UPDATE SET subject = EXCLUDED.subject, body = EXCLUDED.body,
 INSERT INTO email_templates (id, subject, body) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING;
 
 -- name: insert-outbox
--- $4 is when the mail is due, which is now.
-INSERT INTO email_outbox (recipient, subject, body, next_attempt_at) VALUES ($1, $2, $3, $4) RETURNING id;
+-- $4 is when the mail is due, which is now; $5 the certificate the mail is
+-- about, or NULL.
+INSERT INTO email_outbox (recipient, subject, body, next_attempt_at, certificate_id) VALUES ($1, $2, $3, $4, $5) RETURNING id;
 
 -- name: claim-outbox
 -- Leases a batch of due mails to the caller: $1 is now, $2 when the lease
@@ -136,7 +137,7 @@ WHERE id IN (
     WHERE status = 'Pending' AND next_attempt_at <= $1
     ORDER BY id LIMIT $3 FOR UPDATE SKIP LOCKED
 )
-RETURNING id, recipient, subject, body, attempts;
+RETURNING id, recipient, subject, body, attempts, certificate_id;
 
 -- name: mark-outbox-sent
 UPDATE email_outbox SET status = 'Sent', sent_at = NOW(), attempts = attempts + 1, last_error = '' WHERE id = $1;
@@ -149,7 +150,7 @@ UPDATE email_outbox SET attempts = attempts + 1, last_error = $2, next_attempt_a
 WHERE id = $1;
 
 -- name: get-outbox
-SELECT id, recipient, subject, body, status, attempts, last_error FROM email_outbox WHERE id = $1;
+SELECT id, recipient, subject, body, status, attempts, last_error, certificate_id FROM email_outbox WHERE id = $1;
 
 -- ---------------------------------------------------------------------------
 -- user imports

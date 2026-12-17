@@ -87,6 +87,19 @@ base_url = "https://openrouter.ai/api/v1"
 text_model = ""
 image_model = ""
 
+[certificates]
+# A certificate is a page at /certificate/<id> that its holder can print or
+# save as a PDF, and the email they get carries the link. To also attach the
+# certificate to that email as a PDF file, name a program that reads an HTML
+# page on standard input and writes the PDF to standard output, e.g.
+# "weasyprint - -". It must be installed where Invigil runs (the published
+# container image holds only the Invigil binary). The command is split at
+# spaces and run directly, not through a shell. It is given none of
+# Invigil's settings, and a certificate whose PDF cannot be made is mailed
+# with the link alone. The program loads whatever a certificate template
+# refers to (images, fonts), so keep templates to sources you trust.
+pdf_command = ""
+
 [payments]
 # Razorpay, for public exams that charge a fee. Off until both keys are set;
 # paid exams then show "payment is not available". Candidates pay in

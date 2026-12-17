@@ -101,7 +101,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 ## Phase 6: Certificates, email, analytics, payments
 
 - [x] Certificate templates and rendering (`/certificate/:id`, printable HTML under a no-script CSP)
-  - [ ] optional `pdf_command` to attach a real PDF
+  - [x] optional `certificates.pdf_command` (HTML on stdin, PDF on stdout; no shell, own environment, 60 s, 10 MB) attaches the certificate as a PDF to its email, through SMTP, Gmail and Microsoft; `email_outbox.certificate_id` marks the mail and the PDF is made when it is sent; without it, or when it fails, the mail goes with the link alone
 - [x] Certificate issue (per schedule), email with link, resend; links on result page and dashboard
 - [x] `/verify-certificate` (signed-in, logged, rate limited)
 - [x] Notification emails (exam assignment, certificate)

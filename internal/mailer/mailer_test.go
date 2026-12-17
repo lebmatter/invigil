@@ -3,8 +3,13 @@ package mailer
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
+	"io"
 	"log"
+	"mime"
+	"mime/multipart"
+	"net/mail"
 	"strings"
 	"sync"
 	"testing"
@@ -210,5 +215,106 @@ func TestConfigAndSenders(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "x@example.com") || !strings.Contains(buf.String(), "<p>link</p>") {
 		t.Fatal("log sender did not log the mail")
+	}
+}
+
+// recordingSender keeps the mails it was asked to send.
+type recordingSender struct{ mails []models.OutboxMail }
+
+func (r *recordingSender) Send(m models.OutboxMail) error {
+	r.mails = append(r.mails, m)
+	return nil
+}
+
+func TestAttaching(t *testing.T) {
+	var buf bytes.Buffer
+	rec := &recordingSender{}
+	pdf := models.Attachment{Name: "certificate-CERT-1.pdf", ContentType: "application/pdf", Data: []byte("%PDF-1.4")}
+	s := Attaching(rec, func(_ context.Context, m models.OutboxMail) ([]models.Attachment, error) {
+		switch m.ID {
+		case 1:
+			return []models.Attachment{pdf}, nil
+		case 2:
+			return nil, errors.New("renderer is down")
+		}
+		return nil, nil
+	}, log.New(&buf, "", 0))
+	for id := int64(1); id <= 3; id++ {
+		if err := s.Send(models.OutboxMail{ID: id, Recipient: "x@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(rec.mails) != 3 || len(rec.mails[0].Attachments) != 1 || rec.mails[0].Attachments[0].Name != pdf.Name {
+		t.Fatalf("sent: %+v", rec.mails)
+	}
+	// The mail whose file could not be made still goes out, and it is logged.
+	if len(rec.mails[1].Attachments) != 0 || len(rec.mails[2].Attachments) != 0 {
+		t.Fatalf("unexpected attachments: %+v", rec.mails[1:])
+	}
+	if !strings.Contains(buf.String(), "mail 2 is sent without its attachment: renderer is down") || strings.Contains(buf.String(), "mail 3") {
+		t.Fatalf("log: %q", buf.String())
+	}
+
+	// The log sender names the files.
+	buf.Reset()
+	ls := LogSender{Logger: log.New(&buf, "", 0)}
+	if err := ls.Send(models.OutboxMail{Recipient: "x@example.com", Attachments: []models.Attachment{pdf}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `"certificate-CERT-1.pdf" (application/pdf, 8 bytes)`) {
+		t.Fatalf("log sender: %q", buf.String())
+	}
+}
+
+func TestMimeMessageWithAttachment(t *testing.T) {
+	data := bytes.Repeat([]byte("%PDF-1.4 certificate "), 20)
+	raw, err := mimeMessage("Invigil <from@example.com>", "to@example.com", "Your certificate", "<p>Hello</p>",
+		[]models.Attachment{{Name: "bad\r\n\"name/.pdf", Data: data}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mt, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || mt != "multipart/mixed" {
+		t.Fatalf("content type %q: %v", mt, err)
+	}
+	mr := multipart.NewReader(msg.Body, params["boundary"])
+	html, err := mr.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(html)
+	if !strings.HasPrefix(html.Header.Get("Content-Type"), "text/html") || string(body) != "<p>Hello</p>" {
+		t.Fatalf("html part: %q %q", html.Header.Get("Content-Type"), body)
+	}
+	file, err := mr.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The name is made safe for a header, and the type has a default.
+	if file.FileName() != "badname.pdf" || file.Header.Get("Content-Type") != "application/octet-stream" {
+		t.Fatalf("file part: %q %q", file.FileName(), file.Header.Get("Content-Type"))
+	}
+	enc, _ := io.ReadAll(file)
+	for _, line := range strings.Split(strings.TrimSpace(string(enc)), "\r\n") {
+		if len(line) > 76 {
+			t.Fatalf("a base64 line of %d characters", len(line))
+		}
+	}
+	got, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(string(enc), "\r\n", ""))
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("attachment did not survive: %v", err)
+	}
+	if _, err := mr.NextPart(); err != io.EOF {
+		t.Fatalf("a third part: %v", err)
+	}
+
+	// Without files the message is the plain HTML one.
+	raw, err = mimeMessage("from@example.com", "to@example.com", "Hi", "<p>Hello</p>", nil)
+	if err != nil || !bytes.Contains(raw, []byte("Content-Type: text/html; charset=UTF-8")) || bytes.Contains(raw, []byte("multipart")) {
+		t.Fatalf("plain message: %v %s", err, raw)
 	}
 }

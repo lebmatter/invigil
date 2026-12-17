@@ -329,11 +329,14 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (IssueResult, error)
 
 // mailCertificate queues the email carrying the certificate's link.
 func (c *Core) mailCertificate(id, email, name, examTitle string) error {
-	_, err := c.QueueTemplate(TplCertificate, email, map[string]any{
+	subject, body, err := c.RenderEmail(TplCertificate, map[string]any{
 		"SiteName": c.siteName(), "Name": name, "ExamName": examTitle,
 		"Link": c.opt.RootURL + "/certificate/" + id,
 	})
 	if err != nil {
+		return err
+	}
+	if _, err := c.queueEmail(email, subject, body, &id); err != nil {
 		return err
 	}
 	_, err = c.q.SetCertificateEmailed.Exec(id, c.now())
@@ -387,6 +390,12 @@ func (c *Core) CertificatePage(u *models.User, id string) (string, error) {
 		// Whether an id exists is not told to someone who may not see it.
 		return "", NotFound("Certificate")
 	}
+	return c.certificateHTML(ct)
+}
+
+// certificateHTML renders a certificate from its template and the values it
+// was issued with.
+func (c *Core) certificateHTML(ct *Certificate) (string, error) {
 	var data CertificateData
 	if err := json.Unmarshal(ct.SavedParams, &data); err != nil {
 		return "", err

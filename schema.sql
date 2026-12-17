@@ -567,6 +567,10 @@ CREATE INDEX IF NOT EXISTS idx_outbox_pending ON email_outbox (id) WHERE status 
 -- moves this ahead (a lease), and a failed send moves it ahead by the retry
 -- delay.
 ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+-- Set on the mail that carries a certificate's link. With
+-- certificates.pdf_command configured, the mailer attaches the certificate
+-- as a PDF, made when the mail is sent.
+ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS certificate_id TEXT REFERENCES certificates(id) ON DELETE SET NULL;
 
 -- Bulk user imports. The upload is stored here and a background worker
 -- creates the accounts row by row, so an import of any size survives a

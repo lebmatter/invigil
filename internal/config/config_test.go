@@ -52,6 +52,13 @@ database = "d"
 	if c.App.RootURL != "http://exams.test" {
 		t.Fatalf("trailing slash not trimmed: %q", c.App.RootURL)
 	}
+	if len(c.PDFCommand()) != 0 {
+		t.Fatalf("a pdf command by default: %v", c.PDFCommand())
+	}
+	c.Certificates.PDFCommand = "  weasyprint  -   - "
+	if got := c.PDFCommand(); len(got) != 3 || got[0] != "weasyprint" || got[2] != "-" {
+		t.Fatalf("pdf command: %q", got)
+	}
 	if c.DB.Port != 5432 || c.DB.SSLMode != "disable" || c.DB.MaxOpen != 25 {
 		t.Fatalf("defaults not applied: %+v", c.DB)
 	}
@@ -129,6 +136,11 @@ root_url = "https://x.test"
 user = "u"
 database = "d"`,
 		"malformed toml": `[app`,
+		"pdf command that is not installed": `[db]
+user = "u"
+database = "d"
+[certificates]
+pdf_command = "no-such-renderer-here - -"`,
 		"unknown uploads provider": `[db]
 user = "u"
 database = "d"

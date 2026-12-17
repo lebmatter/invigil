@@ -2,12 +2,14 @@
 package mailer
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"fmt"
 	"log"
 	"net/smtp"
 	"net/textproto"
+	"strings"
 	"sync"
 	"time"
 
@@ -121,13 +123,63 @@ func (s *SMTP) Close() { s.pool.Close() }
 
 // Send delivers one HTML mail.
 func (s *SMTP) Send(m models.OutboxMail) error {
-	return s.pool.Send(smtppool.Email{
+	e := smtppool.Email{
 		From:    s.from,
 		To:      []string{m.Recipient},
 		Subject: m.Subject,
 		HTML:    []byte(m.Body),
 		Headers: textproto.MIMEHeader{},
-	})
+	}
+	for _, a := range m.Attachments {
+		if _, err := e.Attach(bytes.NewReader(a.Data), attachmentName(a), attachmentType(a)); err != nil {
+			return err
+		}
+	}
+	return s.pool.Send(e)
+}
+
+// attachmentName is a file name that is safe in a mail header.
+func attachmentName(a models.Attachment) string {
+	name := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == '"' || r == '\\' || r == '/' {
+			return -1
+		}
+		return r
+	}, a.Name)
+	if name == "" {
+		return "attachment"
+	}
+	return name
+}
+
+func attachmentType(a models.Attachment) string {
+	if a.ContentType == "" {
+		return "application/octet-stream"
+	}
+	return a.ContentType
+}
+
+// Attaching wraps a sender so that each mail is sent with the files load
+// returns for it. A mail whose files cannot be made is sent without them:
+// load's error is logged and the mail goes out as it was queued.
+func Attaching(s Sender, load func(context.Context, models.OutboxMail) ([]models.Attachment, error), lo *log.Logger) Sender {
+	return attaching{s: s, load: load, lo: lo}
+}
+
+type attaching struct {
+	s    Sender
+	load func(context.Context, models.OutboxMail) ([]models.Attachment, error)
+	lo   *log.Logger
+}
+
+func (a attaching) Send(m models.OutboxMail) error {
+	files, err := a.load(context.Background(), m)
+	if err != nil {
+		a.lo.Printf("mailer: mail %d is sent without its attachment: %v", m.ID, err)
+	} else {
+		m.Attachments = append(m.Attachments, files...)
+	}
+	return a.s.Send(m)
 }
 
 // LogSender writes mails to the log instead of sending them. It is used when
@@ -137,6 +189,9 @@ type LogSender struct{ Logger *log.Logger }
 // Send logs the mail.
 func (l LogSender) Send(m models.OutboxMail) error {
 	l.Logger.Printf("mail (smtp not configured) to=%s subject=%q\n%s", m.Recipient, m.Subject, m.Body)
+	for _, a := range m.Attachments {
+		l.Logger.Printf("mail attachment %q (%s, %d bytes)", attachmentName(a), attachmentType(a), len(a.Data))
+	}
 	return nil
 }
 
