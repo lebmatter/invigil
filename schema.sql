@@ -554,6 +554,10 @@ CREATE TABLE IF NOT EXISTS email_outbox (
     sent_at    TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_pending ON email_outbox (id) WHERE status = 'Pending';
+-- When a pending mail may next be picked up. A worker that claims a mail
+-- moves this ahead (a lease), and a failed send moves it ahead by the retry
+-- delay.
+ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 CREATE TABLE IF NOT EXISTS uploads (
     id           BIGSERIAL PRIMARY KEY,

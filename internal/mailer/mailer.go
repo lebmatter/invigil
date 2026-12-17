@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/smtp"
 	"net/textproto"
+	"sync"
 	"time"
 
 	"github.com/knadh/smtppool/v2"
@@ -54,10 +55,22 @@ type Sender interface {
 	Send(m models.OutboxMail) error
 }
 
-// Outbox is the queue the worker drains.
+// Outbox is the queue the worker drains. core.Core implements it.
 type Outbox interface {
-	ProcessOutbox(batch int, send func(models.OutboxMail) error) (sent, failed int, err error)
+	// ClaimOutbox hands out up to batch due mails, hidden from other
+	// workers while they are being sent.
+	ClaimOutbox(batch int) ([]models.OutboxMail, error)
+	// FinishOutbox records whether a claimed mail was sent.
+	FinishOutbox(m models.OutboxMail, sendErr error) error
 }
+
+const (
+	// batchSize is how many mails are claimed at a time.
+	batchSize = 20
+	// workers is how many mails are sent at once. It matches the SMTP
+	// pool's connections.
+	workers = 4
+)
 
 // SMTP sends mail through a connection pool.
 type SMTP struct {
@@ -76,7 +89,7 @@ func NewSMTP(c Config) (*SMTP, error) {
 	opt := smtppool.Opt{
 		Host:            c.Host,
 		Port:            c.Port,
-		MaxConns:        4,
+		MaxConns:        workers,
 		IdleTimeout:     15 * time.Second,
 		PoolWaitTimeout: 10 * time.Second,
 	}
@@ -127,34 +140,75 @@ func (l LogSender) Send(m models.OutboxMail) error {
 	return nil
 }
 
-// Run drains the outbox every interval until ctx is cancelled.
-func Run(ctx context.Context, ob Outbox, s Sender, interval time.Duration, lo *log.Logger) {
+// Run drains the outbox whenever wake fires, and every interval regardless
+// (for retries that have come due and mail queued by another process), until
+// ctx is cancelled. A nil wake leaves only the timed passes.
+func Run(ctx context.Context, ob Outbox, s Sender, wake <-chan struct{}, interval time.Duration, lo *log.Logger) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		Flush(ob, s, lo)
+		Flush(ctx, ob, s, lo)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-wake:
 		}
 	}
 }
 
-// Flush sends pending mail until the outbox is empty or a batch makes no progress.
-func Flush(ob Outbox, s Sender, lo *log.Logger) (total int) {
-	for {
-		sent, failed, err := ob.ProcessOutbox(20, s.Send)
+// Flush sends due mail, a few at a time, until none is left or ctx is
+// cancelled, and returns how many were sent. A batch that has been claimed is
+// always finished.
+func Flush(ctx context.Context, ob Outbox, s Sender, lo *log.Logger) (total int) {
+	for ctx.Err() == nil {
+		mails, err := ob.ClaimOutbox(batchSize)
 		if err != nil {
-			lo.Printf("mailer: processing outbox: %v", err)
+			lo.Printf("mailer: claiming from the outbox: %v", err)
 			return total
 		}
+		if len(mails) == 0 {
+			return total
+		}
+		sent, failed := sendAll(ob, s, mails, lo)
 		if failed > 0 {
 			lo.Printf("mailer: %d mail(s) failed and will be retried", failed)
 		}
 		total += sent
-		if sent == 0 {
-			return total
-		}
 	}
+	return total
+}
+
+// sendAll sends mails over a few workers and records each outcome.
+func sendAll(ob Outbox, s Sender, mails []models.OutboxMail, lo *log.Logger) (sent, failed int) {
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		next = make(chan models.OutboxMail)
+	)
+	for i := 0; i < min(workers, len(mails)); i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for m := range next {
+				serr := s.Send(m)
+				if err := ob.FinishOutbox(m, serr); err != nil {
+					lo.Printf("mailer: recording the outcome of mail %d: %v", m.ID, err)
+				}
+				mu.Lock()
+				if serr != nil {
+					failed++
+				} else {
+					sent++
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, m := range mails {
+		next <- m
+	}
+	close(next)
+	wg.Wait()
+	return sent, failed
 }

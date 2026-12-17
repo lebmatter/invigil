@@ -27,6 +27,11 @@ type Core struct {
 	// mu protects the integration clients in opt, which admin settings
 	// replace at runtime.
 	mu sync.RWMutex
+
+	// mailWake and importWake nudge the background workers when there is
+	// new work, so they need not wait for their next timed pass.
+	mailWake   chan struct{}
+	importWake chan struct{}
 }
 
 // Opt configures a Core.
@@ -81,6 +86,9 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 		cache: cache.New(opt.Now),
 		limit: cache.NewLimiter(opt.Now),
 		opt:   opt,
+
+		mailWake:   make(chan struct{}, 1),
+		importWake: make(chan struct{}, 1),
 	}
 }
 

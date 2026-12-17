@@ -114,19 +114,29 @@ ON CONFLICT (id) DO UPDATE SET subject = EXCLUDED.subject, body = EXCLUDED.body,
 INSERT INTO email_templates (id, subject, body) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING;
 
 -- name: insert-outbox
-INSERT INTO email_outbox (recipient, subject, body) VALUES ($1, $2, $3) RETURNING id;
+-- $4 is when the mail is due, which is now.
+INSERT INTO email_outbox (recipient, subject, body, next_attempt_at) VALUES ($1, $2, $3, $4) RETURNING id;
 
--- name: next-outbox
--- Claims a batch of pending mails. SKIP LOCKED keeps concurrent workers apart.
-SELECT id, recipient, subject, body, attempts FROM email_outbox
-WHERE status = 'Pending' ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED;
+-- name: claim-outbox
+-- Leases a batch of due mails to the caller: $1 is now, $2 when the lease
+-- runs out, $3 the batch size. A leased mail is hidden from every worker
+-- until then, so nothing is held locked while it is being sent, and a mail
+-- claimed by a process that died is picked up again once the lease is over.
+UPDATE email_outbox SET next_attempt_at = $2
+WHERE id IN (
+    SELECT id FROM email_outbox
+    WHERE status = 'Pending' AND next_attempt_at <= $1
+    ORDER BY id LIMIT $3 FOR UPDATE SKIP LOCKED
+)
+RETURNING id, recipient, subject, body, attempts;
 
 -- name: mark-outbox-sent
 UPDATE email_outbox SET status = 'Sent', sent_at = NOW(), attempts = attempts + 1, last_error = '' WHERE id = $1;
 
 -- name: mark-outbox-failed
--- $3 is the maximum number of attempts before the mail is given up on.
-UPDATE email_outbox SET attempts = attempts + 1, last_error = $2,
+-- $3 is the maximum number of attempts before the mail is given up on, $4
+-- when to try again.
+UPDATE email_outbox SET attempts = attempts + 1, last_error = $2, next_attempt_at = $4,
        status = CASE WHEN attempts + 1 >= $3 THEN 'Failed' ELSE 'Pending' END
 WHERE id = $1;
 

@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"html/template"
+	"sort"
 	"strings"
 	texttemplate "text/template"
 	"time"
@@ -115,15 +116,32 @@ func (c *Core) RenderEmail(id string, data map[string]any) (subject, body string
 	return subject, bb.String(), nil
 }
 
-// QueueEmail puts a mail in the outbox. The mailer worker delivers it.
+// QueueEmail puts a mail in the outbox and wakes the mailer worker, which
+// delivers it.
 func (c *Core) QueueEmail(to, subject, body string) (int64, error) {
 	to, err := NormalizeEmail(to)
 	if err != nil {
 		return 0, err
 	}
 	var id int64
-	err = c.q.InsertOutbox.Get(&id, to, subject, body)
-	return id, err
+	if err := c.q.InsertOutbox.Get(&id, to, subject, body, c.now()); err != nil {
+		return 0, err
+	}
+	wake(c.mailWake)
+	return id, nil
+}
+
+// MailQueued signals that there is new mail in the outbox. It is a hint for
+// the worker in this process; mail queued by another process is found on the
+// worker's next timed pass.
+func (c *Core) MailQueued() <-chan struct{} { return c.mailWake }
+
+// wake signals ch unless a signal is already waiting.
+func wake(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
 }
 
 // QueueTemplate renders a template and queues it.
@@ -144,37 +162,64 @@ func (c *Core) GetOutboxMail(id int64) (*models.OutboxMail, error) {
 	return &m, nil
 }
 
-// ProcessOutbox sends up to batch pending mails with send. A mail that fails
-// is retried on later calls until it has failed maxMailAttempts times.
+// mailLease is how long a claimed mail stays hidden from other workers. It
+// only has to outlast the sending of one batch.
+const mailLease = 10 * time.Minute
+
+// mailRetryDelays are the waits after the first, second, ... failed attempt.
+var mailRetryDelays = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour}
+
+// ClaimOutbox leases up to batch due mails to the caller, oldest first. Each
+// must be given to FinishOutbox once it has been tried; one that is not
+// (the process died) becomes due again when the lease runs out, so a mail
+// can in rare cases be delivered twice but is never lost.
+func (c *Core) ClaimOutbox(batch int) ([]models.OutboxMail, error) {
+	now := c.now()
+	var mails []models.OutboxMail
+	if err := c.q.ClaimOutbox.Select(&mails, now, now.Add(mailLease), batch); err != nil {
+		return nil, err
+	}
+	sort.Slice(mails, func(i, j int) bool { return mails[i].ID < mails[j].ID })
+	return mails, nil
+}
+
+// FinishOutbox records the outcome of sending a claimed mail. A mail that
+// failed is retried after a growing delay until it has failed
+// maxMailAttempts times.
+func (c *Core) FinishOutbox(m models.OutboxMail, sendErr error) error {
+	if sendErr == nil {
+		_, err := c.q.MarkOutboxSent.Exec(m.ID)
+		return err
+	}
+	msg := sendErr.Error()
+	if len(msg) > 500 {
+		msg = msg[:500]
+	}
+	delay := mailRetryDelays[min(max(m.Attempts, 0), len(mailRetryDelays)-1)]
+	_, err := c.q.MarkOutboxFailed.Exec(m.ID, msg, maxMailAttempts, c.now().Add(delay))
+	return err
+}
+
+// ProcessOutbox claims up to batch due mails and sends them one after the
+// other with send. The mailer worker sends concurrently with ClaimOutbox and
+// FinishOutbox instead; this is for tests and one-off runs.
 func (c *Core) ProcessOutbox(batch int, send func(models.OutboxMail) error) (sent, failed int, err error) {
-	tx, err := c.db.Beginx()
+	mails, err := c.ClaimOutbox(batch)
 	if err != nil {
 		return 0, 0, err
 	}
-	defer tx.Rollback()
-
-	var mails []models.OutboxMail
-	if err := tx.Stmtx(c.q.NextOutbox).Select(&mails, batch); err != nil {
-		return 0, 0, err
-	}
 	for _, m := range mails {
-		if serr := send(m); serr != nil {
+		serr := send(m)
+		if serr != nil {
 			failed++
-			msg := serr.Error()
-			if len(msg) > 500 {
-				msg = msg[:500]
-			}
-			if _, err := tx.Stmtx(c.q.MarkOutboxFailed).Exec(m.ID, msg, maxMailAttempts); err != nil {
-				return sent, failed, err
-			}
-			continue
+		} else {
+			sent++
 		}
-		sent++
-		if _, err := tx.Stmtx(c.q.MarkOutboxSent).Exec(m.ID); err != nil {
+		if err := c.FinishOutbox(m, serr); err != nil {
 			return sent, failed, err
 		}
 	}
-	return sent, failed, tx.Commit()
+	return sent, failed, nil
 }
 
 // PasswordLinkTTL values for the two kinds of set-password email.

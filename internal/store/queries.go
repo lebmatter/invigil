@@ -40,7 +40,7 @@ type Queries struct {
 	UpsertEmailTemplate        *sqlx.Stmt `query:"upsert-email-template"`
 	InsertEmailTemplateDefault *sqlx.Stmt `query:"insert-email-template-default"`
 	InsertOutbox               *sqlx.Stmt `query:"insert-outbox"`
-	NextOutbox                 *sqlx.Stmt `query:"next-outbox"`
+	ClaimOutbox                *sqlx.Stmt `query:"claim-outbox"`
 	MarkOutboxSent             *sqlx.Stmt `query:"mark-outbox-sent"`
 	MarkOutboxFailed           *sqlx.Stmt `query:"mark-outbox-failed"`
 	GetOutbox                  *sqlx.Stmt `query:"get-outbox"`

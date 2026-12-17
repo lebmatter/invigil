@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lebmatter/invigil/internal/core"
 	"github.com/lebmatter/invigil/models"
@@ -85,15 +86,29 @@ func TestOutbox(t *testing.T) {
 		t.Fatalf("mail 2 should stay pending for retry: %+v", m2)
 	}
 
-	// A sent mail is never sent twice; the failed one is retried until it is given up on.
-	for i := 0; i < 10; i++ {
-		_, _, err := c.ProcessOutbox(10, func(m models.OutboxMail) error {
+	// The failed mail waits out its retry delay; the sent one is never sent twice.
+	sent, failed, err = c.ProcessOutbox(10, func(models.OutboxMail) error { return nil })
+	noErr(t, err)
+	if sent != 0 || failed != 0 {
+		t.Fatalf("a mail was retried at once: sent=%d failed=%d", sent, failed)
+	}
+	// Each failure pushes the next attempt further out, until it is given up on.
+	for i, wait := range []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour} {
+		clock.Advance(wait - time.Second)
+		if _, failed, _ := c.ProcessOutbox(10, func(models.OutboxMail) error { return nil }); failed != 0 {
+			t.Fatalf("retry %d ran before its delay was over", i+1)
+		}
+		clock.Advance(time.Second)
+		_, failed, err := c.ProcessOutbox(10, func(m models.OutboxMail) error {
 			if m.ID == id1 {
 				t.Fatal("sent mail was picked up again")
 			}
 			return errors.New(strings.Repeat("x", 600))
 		})
 		noErr(t, err)
+		if failed != 1 {
+			t.Fatalf("retry %d: failed=%d", i+1, failed)
+		}
 	}
 	m2, _ = c.GetOutboxMail(id2)
 	if m2.Status != "Failed" || m2.Attempts != 5 {
@@ -102,6 +117,7 @@ func TestOutbox(t *testing.T) {
 	if len(m2.LastError) > 500 {
 		t.Fatal("error message not truncated")
 	}
+	clock.Advance(24 * time.Hour)
 
 	_, err = c.GetOutboxMail(99999)
 	wantCode(t, err, 404)
@@ -110,6 +126,42 @@ func TestOutbox(t *testing.T) {
 	noErr(t, err)
 	if sent != 0 || failed != 0 {
 		t.Fatal("empty outbox reported work")
+	}
+}
+
+// A claimed mail is hidden from other workers, and comes back if the worker
+// that claimed it never reports on it.
+func TestOutboxLease(t *testing.T) {
+	c := setup(t)
+	for _, to := range []string{"a@example.com", "b@example.com", "c@example.com"} {
+		_, err := c.QueueEmail(to, "s", "b")
+		noErr(t, err)
+	}
+	select {
+	case <-c.MailQueued():
+	default:
+		t.Fatal("queueing mail did not wake the worker")
+	}
+
+	first, err := c.ClaimOutbox(2)
+	noErr(t, err)
+	second, err := c.ClaimOutbox(10)
+	noErr(t, err)
+	if len(first) != 2 || len(second) != 1 || first[0].Recipient != "a@example.com" || second[0].Recipient != "c@example.com" {
+		t.Fatalf("claims overlap or are out of order: %v / %v", first, second)
+	}
+	noErr(t, c.FinishOutbox(first[0], nil))
+	noErr(t, c.FinishOutbox(second[0], nil))
+
+	// first[1] is never finished: its worker died.
+	if again, _ := c.ClaimOutbox(10); len(again) != 0 {
+		t.Fatalf("a leased mail was handed out again: %v", again)
+	}
+	clock.Advance(10*time.Minute + time.Second)
+	again, err := c.ClaimOutbox(10)
+	noErr(t, err)
+	if len(again) != 1 || again[0].ID != first[1].ID {
+		t.Fatalf("the abandoned mail did not come back: %v", again)
 	}
 }
 

@@ -18,6 +18,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Auth: set/reset password tokens and emails
 - [x] Auth: OIDC login
 - [x] Mailer: `email_outbox` + SMTP worker, editable email templates
+  - [x] Outbox worker: mails are leased (`next_attempt_at`) and not locked while sending, sent 4 at a time, retried after 1 min, 5 min, 30 min and 2 h, and sent at once when queued (timed pass every 15 s as the fallback)
 - [x] HTTP: Echo server, `{message}` envelope, error handling, form + JSON binding
 - [x] Templates: `base.html`, FuncMap, renderer
 - [x] Vendored frontend assets (pinned), Frappe website CSS, Inter fonts
