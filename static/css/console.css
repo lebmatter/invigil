@@ -68,7 +68,20 @@ main.page { padding: var(--space-12); padding-bottom: calc(var(--space-8) + env(
 
 .page-head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; justify-content: space-between; }
 .page-head h1 { margin: 0; font-size: var(--text-3); }
+.page-head h2 { margin: 0; font-size: var(--text-4); }
 .page-head p { margin: var(--space-1) 0 0; color: var(--muted-foreground); }
+
+/* The studio: one page, its sections as a row of tabs under the title */
+.studio { display: flex; flex-direction: column; gap: var(--space-6); }
+.studio-tabs { display: flex; gap: var(--space-2); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.studio-tabs a {
+  display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap;
+  padding: var(--space-3) var(--space-4); margin-bottom: -1px;
+  color: var(--muted-foreground); font-weight: var(--font-medium); text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.studio-tabs a:hover { color: var(--foreground); }
+.studio-tabs a[aria-current] { color: var(--foreground); border-bottom-color: var(--primary); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .push { margin-inline-start: auto; }
 .num { font-variant-numeric: tabular-nums; }

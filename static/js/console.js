@@ -22,10 +22,11 @@
       },
     });
 
-    // ---- sidebar navigation ------------------------------------------------
+    // ---- section navigation -------------------------------------------------
     //
-    // Each link is a real URL. A link into the app that is already open (the
-    // studio or the admin page) switches section in place instead, so unsaved
+    // The admin page's sections are links in the sidebar, the studio's are the
+    // tabs on its page. Each link is a real URL. A link into the app that is
+    // already open switches section in place instead, so unsaved
     // work in another section survives: the app hears a `console-nav` event,
     // and sets `section` here to have its link highlighted.
     Alpine.store("nav", {

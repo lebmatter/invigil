@@ -95,18 +95,12 @@
     <ul>
       <li><a href="/dashboard" data-home :aria-current="$store.nav.app === 'dashboard' && 'page'">{{ template "icon" "layout-dashboard" }} Dashboard</a></li>
       <li><a href="/open-exams">{{ template "icon" "world" }} Open exams</a></li>
+      {{/* The studio is one page with its sections as tabs. Candidates,
+           proctors and evaluators have the dashboard only. */}}
+      {{ if or .IsManager .IsPartner }}
+      <li><a href="/studio" data-studio :aria-current="$store.nav.app === 'studio' && 'page'">{{ template "icon" "clipboard-list" }} Studio</a></li>
+      {{ end }}
     </ul>
-    {{/* Candidates, proctors and evaluators have the dashboard only. */}}
-    {{ if or .IsManager .IsPartner }}
-    <h6>Studio</h6>
-    <ul>
-      <li><a href="/studio/exams" data-nav="studio" data-section="exams" x-bind="navLink">{{ template "icon" "clipboard-list" }} Exams</a></li>
-      <li><a href="/studio/questions" data-nav="studio" data-section="questions" x-bind="navLink">{{ template "icon" "help-circle" }} Questions</a></li>
-      <li><a href="/studio/quiz" data-nav="studio" data-section="quiz" x-bind="navLink">{{ template "icon" "bolt" }} Quick quiz</a></li>
-      <li><a href="/studio/batches" data-nav="studio" data-section="batches" x-bind="navLink">{{ template "icon" "users-group" }} Batches</a></li>
-      <li><a href="/studio/calendar" data-nav="studio" data-section="calendar" x-bind="navLink">{{ template "icon" "calendar" }} Calendar</a></li>
-    </ul>
-    {{ end }}
     {{ if .IsAdmin }}
     <h6>Admin</h6>
     <ul>

@@ -57,7 +57,7 @@ func TestAdminAccess(t *testing.T) {
 
 	r := e.admin.get("/admin/users")
 	wantPage(t, "admin", r, "Partners", "Email templates", "adminUserModal", "Site settings", `"candidate"`, `"evaluator"`,
-		"/static/js/admin.js", "/static/css/console.css", `data-app="admin"`, `href="/admin/settings"`, `href="/studio/exams"`)
+		"/static/js/admin.js", "/static/css/console.css", `data-app="admin"`, `href="/admin/settings"`, `href="/studio"`)
 	wantNot(t, "admin", r, "bootstrap", "frappe-website.css", "data-bs-")
 	if !regexp.MustCompile(`tab:\s*"users"`).MatchString(r.body) {
 		t.Errorf("admin page data: tab is wrong")

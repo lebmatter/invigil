@@ -3,7 +3,22 @@
 {{ define "title" }}Studio - {{ .SiteName }}{{ end }}
 
 {{ define "content" }}
-<div x-data="examStudioApp()" @console-nav.window="show($event.detail)">
+<div class="studio" x-data="examStudioApp()" @console-nav.window="show($event.detail)">
+  <div class="page-head">
+    <div>
+      <h1>Studio</h1>
+      <p>AI-powered question generation and exam management.</p>
+    </div>
+  </div>
+  {{/* The sections, as tabs. Each is a real address; a click switches in
+       place (navLink in console.js), so unsaved work in another tab stays. */}}
+  <nav class="studio-tabs" aria-label="Studio sections">
+    <a href="/studio/exams" data-nav="studio" data-section="exams" x-bind="navLink">{{ template "icon" "clipboard-list" }} Exams</a>
+    <a href="/studio/questions" data-nav="studio" data-section="questions" x-bind="navLink">{{ template "icon" "help-circle" }} Exam Questions</a>
+    <a href="/studio/quiz" data-nav="studio" data-section="quiz" x-bind="navLink">{{ template "icon" "bolt" }} Quick Quiz</a>
+    <a href="/studio/batches" data-nav="studio" data-section="batches" x-bind="navLink">{{ template "icon" "users-group" }} Batches</a>
+    <a href="/studio/calendar" data-nav="studio" data-section="calendar" x-bind="navLink">{{ template "icon" "calendar" }} Calendar</a>
+  </nav>
   {{ template "/templates/partials/exam_studio/exams.html" . }}
   {{ template "/templates/partials/exam_studio/questions.html" . }}
   {{ template "/templates/partials/exam_studio/quick_quiz.html" . }}

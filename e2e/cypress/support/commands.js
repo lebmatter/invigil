@@ -255,7 +255,8 @@ Cypress.Commands.add("confirmDialog", (answer) => {
   return cy.uiDialog().contains("button", answer || "Yes").click();
 });
 
-// section opens a section of the studio or the admin page from the sidebar.
+// section opens a section of the admin page (from the sidebar) or of the
+// studio (from its tabs).
 Cypress.Commands.add("section", (app, name) => {
-  return cy.get(`aside a[data-nav="${app}"][data-section="${name}"]`).click();
+  return cy.get(`a[data-nav="${app}"][data-section="${name}"]`).click();
 });

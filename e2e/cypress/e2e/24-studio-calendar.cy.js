@@ -40,7 +40,7 @@ describe("studio calendar, as an admin", () => {
   it("opens on this month, with today marked", () => {
     const today = new Date();
     openStudio("calendar");
-    cy.contains("h1", "Calendar");
+    cy.contains("h2", "Calendar");
     shouldShowMonth(today);
 
     // Monday to Sunday, six weeks.
@@ -272,7 +272,7 @@ describe("studio calendar, as an admin", () => {
     cy.section("studio", "calendar");
     cy.location("pathname").should("eq", "/studio/calendar");
     cy.contains("section.view:visible h1", "Calendar");
-    cy.get('aside a[data-section="calendar"]').should("have.attr", "aria-current", "page");
+    cy.get('.studio-tabs a[data-section="calendar"]').should("have.attr", "aria-current", "page");
     listRow(exam.title).should("exist");
     cy.section("studio", "batches");
     cy.location("pathname").should("eq", "/studio/batches");

@@ -153,7 +153,7 @@ function examStudioApp() {
       this.show(this.section, true);
     },
 
-    // show opens one of the studio's sections (the sidebar links).
+    // show opens one of the studio's sections (the tabs under its title).
     show(section, initial) {
       this.section = section;
       Alpine.store("nav").section = section;

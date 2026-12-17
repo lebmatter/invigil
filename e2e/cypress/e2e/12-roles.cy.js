@@ -93,8 +93,9 @@ describe("roles", () => {
         cy.visit("/dashboard");
         cy.get(".user-email").should("have.text", users[role]);
         const studio = ["partner", "manager", "admin"].includes(role);
-        cy.get("aside").contains("h6", "Studio").should(studio ? "exist" : "not.exist");
-        cy.get('aside a[data-nav="studio"]').should("have.length", studio ? 5 : 0);
+        // The studio is one link; its sections are tabs on its own page.
+        cy.get("aside a[data-studio]").should("have.length", studio ? 1 : 0);
+        cy.get('aside a[data-nav="studio"]').should("not.exist");
         cy.get("aside").contains("h6", "Admin").should(role === "admin" ? "exist" : "not.exist");
         cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 9 : 0);
 
@@ -120,7 +121,7 @@ describe("roles", () => {
     cy.login(users.candidate);
     cy.visit("/studio", { failOnStatusCode: false });
     cy.contains(".result-card-title", "Forbidden");
-    cy.contains("h1", "Exams").should("not.exist");
+    cy.contains("h2", "Exams").should("not.exist");
   });
 
   it("gives a user with several roles all of their areas", () => {

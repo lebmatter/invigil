@@ -39,7 +39,8 @@ describe("studio exams, as an admin", () => {
   it("shows what to do before an exam and a schedule are picked", () => {
     const exam = seedStudioExam();
     openStudio("exams");
-    cy.contains("h1", "Exams");
+    cy.contains("h1", "Studio");
+    cy.contains("h2", "Exams");
     panel("Schedules").contains("Select an exam").should("be.visible");
     panel("Schedules").contains("button", "+ New").should("not.be.visible");
     panel("Candidates").contains("Select a schedule").should("be.visible");
@@ -721,7 +722,8 @@ describe("studio exams, as a manager", () => {
     const category = seedBank(2);
     const title = uid("Managed Exam");
     openStudio("exams");
-    cy.get("aside").contains("a", "Exams");
+    cy.get("aside").contains("a", "Studio");
+    cy.get(".studio-tabs a").should("have.length", 5);
     cy.get('aside a[data-nav="admin"]').should("not.exist");
 
     startExam(title);

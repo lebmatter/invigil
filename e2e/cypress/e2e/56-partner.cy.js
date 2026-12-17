@@ -57,7 +57,7 @@ describe("partner: studio", () => {
         cy.seedExam({ title: uid("House exam") }).then((house) => {
           cy.login(mine.member.email);
           cy.visit("/studio");
-          cy.contains("h1", "Exams").contains(".badge", mine.partner).should("be.visible");
+          cy.contains("h2", "Exams").contains(".badge", mine.partner).should("be.visible");
           cy.contains("section.view .item", mine.exam.title).should("be.visible");
           cy.get("section.view").should("not.contain", theirs.exam.title).and("not.contain", house.title);
           cy.contains("button", "+ New exam").should("not.be.visible");
@@ -110,7 +110,7 @@ describe("partner: studio", () => {
       // broken (see the skipped test above).
       cy.seedCategory(category);
       cy.visit("/studio/questions");
-      cy.contains("h1", "Questions");
+      cy.contains("h2", "Questions");
       cy.contains("p", "The question bank of your exams, by category.").should("be.visible");
       // Partners write questions themselves: no AI generation for them.
       cy.contains("button", "+ Generate").should("not.be.visible");

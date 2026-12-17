@@ -47,7 +47,7 @@ describe("studio batches, as an admin", () => {
   it("creates a batch and opens it", () => {
     const name = uid("Batch");
     openStudio("batches");
-    cy.contains("h1", "Batches");
+    cy.contains("h2", "Batches");
     panel("Users in batch").contains("Select a batch").should("be.visible");
     panel("Users in batch").contains("button", "+ Add existing").should("not.be.visible");
     newUsers().contains("Select a batch").should("be.visible");
