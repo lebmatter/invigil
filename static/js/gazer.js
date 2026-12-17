@@ -8,7 +8,7 @@
  */
 
 class Gazer {
-  constructor(videoElementId, options = {}) {
+  constructor(videoElement, options = {}) {
     // Performance mode presets
     this.performancePresets = {
       low: {
@@ -121,9 +121,10 @@ class Gazer {
     this.applySensitivityMode(options);
 
     // Get video element
-    this.video = document.getElementById(videoElementId);
+    // The page hands over the <video> element itself (an Alpine x-ref).
+    this.video = videoElement;
     if (!this.video) {
-      throw new Error(`Video element with id "${videoElementId}" not found`);
+      throw new Error("Gazer needs a video element");
     }
 
     // Create canvas for overlays

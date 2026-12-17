@@ -1,7 +1,18 @@
-var hiddenTime = 0;
-var visibleTime = 0;
-var examOverview;
-var currentQuestion;
+// The candidate's exam page.
+//
+// examApp() is the page's one Alpine component (x-data="examApp()" on the page
+// container): the question form, navigator, timer, chat, alerts, help panels
+// and the proctoring banners are all its state, and the templates bind to it.
+// examPageShell() in exam-index.js contributes the page-shell part.
+//
+// What stays plain JavaScript in this file is the media engine — the shared
+// camera stream, the watermark canvas, RecordRTC chunk uploads — and the
+// handles to it. Those handles (MediaStream, recorder, Gazer, detectors) are
+// deliberately module variables rather than component state: Alpine would wrap
+// them in reactive proxies, and a proxied MediaStream cannot be attached to a
+// <video>.
+
+// ---- Engine handles and flags (not reactive) ---------------------------------
 var detector;
 var gazer;
 var lastWebcamErrorTime = 0;
@@ -14,7 +25,10 @@ var faceCurrentlyVisible = false; // Updated by gazer onFaceDetected; gates exam
 var webcamConnected = true; // Set false when video track ends; gates question navigation
 var helpShownFor = new Set(); // qs_no values where help has already been shown this session
 var helpReadingTimer = null;
+var helpContinueAction = null; // What the help panel's Continue does for the help on screen
+var helpQuizRun = null; // The comprehension quiz in progress: { quiz, idx, totalSteps, onDone }
 var fullscreenExitedIntentionally = false; // Set true during endExam to suppress the exit warning
+var fullscreenEnforced = false; // Set once the exam is under way in a proctored mode
 var screenCapture = null;
 var screenCaptureActive = false;
 var screenCaptureTerminationTimer = null;
@@ -22,168 +36,60 @@ var screenCaptureCountdownInterval = null;
 var SCREEN_CAPTURE_GRACE_SECONDS = 60;
 var TAB_CHANGE_GRACE_MS = 3 * 60 * 1000; // 3 minutes grace for tab change detection at exam start
 var detectorActivatedAt = 0;
-
-// Simple notification function as fallback
-function showNotification(message, type = 'info') {
-    // Audible cue for anything that needs the candidate's attention.
-    if ((type === 'warning' || type === 'error') && typeof playAlarm === 'function') {
-        playAlarm(type === 'error');
-    }
-    // Try to use toastr first
-    if (typeof toastr !== 'undefined') {
-        // Keep warnings/errors on screen long enough to be read (with a close
-        // button) instead of the default ~5s auto-dismiss.
-        const stickyOpts = {
-            timeOut: 20000,
-            extendedTimeOut: 10000,
-            closeButton: true,
-            tapToDismiss: false,
-            preventDuplicates: true
-        };
-        switch(type) {
-            case 'warning':
-                toastr.warning(message, '', stickyOpts);
-                break;
-            case 'error':
-                toastr.error(message, '', stickyOpts);
-                break;
-            case 'success':
-                toastr.success(message);
-                break;
-            default:
-                toastr.info(message);
-        }
-    } else {
-        // Fallback to console and simple visual indicator
-        console.log(`[${type.toUpperCase()}] ${message}`);
-        
-        // Create a simple notification element
-        const notification = document.createElement('div');
-        notification.style.cssText = `
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            background: ${type === 'error' ? '#f44336' : type === 'warning' ? '#ff9800' : '#2196f3'};
-            color: white;
-            padding: 12px 20px;
-            border-radius: 4px;
-            z-index: 10000;
-            font-size: 14px;
-            max-width: 300px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
-        `;
-        notification.textContent = message;
-        document.body.appendChild(notification);
-
-        // Remove after 20 seconds (was 5s — too short to notice).
-        setTimeout(() => {
-            if (notification.parentNode) {
-                notification.parentNode.removeChild(notification);
-            }
-        }, 20000);
-    }
-}
-
-function enterFullscreen() {
-    var el = document.documentElement;
-    var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
-    if (rfs) {
-        rfs.call(el).then(function () {
-            hideFullscreenOverlay();
-        }).catch(function (err) {
-            console.warn('Fullscreen request denied:', err);
-            showFullscreenOverlay();
-        });
-    }
-}
-
-function isInFullscreen() {
-    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
-}
-
-function showFullscreenOverlay() {
-    var overlay = document.getElementById('fullscreenOverlay');
-    if (overlay) overlay.style.display = 'flex';
-}
-
-function hideFullscreenOverlay() {
-    var overlay = document.getElementById('fullscreenOverlay');
-    if (overlay) overlay.style.display = 'none';
-}
-
-function handleFullscreenChange() {
-    if (!isInFullscreen() && !examEnded && !fullscreenExitedIntentionally && exam.submission_status === "Started") {
-        showFullscreenOverlay();
-        sendMessage('Candidate exited fullscreen mode', 'Warning', 'fullscreenexit');
-    } else if (isInFullscreen()) {
-        hideFullscreenOverlay();
-    }
-}
-
-function activateFullscreenEnforcement() {
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-    document.addEventListener('mozfullscreenchange', handleFullscreenChange);
-    document.addEventListener('MSFullscreenChange', handleFullscreenChange);
-    if (!isInFullscreen()) {
-        showFullscreenOverlay();
-    }
-}
-
-// Function to update the countdown timer
-function updateTimer() {
-    if (!examEnded) {
-        var remainingTime = new Date(exam.end_time) - new Date().getTime();
-        if (remainingTime <= 0) {
-            // Display "0m 0s" when time is up
-            document.getElementById("exam-timer").innerHTML = "00:00";
-            
-            // Show exam alert when time is up
-            examAlert("Time's Up!", "Your exam time has expired. Click OK to proceed.");
-
-            endExam(true);
-            return; // Stop the timer from updating further
-        }
-        // Calculate minutes and seconds
-        var minutes = Math.floor((remainingTime % (1000 * 60 * 60)) / (1000 * 60));
-        var seconds = Math.floor((remainingTime % (1000 * 60)) / 1000);
-        if (remainingTime > (1000 * 60 * 60)) { // 1000 milliseconds * 60 seconds * 60 minutes = 1 hour
-            // Calculate hours, minutes, and seconds
-            var hours = Math.floor(remainingTime / (1000 * 60 * 60));
-            // Display the countdown timer
-            $(".timer").text(`${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`);
-
-
-        } else {
-            // Display the countdown timer
-            $(".timer").text(`${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`);
-
-        }
-        // Escalate aria-live as time runs low so screen readers announce urgency
-        var timerEl = document.getElementById("exam-timer");
-        if (timerEl) {
-            if (remainingTime <= 60000) {
-                timerEl.setAttribute("aria-live", "assertive");
-            } else if (remainingTime <= 300000) {
-                timerEl.setAttribute("aria-live", "polite");
-            }
-        }
-
-        // Update the timer every second
-        setTimeout(updateTimer, 1000);
-    }
-
-}
-
-const answrdCheck = `<i data-feather="check-circle"></i>`;
-const answrLater = `<i data-feather="clock"></i>`;
 var examEnded = false;
 var currentQsNo = 1;
+var seenMessages = []; // `creation` of every chat message already handled
+var alertAcknowledge = null; // What OK does on a critical alert
+var summaryRestore = { help: false, helpQuiz: false }; // Panels "Go back" brings back
+var audioUnlocked = false;
+var pendingWebcamPlay = null; // Retries <video>.play() on the next click or key press
+var windowLoadHandled = false;
+var toastSeq = 0;
+
 // Initialize variables
 let recorder;
 let stream;
 let recordingStream;
 let recordingInterval;
+
+function isInFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+}
+
+// Helper function to format image source (handles both URL and base64)
+function getImageSrc(imageData) {
+    if (!imageData) return null;
+
+    try {
+        // Check if it's already a data URL (base64)
+        if (imageData.startsWith('data:')) {
+            return imageData;
+        }
+
+        // Check if it's base64 without data URL prefix
+        if (imageData.match(/^[A-Za-z0-9+/=]+$/)) {
+            // Validate base64 by attempting to decode it
+            atob(imageData);
+            return `data:image/jpeg;base64,${imageData}`;
+        }
+
+        // Assume it's a regular URL
+        return imageData;
+    } catch (error) {
+        console.warn('Invalid image data:', error);
+        return null;
+    }
+}
+
+// Join the parts of the component into one object, keeping each property as
+// it was defined.
+function examMergeParts() {
+    var out = {};
+    for (var i = 0; i < arguments.length; i++) {
+        Object.defineProperties(out, Object.getOwnPropertyDescriptors(arguments[i]));
+    }
+    return out;
+}
 
 // Offset between server wall-clock and client wall-clock (server - client, ms).
 // Captured from the `Date` header on the first chunk-upload mint response so the
@@ -211,9 +117,10 @@ function formatWatermarkTimestamp(date) {
 // Build a MediaStream that mirrors the webcam through a canvas with a
 // server-time timestamp burned into each frame. Returns the canvas stream
 // plus a cleanup function used at stopRecording time.
-function buildWatermarkedStream(rawStream) {
-    const sourceVideo = document.getElementById("watermark-source");
-    const canvas = document.getElementById("watermark-canvas");
+//
+// `sourceVideo` and `canvas` are the page's hidden watermark surfaces (the
+// component passes its x-refs).
+function buildWatermarkedStream(rawStream, sourceVideo, canvas) {
     if (!sourceVideo || !canvas) {
         console.warn("Watermark DOM elements missing; recording without watermark");
         return { stream: rawStream.clone(), stop: function () {} };
@@ -445,1454 +352,1479 @@ if (typeof window !== 'undefined') {
     window.acquireCameraStream = acquireCameraStream;
 }
 
-// Function to start recording
-function startRecording() {
-    // Prevent multiple initializations
-    if (recordingInitialized) {
-        console.log('Recording already initialized');
-        return;
-    }
-    
-    recordingInitialized = true;
+// ---- The page component -------------------------------------------------------
 
-    // Fire-and-forget; ok if it lands a beat after recording starts.
-    refreshServerTimeOffset();
+function examApp() {
+    return examMergeParts(examPageShell(), examCore());
+}
 
-    // Reuse the single shared camera stream rather than opening the device
-    // again — a second open would end the first stream's tracks.
-    acquireCameraStream()
-        .then(function (mediaStream) {
-            stream = mediaStream;
+function examCore() {
+    return {
+        // Which of the main column's panels are on screen. They are switched
+        // one by one, as the page always did, rather than as one "view".
+        show: { summary: false, help: false, helpQuiz: false, form: false, nav: true },
+        startVisible: false,
 
-            // Feed RecordRTC a canvas-derived stream so every frame carries a
-            // server-time watermark burned into the pixels (survives download).
-            watermarkHandle = buildWatermarkedStream(stream);
-            recordingStream = watermarkHandle.stream;
-            
-            // Watch only the VIDEO track for disconnection. The shared stream
-            // also carries an (unused) audio track from the permission check;
-            // a mic ending must not be treated as a webcam disconnect.
-            stream.getVideoTracks().forEach(track => {
-                track.addEventListener('ended', function () {
-                    if (examEnded) return;
-                    const currentTime = Date.now();
-                    if (currentTime - lastWebcamErrorTime > webcamErrorCooldown) {
-                        console.error('Webcam was disabled or stopped');
-                        sendMessage('Webcam was disabled or stopped', 'Warning', 'nowebcam');
-                        lastWebcamErrorTime = currentTime;
-                        webcamConnected = false;
-                        showTerminationBanner('webcamBanner');
-                    }
+        // Countdown
+        timerText: '--:--',
+        timerAriaLive: 'off',
+
+        // The question on screen and the answer being given to it
+        q: null,
+        descriptionImageSrc: '',
+        options: [],        // [{ key, id, html, imageSrc, alt, shadowed }]
+        selected: [],       // keys of the ticked options
+        hoveredOption: '',
+        textAnswer: '',
+        markedForLater: false,
+        imgFailed: {},
+
+        // Overview: the navigator grid, counters and footer buttons
+        overview: null,
+        answeredCount: '00',
+        markedCount: '00',
+        gridButtons: [],    // [{ no, cls, dot, label, current }]
+        navButtons: { prev: false, next: false, finish: false },
+        summary: { total: '', answered: '', marked: '' },
+
+        // Help text and its comprehension quiz
+        helpLocked: false,
+        help: {
+            title: 'Read before next question',
+            step: '',
+            html: '',
+            imageSrc: '',
+            imageFailed: false,
+            embedUrl: '',
+            embedTitle: '',
+            timerText: '',
+            canContinue: false,
+        },
+        hq: { step: '', question: '', correct: '', choices: [], picked: '', feedback: '', feedbackClass: '', answered: false },
+
+        // Chat with the proctor
+        chatMessages: [],   // [{ creation, message, type, from }]
+        msgCount: '',
+        chatInput: '',
+        chatTick: 0,
+
+        // The alert modal and the corner notifications
+        alertBox: { title: '', text: '', critical: false, mediaHelp: false },
+        toasts: [],         // [{ id, message, type }]
+
+        // Proctoring banners and overlays
+        banners: { webcam: false, screenCapture: false },
+        fullscreenOverlay: false,
+        screenCaptureOverlay: false,
+        screenCaptureRemaining: SCREEN_CAPTURE_GRACE_SECONDS,
+        screenCaptureError: '',
+
+        init() {
+            this.initShell();
+            frappe.ready(() => this.boot());
+            // Alpine normally starts before the window's load event; if it
+            // has somehow already fired, do its work now.
+            if (document.readyState === 'complete') this.windowLoaded();
+        },
+
+        windowLoaded() {
+            if (windowLoadHandled) return;
+            windowLoadHandled = true;
+            this.onWindowLoad();
+        },
+
+        boot() {
+            this.updateOverviewMap();
+
+            // check if exam is already started
+            if (exam["submission_status"] === "Registered") {
+                this.startVisible = true;
+            } else {
+                this.show.form = true;
+                // on first load, show the last question loaded
+                this.getQuestion(exam["current_qs"]);
+            }
+
+            if (exam.submission_status === "Started" || exam.submission_status === "Registered") {
+                if (exam.enable_video_proctoring) {
+                    this.startRecording();
+                }
+            }
+            if (exam.submission_status === "Started") {
+                // The site navbar is hidden for a started exam by the page's
+                // own stylesheet (templates/pages/exam.html).
+                this.updateTimer();
+                if (exam.exam_mode !== "Training") {
+                    this.activateDetector();
+                    this.activateFullscreenEnforcement();
+                }
+                if (exam.enable_screen_recording && !screenCaptureActive) {
+                    this.startScreenCapture();
+                }
+            }
+
+            // Messages arrive via a realtime push; polling is only the fallback
+            // (30s while the socket is up, 3s while it is down).
+            this.startMessageSync();
+
+            // Chat bubble timestamps ("2 minutes ago") are refreshed every minute.
+            setInterval(() => { this.chatTick++; }, 60000);
+        },
+
+        // ---- Page-wide events (bound on the component root) -------------------
+
+        // The first click or key press unlocks the WebAudio alarm (browsers
+        // keep the AudioContext suspended until a gesture) and retries the
+        // webcam preview if autoplay was refused.
+        onUserGesture() {
+            if (!audioUnlocked) {
+                audioUnlocked = true;
+                if (typeof unlockExamAudio === 'function') unlockExamAudio();
+            }
+            if (pendingWebcamPlay) {
+                const play = pendingWebcamPlay;
+                pendingWebcamPlay = null;
+                play();
+            }
+        },
+
+        onDocumentKeydown(e) {
+            this.onUserGesture();
+
+            // Disable "Print Screen" (PrtSc)
+            if (e.key === 'PrintScreen') {
+                e.preventDefault();
+                alert('Screenshots are disabled!');
+            }
+
+            // Disable Ctrl+Shift+S (Windows Snipping Tool shortcut)
+            if (e.ctrlKey && e.shiftKey && e.key === 'S') {
+                e.preventDefault();
+                alert('Screenshots are disabled!');
+            }
+
+            // Disable Cmd+Shift+4 (MacOS screenshot shortcut)
+            if (e.metaKey && e.shiftKey && e.key === '4') {
+                e.preventDefault();
+                alert('Screenshots are disabled!');
+            }
+
+            // Disable Ctrl+P (Print command)
+            if (e.ctrlKey && e.key === 'P') {
+                e.preventDefault();
+                alert('Printing is disabled!');
+            }
+        },
+
+        // Paste and cut are refused in the answer box when copy-paste is disabled.
+        onPasteCut(e) {
+            if (exam.disable_copy_paste) e.preventDefault();
+        },
+
+        onBeforeUnload() {
+            if (exam.submission_status !== "Started" || exam.exam_mode === "Training") return;
+            if (examEnded) return;
+            if (!isInFullscreen()) return;
+            this.sendMessage("Window closed", "Warning", "tabchange");
+        },
+
+        // ---- Notifications ---------------------------------------------------
+
+        // A corner notification, on screen for 20 seconds.
+        showNotification(message, type = 'info') {
+            // Audible cue for anything that needs the candidate's attention.
+            if ((type === 'warning' || type === 'error') && typeof playAlarm === 'function') {
+                playAlarm(type === 'error');
+            }
+            console.log(`[${type.toUpperCase()}] ${message}`);
+
+            const id = ++toastSeq;
+            this.toasts.push({ id: id, message: message, type: type });
+            setTimeout(() => {
+                this.toasts = this.toasts.filter((t) => t.id !== id);
+            }, 20000);
+        },
+
+        toastBackground(type) {
+            return type === 'error' ? '#f44336' : type === 'warning' ? '#ff9800' : '#2196f3';
+        },
+
+        showAlertModal(options) {
+            const el = this.$refs.examAlert;
+            if (!el) return;
+            bootstrap.Modal.getOrCreateInstance(el, options).show();
+        },
+
+        examAlert(alertTitle, alertText) {
+            this.alertBox.title = alertTitle;
+            this.alertBox.text = alertText == null ? '' : alertText;
+            this.alertBox.mediaHelp = false;
+            this.showAlertModal();
+        },
+
+        // Blocking termination/critical alert. Reuses the alert modal but
+        // makes it non-dismissible: the header close (X) goes and the footer
+        // button becomes an acknowledge action that navigates away — so the
+        // notice is not wiped before the candidate has read it.
+        criticalExamAlert(message, onAcknowledge) {
+            this.alertBox.title = 'Exam Ended';
+            this.alertBox.text = message;
+            this.alertBox.mediaHelp = false;
+            this.alertBox.critical = true;
+            alertAcknowledge = onAcknowledge;
+
+            this.showAlertModal({ backdrop: 'static', keyboard: false });
+
+            playAlarm(true);
+        },
+
+        acknowledgeAlert() {
+            if (!this.alertBox.critical) return; // an ordinary alert just closes
+            if (typeof alertAcknowledge === 'function') {
+                alertAcknowledge();
+            } else {
+                window.location.reload();
+            }
+        },
+
+        // ---- Fullscreen ------------------------------------------------------
+
+        enterFullscreen() {
+            var el = document.documentElement;
+            var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+            if (rfs) {
+                rfs.call(el).then(() => {
+                    this.fullscreenOverlay = false;
+                }).catch((err) => {
+                    console.warn('Fullscreen request denied:', err);
+                    this.fullscreenOverlay = true;
                 });
-            });
+            }
+        },
 
-            // Attach the original stream to the video element
-            const videoElement = document.getElementById('webcam-stream');
-            videoElement.srcObject = stream;
-            
-            // Set video properties to prevent autoplay issues
-            videoElement.muted = true;
-            videoElement.playsInline = true;
-            
-            // Handle video play with user interaction requirement
-            const playVideo = () => {
-                videoElement.play().catch(error => {
-                    console.warn('Video autoplay prevented:', error);
-                    // Video will start playing when user interacts with the page
-                });
-            };
-            
-            // Try to play immediately (will work if user has already interacted)
-            playVideo();
-            
-            // Add one-time click listener to start video if autoplay failed
-            const startVideoOnInteraction = () => {
-                playVideo();
-                document.removeEventListener('click', startVideoOnInteraction);
-                document.removeEventListener('keydown', startVideoOnInteraction);
-            };
-            
-            // Listen for any user interaction to start video
-            document.addEventListener('click', startVideoOnInteraction, { once: true });
-            document.addEventListener('keydown', startVideoOnInteraction, { once: true });
+        handleFullscreenChange() {
+            if (!fullscreenEnforced) return;
+            if (!isInFullscreen() && !examEnded && !fullscreenExitedIntentionally && exam.submission_status === "Started") {
+                this.fullscreenOverlay = true;
+                this.sendMessage('Candidate exited fullscreen mode', 'Warning', 'fullscreenexit');
+            } else if (isInFullscreen()) {
+                this.fullscreenOverlay = false;
+            }
+        },
 
-            // Initialize gazer after the video element is created and stream is attached
-            // Use the main webcam-stream video element for gazer (better tracking with original stream)
-            if (exam.enable_video_proctoring && !gazer) {
-                try {
-                    gazer = new Gazer("webcam-stream", {
-                        postTrackingDataInterval: 15,
-                        
-                        // Display options
-                        showFaceRectangle: false,
-                        showGazeVector: false,
-                        showEyePoints: false,
-                        enableLogs: false, 
-                        onFaceDetected: (faces) => {
-                            faceCurrentlyVisible = faces.length > 0;
-                        },
-                        // Callback functions
-                        onPostTrackingData: (trackingData) => {
-                            // Don't post tracking data before the exam has started
-                            if (exam.submission_status !== "Started") {
-                                return;
+        activateFullscreenEnforcement() {
+            fullscreenEnforced = true;
+            if (!isInFullscreen()) {
+                this.fullscreenOverlay = true;
+            }
+        },
+
+        // ---- Timer -----------------------------------------------------------
+
+        // Function to update the countdown timer
+        updateTimer() {
+            if (!examEnded) {
+                var remainingTime = new Date(exam.end_time) - new Date().getTime();
+                if (remainingTime <= 0) {
+                    // Display "00:00" when time is up
+                    this.timerText = "00:00";
+
+                    // Show exam alert when time is up
+                    this.examAlert("Time's Up!", "Your exam time has expired. Click OK to proceed.");
+
+                    this.endExam(true);
+                    return; // Stop the timer from updating further
+                }
+                // Calculate minutes and seconds
+                var minutes = Math.floor((remainingTime % (1000 * 60 * 60)) / (1000 * 60));
+                var seconds = Math.floor((remainingTime % (1000 * 60)) / 1000);
+                if (remainingTime > (1000 * 60 * 60)) { // 1000 milliseconds * 60 seconds * 60 minutes = 1 hour
+                    // Calculate hours, minutes, and seconds
+                    var hours = Math.floor(remainingTime / (1000 * 60 * 60));
+                    this.timerText = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                } else {
+                    this.timerText = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                }
+                // Escalate aria-live as time runs low so screen readers announce urgency
+                if (remainingTime <= 60000) {
+                    this.timerAriaLive = "assertive";
+                } else if (remainingTime <= 300000) {
+                    this.timerAriaLive = "polite";
+                }
+
+                // Update the timer every second
+                setTimeout(() => this.updateTimer(), 1000);
+            }
+        },
+
+        // ---- Webcam recording ------------------------------------------------
+
+        // Function to start recording
+        startRecording() {
+            // Prevent multiple initializations
+            if (recordingInitialized) {
+                console.log('Recording already initialized');
+                return;
+            }
+
+            recordingInitialized = true;
+
+            // Fire-and-forget; ok if it lands a beat after recording starts.
+            refreshServerTimeOffset();
+
+            // Reuse the single shared camera stream rather than opening the device
+            // again — a second open would end the first stream's tracks.
+            acquireCameraStream()
+                .then((mediaStream) => {
+                    stream = mediaStream;
+
+                    // Feed RecordRTC a canvas-derived stream so every frame carries a
+                    // server-time watermark burned into the pixels (survives download).
+                    watermarkHandle = buildWatermarkedStream(stream, this.$refs.watermarkSource, this.$refs.watermarkCanvas);
+                    recordingStream = watermarkHandle.stream;
+
+                    // Watch only the VIDEO track for disconnection. The shared stream
+                    // also carries an (unused) audio track from the permission check;
+                    // a mic ending must not be treated as a webcam disconnect.
+                    stream.getVideoTracks().forEach(track => {
+                        track.addEventListener('ended', () => {
+                            if (examEnded) return;
+                            const currentTime = Date.now();
+                            if (currentTime - lastWebcamErrorTime > webcamErrorCooldown) {
+                                console.error('Webcam was disabled or stopped');
+                                this.sendMessage('Webcam was disabled or stopped', 'Warning', 'nowebcam');
+                                lastWebcamErrorTime = currentTime;
+                                webcamConnected = false;
+                                this.banners.webcam = true;
                             }
-                            // Send tracking data to server
-                            examCall({
-                                method: "submission.post_tracking_info",
-                                type: "POST",
-                                args: {
-                                    'info': JSON.stringify({
-                                        'exam_submission': exam["exam_submission"],
-                                        'faceCountChanges': trackingData.faceCountChanges,
-                                        'totalAwayTime': trackingData.totalAwayTime,
-                                        'totalDistractedTime': trackingData.totalDistractedTime,
-                                        'retinaLocations': trackingData.retinaLocations || []
-                                    })
+                        });
+                    });
+
+                    // Attach the original stream to the video element
+                    const videoElement = this.$refs.webcamStream;
+                    videoElement.srcObject = stream;
+
+                    // Set video properties to prevent autoplay issues
+                    videoElement.muted = true;
+                    videoElement.playsInline = true;
+
+                    // Handle video play with user interaction requirement
+                    const playVideo = () => {
+                        videoElement.play().catch(error => {
+                            console.warn('Video autoplay prevented:', error);
+                            // Video will start playing when user interacts with the page
+                        });
+                    };
+
+                    // Try to play immediately (will work if user has already interacted)
+                    playVideo();
+
+                    // Play again on the next click or key press (onUserGesture),
+                    // in case autoplay was refused.
+                    pendingWebcamPlay = playVideo;
+
+                    // Initialize gazer after the stream is attached to the video element.
+                    // Use the main webcam video element for gazer (better tracking with original stream)
+                    if (exam.enable_video_proctoring && !gazer) {
+                        try {
+                            gazer = new Gazer(videoElement, {
+                                postTrackingDataInterval: 15,
+
+                                // Display options
+                                showFaceRectangle: false,
+                                showGazeVector: false,
+                                showEyePoints: false,
+                                enableLogs: false,
+                                onFaceDetected: (faces) => {
+                                    faceCurrentlyVisible = faces.length > 0;
                                 },
-                                callback: (data) => {
+                                // Callback functions
+                                onPostTrackingData: (trackingData) => {
+                                    // Don't post tracking data before the exam has started
+                                    if (exam.submission_status !== "Started") {
+                                        return;
+                                    }
+                                    // Send tracking data to server
+                                    examCall({
+                                        method: "submission.post_tracking_info",
+                                        type: "POST",
+                                        args: {
+                                            'info': JSON.stringify({
+                                                'exam_submission': exam["exam_submission"],
+                                                'faceCountChanges': trackingData.faceCountChanges,
+                                                'totalAwayTime': trackingData.totalAwayTime,
+                                                'totalDistractedTime': trackingData.totalDistractedTime,
+                                                'retinaLocations': trackingData.retinaLocations || []
+                                            })
+                                        },
+                                        callback: (data) => {
+                                        },
+                                        error: (error) => {
+                                            console.error("Failed to send tracking data:", error);
+                                        }
+                                    });
                                 },
-                                error: (error) => {
-                                    console.error("Failed to send tracking data:", error);
+                                onError: (error) => {
+                                    console.error("Gazer error:", error);
+                                    // Don't show alert for gazer errors to prevent loops
                                 }
                             });
-                        },
-                        onError: (error) => {
-                            console.error("Gazer error:", error);
-                            // Don't show alert for gazer errors to prevent loops
+
+                            // Apply low performance preset
+                            gazer.setPerformanceMode('low');
+
+                            // Apply relaxed sensitivity preset
+                            gazer.setSensitivityMode('relaxed');
+
+                            // Start gazer for the candidate's session — Registered (so we can verify
+                            // a face is visible before allowing Start) or Started (during the exam).
+                            // Feed it the shared stream so it does NOT open the camera a second
+                            // time via MediaPipe's Camera helper.
+                            if (exam.submission_status === "Started" || exam.submission_status === "Registered") {
+                                gazer.startWithStream(stream);
+                            }
+                        } catch (error) {
+                            console.error("Failed to initialize gazer:", error);
+                            // Continue without gazer if it fails to initialize
+                            gazer = null;
                         }
-                    });
-
-                    // Apply low performance preset
-                    gazer.setPerformanceMode('low');
-
-                    // Apply relaxed sensitivity preset  
-                    gazer.setSensitivityMode('relaxed');
-
-                    // Start gazer for the candidate's session — Registered (so we can verify
-                    // a face is visible before allowing Start) or Started (during the exam).
-                    // Feed it the shared stream so it does NOT open the camera a second
-                    // time via MediaPipe's Camera helper.
-                    if (exam.submission_status === "Started" || exam.submission_status === "Registered") {
-                        gazer.startWithStream(stream);
                     }
-                } catch (error) {
-                    console.error("Failed to initialize gazer:", error);
-                    // Continue without gazer if it fails to initialize
-                    gazer = null;
-                }
-            }
 
-            if (exam["submission_status"] === "Started") { 
-            // 150 kbps gives the watermark text enough pixels to remain
-            // legible after VP8 encoding; the previous 8 kbps smeared text to
-            // unreadable noise.
-            const recorderOptions = {
-                type: 'video',
-                mimeType: 'video/webm',
-                videoBitsPerSecond: 150000,
-                disableLogs: true,
+                    if (exam["submission_status"] === "Started") {
+                        // 150 kbps gives the watermark text enough pixels to remain
+                        // legible after VP8 encoding; the previous 8 kbps smeared text to
+                        // unreadable noise.
+                        const recorderOptions = {
+                            type: 'video',
+                            mimeType: 'video/webm',
+                            videoBitsPerSecond: 150000,
+                            disableLogs: true,
+                        };
+
+                        recorder = RecordRTC(recordingStream, recorderOptions);
+
+                        // Start recording
+                        recorder.startRecording();
+
+                        // Start sending recorded blobs to the server every 10 seconds
+                        recordingInterval = setInterval(function () {
+                            recorder.stopRecording(function () {
+                                // Get the recorded blob
+                                let blob = recorder.getBlob();
+
+                                sendVideoBlob(blob);
+                                // Reset the recorder with the same options.
+                                recorder = RecordRTC(recordingStream, recorderOptions);
+
+                                recorder.startRecording();
+                            });
+                        }, 10000);
+                    }
+                })
+                .catch((error) => {
+                    console.error('Webcam detection error:', error);
+                    const currentTime = Date.now();
+                    if (currentTime - lastWebcamErrorTime > webcamErrorCooldown) {
+                        this.sendMessage('Webcam was not detected', 'Warning', 'nowebcam');
+                        lastWebcamErrorTime = currentTime;
+                        webcamConnected = false;
+                        this.banners.webcam = true;
+                    }
+
+                    // Reset recording flag if initialization failed
+                    recordingInitialized = false;
+                });
+        },
+
+        // Function to stop recording
+        stopRecording() {
+            // Stop recording and clear the recording interval
+            clearInterval(recordingInterval);
+
+            const releaseStreams = function () {
+                if (watermarkHandle) {
+                    try { watermarkHandle.stop(); } catch (e) {}
+                    watermarkHandle = null;
+                }
+                if (stream) {
+                    stream.getTracks().forEach(function (track) { track.stop(); });
+                }
+                if (recordingStream) {
+                    recordingStream.getTracks().forEach(function (track) { track.stop(); });
+                }
             };
 
-            recorder = RecordRTC(recordingStream, recorderOptions);
-
-            // Start recording
-            recorder.startRecording();
-
-            // Start sending recorded blobs to the server every 10 seconds
-            recordingInterval = setInterval(function () {
-                recorder.stopRecording(function () {
-                    // Get the recorded blob
-                    let blob = recorder.getBlob();
-
-                    sendVideoBlob(blob);
-                    // Reset the recorder with the same options.
-                    recorder = RecordRTC(recordingStream, recorderOptions);
-
-                    recorder.startRecording();
-                });
-            }, 10000);
-            }
-        })
-        .catch(function (error) {
-            console.error('Webcam detection error:', error);
-            const currentTime = Date.now();
-            if (currentTime - lastWebcamErrorTime > webcamErrorCooldown) {
-                sendMessage('Webcam was not detected', 'Warning', 'nowebcam');
-                lastWebcamErrorTime = currentTime;
-                webcamConnected = false;
-                showTerminationBanner('webcamBanner');
+            if (recorder) {
+                recorder.stopRecording(releaseStreams);
+            } else {
+                releaseStreams();
             }
 
-            // Reset recording flag if initialization failed
+            // Reset recording flag so it can be reinitialized if needed
             recordingInitialized = false;
-        });
-}
-
-// Function to stop recording
-function stopRecording() {
-    // Stop recording and clear the recording interval
-    clearInterval(recordingInterval);
-
-    const releaseStreams = function () {
-        if (watermarkHandle) {
-            try { watermarkHandle.stop(); } catch (e) {}
-            watermarkHandle = null;
-        }
-        if (stream) {
-            stream.getTracks().forEach(function (track) { track.stop(); });
-        }
-        if (recordingStream) {
-            recordingStream.getTracks().forEach(function (track) { track.stop(); });
-        }
-    };
-
-    if (recorder) {
-        recorder.stopRecording(releaseStreams);
-    } else {
-        releaseStreams();
-    }
-
-    // Reset recording flag so it can be reinitialized if needed
-    recordingInitialized = false;
-}
-
-// Screen capture functions
-function showScreenCaptureOverlay() {
-    var overlay = document.getElementById('screenCaptureOverlay');
-    if (overlay) overlay.style.display = 'flex';
-}
-
-function hideScreenCaptureOverlay() {
-    var overlay = document.getElementById('screenCaptureOverlay');
-    if (overlay) overlay.style.display = 'none';
-}
-
-function startScreenCapture() {
-    if (screenCaptureActive || !exam.enable_screen_recording) return;
-
-    screenCapture = new ScreenCapture({
-        examSubmission: exam.exam_submission,
-        getServerTimeOffsetMs: function () { return serverTimeOffsetMs; },
-        onScreenLost: function () {
-            if (examEnded) return;
-            screenCaptureActive = false;
-            showTerminationBanner('screenCaptureBanner');
-            sendMessage('Screen recording stopped by candidate', 'Critical', 'screencapturelost');
-            if (typeof playAlarm === 'function') playAlarm(true);
-            startScreenCaptureCountdown();
         },
-    });
 
-    showScreenCaptureOverlay();
+        // ---- Screen capture --------------------------------------------------
 
-    var startBtn = document.getElementById('screenCaptureStartBtn');
-    if (startBtn) {
-        startBtn.onclick = function () {
-            attemptScreenCapture();
-        };
-    }
-}
-
-function attemptScreenCapture() {
-    var errorEl = document.getElementById('screenCaptureError');
-    if (errorEl) { errorEl.style.display = 'none'; errorEl.textContent = ''; }
-
-    var onScreenLostFn = screenCapture.onScreenLost;
-    screenCapture.requestDisplayMedia().then(function () {
-        var result = screenCapture.validateSelection();
-        if (!result.valid) {
-            screenCapture.destroy();
-            screenCapture = new ScreenCapture({
+        newScreenCapture(onScreenLost) {
+            return new ScreenCapture({
                 examSubmission: exam.exam_submission,
                 getServerTimeOffsetMs: function () { return serverTimeOffsetMs; },
-                onScreenLost: onScreenLostFn,
+                onScreenLost: onScreenLost,
             });
-            if (errorEl) {
-                errorEl.textContent = result.reason;
-                errorEl.style.display = 'block';
-            }
-            return;
-        }
-        screenCaptureActive = true;
-        hideScreenCaptureOverlay();
-        hideTerminationBanner('screenCaptureBanner');
-        cancelScreenCaptureCountdown();
-        setTimeout(function () { screenCapture.captureScreenshot("Exam started"); }, 1500);
-        screenCapture.startRandomCaptures();
-    }).catch(function (err) {
-        console.warn('getDisplayMedia failed:', err);
-        if (errorEl) {
-            errorEl.textContent = err.name === 'NotAllowedError'
-                ? 'Screen sharing was denied. Please click "Share Screen" and select your entire monitor.'
-                : 'Failed to start screen recording: ' + err.message;
-            errorEl.style.display = 'block';
-        }
-    });
-}
-
-function stopScreenCapture() {
-    cancelScreenCaptureCountdown();
-    if (screenCapture) {
-        screenCapture.destroy();
-        screenCapture = null;
-    }
-    screenCaptureActive = false;
-}
-
-function startScreenCaptureCountdown() {
-    var remaining = SCREEN_CAPTURE_GRACE_SECONDS;
-    var banner = document.getElementById('screenCaptureBanner');
-    if (banner) {
-        banner.querySelector('.countdown') && (banner.querySelector('.countdown').textContent = remaining);
-    }
-
-    screenCaptureCountdownInterval = setInterval(function () {
-        remaining--;
-        if (banner && banner.querySelector('.countdown')) {
-            banner.querySelector('.countdown').textContent = remaining;
-        }
-        if (remaining <= 0) {
-            terminateForNoScreenCapture();
-        }
-    }, 1000);
-
-    showScreenCaptureOverlay();
-}
-
-function cancelScreenCaptureCountdown() {
-    if (screenCaptureCountdownInterval) {
-        clearInterval(screenCaptureCountdownInterval);
-        screenCaptureCountdownInterval = null;
-    }
-    if (screenCaptureTerminationTimer) {
-        clearTimeout(screenCaptureTerminationTimer);
-        screenCaptureTerminationTimer = null;
-    }
-}
-
-function terminateForNoScreenCapture() {
-    if (examEnded) return;
-    examEnded = true;
-    fullscreenExitedIntentionally = true;
-    cancelScreenCaptureCountdown();
-
-    examCall({
-        method: "submission.post_exam_message",
-        type: "POST",
-        args: {
-            'exam_submission': exam["exam_submission"],
-            'message': 'Exam terminated: screen recording not restored within 60 seconds.',
-            'type_of_message': 'Critical',
-            'warning_type': 'noscreencapturetimeout',
         },
-        callback: () => {
-            if (detector) detector.destroy();
-            if (gazer) {
-                try { gazer.stop(); } catch (e) {}
-            }
-            stopRecording();
-            stopScreenCapture();
-            window.location.href = "/exam/" + exam.exam_submission;
-        },
-        error: (error) => {
-            console.error("Failed to post noscreencapturetimeout:", error);
-            window.location.href = "/exam/" + exam.exam_submission;
-        }
-    });
-}
 
-function activateDetector(){
-    if (!detector) {
-        detectorActivatedAt = Date.now();
-        detector = new InactivityDetector({
-            warningThreshold: 1,
-            onInactive: (inactiveStr, secondsInactive) => {
-                if (Date.now() - detectorActivatedAt < TAB_CHANGE_GRACE_MS) return;
-                if (!isInFullscreen()) return;
-                tabChangeStr = `Tab changed detected for ${secondsInactive} seconds.`;
-                console.log(tabChangeStr);
-                sendMessage(tabChangeStr, "Warning", "tabchange");
-                if (typeof playAlarm === 'function') playAlarm(true);
-                examAlert(tabChangeStr, "Return to the window immediately!");
-            },
-            onActive: () => {
-                console.log("User active again");
-            },
-            onMonitorChange: (lastScreens, currentScreens) => {
-                monitorChangeStr = `Monitor changed from ${lastScreens} to ${currentScreens}`;
-                sendMessage(monitorChangeStr, "Warning", "monitorchange");
-                if (typeof playAlarm === 'function') playAlarm(true);
-                examAlert(monitorChangeStr);
-            },
-            onScreenshot: (eventText) => {
-                if (Date.now() - detectorActivatedAt < TAB_CHANGE_GRACE_MS) return;
-                if (screenCapture && screenCaptureActive) {
-                    screenCapture.captureEventScreenshot(eventText);
-                }
-            }
-        });
-        detector.init();
-    }
-}
+        // Puts up the "Share Screen" overlay; its button calls attemptScreenCapture.
+        startScreenCapture() {
+            if (screenCaptureActive || !exam.enable_screen_recording) return;
 
-frappe.ready(() => {
-    $('#submitTopBtn').hide();
-    updateOverviewMap();
-
-    // Unlock the WebAudio alarm on the first user interaction. Browsers keep
-    // the AudioContext suspended until a gesture, so without this the proctoring
-    // alarm could be silently blocked the first time it tries to play.
-    const _unlockAudioOnce = () => {
-        if (typeof unlockExamAudio === 'function') unlockExamAudio();
-        document.removeEventListener('click', _unlockAudioOnce);
-        document.removeEventListener('keydown', _unlockAudioOnce);
-    };
-    document.addEventListener('click', _unlockAudioOnce);
-    document.addEventListener('keydown', _unlockAudioOnce);
-
-    var fullscreenBtn = document.getElementById('fullscreenEnterBtn');
-    if (fullscreenBtn) {
-        fullscreenBtn.addEventListener('click', function () {
-            enterFullscreen();
-        });
-    }
-
-    // Disable right-click context menu
-    document.addEventListener('contextmenu', function(e) {
-        e.preventDefault();
-    });
-
-    // Disable text selection
-    document.addEventListener('selectstart', function(e) {
-        e.preventDefault();
-    });
-
-    // Disable copy
-    document.addEventListener('copy', function(e) {
-        e.preventDefault();
-    });
-
-    // Disable paste and cut on exam input fields when copy-paste is disabled
-    if (exam.disable_copy_paste) {
-        $(document).on('paste cut', '#examTextInput textarea', function(e) {
-            e.preventDefault();
-        });
-    }
-
-    // Disable screenshot-related key combinations
-    document.addEventListener('keydown', function(e) {
-        // Disable "Print Screen" (PrtSc)
-        if (e.key === 'PrintScreen') {
-            e.preventDefault();
-            alert('Screenshots are disabled!');
-        }
-
-        // Disable Ctrl+Shift+S (Windows Snipping Tool shortcut)
-        if (e.ctrlKey && e.shiftKey && e.key === 'S') {
-            e.preventDefault();
-            alert('Screenshots are disabled!');
-        }
-
-        // Disable Cmd+Shift+4 (MacOS screenshot shortcut)
-        if (e.metaKey && e.shiftKey && e.key === '4') {
-            e.preventDefault();
-            alert('Screenshots are disabled!');
-        }
-
-        // Disable Ctrl+P (Print command)
-        if (e.ctrlKey && e.key === 'P') {
-            e.preventDefault();
-            alert('Printing is disabled!');
-        }
-    });
-
-    // check if exam is already started
-    if (exam["submission_status"] === "Registered") {
-        $("#quiz-btn").text("Start exam");
-        $("#quiz-btn").show();
-        $("#quiz-message").hide();
-        $("#quiz-btn").click((e) => {
-            e.preventDefault();
-            startExam();
-        });
-    } else {
-        $('#submitTopBtn').show();
-        $("#quiz-form").removeClass("hide");
-        // on first load, show the last question loaded
-        getQuestion(exam["current_qs"]);
-    }
-
-    if (exam.submission_status === "Started" || exam.submission_status === "Registered") {
-        if (exam.enable_video_proctoring) {
-            startRecording();
-        }
-    }
-    if (exam.submission_status === "Started") {
-        if (exam.exam_mode !== "Training") {
-            window.addEventListener('beforeunload', function (e) {
+            screenCapture = this.newScreenCapture(() => {
                 if (examEnded) return;
-                if (!isInFullscreen()) return;
-                sendMessage("Window closed", "Warning", "tabchange");
+                screenCaptureActive = false;
+                this.banners.screenCapture = true;
+                this.sendMessage('Screen recording stopped by candidate', 'Critical', 'screencapturelost');
+                if (typeof playAlarm === 'function') playAlarm(true);
+                this.startScreenCaptureCountdown();
             });
-        }
-        var $navbar = $('.navbar');
-        if (!$navbar.hasClass('hidden')) {
-            $navbar.addClass('hidden');
-        }
-        updateTimer();
-        if (exam.exam_mode !== "Training") {
-            activateDetector();
-            activateFullscreenEnforcement();
-        }
-        if (exam.enable_screen_recording && !screenCaptureActive) {
-            startScreenCapture();
-        }
-    }
 
-    $("#nextQs").click((e) => {
-        e.preventDefault();
-        // submit the current answer, then load next one
-        submitAnswer(true);
-
-    });
-
-    $("#prevQs").click((e) => {
-        e.preventDefault();
-        // Save the current answer (navigateToQuestion handles both question
-        // types) then move to the previous question. Post-answer help is not
-        // triggered when navigating backwards.
-        if (currentQuestion && currentQuestion["no"] > 1) {
-            navigateToQuestion(currentQuestion["no"] - 1);
-        }
-    });
-
-    $("#finish").click((e) => {
-        e.preventDefault();
-        // submit the current answer
-        submitAnswer(true);
-    });
-
-    $("#submitTopBtn").click((e) => {
-        e.preventDefault();
-        showSubmitConfirmPage();
-    });
-
-    // Messages arrive via a realtime push; polling is only the fallback
-    // (30s while the socket is up, 3s while it is down).
-    startExamMessageSync(exam["exam_submission"]);
-
-    // Attach event listener for all inputs with names starting with "qs_"
-    $(document).on('change', 'input[name^="qs_"]', function () {
-        submitAnswer();
-    });
-
-    // Attach event listener for the "markedForLater" checkbox
-    $(document).on('change', '#markedForLater', function() {
-        // Only auto-submit for multiple choice questions
-        if (currentQuestion && currentQuestion["type"] == "Choices") {
-            submitAnswer();
-        }
-    });
-
-    // Global updater for chat bubble timestamps
-    setInterval(function() {
-        $(".chat-time").each(function() {
-            var ts = $(this).data("timestamp");
-            $(this).text(timeAgo(ts));
-        });
-    }, 60000); // update every minute
-
-
-});
-
-
-
-function updateOverviewMap() {
-    examCall({
-        method: "submission.exam_overview",
-        args: {
-            "exam_submission": exam.exam_submission,
+            this.screenCaptureOverlay = true;
         },
-        success: (data) => {
-            examOverview = data.message;
-            // if this is the lastQs, change button
-            if (currentQuestion) {
-                if (currentQuestion["no"] === examOverview["total_questions"]) {
-                    $('#nextQs').hide();
-                    $('#finish').show();
-                } else {
-                    $('#nextQs').show();
-                    $('#finish').hide();
-                }
 
-                // Show Previous on every question except the first.
-                if (currentQuestion["no"] > 1) {
-                    $('#prevQs').show();
-                } else {
-                    $('#prevQs').hide();
+        attemptScreenCapture() {
+            if (!screenCapture) return;
+            this.screenCaptureError = '';
+
+            var onScreenLostFn = screenCapture.onScreenLost;
+            screenCapture.requestDisplayMedia().then(() => {
+                var result = screenCapture.validateSelection();
+                if (!result.valid) {
+                    screenCapture.destroy();
+                    screenCapture = this.newScreenCapture(onScreenLostFn);
+                    this.screenCaptureError = result.reason;
+                    return;
                 }
+                screenCaptureActive = true;
+                this.screenCaptureOverlay = false;
+                this.banners.screenCapture = false;
+                this.cancelScreenCaptureCountdown();
+                setTimeout(function () { screenCapture.captureScreenshot("Exam started"); }, 1500);
+                screenCapture.startRandomCaptures();
+            }).catch((err) => {
+                console.warn('getDisplayMedia failed:', err);
+                this.screenCaptureError = err.name === 'NotAllowedError'
+                    ? 'Screen sharing was denied. Please click "Share Screen" and select your entire monitor.'
+                    : 'Failed to start screen recording: ' + err.message;
+            });
+        },
+
+        stopScreenCapture() {
+            this.cancelScreenCaptureCountdown();
+            if (screenCapture) {
+                screenCapture.destroy();
+                screenCapture = null;
             }
+            screenCaptureActive = false;
+        },
 
-            if (currentQuestion) {
-            document.getElementById("answeredCount").innerHTML = data.message.total_answered.toString().padStart(2, '0');
-            // document.getElementById("notattempted").innerHTML = data.message.total_not_attempted;
-            document.getElementById("markedForLaterCount").innerHTML = data.message.total_marked_for_later.toString().padStart(2, '0');
+        startScreenCaptureCountdown() {
+            var remaining = SCREEN_CAPTURE_GRACE_SECONDS;
+            this.screenCaptureRemaining = remaining;
+
+            screenCaptureCountdownInterval = setInterval(() => {
+                remaining--;
+                this.screenCaptureRemaining = remaining;
+                if (remaining <= 0) {
+                    this.terminateForNoScreenCapture();
+                }
+            }, 1000);
+
+            this.screenCaptureOverlay = true;
+        },
+
+        cancelScreenCaptureCountdown() {
+            if (screenCaptureCountdownInterval) {
+                clearInterval(screenCaptureCountdownInterval);
+                screenCaptureCountdownInterval = null;
             }
-            $("#question-length").text(data.message.total_questions);
-
-            // populate buttons
-            if (data.message.total_questions != 0) {
-                $("#button-grid").html('');
-            }
-            for (let i = 1; i <= data.message.total_questions; i++) {
-                let btnCls = "btn btn-sm btn-outline-secondary d-flex align-items-center justify-content-between rounded-pill";
-                let dotColor = "#adb5bd"; // Default grey for unanswered
-
-                // Determine dot color based on question status
-                if (data.message.submitted[i] && data.message.submitted[i].marked_for_later) {
-                    dotColor = "#ffc107"; // Yellow for marked for later
-                } else if (data.message.submitted[i] && data.message.submitted[i].answer) {
-                    dotColor = "#0dcaf0"; // Blue for answered
-                }
-
-                // If this is the current question, highlight it with custom styling
-                if (currentQuestion && i === currentQuestion["no"]) {
-                    btnCls = "btn btn-sm btn-outline-dark d-flex align-items-center justify-content-between rounded-pill current-question-btn";
-                    dotColor = "#adb5bd";
-                }
-
-                // Determine status text for accessibility
-                let statusText = "not answered";
-                if (data.message.submitted[i] && data.message.submitted[i].marked_for_later) {
-                    statusText = "marked for review";
-                } else if (data.message.submitted[i] && data.message.submitted[i].answer) {
-                    statusText = "answered";
-                }
-
-                // Create a new button
-                const button = $("<button></button>");
-                button.addClass(btnCls);
-                button.attr("id", "button-" + i);
-                button.attr("aria-label", "Question " + i + " - " + statusText);
-                if (currentQuestion && i === currentQuestion["no"]) {
-                    button.attr("aria-current", "true");
-                }
-
-                // Set the button content with colored dot indicator
-                button.html(`<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${dotColor};" aria-hidden="true"></span><span class="fw-bold text-dark">${i}</span>`);
-
-                // Append the button to the grid
-                $("#button-grid").append(button);
-                
-                // Add click event handler
-                button.click((e) => {
-                    navigateToQuestion(i);
-                });
+            if (screenCaptureTerminationTimer) {
+                clearTimeout(screenCaptureTerminationTimer);
+                screenCaptureTerminationTimer = null;
             }
         },
-    });
-};
 
-// Function to handle navigation to a specific question via navigation cards
-function navigateToQuestion(qsno) {
-    // Clear any pending textarea submission timeout
-    clearTimeout(submitAnswerTimeout);
-    
-    // Check if we're currently on a question and it's a subjective question
-    if (currentQuestion && currentQuestion["type"] !== "Choices") {
-        // For subjective questions, check if there's content in the textarea
-        let textContent = $("#examTextInput").find("textarea").val();
-        let mrkForLtr = $("#markedForLater").prop('checked');
-        
-        // Submit if there's meaningful content or if marked for later
-        if ((textContent && textContent.trim() !== "") || mrkForLtr) {
-            // Submit the current subjective answer before navigating
+        terminateForNoScreenCapture() {
+            if (examEnded) return;
+            examEnded = true;
+            fullscreenExitedIntentionally = true;
+            this.cancelScreenCaptureCountdown();
+
             examCall({
-                method: "submission.submit_question_response",
+                method: "submission.post_exam_message",
                 type: "POST",
-                // Async: navigation happens in the callback below, which already
-                // guarantees the save completes first — without freezing the UI
-                // thread the way a synchronous request did.
                 args: {
                     'exam_submission': exam["exam_submission"],
-                    'qs_name': currentQuestion["name"],
-                    'qs_no': currentQuestion["no"],
-                    'answer': textContent,
-                    'markdflater': mrkForLtr ? 1 : 0,
+                    'message': 'Exam terminated: screen recording not restored within 60 seconds.',
+                    'type_of_message': 'Critical',
+                    'warning_type': 'noscreencapturetimeout',
                 },
-                callback: (data) => {
-                    console.log("Submitted subjective answer before navigation.");
-                    // Now navigate to the new question
-                    getQuestion(qsno);
+                callback: () => {
+                    if (detector) detector.destroy();
+                    if (gazer) {
+                        try { gazer.stop(); } catch (e) {}
+                    }
+                    this.stopRecording();
+                    this.stopScreenCapture();
+                    window.location.href = "/exam/" + exam.exam_submission;
                 },
                 error: (error) => {
-                    console.error("Error submitting answer before navigation:", error);
-                    // Still navigate even if submission failed
-                    getQuestion(qsno);
+                    console.error("Failed to post noscreencapturetimeout:", error);
+                    window.location.href = "/exam/" + exam.exam_submission;
                 }
             });
-        } else {
-            // No content to submit, just navigate
-            getQuestion(qsno);
-        }
-    } else if (currentQuestion && currentQuestion["type"] == "Choices") {
-        // For multiple choice questions, use the existing auto-submit logic
-        submitAnswer(false);
-        getQuestion(qsno);
-    } else {
-        // No current question, just navigate
-        getQuestion(qsno);
-    }
-}
+        },
 
-// Helper function to format image source (handles both URL and base64)
-function getImageSrc(imageData) {
-    if (!imageData) return null;
-    
-    try {
-        // Check if it's already a data URL (base64)
-        if (imageData.startsWith('data:')) {
-            return imageData;
-        }
-        
-        // Check if it's base64 without data URL prefix
-        if (imageData.match(/^[A-Za-z0-9+/=]+$/)) {
-            // Validate base64 by attempting to decode it
-            atob(imageData);
-            return `data:image/jpeg;base64,${imageData}`;
-        }
-        
-        // Assume it's a regular URL
-        return imageData;
-    } catch (error) {
-        console.warn('Invalid image data:', error);
-        return null;
-    }
-}
+        // ---- Tab-change and monitor detection --------------------------------
 
-function displayQuestion(current_qs) {
-    // $("#quiz-form").fadeOut(300);
-    currentQuestion = {
-        "exam": exam.name,
-        "no": current_qs.qs_no,
-        "name": current_qs.name,
-        "key": exam.name + "_question_" + current_qs.qs_no,
-        "multiple": current_qs.multiple,
-        "type": current_qs.type,
-        "question": current_qs.question,
-        "description_image": current_qs.description_image,
-        "option_1": current_qs.option_1,
-        "option_2": current_qs.option_2,
-        "option_3": current_qs.option_3,
-        "option_4": current_qs.option_4,
-        "option_1_image": current_qs.option_1_image,
-        "option_2_image": current_qs.option_2_image,
-        "option_3_image": current_qs.option_3_image,
-        "option_4_image": current_qs.option_4_image,
-        "answer": current_qs.answer || '',
-        "marked_for_later": current_qs.marked_for_later,
-        "help_show": current_qs.help_show || "Do not show",
-        "help_text": current_qs.help_text || "",
-        "helper_text_image": current_qs.helper_text_image || "",
-        "help_minimum_reading_time": current_qs.help_minimum_reading_time || 0,
-        "help_quiz": current_qs.help_quiz || []
-    }
-
-    // Reset help-shown tracking for this question on every visit so navigating
-    // away and back (or clicking the question in the navigator) replays the help.
-    helpShownFor.delete(currentQuestion.no);
-
-    // Pre-question help: show before revealing the question.
-    if (
-        currentQuestion.help_show === "Before question" &&
-        currentQuestion.help_text
-    ) {
-        showHelpFlow(currentQuestion, function () {
-            renderCurrentQuestion();
-        });
-        return;
-    }
-
-    renderCurrentQuestion();
-}
-
-function renderCurrentQuestion() {
-    // Hide help panels in case they were visible.
-    $("#help-panel").addClass("hide");
-    $("#help-quiz-panel").addClass("hide");
-
-    $("#quiz-form").removeClass("hide");
-    $("#current-question").text(currentQuestion["no"])
-    $('#markedForLater').prop("checked", false);
-
-    // Set question attributes
-    $('#question').attr({
-        'data-name': currentQuestion["name"],
-        'data-type': currentQuestion["type"],
-        'data-multi': currentQuestion["multiple"]
-    });
-
-    // Set question number and instruction
-    let instruction;
-    if (currentQuestion["type"] == "Choices" && currentQuestion["multiple"]) {
-        instruction = "Choose all answers that apply";
-    } else if (currentQuestion["type"] == "Choices") {
-        instruction = "Choose one answer";
-    } else {
-        instruction = "Enter the correct answer";
-    }
-    $('#question-number').html(`<span class="question-number-text">Question ${currentQuestion["no"]}</span> <span class="question-instruction">${instruction}</span>`);
-    $('#current-question-number').text(`Question ${currentQuestion["no"]}`);
-
-    // Set question text with description image
-    $('#question-text').html('');
-    
-    // Create question content with optional description image
-    let questionContentHtml = `<div class="question-content">
-        <div class="question-text-content">${currentQuestion["question"]}</div>`;
-    
-    if (currentQuestion["description_image"]) {
-        const imageSrc = getImageSrc(currentQuestion["description_image"]);
-        if (imageSrc) {
-            questionContentHtml += `
-            <div class="question-description-image mt-3">
-                <img src="${imageSrc}" class="img-fluid" alt="Image for question ${currentQuestion['no']}"
-                     style="max-width: 70%; height: auto; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);"
-                     onerror="this.style.display='none'; console.warn('Failed to load question description image');">
-            </div>`;
-        }
-    }
-    
-    questionContentHtml += `</div>`;
-    $('#question-text').append(questionContentHtml);
-
-    // Populate choices or show input based on question type
-    if (currentQuestion["type"] === "Choices") {
-        let valuesToMatch = currentQuestion["answer"].split(','); // Extract numeric part
-        $('#choices').show();
-        $('#text-input').hide();
-
-        let options = {
-            "option_1": currentQuestion["option_1"],
-            "option_2": currentQuestion["option_2"],
-            "option_3": currentQuestion["option_3"],
-            "option_4": currentQuestion["option_4"],
-        }
-        let choicesHtml = '';
-
-        $.each(options, function (key, value) {
-            if (value) {
-                let inputType = currentQuestion["multiple"] ? 'checkbox' : 'radio';
-                let explanation = currentQuestion[`explanation_${key}`];
-                let explanationHtml = explanation ? `<small class="explanation ml-10">${explanation}</small>` : '';
-                let checked = '';
-                let optImg = currentQuestion[key + "_image"]
-                if (valuesToMatch.includes(key.split("_")[1])) {
-                    checked = "checked"
-                }
-
-                let optImgHtml = '';
-                if (optImg) {
-                    const imageSrc = getImageSrc(optImg);
-                    if (imageSrc) {
-                        optImgHtml = `
-                        <div class="option-image mt-2">
-                            <img src="${imageSrc}" class="img-fluid" alt="Image for ${key.replace('_', ' ')}"
-                                 style="max-width: 200px; height: auto; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.1);"
-                                 onerror="this.style.display='none'; console.warn('Failed to load option image');">
-                        </div>`;
+        activateDetector() {
+            if (!detector) {
+                detectorActivatedAt = Date.now();
+                detector = new InactivityDetector({
+                    warningThreshold: 1,
+                    onInactive: (inactiveStr, secondsInactive) => {
+                        if (Date.now() - detectorActivatedAt < TAB_CHANGE_GRACE_MS) return;
+                        if (!isInFullscreen()) return;
+                        const tabChangeStr = `Tab changed detected for ${secondsInactive} seconds.`;
+                        console.log(tabChangeStr);
+                        this.sendMessage(tabChangeStr, "Warning", "tabchange");
+                        if (typeof playAlarm === 'function') playAlarm(true);
+                        this.examAlert(tabChangeStr, "Return to the window immediately!");
+                    },
+                    onActive: () => {
+                        console.log("User active again");
+                    },
+                    onMonitorChange: (lastScreens, currentScreens) => {
+                        const monitorChangeStr = `Monitor changed from ${lastScreens} to ${currentScreens}`;
+                        this.sendMessage(monitorChangeStr, "Warning", "monitorchange");
+                        if (typeof playAlarm === 'function') playAlarm(true);
+                        this.examAlert(monitorChangeStr);
+                    },
+                    onScreenshot: (eventText) => {
+                        if (Date.now() - detectorActivatedAt < TAB_CHANGE_GRACE_MS) return;
+                        if (screenCapture && screenCaptureActive) {
+                            screenCapture.captureEventScreenshot(eventText);
+                        }
                     }
-                }
-                
-                choicesHtml += `
-                    <label for="option_${currentQuestion["key"]}_${key}" class="w-100 mb-0" style="cursor: pointer;">
-                        <div class="option-item ${checked ? 'selected' : ''}" style="border: 1px solid #dee2e6; border-radius: 8px; padding: 12px; margin-bottom: 8px; transition: all 0.2s ease;">
-                            <div class="d-flex align-items-start">
-                                <input class="option me-2 mt-1" value="${key}" type="${inputType}" name="qs_${currentQuestion["key"]}" ${checked} id="option_${currentQuestion["key"]}_${key}" style="margin-top: 2px;">
-                                <div class="option-content flex-grow-1">
-                                    <div class="option-text mb-0">${value}</div>
-                                    ${optImgHtml}
-                                    ${explanationHtml}
-                                </div>
-                            </div>
-                        </div>
-                    </label>`;
+                });
+                detector.init();
             }
-        });
-        if (currentQuestion["marked_for_later"]) {
-            $('#markedForLater').prop("checked", true);
-        }
-        $('#examTextInput').hide();
-        $('#choices').html('');
-        $('#choices').append(choicesHtml);
-        
-        // Add event handler to update selected class
-        $('.option').on('change', function() {
-            if (currentQuestion["multiple"]) {
-                // For checkboxes (multiple choice)
-                const optionItem = $(this).closest('.option-item');
-                if ($(this).is(':checked')) {
-                    optionItem.addClass('selected').css({
-                        'background-color': '#e3f2fd',
-                        'border-color': '#2196f3',
-                        'box-shadow': '0 2px 8px rgba(33, 150, 243, 0.2)'
+        },
+
+        // ---- Overview and navigation -----------------------------------------
+
+        updateOverviewMap() {
+            examCall({
+                method: "submission.exam_overview",
+                args: {
+                    "exam_submission": exam.exam_submission,
+                },
+                success: (data) => {
+                    const overview = data.message;
+                    this.overview = overview;
+                    const q = this.q;
+                    // if this is the lastQs, change button
+                    if (q) {
+                        const last = q["no"] === overview["total_questions"];
+                        this.navButtons.next = !last;
+                        this.navButtons.finish = last;
+
+                        // Show Previous on every question except the first.
+                        this.navButtons.prev = q["no"] > 1;
+
+                        this.answeredCount = overview.total_answered.toString().padStart(2, '0');
+                        this.markedCount = overview.total_marked_for_later.toString().padStart(2, '0');
+                    }
+
+                    // populate buttons
+                    if (overview.total_questions != 0) {
+                        const buttons = [];
+                        for (let i = 1; i <= overview.total_questions; i++) {
+                            const submitted = overview.submitted[i];
+                            const current = !!q && i === q["no"];
+                            let cls = "btn btn-sm btn-outline-secondary d-flex align-items-center justify-content-between rounded-pill";
+                            let dot = "#adb5bd"; // Default grey for unanswered
+                            // Status text for accessibility
+                            let statusText = "not answered";
+
+                            // Determine dot color based on question status
+                            if (submitted && submitted.marked_for_later) {
+                                dot = "#ffc107"; // Yellow for marked for later
+                                statusText = "marked for review";
+                            } else if (submitted && submitted.answer) {
+                                dot = "#0dcaf0"; // Blue for answered
+                                statusText = "answered";
+                            }
+
+                            // If this is the current question, highlight it with custom styling
+                            if (current) {
+                                cls = "btn btn-sm btn-outline-dark d-flex align-items-center justify-content-between rounded-pill current-question-btn";
+                                dot = "#adb5bd";
+                            }
+
+                            buttons.push({
+                                no: i,
+                                cls: cls,
+                                dot: dot,
+                                label: "Question " + i + " - " + statusText,
+                                current: current,
+                            });
+                        }
+                        this.gridButtons = buttons;
+                    }
+                },
+            });
+        },
+
+        // Function to handle navigation to a specific question via navigation cards
+        navigateToQuestion(qsno) {
+            // Clear any pending textarea submission timeout
+            clearTimeout(submitAnswerTimeout);
+
+            const q = this.q;
+            // Check if we're currently on a question and it's a subjective question
+            if (q && q["type"] !== "Choices") {
+                // For subjective questions, check if there's content in the textarea
+                let textContent = this.textAnswer;
+                let mrkForLtr = this.markedForLater;
+
+                // Submit if there's meaningful content or if marked for later
+                if ((textContent && textContent.trim() !== "") || mrkForLtr) {
+                    // Submit the current subjective answer before navigating
+                    examCall({
+                        method: "submission.submit_question_response",
+                        type: "POST",
+                        // Async: navigation happens in the callback below, which already
+                        // guarantees the save completes first — without freezing the UI
+                        // thread the way a synchronous request did.
+                        args: {
+                            'exam_submission': exam["exam_submission"],
+                            'qs_name': q["name"],
+                            'qs_no': q["no"],
+                            'answer': textContent,
+                            'markdflater': mrkForLtr ? 1 : 0,
+                        },
+                        callback: (data) => {
+                            console.log("Submitted subjective answer before navigation.");
+                            // Now navigate to the new question
+                            this.getQuestion(qsno);
+                        },
+                        error: (error) => {
+                            console.error("Error submitting answer before navigation:", error);
+                            // Still navigate even if submission failed
+                            this.getQuestion(qsno);
+                        }
                     });
                 } else {
-                    optionItem.removeClass('selected').css({
-                        'background-color': '',
-                        'border-color': '#dee2e6',
-                        'box-shadow': '0 1px 4px rgba(0,0,0,0.1)'
+                    // No content to submit, just navigate
+                    this.getQuestion(qsno);
+                }
+            } else if (q && q["type"] == "Choices") {
+                // For multiple choice questions, use the existing auto-submit logic
+                this.submitAnswer(false);
+                this.getQuestion(qsno);
+            } else {
+                // No current question, just navigate
+                this.getQuestion(qsno);
+            }
+        },
+
+        // Previous: save the current answer (navigateToQuestion handles both
+        // question types) then move back. Post-answer help is not triggered
+        // when navigating backwards.
+        previousQuestion() {
+            if (this.q && this.q["no"] > 1) {
+                this.navigateToQuestion(this.q["no"] - 1);
+            }
+        },
+
+        // ---- The question ----------------------------------------------------
+
+        displayQuestion(current_qs) {
+            const q = {
+                "exam": exam.name,
+                "no": current_qs.qs_no,
+                "name": current_qs.name,
+                "key": exam.name + "_question_" + current_qs.qs_no,
+                "multiple": current_qs.multiple,
+                "type": current_qs.type,
+                "question": current_qs.question,
+                "description_image": current_qs.description_image,
+                "option_1": current_qs.option_1,
+                "option_2": current_qs.option_2,
+                "option_3": current_qs.option_3,
+                "option_4": current_qs.option_4,
+                "option_1_image": current_qs.option_1_image,
+                "option_2_image": current_qs.option_2_image,
+                "option_3_image": current_qs.option_3_image,
+                "option_4_image": current_qs.option_4_image,
+                "answer": current_qs.answer || '',
+                "marked_for_later": current_qs.marked_for_later,
+                "help_show": current_qs.help_show || "Do not show",
+                "help_text": current_qs.help_text || "",
+                "helper_text_image": current_qs.helper_text_image || "",
+                "help_minimum_reading_time": current_qs.help_minimum_reading_time || 0,
+                "help_quiz": current_qs.help_quiz || []
+            };
+
+            // The answer state always belongs to the question in `q`: it is
+            // loaded from the saved answer here, before any help is shown.
+            this.q = q;
+            this.loadAnswerState(q);
+
+            // Reset help-shown tracking for this question on every visit so navigating
+            // away and back (or clicking the question in the navigator) replays the help.
+            helpShownFor.delete(q.no);
+
+            // Pre-question help: show before revealing the question.
+            if (q.help_show === "Before question" && q.help_text) {
+                this.showHelpFlow(this.q, () => {
+                    this.renderCurrentQuestion();
+                });
+                return;
+            }
+
+            this.renderCurrentQuestion();
+        },
+
+        // Fill the option list, the ticks, the text box and "Review later"
+        // from the question's saved answer.
+        loadAnswerState(q) {
+            this.imgFailed = {};
+            this.hoveredOption = '';
+            this.descriptionImageSrc = q["description_image"] ? (getImageSrc(q["description_image"]) || '') : '';
+
+            if (q["type"] === "Choices") {
+                const valuesToMatch = q["answer"].split(','); // Extract numeric part
+                const options = [];
+                ["option_1", "option_2", "option_3", "option_4"].forEach((key) => {
+                    if (!q[key]) return;
+                    const optImg = q[key + "_image"];
+                    options.push({
+                        key: key,
+                        id: `option_${q["key"]}_${key}`,
+                        html: q[key],
+                        imageSrc: optImg ? (getImageSrc(optImg) || '') : '',
+                        alt: `Image for ${key.replace('_', ' ')}`,
+                        // Options that have been un-ticked keep a faint shadow.
+                        shadowed: false,
                     });
+                });
+                this.options = options;
+                this.selected = options
+                    .filter((o) => valuesToMatch.includes(o.key.split("_")[1]))
+                    .map((o) => o.key);
+            } else {
+                this.options = [];
+                this.selected = [];
+                this.textAnswer = q["answer"];
+            }
+
+            // Restore marked for later state
+            this.markedForLater = !!q["marked_for_later"];
+        },
+
+        // Reveal the question form (after any pre-question help).
+        renderCurrentQuestion() {
+            // Hide help panels in case they were visible.
+            this.show.help = false;
+            this.show.helpQuiz = false;
+
+            this.show.form = true;
+        },
+
+        questionInstruction() {
+            const q = this.q;
+            if (!q) return '';
+            if (q["type"] == "Choices" && q["multiple"]) return "Choose all answers that apply";
+            if (q["type"] == "Choices") return "Choose one answer";
+            return "Enter the correct answer";
+        },
+
+        isSelected(key) {
+            return this.selected.includes(key);
+        },
+
+        // An option was ticked or un-ticked: record it, then auto-save.
+        toggleOption(opt, checked) {
+            if (this.q["multiple"]) {
+                // For checkboxes (multiple choice)
+                if (checked) {
+                    if (!this.selected.includes(opt.key)) this.selected.push(opt.key);
+                } else {
+                    this.selected = this.selected.filter((k) => k !== opt.key);
+                    opt.shadowed = true;
                 }
             } else {
                 // For radio buttons (single choice)
-                $('.option-item').removeClass('selected').css({
-                    'background-color': '',
-                    'border-color': '#dee2e6',
-                    'box-shadow': '0 1px 4px rgba(0,0,0,0.1)'
-                });
-                $(this).closest('.option-item').addClass('selected').css({
-                    'background-color': '#e3f2fd',
-                    'border-color': '#2196f3',
-                    'box-shadow': '0 2px 8px rgba(33, 150, 243, 0.2)'
-                });
+                this.options.forEach((o) => { o.shadowed = true; });
+                this.selected = [opt.key];
             }
-        });
-        
-        // Apply initial styling for pre-selected options
-        $('.option:checked').each(function() {
-            $(this).closest('.option-item').addClass('selected').css({
-                'background-color': '#e3f2fd',
-                'border-color': '#2196f3',
-                'box-shadow': '0 2px 8px rgba(33, 150, 243, 0.2)'
-            });
-        });
-        
-        // Add hover effects for better UX
-        $('.option-item').hover(
-            function() {
-                if (!$(this).hasClass('selected')) {
-                    $(this).css({
-                        'background-color': '#f8f9fa',
-                        'border-color': '#adb5bd'
-                    });
-                }
-            },
-            function() {
-                if (!$(this).hasClass('selected')) {
-                    $(this).css({
-                        'background-color': '',
-                        'border-color': '#dee2e6'
-                    });
-                }
-            }
-        );
-
-    } else {
-        $('#choices').hide();
-        $('#examTextInput').show();
-        var inputTextArea = $("#examTextInput").find("textarea");
-        inputTextArea.val(currentQuestion["answer"]);
-        
-        // Restore marked for later state for subjective questions
-        if (currentQuestion["marked_for_later"]) {
-            $('#markedForLater').prop("checked", true);
-        }
-    }
-
-};
-
-function sendMessage(message, messageType, warningType) {
-    if (currentQsNo > 1) {
-        examCall({
-            method: "submission.post_exam_message",
-            type: "POST",
-            args: {
-                'exam_submission': exam["exam_submission"],
-                'message': message,
-                'type_of_message': messageType,
-                'warning_type': warningType,
-                'from': "Candidate"
-            },
-            callback: (data) => {
-                console.log(data);
-            },
-        });
-    }
-}
-
-function sendChatMessage() {
-    var message = $('#chat-input').val().trim();
-    if(message) {
-        examCall({
-            method: "submission.post_exam_message",
-            type: "POST",
-            args: {
-                'exam_submission': exam["exam_submission"],
-                'message': message,
-                'type_of_message': 'General',
-                'warning_type': '',
-            },
-            callback: (data) => {
-                $('#chat-input').val('');
-                updateMessages(exam.exam_submission);
-            },
-        });
-    }
-}
-
-function showTerminationBanner(id) {
-    const banner = document.getElementById(id);
-    if (banner) banner.style.display = 'block';
-}
-
-function hideTerminationBanner(id) {
-    const banner = document.getElementById(id);
-    if (banner) banner.style.display = 'none';
-}
-
-function isWebcamGated() {
-    if (!exam.enable_video_proctoring) return false;
-    if (webcamConnected) return false;
-    showNotification('Webcam disconnected. Please reconnect your camera to continue.', 'error');
-    return true;
-}
-
-function endExam(isAutoSubmit) {
-    if (!examEnded) {
-        fullscreenExitedIntentionally = true;
-        examCall({
-            method: "submission.end_exam",
-            type: "POST",
-            args: {
-                "exam_submission": exam["exam_submission"],
-            },
-            callback: (data) => {
-                examEnded = true;
-                // Stop all proctoring emitters before tearing down recording so
-                // none of them post a warning during the normal-finish teardown.
-                if (detector) {
-                    detector.destroy();
-                }
-                if (gazer) {
-                    try { gazer.stop(); } catch (e) {}
-                }
-                stopRecording();
-                stopScreenCapture();
-                if (isAutoSubmit) {
-                    window.location.href = "/exam?auto_submitted=1&submission=" + encodeURIComponent(exam.exam_submission);
-                } else {
-                    window.location.href = "/exam/" + exam.exam_submission;
-                }
-            }
-        });
-    }
-};
-
-function startExam() {
-    // Check if media permissions are granted before starting exam (only if video proctoring is enabled)
-    if (typeof checkMediaPermissionsBeforeStart === 'function' && !checkMediaPermissionsBeforeStart()) {
-        return; // Don't start exam if permissions not granted
-    }
-
-    if (exam.exam_mode !== "Training") {
-        enterFullscreen();
-    }
-    if (exam.enable_screen_recording) {
-        startScreenCapture();
-    }
-
-    examCall({
-        method: "submission.start_exam",
-        type: "POST",
-        args: {
-            "exam_submission": exam["exam_submission"],
+            this.submitAnswer();
         },
-        callback: (data) => {
-            // Update the exam end_time with the value returned from the server
-            if (data.message && data.message.end_time) {
-                exam.end_time = data.message.end_time;
-            }
-            
-            $("#quiz-form").removeClass("hide");
-            // getQuestion(1);
-            // updateTimer();
-            location.reload();
-        }
-    });
-};
 
-function getQuestion(qsno) {
-    if (isWebcamGated()) return;
-    // Clear any pending textarea submission timeout
-    clearTimeout(submitAnswerTimeout);
-    // Callers (Next click, navigateToQuestion, subjective branches) save the
-    // current answer before invoking getQuestion, so no save is done here.
-    examCall({
-        method: "submission.get_question",
-        type: "POST",
-        args: {
-            "exam_submission": exam["exam_submission"],
-            "qsno": qsno,
+        hoverOption(opt, inside) {
+            if (inside) {
+                if (!this.isSelected(opt.key)) this.hoveredOption = opt.key;
+            } else if (this.hoveredOption === opt.key) {
+                this.hoveredOption = '';
+            }
         },
-        callback: (data) => {
-            // Hide exam summary and show quiz form
-            $("#exam-summary").addClass("hide");
-            $("#quiz-form").removeClass("hide");
-            displayQuestion(data.message);
-            currentQsNo = data.message.qs_no;
-            updateOverviewMap();
-        }
-    });
-};
 
-function showSubmitConfirmPage() {
-        // Clear any pending textarea submission timeout
-        clearTimeout(submitAnswerTimeout);
-
-        // Submit the current answer before showing the summary only for multiple choice questions
-        if (currentQuestion && currentQuestion["type"] == "Choices") {
-            submitAnswer(false);
-        }
-
-        // Remember which auxiliary panels were visible so "Go back" can restore them.
-        const helpPanelVisible = !$("#help-panel").hasClass("hide");
-        const helpQuizPanelVisible = !$("#help-quiz-panel").hasClass("hide");
-        $("#help-panel").addClass("hide");
-        $("#help-quiz-panel").addClass("hide");
-        $("#navigation-card").addClass("hide");
-
-        // user wants to end the exam
-        // Need to fetch the latest overview data to reflect changes from the last question
-        examCall({
-            method: "submission.exam_overview",
-            args: {
-                "exam_submission": exam.exam_submission,
-            },
-            // Async: the summary is rendered in the success handler below, which
-            // already runs after the data arrives — no need to freeze the UI.
-            success: (data) => {
-                examOverview = data.message;
-
-                $("#exam-summary").removeClass("hide");
-                $("#quiz-form").addClass("hide");
-
-                $("#quiz-title").html();
-                $('#quiz-box').removeClass("text-center");
-                let messageHtml = `
-                    <div class="d-flex justify-content-center">
-                    <div class="card" style="max-width: 30rem;">
-                        <div class="card-body">
-                        <div class="d-flex align-items-center mb-3">
-                            <i data-feather="clock"></i>
-                            <h6 class="mb-0">Time Remaining: <span class="ml-10 timer">--:--</span></h6>
-                        </div>
-                        <ul class="list-group list-group-flush">
-                            <li class="list-group-item d-flex justify-content-between align-items-center">
-                            <span class="mr-10">Total Questions</span>
-                            <span>${examOverview.total_questions}</span>
-                            </li>
-                            <li class="list-group-item d-flex justify-content-between align-items-center">
-                            <span class="mr-10">Total Answered</span>
-                            <span>${examOverview.total_answered}</span>
-                            </li>
-                            <li class="list-group-item d-flex justify-content-between align-items-center">
-                            <span class="mr-10">Marked for Review</span>
-                            <span>${examOverview.total_marked_for_later}</span>
-                            </li>
-                        </ul>
-                        </div>
-                        <div class="card-footer">
-                        <button class="btn btn-primary w-100" id="quizSubmit" onclick="endExam();">Submit Exam</button>
-                        <button type="button" class="btn btn-link w-100 mt-2" id="quizGoBack">
-                            <i data-feather="arrow-left"></i>Go back
-                        </button>
-                        </div>
-                    </div>
-                    </div>
-                    `
-                $("#quiz-box").html(messageHtml);
-
-                $("#quizGoBack").off("click").on("click", function () {
-                    $("#exam-summary").addClass("hide");
-                    $("#quiz-form").removeClass("hide");
-                    $("#navigation-card").removeClass("hide");
-                    if (helpPanelVisible) $("#help-panel").removeClass("hide");
-                    if (helpQuizPanelVisible) $("#help-quiz-panel").removeClass("hide");
-                });
-            }
-        });
-}
-
-
-function submitAnswer(loadNext) {
-    // If a save is already in flight, drop this call. If the dropped call was a
-    // Next/Finish click, remember it so the in-flight callback navigates after
-    // the save resolves — preserves ordering without using deprecated sync XHR.
-    if (isSubmittingAnswer) {
-        if (loadNext) {
-            pendingNavigation = true;
-        }
-        return;
-    }
-
-    let answer;
-    var mrkForLtr = $("#markedForLater").prop('checked') ? 1 : 0;
-    if (currentQuestion["type"] == "Choices") {
-        let checkedValues = [];
-        $("[name='" + "qs_" + currentQuestion["key"] + "']:checked").each(function () {
-            const numericValue = $(this).val().split("_")[1];
-            checkedValues.push(numericValue);
-        });
-
-        answer = checkedValues.join(",");
-    } else {
-        answer = $("#examTextInput").find("textarea").val();
-        // For subjective questions, only submit when explicitly navigating (loadNext = true)
-        // or when marked for later, but not for auto-save
-        if (!loadNext && !mrkForLtr) {
-            // Don't auto-save subjective answers unless marked for later
-            return;
-        }
-
-        // When navigating (loadNext = true), handle empty subjective answers
-        if (loadNext && !mrkForLtr && (!answer || answer.trim() === "")) {
-            // Don't submit empty subjective answers when navigating, just load next question
-            if (currentQuestion["no"] < examOverview["total_questions"]) {
-                let nextQs = currentQuestion["no"] + 1;
-                // getQuestion's callback refreshes the overview map.
-                getQuestion(nextQs);
-            } else {
-                showSubmitConfirmPage();
-            }
-            return;
-        }
-    }
-
-    isSubmittingAnswer = true;
-    examCall({
-        method: "submission.submit_question_response",
-        type: "POST",
-        args: {
-            'exam_submission': exam["exam_submission"],
-            'qs_name': currentQuestion["name"],
-            'qs_no': currentQuestion["no"],
-            'answer': answer,
-            'markdflater': mrkForLtr,
-        },
-        callback: (data) => {
-            isSubmittingAnswer = false;
-
-            const shouldNavigate = loadNext || pendingNavigation;
-            pendingNavigation = false;
-
-            // If the user has manually moved to a different question while this save
-            // was in flight (e.g. clicked a question button), don't override their
-            // choice with a forced "next".
-            const userStillOnSavedQs = currentQuestion && currentQuestion["no"] === data.message.qs_no;
-
-            if (shouldNavigate && userStillOnSavedQs) {
-                const advance = () => {
-                    if (data.message.qs_no < examOverview["total_questions"]) {
-                        let nextQs = data.message.qs_no + 1;
-                        // getQuestion's callback refreshes the overview map, so
-                        // we don't issue a second (redundant) updateOverviewMap.
-                        getQuestion(nextQs);
-                    } else {
-                        showSubmitConfirmPage();
-                    }
+        // The inline look of an option: selected, hovered, or at rest.
+        optionStyle(opt) {
+            if (this.isSelected(opt.key)) {
+                return {
+                    backgroundColor: '#e3f2fd',
+                    borderColor: '#2196f3',
+                    boxShadow: '0 2px 8px rgba(33, 150, 243, 0.2)',
                 };
+            }
+            const hovered = this.hoveredOption === opt.key;
+            return {
+                backgroundColor: hovered ? '#f8f9fa' : '',
+                borderColor: hovered ? '#adb5bd' : '#dee2e6',
+                boxShadow: opt.shadowed ? '0 1px 4px rgba(0,0,0,0.1)' : '',
+            };
+        },
 
-                const helpShow = currentQuestion.help_show;
-                const isMCQ = currentQuestion.type === "Choices";
-                const isWrong = isMCQ && data.message.is_correct === 0;
-                const notMarkedForLater = mrkForLtr !== 1;
-                const triggerPostHelp =
-                    notMarkedForLater &&
-                    !!currentQuestion.help_text &&
-                    !helpShownFor.has(currentQuestion.no) &&
-                    (helpShow === "After any answer" ||
-                        (helpShow === "After wrong answer" && isWrong));
+        imageFailed(key, what) {
+            this.imgFailed[key] = true;
+            console.warn('Failed to load ' + what + ' image');
+        },
 
-                if (triggerPostHelp) {
-                    showHelpFlow(currentQuestion, advance);
-                } else {
-                    advance();
-                }
+        // "Review later" was switched.
+        onMarkedChange() {
+            // Only auto-submit for multiple choice questions
+            if (this.q && this.q["type"] == "Choices") {
+                this.submitAnswer();
             }
         },
-        error: (error) => {
-            console.error("Error submitting answer:", error);
-            isSubmittingAnswer = false;
-            if (loadNext || pendingNavigation) {
-                pendingNavigation = false;
-                showNotification("Could not save your answer. Please try again.", "error");
+
+        // ---- Proctor messages ------------------------------------------------
+
+        // A proctoring event, posted to the proctor.
+        sendMessage(message, messageType, warningType) {
+            if (currentQsNo > 1) {
+                examCall({
+                    method: "submission.post_exam_message",
+                    type: "POST",
+                    args: {
+                        'exam_submission': exam["exam_submission"],
+                        'message': message,
+                        'type_of_message': messageType,
+                        'warning_type': warningType,
+                        'from': "Candidate"
+                    },
+                    callback: (data) => {
+                        console.log(data);
+                    },
+                });
             }
-        }
-    });
-};
+        },
 
-function escapeHtml(value) {
-    return String(value == null ? "" : value)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
-
-function setHelpNavigationLock(locked) {
-    $("#navigation-card").toggleClass("help-locked", locked);
-    $(".exam-navigation-btn").prop("disabled", locked);
-}
-
-function showHelpFlow(qs, onDone) {
-    const qsNo = qs.no != null ? qs.no : qs.qs_no;
-    helpShownFor.add(qsNo);
-    setHelpNavigationLock(true);
-    $("#quiz-form").addClass("hide");
-    $("#help-quiz-panel").addClass("hide");
-
-    const helpType = qs.help_type || "Text";
-
-    $("#help-text-content").html("");
-    $("#help-text-image").html("");
-    $("#help-embed-content").html("").addClass("hide");
-
-    if (helpType === "Text") {
-        $("#help-text-content").html(qs.help_text || "");
-        if (qs.helper_text_image) {
-            const imageSrc = getImageSrc(qs.helper_text_image);
-            if (imageSrc) {
-                $("#help-text-image").html(`
-                    <img src="${imageSrc}" class="img-fluid" alt="Helper text image"
-                         style="max-width: 70%; height: auto; border-radius: 8px;"
-                         onerror="this.style.display='none';">`);
+        // What the candidate typed in the chat box.
+        sendChatMessage() {
+            var message = this.chatInput.trim();
+            if (message) {
+                examCall({
+                    method: "submission.post_exam_message",
+                    type: "POST",
+                    args: {
+                        'exam_submission': exam["exam_submission"],
+                        'message': message,
+                        'type_of_message': 'General',
+                        'warning_type': '',
+                    },
+                    callback: (data) => {
+                        this.chatInput = '';
+                        this.updateMessages();
+                    },
+                });
             }
-        }
-    } else if (qs.help_embed_url) {
-        var title = helpType === "YouTube Video" ? "YouTube video" : "Google Slides presentation";
-        $("#help-embed-content")
-            .html('<div class="help-embed-wrapper">' +
-                '<iframe src="' + escapeHtml(qs.help_embed_url) + '"' +
-                ' title="' + title + '"' +
-                ' frameborder="0" allowfullscreen' +
-                ' allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"' +
-                ' loading="lazy"></iframe>' +
-                '</div>')
-            .removeClass("hide");
-    }
-    const helpTitle = qs.help_show === "Before question"
-        ? "Read before next question"
-        : "Learn more about previous question";
-    $("#help-panel-title, #help-quiz-panel-title").text(helpTitle);
+        },
 
-    const quiz = qs.help_quiz || [];
-    const totalSteps = 1 + quiz.length;
-    $("#help-panel-step").text(`1/${totalSteps}`);
-    $("#help-panel").removeClass("hide");
+        // Candidate/proctor message sync: fetch on the `exam_message` push,
+        // on reconnect, and on the adaptive poll.
+        startMessageSync() {
+            const examSubmission = exam["exam_submission"];
+            const poll = examAdaptivePoll(() => { this.updateMessages(); }, 3000, 30000);
+            examRealtimeOn("exam_message", function (data) {
+                if (data && data.exam_submission === examSubmission) poll.now();
+            }, poll.now);
+            return poll;
+        },
 
-    const continueBtn = $("#helpContinueBtn");
-    continueBtn.off("click").prop("disabled", true);
+        updateMessages() {
+            examCall({
+                method: "submission.exam_messages",
+                args: {
+                    'exam_submission': exam["exam_submission"],
+                },
+                callback: (data) => {
+                    const msgData = data.message["messages"];
+                    this.msgCount = msgData.length;
+                    // Add the messages not seen yet.
+                    msgData.forEach(chatmsg => {
+                        // check msg already processed
+                        if (seenMessages.includes(chatmsg.creation)) {
+                            return;
+                        }
 
-    startHelpReadingTimer(qs.help_minimum_reading_time || 0, function () {
-        continueBtn.prop("disabled", false);
-    });
+                        if (chatmsg.type_of_message === "Critical") {
+                            // Blocking, acknowledged alert with an audible alarm. The
+                            // page navigates only when the candidate clicks OK — no
+                            // silent auto-reload that wipes the notice before it's read.
+                            this.criticalExamAlert(chatmsg.message, function () {
+                                window.location.reload();
+                            });
+                        } else {
+                            // Shown with x-text: a message is another person's
+                            // text and is never inserted as HTML.
+                            this.chatMessages.push({
+                                creation: chatmsg.creation,
+                                message: chatmsg.message,
+                                type: chatmsg.type_of_message,
+                                from: chatmsg.from,
+                            });
+                        }
 
-    continueBtn.on("click", function () {
-        if (quiz.length === 0) {
-            $("#help-panel").addClass("hide");
-            setHelpNavigationLock(false);
-            onDone();
-        } else {
-            showHelpQuiz(quiz, totalSteps, onDone);
-        }
-    });
-}
+                        seenMessages.push(chatmsg.creation);
+                    });
+                },
+            });
+        },
 
-function startHelpReadingTimer(seconds, onComplete) {
-    if (helpReadingTimer) {
-        clearInterval(helpReadingTimer);
-        helpReadingTimer = null;
-    }
-    const total = Math.max(0, Math.floor(seconds));
-    if (total === 0) {
-        $("#help-timer-text").text("");
-        onComplete();
-        return;
-    }
-    let remaining = total;
-    $("#help-timer-text").text(`Please read for ${remaining}s before continuing`);
-    helpReadingTimer = setInterval(function () {
-        remaining -= 1;
-        if (remaining <= 0) {
-            clearInterval(helpReadingTimer);
-            helpReadingTimer = null;
-            $("#help-timer-text").text("");
-            onComplete();
-        } else {
-            $("#help-timer-text").text(`Please read for ${remaining}s before continuing`);
-        }
-    }, 1000);
-}
+        // "2 minutes ago" for a chat bubble; re-read on every chatTick.
+        chatAgo(timestamp) {
+            this.chatTick;
+            return timeAgo(timestamp);
+        },
 
-function showHelpQuiz(quiz, totalSteps, onDone) {
-    $("#help-panel").addClass("hide");
-    $("#help-quiz-panel").removeClass("hide");
+        // Clicking into the chat box brings the latest messages into view.
+        scrollChatToBottom() {
+            [this.$refs.chatContainer, this.$refs.chatMessages].forEach((el) => {
+                if (el) el.scrollTop = el.scrollHeight;
+            });
+        },
 
-    const submitBtn = $("#helpQuizSubmitBtn");
-    const continueBtn = $("#helpQuizContinueBtn");
+        // ---- Start, fetch, submit, end ---------------------------------------
 
-    let idx = 0;
+        isWebcamGated() {
+            if (!exam.enable_video_proctoring) return false;
+            if (webcamConnected) return false;
+            this.showNotification('Webcam disconnected. Please reconnect your camera to continue.', 'error');
+            return true;
+        },
 
-    function renderRow() {
-        $("#help-quiz-panel-step").text(`${idx + 2}/${totalSteps}`);
-        const row = quiz[idx];
-        let html = `<div class="help-quiz-row" data-correct="${escapeHtml(row.correct_choice)}">`;
-        html += `<div class="help-quiz-question">${escapeHtml(row.quiz_question)}</div>`;
-        ["1", "2", "3"].forEach(function (n) {
-            const choice = row["choice_" + n];
-            if (!choice) return;
-            html += `<label><input type="radio" name="hq_current" value="${n}"> ${escapeHtml(choice)}</label>`;
-        });
-        html += `<div class="help-quiz-feedback"></div>`;
-        html += `</div>`;
-        $("#help-quiz-content").html(html);
+        endExam(isAutoSubmit) {
+            if (!examEnded) {
+                fullscreenExitedIntentionally = true;
+                examCall({
+                    method: "submission.end_exam",
+                    type: "POST",
+                    args: {
+                        "exam_submission": exam["exam_submission"],
+                    },
+                    callback: (data) => {
+                        examEnded = true;
+                        // Stop all proctoring emitters before tearing down recording so
+                        // none of them post a warning during the normal-finish teardown.
+                        if (detector) {
+                            detector.destroy();
+                        }
+                        if (gazer) {
+                            try { gazer.stop(); } catch (e) {}
+                        }
+                        this.stopRecording();
+                        this.stopScreenCapture();
+                        if (isAutoSubmit) {
+                            window.location.href = "/exam?auto_submitted=1&submission=" + encodeURIComponent(exam.exam_submission);
+                        } else {
+                            window.location.href = "/exam/" + exam.exam_submission;
+                        }
+                    }
+                });
+            }
+        },
 
-        submitBtn.removeClass("hide").prop("disabled", false).off("click").on("click", onSubmit);
-        continueBtn.addClass("hide").off("click").on("click", onContinue);
-    }
+        startExam() {
+            // Check if media permissions are granted before starting exam (only if video proctoring is enabled)
+            if (!this.checkMediaPermissionsBeforeStart()) {
+                return; // Don't start exam if permissions not granted
+            }
 
-    function onSubmit() {
-        const $row = $(".help-quiz-row");
-        const correct = String($row.data("correct"));
-        const picked = $("input[name='hq_current']:checked").val();
-        const fb = $row.find(".help-quiz-feedback");
-        fb.removeClass("correct incorrect");
-        if (!picked) {
-            fb.text("No answer selected.").addClass("incorrect");
-            return;
-        }
-        if (picked === correct) {
-            fb.text("Correct.").addClass("correct");
-        } else {
-            fb.text(`Incorrect. Correct answer: ${correct}.`).addClass("incorrect");
-        }
-        submitBtn.addClass("hide");
-        continueBtn.removeClass("hide");
-    }
+            if (exam.exam_mode !== "Training") {
+                this.enterFullscreen();
+            }
+            if (exam.enable_screen_recording) {
+                this.startScreenCapture();
+            }
 
-    function onContinue() {
-        idx += 1;
-        if (idx >= quiz.length) {
-            $("#help-quiz-panel").addClass("hide");
-            setHelpNavigationLock(false);
-            onDone();
-        } else {
-            renderRow();
-        }
-    }
+            examCall({
+                method: "submission.start_exam",
+                type: "POST",
+                args: {
+                    "exam_submission": exam["exam_submission"],
+                },
+                callback: (data) => {
+                    // Update the exam end_time with the value returned from the server
+                    if (data.message && data.message.end_time) {
+                        exam.end_time = data.message.end_time;
+                    }
 
-    renderRow();
+                    this.show.form = true;
+                    location.reload();
+                }
+            });
+        },
+
+        getQuestion(qsno) {
+            if (this.isWebcamGated()) return;
+            // Clear any pending textarea submission timeout
+            clearTimeout(submitAnswerTimeout);
+            // Callers (Next click, navigateToQuestion, subjective branches) save the
+            // current answer before invoking getQuestion, so no save is done here.
+            examCall({
+                method: "submission.get_question",
+                type: "POST",
+                args: {
+                    "exam_submission": exam["exam_submission"],
+                    "qsno": qsno,
+                },
+                callback: (data) => {
+                    // Hide exam summary and show quiz form
+                    this.show.summary = false;
+                    this.show.form = true;
+                    this.displayQuestion(data.message);
+                    currentQsNo = data.message.qs_no;
+                    this.updateOverviewMap();
+                }
+            });
+        },
+
+        // The "are you sure" page before submitting the exam.
+        showSubmitConfirmPage() {
+            // Clear any pending textarea submission timeout
+            clearTimeout(submitAnswerTimeout);
+
+            // Submit the current answer before showing the summary only for multiple choice questions
+            if (this.q && this.q["type"] == "Choices") {
+                this.submitAnswer(false);
+            }
+
+            // Remember which auxiliary panels were visible so "Go back" can restore them.
+            const helpPanelVisible = this.show.help;
+            const helpQuizPanelVisible = this.show.helpQuiz;
+            this.show.help = false;
+            this.show.helpQuiz = false;
+            this.show.nav = false;
+
+            // user wants to end the exam
+            // Need to fetch the latest overview data to reflect changes from the last question
+            examCall({
+                method: "submission.exam_overview",
+                args: {
+                    "exam_submission": exam.exam_submission,
+                },
+                // Async: the summary is rendered in the success handler below, which
+                // already runs after the data arrives — no need to freeze the UI.
+                success: (data) => {
+                    this.overview = data.message;
+                    this.summary = {
+                        total: data.message.total_questions,
+                        answered: data.message.total_answered,
+                        marked: data.message.total_marked_for_later,
+                    };
+                    summaryRestore = { help: helpPanelVisible, helpQuiz: helpQuizPanelVisible };
+
+                    this.show.summary = true;
+                    this.show.form = false;
+                }
+            });
+        },
+
+        // "Go back" on the summary page.
+        closeSubmitConfirmPage() {
+            this.show.summary = false;
+            this.show.form = true;
+            this.show.nav = true;
+            if (summaryRestore.help) this.show.help = true;
+            if (summaryRestore.helpQuiz) this.show.helpQuiz = true;
+        },
+
+        // Save the answer on screen. With loadNext (Next/Submit), move on
+        // afterwards; without it this is the auto-save of a choice.
+        submitAnswer(loadNext) {
+            // If a save is already in flight, drop this call. If the dropped call was a
+            // Next/Finish click, remember it so the in-flight callback navigates after
+            // the save resolves — preserves ordering without using deprecated sync XHR.
+            if (isSubmittingAnswer) {
+                if (loadNext) {
+                    pendingNavigation = true;
+                }
+                return;
+            }
+
+            const q = this.q;
+            if (!q) return;
+
+            let answer;
+            var mrkForLtr = this.markedForLater ? 1 : 0;
+            if (q["type"] == "Choices") {
+                // The ticked options, in the order they are listed.
+                answer = this.options
+                    .filter((o) => this.selected.includes(o.key))
+                    .map((o) => o.key.split("_")[1])
+                    .join(",");
+            } else {
+                answer = this.textAnswer;
+                // For subjective questions, only submit when explicitly navigating (loadNext = true)
+                // or when marked for later, but not for auto-save
+                if (!loadNext && !mrkForLtr) {
+                    // Don't auto-save subjective answers unless marked for later
+                    return;
+                }
+
+                // When navigating (loadNext = true), handle empty subjective answers
+                if (loadNext && !mrkForLtr && (!answer || answer.trim() === "")) {
+                    // Don't submit empty subjective answers when navigating, just load next question
+                    if (q["no"] < this.overview["total_questions"]) {
+                        let nextQs = q["no"] + 1;
+                        // getQuestion's callback refreshes the overview map.
+                        this.getQuestion(nextQs);
+                    } else {
+                        this.showSubmitConfirmPage();
+                    }
+                    return;
+                }
+            }
+
+            isSubmittingAnswer = true;
+            examCall({
+                method: "submission.submit_question_response",
+                type: "POST",
+                args: {
+                    'exam_submission': exam["exam_submission"],
+                    'qs_name': q["name"],
+                    'qs_no': q["no"],
+                    'answer': answer,
+                    'markdflater': mrkForLtr,
+                },
+                callback: (data) => {
+                    isSubmittingAnswer = false;
+
+                    const shouldNavigate = loadNext || pendingNavigation;
+                    pendingNavigation = false;
+
+                    // If the user has manually moved to a different question while this save
+                    // was in flight (e.g. clicked a question button), don't override their
+                    // choice with a forced "next".
+                    const currentQuestion = this.q;
+                    const userStillOnSavedQs = currentQuestion && currentQuestion["no"] === data.message.qs_no;
+
+                    if (shouldNavigate && userStillOnSavedQs) {
+                        const advance = () => {
+                            if (data.message.qs_no < this.overview["total_questions"]) {
+                                let nextQs = data.message.qs_no + 1;
+                                // getQuestion's callback refreshes the overview map, so
+                                // we don't issue a second (redundant) updateOverviewMap.
+                                this.getQuestion(nextQs);
+                            } else {
+                                this.showSubmitConfirmPage();
+                            }
+                        };
+
+                        const helpShow = currentQuestion.help_show;
+                        const isMCQ = currentQuestion.type === "Choices";
+                        const isWrong = isMCQ && data.message.is_correct === 0;
+                        const notMarkedForLater = mrkForLtr !== 1;
+                        const triggerPostHelp =
+                            notMarkedForLater &&
+                            !!currentQuestion.help_text &&
+                            !helpShownFor.has(currentQuestion.no) &&
+                            (helpShow === "After any answer" ||
+                                (helpShow === "After wrong answer" && isWrong));
+
+                        if (triggerPostHelp) {
+                            this.showHelpFlow(currentQuestion, advance);
+                        } else {
+                            advance();
+                        }
+                    }
+                },
+                error: (error) => {
+                    console.error("Error submitting answer:", error);
+                    isSubmittingAnswer = false;
+                    if (loadNext || pendingNavigation) {
+                        pendingNavigation = false;
+                        this.showNotification("Could not save your answer. Please try again.", "error");
+                    }
+                }
+            });
+        },
+
+        // ---- Help text and quick quiz ----------------------------------------
+
+        // Lock the question navigator and Previous/Next while help is on screen.
+        setHelpNavigationLock(locked) {
+            this.helpLocked = locked;
+        },
+
+        showHelpFlow(qs, onDone) {
+            const qsNo = qs.no != null ? qs.no : qs.qs_no;
+            helpShownFor.add(qsNo);
+            this.setHelpNavigationLock(true);
+            this.show.form = false;
+            this.show.helpQuiz = false;
+
+            const helpType = qs.help_type || "Text";
+
+            const help = {
+                title: qs.help_show === "Before question"
+                    ? "Read before next question"
+                    : "Learn more about previous question",
+                step: '',
+                html: '',
+                imageSrc: '',
+                imageFailed: false,
+                embedUrl: '',
+                embedTitle: '',
+                timerText: '',
+                canContinue: false,
+            };
+
+            if (helpType === "Text") {
+                help.html = qs.help_text || "";
+                if (qs.helper_text_image) {
+                    help.imageSrc = getImageSrc(qs.helper_text_image) || '';
+                }
+            } else if (qs.help_embed_url) {
+                help.embedUrl = qs.help_embed_url;
+                help.embedTitle = helpType === "YouTube Video" ? "YouTube video" : "Google Slides presentation";
+            }
+
+            const quiz = qs.help_quiz || [];
+            const totalSteps = 1 + quiz.length;
+            help.step = `1/${totalSteps}`;
+            this.help = help;
+            this.show.help = true;
+
+            // Continue stays disabled until the minimum reading time is over.
+            helpContinueAction = () => {
+                if (quiz.length === 0) {
+                    this.show.help = false;
+                    this.setHelpNavigationLock(false);
+                    onDone();
+                } else {
+                    this.showHelpQuiz(quiz, totalSteps, onDone);
+                }
+            };
+
+            this.startHelpReadingTimer(qs.help_minimum_reading_time || 0, () => {
+                this.help.canContinue = true;
+            });
+        },
+
+        helpContinue() {
+            if (helpContinueAction) helpContinueAction();
+        },
+
+        startHelpReadingTimer(seconds, onComplete) {
+            if (helpReadingTimer) {
+                clearInterval(helpReadingTimer);
+                helpReadingTimer = null;
+            }
+            const total = Math.max(0, Math.floor(seconds));
+            if (total === 0) {
+                this.help.timerText = "";
+                onComplete();
+                return;
+            }
+            let remaining = total;
+            this.help.timerText = `Please read for ${remaining}s before continuing`;
+            helpReadingTimer = setInterval(() => {
+                remaining -= 1;
+                if (remaining <= 0) {
+                    clearInterval(helpReadingTimer);
+                    helpReadingTimer = null;
+                    this.help.timerText = "";
+                    onComplete();
+                } else {
+                    this.help.timerText = `Please read for ${remaining}s before continuing`;
+                }
+            }, 1000);
+        },
+
+        showHelpQuiz(quiz, totalSteps, onDone) {
+            this.show.help = false;
+            this.show.helpQuiz = true;
+
+            helpQuizRun = { quiz: quiz, idx: 0, totalSteps: totalSteps, onDone: onDone };
+            this.renderHelpQuizRow();
+        },
+
+        // Put the quiz's current row on screen, unanswered.
+        renderHelpQuizRow() {
+            const run = helpQuizRun;
+            const row = run.quiz[run.idx];
+            const choices = [];
+            ["1", "2", "3"].forEach(function (n) {
+                const choice = row["choice_" + n];
+                if (!choice) return;
+                choices.push({ n: n, text: choice });
+            });
+            this.hq = {
+                step: `${run.idx + 2}/${run.totalSteps}`,
+                question: row.quiz_question,
+                correct: String(row.correct_choice),
+                choices: choices,
+                picked: '',
+                feedback: '',
+                feedbackClass: '',
+                answered: false,
+            };
+        },
+
+        helpQuizSubmit() {
+            const hq = this.hq;
+            const correct = hq.correct;
+            const picked = hq.picked;
+            if (!picked) {
+                hq.feedback = "No answer selected.";
+                hq.feedbackClass = "incorrect";
+                return;
+            }
+            if (picked === correct) {
+                hq.feedback = "Correct.";
+                hq.feedbackClass = "correct";
+            } else {
+                hq.feedback = `Incorrect. Correct answer: ${correct}.`;
+                hq.feedbackClass = "incorrect";
+            }
+            hq.answered = true;
+        },
+
+        helpQuizContinue() {
+            const run = helpQuizRun;
+            if (!run) return;
+            run.idx += 1;
+            if (run.idx >= run.quiz.length) {
+                this.show.helpQuiz = false;
+                this.setHelpNavigationLock(false);
+                helpQuizRun = null;
+                run.onDone();
+            } else {
+                this.renderHelpQuizRow();
+            }
+        },
+    };
 }

@@ -1,6 +1,23 @@
-{{- /* Reusable chat box. Pass the input placeholder as the argument, or "" for the default. */ -}}
-<div class="chat-container">
-    <div id="chat-messages" class="d-flex flex-column mb-3"></div>
+{{- /* The exam page's chat box, bound to examApp() (static/js/examform.js).
+       Pass the input placeholder as the argument, or "" for the default.
+       A message is another person's text: it is shown with x-text, never
+       inserted as HTML. */ -}}
+<div class="chat-container" x-ref="chatContainer">
+    <div id="chat-messages" class="d-flex flex-column mb-3" x-ref="chatMessages">
+        <template x-for="m in chatMessages" :key="m.creation">
+            <div class="d-flex flex-column mb-2">
+                <div :class="m.from === 'Candidate' ? 'chat-timestamp-right' : 'chat-timestamp'">
+                    <span class="chat-time" :data-timestamp="m.creation" x-text="chatAgo(m.creation)"></span>
+                </div>
+                <div :class="m.from === 'Candidate' ? 'chat-bubble chat-right' : 'chat-bubble chat-left'">
+                    <template x-if="m.type === 'Warning'">
+                        <span class="badge badge-warning mr-1">Warning</span>
+                    </template>
+                    <span x-text="m.message"></span>
+                </div>
+            </div>
+        </template>
+    </div>
 </div>
 <div class="chat-input-container">
     <div class="input-group">
@@ -9,9 +26,12 @@
             id="chat-input"
             class="form-control"
             placeholder="{{ or . "Message your proctor..." }}"
+            x-model="chatInput"
+            @keypress.enter.prevent="sendChatMessage()"
+            @click="scrollChatToBottom()"
         />
         <div class="input-group-append">
-            <button class="btn" type="button" id="send-message">
+            <button class="btn" type="button" id="send-message" @click.prevent="sendChatMessage()">
                 <span class="d-flex align-items-center">
                     Send
                     <i data-feather="send" style="width:14px;height:14px;margin-left:5px;"></i>

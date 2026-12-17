@@ -1,19 +1,10 @@
-const existingMessages = {};
+// Helpers shared by the exam, proctor and evaluation pages. Nothing here
+// touches the page: what a page shows (chat, alerts) is its own Alpine state.
 
 // Every exam call goes to its own URL (POST /api/submission/<fn>), so
 // rate-limit rules at a proxy can be scoped per endpoint.
 function examCall(opts) {
     return frappe.call(opts);
-}
-
-// Text from another person (a chat message) is never inserted as HTML.
-function escapeChatText(value) {
-    return String(value == null ? "" : value)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
 }
 
 // ---- Realtime helpers -------------------------------------------------------
@@ -67,27 +58,12 @@ function examAdaptivePoll(fn, fastMs, slowMs) {
     return { now: now, stop: function () { clearInterval(timer); } };
 }
 
-// Candidate/proctor message sync for one submission: fetch on the
-// `exam_message` push, on reconnect, and on the adaptive poll.
-function startExamMessageSync(examSubmission) {
-    const poll = examAdaptivePoll(function () { updateMessages(examSubmission); }, 3000, 30000);
-    examRealtimeOn("exam_message", function (data) {
-        if (data && data.exam_submission === examSubmission) poll.now();
-    }, poll.now);
-    return poll;
-}
-
-const examAlert = (alertTitle, alertText) => {
-    $('#alertTitle').text(alertTitle);
-    $('#alertText').text(alertText);
-    $('#examAlert').modal('show');
-}
-
 // --- Audible alarm (WebAudio) -----------------------------------------------
 // Proctoring warnings and terminations need an audio cue, not just a toast.
 // A short beep is synthesized with WebAudio so no binary asset has to ship.
 // Browsers keep the AudioContext suspended until a user gesture, so we resume
-// it on the first interaction (see unlockExamAudio, wired up in examform.js).
+// it on the first interaction (see unlockExamAudio; the exam page calls it from
+// its first click or key press).
 let _examAudioCtx = null;
 
 function _getExamAudioCtx() {
@@ -142,48 +118,9 @@ function playAlarm(urgent) {
     }
 }
 
-// Blocking termination/critical alert. Reuses the #examAlert modal but makes it
-// non-dismissible and turns the footer button into an acknowledge action that
-// navigates away — replacing the old silent 5-second auto-reload that wiped the
-// notice before the candidate could read it.
-const criticalExamAlert = (message, onAcknowledge) => {
-    $('#alertTitle').text('Exam Ended');
-    $('#alertText').text(message);
-
-    // Make the modal blocking: hide the header close (X); the footer button
-    // becomes the only way out and performs the navigation.
-    $('#examAlert .modal-header .btn[data-bs-dismiss]').hide();
-
-    const $btn = $('#alertCloseButton');
-    $btn.text('OK').removeAttr('data-bs-dismiss');
-    $btn.off('click').on('click', function () {
-        if (typeof onAcknowledge === 'function') {
-            onAcknowledge();
-        } else {
-            window.location.reload();
-        }
-    });
-
-    const modalEl = document.getElementById('examAlert');
-    if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-        const inst = bootstrap.Modal.getOrCreateInstance(modalEl, {
-            backdrop: 'static',
-            keyboard: false
-        });
-        inst.show();
-    } else {
-        // jQuery fallback
-        $('#examAlert').modal({ backdrop: 'static', keyboard: false });
-        $('#examAlert').modal('show');
-    }
-
-    playAlarm(true);
-};
-
 if (typeof window !== "undefined") {
     window.playAlarm = playAlarm;
     window.unlockExamAudio = unlockExamAudio;
-    window.criticalExamAlert = criticalExamAlert;
 }
 
 function timeAgo(timestamp) {
@@ -224,66 +161,3 @@ function videoDisconnected(lastVideoURL) {
     }
 
 }
-
-const addChatBubble = (timestamp, message, messageType, messageFrom) => {
-    var chatContainer = $('#chat-messages');
-    var timestampDivClass = messageFrom === "Candidate" ? "chat-timestamp-right" : "chat-timestamp";
-    // Store original timestamp as data-timestamp
-    var chatTimestamp = $('<div class="' + timestampDivClass + '"><span class="chat-time" data-timestamp="' + escapeChatText(timestamp) + '">' + timeAgo(timestamp) + '</span></div>');
-
-    var msgWithPill = escapeChatText(message);
-    if (messageType === "Warning") {
-        msgWithPill = '<span class="badge badge-warning mr-1">Warning</span>' + msgWithPill;
-    } else if (messageType === "Critical") {
-        msgWithPill = '<span class="badge badge-danger mr-1">Critical</span>' + msgWithPill;
-    }
-    var chatBubble = $('<div class="' + (messageFrom === "Candidate" ? "chat-bubble chat-right" : "chat-bubble chat-left") + '">' + msgWithPill + '</div>');
-
-    var chatWrapper = $('<div class="d-flex flex-column mb-2"></div>');
-    chatWrapper.append(chatTimestamp);
-    chatWrapper.append(chatBubble);
-    // Append the new chat bubble to the chat messages container
-    chatContainer.append(chatWrapper);
-}
-
-const updateMessages = (exam_submission) => {
-    if (!(exam_submission in existingMessages)) {
-        existingMessages[exam_submission] = [];
-    }
-    examCall({
-        method: "submission.exam_messages",
-        args: {
-            'exam_submission': exam_submission,
-        },
-        callback: (data) => {
-            msgData = data.message["messages"];
-            $("#msgCount").text(msgData.length);
-            // loop through msgs and add alerts
-            // Add new messages as alerts to the Bootstrap div
-            msgData.forEach(chatmsg => {
-                // check msg already processed
-                if (existingMessages[exam_submission].includes(chatmsg.creation)) {
-                    return;
-                }
-
-                if (chatmsg.type_of_message === "Critical") {
-                    // Blocking, acknowledged alert with an audible alarm. The
-                    // page navigates only when the candidate clicks OK — no
-                    // silent auto-reload that wipes the notice before it's read.
-                    criticalExamAlert(chatmsg.message, function () {
-                        window.location.reload();
-                    });
-                } else {
-                    addChatBubble(chatmsg.creation, chatmsg.message, chatmsg.type_of_message, chatmsg.from);
-                }
-
-                existingMessages[exam_submission].push(chatmsg.creation);
-            });
-
-        },
-    });
-
-    $('#chat-input').on('click', function() {
-        $('#messages .chat-container').scrollTop($('#messages .chat-container')[0].scrollHeight);
-    });
-};

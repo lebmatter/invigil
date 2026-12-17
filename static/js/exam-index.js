@@ -1,180 +1,143 @@
-// ── Accessibility: font size + high contrast ────────────────────
-(function initAccessibility() {
-  var scale = parseInt(localStorage.getItem('examFontScale'), 10) || 100;
-  var hc = localStorage.getItem('examHighContrast') === 'true';
+// The exam page's shell: accessibility controls, the collapsible cards, the
+// pre-exam permissions modal and the camera permission check.
+//
+// examPageShell() is one part of the page's single Alpine component; examApp()
+// in examform.js merges it with the exam itself, so everything here is used
+// from the template as plain examApp state (fontScale, timerVisible, ...).
 
-  applyFontScale(scale);
-  applyHighContrast(hc);
-
-  window.examA11y = {
-    increaseFontSize: function () {
-      scale = Math.min(150, scale + 10);
-      applyFontScale(scale);
-      localStorage.setItem('examFontScale', scale);
-    },
-    decreaseFontSize: function () {
-      scale = Math.max(80, scale - 10);
-      applyFontScale(scale);
-      localStorage.setItem('examFontScale', scale);
-    },
-    toggleHighContrast: function () {
-      hc = !hc;
-      applyHighContrast(hc);
-      localStorage.setItem('examHighContrast', hc);
-    }
-  };
-
-  function applyFontScale(val) {
-    document.documentElement.style.setProperty('--exam-font-scale', (val / 100).toString());
-    var label = document.getElementById('fontSizeLabel');
-    if (label) label.textContent = val + '%';
-  }
-
-  function applyHighContrast(on) {
-    document.documentElement.setAttribute('data-high-contrast', on ? 'true' : 'false');
-    var btn = document.getElementById('hcToggleBtn');
-    if (btn) {
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
-  }
-})();
-
-// Global variable to track media permissions
+// The permission pre-check's stream. Kept out of Alpine state: a reactive
+// proxy around a MediaStream cannot be given to a <video>.
 let mediaPermissionsGranted = false;
 let mediaStream = null;
 
-// Show pre-exam permissions modal for Registered candidates, then request
-// media access after the user clicks Continue. If no features need permissions
-// (no video proctoring, no screen recording), skip the modal entirely.
-window.addEventListener("load", function () {
-  var modalEl = document.getElementById("preExamModal");
-  if (modalEl && exam.submission_status === "Registered") {
-    var needsPermissions = exam.enable_video_proctoring || exam.enable_screen_recording;
-    if (needsPermissions) {
-      var modal = new bootstrap.Modal(modalEl);
-      modal.show();
-      document.getElementById("preExamContinueBtn").addEventListener("click", function () {
-        modal.hide();
-        if (exam.enable_video_proctoring) {
-          requestMediaAccess();
+function examPageShell() {
+  return {
+    // ── Accessibility: font size + high contrast ──────────────────
+    fontScale: parseInt(localStorage.getItem('examFontScale'), 10) || 100,
+    highContrast: localStorage.getItem('examHighContrast') === 'true',
+
+    // ── Collapsible cards and the timer toggle ────────────────────
+    timerVisible: true,
+    videoVisible: true,
+    instructionsCollapsed: true,
+    navGridCollapsed: false,
+
+    initShell() {
+      this.applyFontScale();
+      this.applyHighContrast();
+    },
+
+    increaseFontSize() {
+      this.fontScale = Math.min(150, this.fontScale + 10);
+      this.applyFontScale();
+      localStorage.setItem('examFontScale', this.fontScale);
+    },
+
+    decreaseFontSize() {
+      this.fontScale = Math.max(80, this.fontScale - 10);
+      this.applyFontScale();
+      localStorage.setItem('examFontScale', this.fontScale);
+    },
+
+    toggleHighContrast() {
+      this.highContrast = !this.highContrast;
+      this.applyHighContrast();
+      localStorage.setItem('examHighContrast', this.highContrast);
+    },
+
+    // Both settings are read by CSS from <html>, which is the layout's
+    // element and outside this component, so they are set on it directly.
+    applyFontScale() {
+      document.documentElement.style.setProperty('--exam-font-scale', (this.fontScale / 100).toString());
+    },
+
+    applyHighContrast() {
+      document.documentElement.setAttribute('data-high-contrast', this.highContrast ? 'true' : 'false');
+    },
+
+    // ── Pre-exam permissions ──────────────────────────────────────
+    // Show the pre-exam permissions modal for Registered candidates, then
+    // request media access after the user clicks Continue. If no features
+    // need permissions (no video proctoring, no screen recording), skip the
+    // modal entirely. Runs on window load.
+    onWindowLoad() {
+      var modalEl = this.$refs.preExamModal;
+      if (modalEl && exam.submission_status === "Registered") {
+        var needsPermissions = exam.enable_video_proctoring || exam.enable_screen_recording;
+        if (needsPermissions) {
+          bootstrap.Modal.getOrCreateInstance(modalEl).show();
+          return;
         }
-      });
-      return;
-    }
-  }
-  // No modal needed — request media access directly
-  if (exam.enable_video_proctoring) {
-    requestMediaAccess();
-  }
-});
+      }
+      // No modal needed — request media access directly
+      if (exam.enable_video_proctoring) {
+        this.requestMediaAccess();
+      }
+    },
 
-async function requestMediaAccess() {
-  try {
-    // Reuse the single shared camera acquisition (defined in examform.js) so
-    // the permission pre-check, the recorder, and the face tracker all share
-    // one MediaStream. Opening the camera here independently would steal the
-    // device from the recorder and fire spurious track-ended terminations.
-    if (typeof acquireCameraStream === "function") {
-      mediaStream = await acquireCameraStream();
-    } else {
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: true,
-      });
-    }
+    continuePreExam() {
+      bootstrap.Modal.getOrCreateInstance(this.$refs.preExamModal).hide();
+      if (exam.enable_video_proctoring) {
+        this.requestMediaAccess();
+      }
+    },
 
-    console.log("Media permissions granted");
-    mediaPermissionsGranted = true;
+    async requestMediaAccess() {
+      try {
+        // Reuse the single shared camera acquisition (defined in examform.js)
+        // so the permission pre-check, the recorder, and the face tracker all
+        // share one MediaStream. Opening the camera here independently would
+        // steal the device from the recorder and fire spurious track-ended
+        // terminations.
+        mediaStream = await acquireCameraStream();
 
-    // Set up the video stream (this function is only called when video proctoring is enabled).
-    // Only attach if nothing is attached yet — startRecording() also binds this element.
-    const videoElement = document.getElementById("webcam-stream");
-    if (videoElement && !videoElement.srcObject) {
-      videoElement.srcObject = mediaStream;
-    }
-  } catch (error) {
-    console.error("Error accessing media devices:", error);
-    mediaPermissionsGranted = false;
+        console.log("Media permissions granted");
+        mediaPermissionsGranted = true;
 
-    // Show error message to user
-    showMediaPermissionError();
-  }
-}
-
-function showMediaPermissionError() {
-  frappe.show_alert({
-    message:
-      "Camera and microphone access is required to start the exam. Please allow access and refresh the page.",
-    indicator: "red",
-  });
-
-  // Show modal with more detailed instructions
-  $("#alertTitle").text("Media Access Required");
-  $("#alertText").html(`
-          <p>This exam requires access to your camera and microphone for proctoring purposes.</p>
-          <p>Please:</p>
-          <ol>
-              <li>Click "Allow" when prompted for camera and microphone access</li>
-              <li>If you accidentally blocked access, click on the camera/microphone icon in your browser's address bar to enable permissions</li>
-              <li>Refresh this page after granting permissions</li>
-          </ol>
-          <p><strong>You cannot start the exam without granting these permissions.</strong></p>
-      `);
-  $("#examAlert").modal("show");
-}
-
-function checkMediaPermissionsBeforeStart() {
-  // Only check permissions if video proctoring is enabled
-  if (!exam.enable_video_proctoring) return true;
-
-  if (!mediaPermissionsGranted) {
-    frappe.show_alert({
-      message:
-        "Please grant camera and microphone permissions before starting the exam.",
-      indicator: "red",
-    });
-    return false;
-  }
-
-  return true;
-}
-
-$(document).ready(function () {
-  // Create calculator instance only if calculator is enabled
-  if (exam.enable_calculator) {
-    calculator = new BootstrapCalculator("#exam-calculator");
-    calculator.init();
-  }
-
-  // Only add toggle functionality if instructions exist
-  if (exam.instructions) {
-    $("#toggleInstruction").click(function () {
-      $("#instruction").toggle();
-      $(this).html(function (i, html) {
-        if (html.includes("Hide instructions")) {
-          return '<span class="d-flex align-items-center"><i data-feather="info"></i>Show instructions</span>';
-        } else {
-          return '<span class="d-flex align-items-center"><i data-feather="info"></i>Hide instructions</span>';
+        // Set up the video stream (this is only called when video proctoring
+        // is enabled). Only attach if nothing is attached yet —
+        // startRecording() also binds this element.
+        const videoElement = this.$refs.webcamStream;
+        if (videoElement && !videoElement.srcObject) {
+          videoElement.srcObject = mediaStream;
         }
+      } catch (error) {
+        console.error("Error accessing media devices:", error);
+        mediaPermissionsGranted = false;
+
+        // Show error message to user
+        this.showMediaPermissionError();
+      }
+    },
+
+    showMediaPermissionError() {
+      frappe.show_alert({
+        message:
+          "Camera and microphone access is required to start the exam. Please allow access and refresh the page.",
+        indicator: "red",
       });
-    });
-  }
 
-  // Timer toggle is now handled by Alpine.js - no jQuery code needed
-  // Video toggle is now handled by Alpine.js - no jQuery code needed
+      // Show modal with more detailed instructions (its body is in the page).
+      this.alertBox.title = "Media Access Required";
+      this.alertBox.text = "";
+      this.alertBox.mediaHelp = true;
+      this.showAlertModal();
+    },
 
-  // Chat functionality - these are now handled by initializeChatbox() if chatbox.js is loaded
-  // Fallback handlers in case chatbox.js is not available
-  if (typeof initializeChatbox !== 'function') {
-    $("#send-message").click(function () {
-      sendChatMessage();
-    });
+    checkMediaPermissionsBeforeStart() {
+      // Only check permissions if video proctoring is enabled
+      if (!exam.enable_video_proctoring) return true;
 
-    $("#chat-input").keypress(function (e) {
-      if (e.which == 13) {
-        sendChatMessage();
+      if (!mediaPermissionsGranted) {
+        frappe.show_alert({
+          message:
+            "Please grant camera and microphone permissions before starting the exam.",
+          indicator: "red",
+        });
         return false;
       }
-    });
-  }
-});
+
+      return true;
+    },
+  };
+}

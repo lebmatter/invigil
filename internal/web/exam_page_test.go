@@ -82,9 +82,12 @@ func TestExamPage(t *testing.T) {
 		"<title>Finals - ", `id="quiz-btn"`, "Start exam", `id="preExamModal"`,
 		`"exam_submission":"`+s.sub+`"`, `"submission_status":"Registered"`, `"enable_video_proctoring":true`,
 		`data-bs-toggle="tab"`, `id="webcam-stream"`, "Message your proctor...",
+		// The page is one Alpine component, and a chat message, being
+		// another person's text, is bound as text.
+		`x-data="examApp()"`, `x-text="m.message"`,
 		"/static/vendor/recordrtc-5.6.2.min.js", "/static/vendor/mediapipe/face_mesh/face_mesh.js",
 		"/static/js/gazer.js", "/static/js/examform.js", "/static/js/exam-index.js", "/static/css/exam-index.css")
-	wantNot(t, "registered", r, "screenCapture.js", `id="button-grid"`, "Alert!")
+	wantNot(t, "registered", r, "screenCapture.js", `id="button-grid"`, "Alert!", `x-html="m.`)
 
 	// Under way: the question form and navigator replace the start button.
 	must(t, s.cand.sub("start_exam", me))
@@ -215,7 +218,6 @@ func TestExamAssets(t *testing.T) {
 		"/static/js/examform.js":                                                        "javascript",
 		"/static/js/examutils.js":                                                       "javascript",
 		"/static/js/exam-index.js":                                                      "javascript",
-		"/static/js/chatbox.js":                                                         "javascript",
 		"/static/js/gazer.js":                                                           "javascript",
 		"/static/js/screenCapture.js":                                                   "javascript",
 		"/static/js/inactivityDetector.js":                                              "javascript",
@@ -242,7 +244,7 @@ func TestExamAssets(t *testing.T) {
 
 	// The page scripts call this server's API, not Frappe's.
 	for _, path := range []string{"/static/js/examform.js", "/static/js/examutils.js", "/static/js/exam-index.js",
-		"/static/js/chatbox.js", "/static/js/gazer.js", "/static/js/screenCapture.js", "/static/js/inactivityDetector.js"} {
+		"/static/js/gazer.js", "/static/js/screenCapture.js", "/static/js/inactivityDetector.js"} {
 		body := b.get(path).body
 		for _, old := range []string{"/api/method/", "exampro.exam_pro", "cdn.jsdelivr.net", "/assets/exampro", "/my-exams"} {
 			if strings.Contains(body, old) {
@@ -250,9 +252,15 @@ func TestExamAssets(t *testing.T) {
 			}
 		}
 	}
-	// Chat text from another person is escaped before it is put in the page.
-	utils := b.get("/static/js/examutils.js").body
-	if !strings.Contains(utils, "var msgWithPill = escapeChatText(message);") {
-		t.Error("examutils.js: chat messages are inserted unescaped")
+	// Chat text from another person is never put in the page as HTML: the
+	// page binds it with x-text (see TestExamPage), and the exam scripts
+	// build no markup of their own.
+	for _, path := range []string{"/static/js/examform.js", "/static/js/examutils.js", "/static/js/exam-index.js"} {
+		body := b.get(path).body
+		for _, raw := range []string{"innerHTML", "insertAdjacentHTML", "$("} {
+			if strings.Contains(body, raw) {
+				t.Errorf("%s builds markup with %q", path, raw)
+			}
+		}
 	}
 }
