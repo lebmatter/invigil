@@ -128,4 +128,5 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Studio and admin on a sidebar layout with Oat UI and the Invigil theme (`templates/console.html`); `/admin` and `/api/admin/*` for admins only; each section has an address (`/exam-studio/:section`, `/admin/:tab`)
 - [x] Dashboard on the same layout and theme (sidebar shows Studio to staff and partners only, Admin to admins only)
 - [x] `/open-exams` on the same header and theme, without the sidebar (guests get "Log in"); "Open exams" link in the sidebar
+- [x] Public layout (`templates/public.html`) for `/open-exams`: centred logo, login at the right end, slot for header links, footer
 - [ ] `--upgrade` with versioned migrations (planned; not needed until a release changes existing tables)

@@ -12,12 +12,12 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// renderer holds one parsed template set per page. Each set is the two
+// renderer holds one parsed template set per page. Each set is the
 // layouts plus the shared partials plus that page's block definitions.
 //
 // A page is drawn in the "base" layout unless it names another one:
 //
-//	{{ define "layout" }}console{{ end }}
+//	{{ define "layout" }}console{{ end }} (or public)
 type renderer struct {
 	pages   map[string]*template.Template
 	layouts map[string]string
@@ -46,7 +46,9 @@ var funcs = template.FuncMap{
 	"lower": strings.ToLower,
 	"upper": strings.ToUpper,
 	"add":   func(a, b int) int { return a + b },
-	"sub":   func(a, b int) int { return a - b },
+	// year is the current year, for the footer.
+	"year": func() int { return time.Now().Year() },
+	"sub":  func(a, b int) int { return a - b },
 	// seq returns from..to inclusive, for pagination loops.
 	"seq": func(from, to int) []int {
 		out := []int{}
@@ -93,9 +95,14 @@ func newRenderer(fs stuffbin.FileSystem) (*renderer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading base template: %w", err)
 	}
-	console, err := fs.Read("/templates/console.html")
-	if err != nil {
-		return nil, fmt.Errorf("reading console template: %w", err)
+	// The layouts besides base. console also defines the pieces public uses.
+	layouts := map[string][]byte{}
+	for _, l := range []string{"console", "public"} {
+		b, err := fs.Read("/templates/" + l + ".html")
+		if err != nil {
+			return nil, fmt.Errorf("reading %s template: %w", l, err)
+		}
+		layouts[l] = b
 	}
 	partials, err := fs.Glob("/templates/partials/*.html")
 	if err != nil {
@@ -116,8 +123,10 @@ func newRenderer(fs stuffbin.FileSystem) (*renderer, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parsing base template: %w", err)
 		}
-		if _, err := t.New("console").Parse(string(console)); err != nil {
-			return nil, fmt.Errorf("parsing console template: %w", err)
+		for l, b := range layouts {
+			if _, err := t.New(l).Parse(string(b)); err != nil {
+				return nil, fmt.Errorf("parsing %s template: %w", l, err)
+			}
 		}
 		// A page's own partials live in /templates/partials/<page>/ and are
 		// parsed only for that page, under their full path as the name.

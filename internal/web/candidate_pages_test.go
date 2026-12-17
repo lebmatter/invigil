@@ -160,7 +160,7 @@ func TestOpenExamsPage(t *testing.T) {
 	// No login needed.
 	r := s.guest.get("/open-exams")
 	// Guests get the studio's header with a way to log in, and no sidebar.
-	wantPage(t, "empty", r, "Public Exams", "No public exams available", "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`)
+	wantPage(t, "empty", r, "Public Exams", "No public exams available", "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`, `class="site-logo" href="/open-exams"`, "site-footer")
 	wantNot(t, "empty", r, "data-sidebar>", "/exam-studio", `href="/admin`, "user-menu", "bootstrap")
 
 	_, code := s.publicExam("Open Finals", true, 0)
@@ -174,7 +174,7 @@ func TestOpenExamsPage(t *testing.T) {
 
 	r = s.cand.get("/open-exams")
 	// Signed in, the page still has the header only: account menu, no sidebar.
-	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule", "user-menu")
+	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule", "user-menu", `href="/dashboard"`)
 	wantNot(t, "candidate", r, "Login to Register", "data-sidebar>", "data-home")
 
 	if r := s.guest.get("/exams"); r.code != 302 || r.hdr.Get("Location") != "/open-exams" {

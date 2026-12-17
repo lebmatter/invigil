@@ -1,0 +1,43 @@
+{{- /* Layout of the public pages: a header with the logo in the middle and
+       the way in at the right end, the page, and a footer. No sidebar. */ -}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{ template "console-head" . }}
+</head>
+<body class="public" data-path="{{ .Path }}" data-app="{{ block "app" . }}{{ end }}">
+
+<header data-topnav class="site-header">
+  {{/* Left end: links of the public site, for example a practice exam. */}}
+  <nav class="site-links" aria-label="Site">{{ block "links" . }}{{ end }}</nav>
+  <a class="site-logo" href="/open-exams" aria-label="{{ .SiteName }} home">
+    {{ template "logo" . }}
+  </a>
+  <div class="site-actions">
+    {{ if .User }}
+    {{ if or .IsManager .IsPartner }}<a class="button ghost small" href="/exam-studio">Studio</a>
+    {{ else }}<a class="button ghost small" href="/dashboard">Dashboard</a>{{ end }}
+    {{ template "user-menu" . }}
+    {{ else }}
+    <a class="button small" href="/login?redirect-to={{ .Path }}">Log in</a>
+    {{ end }}
+  </div>
+</header>
+
+<main class="site-main">
+{{ block "content" . }}{{ end }}
+</main>
+
+<footer class="site-footer">
+  <div>
+    <span>&copy; {{ year }} {{ .SiteName }}</span>
+    <nav aria-label="Footer">
+      <a href="/open-exams">Open exams</a>
+      {{ if .User }}<a href="/dashboard">Dashboard</a>{{ else }}<a href="/login">Log in</a>{{ end }}
+    </nav>
+  </div>
+</footer>
+
+{{ block "scripts" . }}{{ end }}
+</body>
+</html>

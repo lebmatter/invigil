@@ -1,6 +1,4 @@
-{{ define "layout" }}console{{ end }}
-{{/* Public page: the header only, for guests and signed-in users alike. */}}
-{{ define "sidebar" }}<!-- no sidebar -->{{ end }}
+{{ define "layout" }}public{{ end }}
 {{ define "title" }}Public Exams - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
@@ -9,7 +7,7 @@
 
 {{ define "content" }}
 <div class="view" x-data>
-  <div class="page-head">
+  <div class="page-head site-hero">
     <div>
       <h1>Public Exams</h1>
       <p>Pick a date to register for an exam that is open to everyone.</p>

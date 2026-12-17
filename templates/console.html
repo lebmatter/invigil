@@ -1,8 +1,7 @@
 {{- /* One icon of the vendored Tabler sprite; the argument is its name. */ -}}
 {{ define "icon" }}<svg class="icon" aria-hidden="true"><use href="/static/vendor/tabler-icons-3.59.0.svg#{{ . }}"></use></svg>{{ end }}
-<!DOCTYPE html>
-<html lang="en">
-<head>
+{{- /* The pieces below are shared with the public layout (public.html). */ -}}
+{{ define "console-head" }}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ .CSRF }}">
@@ -28,19 +27,14 @@
   <script src="/static/js/console.js"></script>
   <script defer src="/static/vendor/alpine-3.14.9.min.js"></script>
   {{ block "head" . }}{{ end }}
-</head>
-<body data-sidebar-layout data-path="{{ .Path }}" data-app="{{ block "app" . }}{{ end }}">
-
-<header data-topnav>
-  {{ if .User }}<button data-sidebar-toggle aria-label="Toggle menu" class="ghost small">☰</button>{{ end }}
-  <a href="{{ if not .User }}/open-exams{{ else if or .IsManager .IsPartner }}/exam-studio{{ else }}/dashboard{{ end }}" aria-label="{{ .SiteName }} home">
+{{ end }}
+{{ define "logo" }}
     <svg class="logo" viewBox="-4 -4.87 283.06 123.9" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{{ .SiteName }}">
       <text x="0" y="92" font-family="Inter, sans-serif" font-weight="800" font-size="96" letter-spacing="-1.9" fill="var(--brand-ink)">ınvıgıl</text>
       <g fill="var(--brand-indigo)"><circle cx="12.65" cy="24.8" r="8.16"/><circle cx="152.38" cy="24.8" r="8.16"/><circle cx="237.12" cy="24.8" r="8.16"/></g>
     </svg>
-  </a>
-  <span class="grow"></span>
-  {{ if .User }}
+{{ end }}
+{{ define "user-menu" }}
   <ot-dropdown>
     <button class="ghost small user-button" popovertarget="user-menu" aria-label="Account menu">
       <figure data-variant="avatar" class="small" aria-hidden="true">{{ initials .User.FullName }}</figure>
@@ -53,13 +47,27 @@
       <a role="menuitem" href="/login" id="navbarLogout">Log out</a>
     </div>
   </ot-dropdown>
+{{ end }}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{ template "console-head" . }}
+</head>
+<body data-sidebar-layout data-path="{{ .Path }}" data-app="{{ block "app" . }}{{ end }}">
+
+<header data-topnav>
+  {{ if .User }}<button data-sidebar-toggle aria-label="Toggle menu" class="ghost small">☰</button>{{ end }}
+  <a href="{{ if or .IsManager .IsPartner }}/exam-studio{{ else }}/dashboard{{ end }}" aria-label="{{ .SiteName }} home">
+    {{ template "logo" . }}
+  </a>
+  <span class="grow"></span>
+  {{ if .User }}
+  {{ template "user-menu" . }}
   {{ else }}
   <a class="button small" href="/login?redirect-to={{ .Path }}">Log in</a>
   {{ end }}
 </header>
 
-{{/* A page with no use for the sidebar (open exams) defines an empty "sidebar". */}}
-{{ block "sidebar" . }}
 {{ if .User }}
 <aside data-sidebar>
   <nav aria-label="Sections">
@@ -97,7 +105,6 @@
     {{ end }}
   </nav>
 </aside>
-{{ end }}
 {{ end }}
 
 <main class="page">
