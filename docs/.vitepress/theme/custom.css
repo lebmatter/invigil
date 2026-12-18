@@ -51,13 +51,14 @@
 
 .vp-doc h1,
 .vp-doc h2,
-.vp-doc h3,
-.VPNavBarTitle .title {
+.vp-doc h3 {
   letter-spacing: -0.03em;
 }
 
-.VPNavBarTitle .title {
-  font-weight: 800;
+.iv-wordmark {
+  display: block;
+  height: 34px;
+  width: auto;
 }
 
 .iv-hero {

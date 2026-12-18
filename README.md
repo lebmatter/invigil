@@ -1,14 +1,82 @@
-# Invigil
+<p align="center">
+  <a href="docs/index.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-dark.svg">
+      <img src="docs/public/logo.svg" alt="Invigil" width="300">
+    </picture>
+  </a>
+</p>
 
-Invigil runs online exams: question banks, exams and schedules, a proctored
-exam page for candidates, live proctoring, evaluation, certificates, quick
-quizzes and an admin area. It is one Go binary and a PostgreSQL database.
-Templates, CSS, JavaScript and SQL are packed into the binary.
+<h3 align="center">Exams &amp; quizzes, made simple.</h3>
 
-It replaces exampro (a Frappe app). There is no data import: an Invigil
-site starts empty. Exams exported as JSON from the studio can be imported.
+<p align="center">
+  Create proctored exams, host live quizzes and run training sessions.<br>
+  Self-hosted: one Go binary and a PostgreSQL database.
+</p>
 
-## Quick start (development)
+<p align="center">
+  <a href="docs/index.md"><b>Documentation</b></a> ·
+  <a href="docs/installation.md"><b>Installation</b></a> ·
+  <a href="https://demo.invigil.app"><b>Live demo</b></a> ·
+  <a href="https://github.com/lebmatter/invigil/issues"><b>Issues</b></a>
+</p>
+
+<br>
+
+<table>
+  <tr>
+    <td width="25%" valign="top"><b>Exams</b><br>Timed papers with live proctoring and automatic grading.</td>
+    <td width="25%" valign="top"><b>Quick quizzes</b><br>Share a link or PIN; people answer at their own pace.</td>
+    <td width="25%" valign="top"><b>Live quizzes</b><br>A host, timed questions and a live leaderboard.</td>
+    <td width="25%" valign="top"><b>Training</b><br>Guided practice with help text and feedback.</td>
+  </tr>
+</table>
+
+## Features
+
+- **Question bank**: categories, choice and written questions, images, help text.
+- **Exam studio**: papers drawn from categories, fixed or flexible schedules, batches, invite links.
+- **Live proctoring**: webcam and screen recording, proctor chat, warnings, attention score, replay.
+- **Evaluation**: automatic marking of choices, blind marking of written answers.
+- **Certificates**: your own HTML templates, emailed to those who pass, verifiable by ID.
+- **Quick and live quizzes**: by link or PIN, no account needed, Kahoot-style hosting.
+- **AI generation**: draft questions and images from a topic or a reference file, with your own provider.
+- **Public and paid exams**: open registration, sign-up, Razorpay checkout.
+- **Analytics**: per-question statistics, trends across schedules, proctoring incidents, leaderboards.
+- **Teams and partners**: keep content inside a department or an outside organisation.
+- **Single sign-on**: any OpenID Connect provider, next to password login.
+
+Templates, CSS, JavaScript and SQL are packed into the binary. An Invigil site
+starts empty; exams exported as JSON from the studio can be imported.
+
+## Quick start
+
+### With containers
+
+`docker-compose.yml` runs Invigil and its PostgreSQL together, with nothing to
+install but Docker or Podman:
+
+```sh
+git clone https://github.com/lebmatter/invigil.git
+cd invigil
+
+docker compose up --build -d    # or: podman compose up --build -d
+docker compose logs install     # the one-time link to set the admin password
+```
+
+The site is at `http://localhost:9000`, bound to this machine only. The admin
+is `admin@example.com` unless `INVIGIL_ADMIN_EMAIL` is set in a `.env` file.
+
+```sh
+docker compose logs -f app                       # server log; outgoing mail is written here
+docker compose up --build -d --force-recreate    # after changing code (the data is kept)
+docker compose down                              # stop; add -v to also drop the data
+```
+
+This file is for development. For a real deployment see
+[Deployment](docs/deployment.md).
+
+### From source
 
 You need Go 1.26 and PostgreSQL 14 or newer.
 
@@ -21,33 +89,10 @@ make build                      # builds ./invigil with the assets packed in
 
 `--install` creates the tables, the default email and certificate templates
 and the first admin, and prints a one-time link where that admin sets their
-password. It is safe to run again. The site is then at
-<http://localhost:9000>.
+password. It is safe to run again.
 
 After replacing the binary with a newer version, run `./invigil --upgrade`
-once before starting it: it brings the database up to that version (see
-[docs/deployment.md](docs/deployment.md)).
-
-### With containers
-
-`docker-compose.yml` runs Invigil and its PostgreSQL together, with nothing
-to install but podman or docker:
-
-```sh
-podman compose up --build -d    # or: docker compose up --build -d
-podman compose logs install     # the one-time link to set the admin password
-podman compose logs -f app      # server log; outgoing mail is written here
-podman compose down             # stop; add -v to also drop the data
-```
-
-The site is at <http://localhost:9000>, bound to this machine only. The
-admin is `admin@example.com` unless `INVIGIL_ADMIN_EMAIL` is set in a `.env`
-file. After changing code, rebuild and replace the containers with
-`podman compose up --build -d --force-recreate` (the data is kept). This file
-is for development; for a real deployment see [docs/deployment.md](docs/deployment.md).
-
-`make run` runs from source without packing (it reads `static/`,
-`templates/` and the SQL files from the working directory).
+once before starting it.
 
 ## Configuration
 
@@ -56,8 +101,7 @@ environment instead: `INVIGIL_<SECTION>__<KEY>`, for example
 `INVIGIL_DB__PASSWORD`. Keep credentials in the environment or a secret
 store, not in the file.
 
-Optional integrations are off until configured, and Admin > Settings shows
-which are on (never their values):
+Optional integrations are off until configured:
 
 | Section | What it turns on |
 |---|---|
@@ -65,50 +109,35 @@ which are on (never their values):
 | `[storage]` | S3-compatible bucket for webcam video and screenshots. |
 | `[oidc]` | Single sign-on next to password login. |
 | `[payments]` | Razorpay for paid public exams. |
-| `[ai]` | AI generation of questions in the studio. Prompts and reference files are sent to the configured provider. |
+| `[ai]` | AI generation in the studio. Prompts and reference files are sent to the configured provider. |
 
-## Who can do what
+## Documentation
 
-| Role | Reaches |
+| | |
 |---|---|
-| candidate | Dashboard, their exams, results, certificates |
-| proctor | `/proctor` for the schedules they are assigned to |
-| evaluator | `/evaluate` for the submissions they are assigned |
-| partner | `/studio` and analytics, limited to their own partner's content |
-| manager | Studio and analytics, within their exam teams (see below). `/admin` and its API are for admins only |
-| admin | Everything |
+| **Get started** | [Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Deployment](docs/deployment.md) · [Your first exam](docs/first-exam.md) |
+| **Exam management** | [Questions](docs/exams/questions.md) · [Exams](docs/exams/exams.md) · [Schedules & candidates](docs/exams/schedules.md) · [Proctoring](docs/exams/proctoring.md) · [Evaluation & results](docs/exams/results.md) · [Taking an exam](docs/exams/taking-an-exam.md) |
+| **Features** | [Quizzes](docs/features/quizzes.md) · [AI generation](docs/features/ai.md) · [Certificates](docs/features/certificates.md) · [Public & paid exams](docs/features/public-exams.md) · [Analytics](docs/features/analytics.md) · [Users & roles](docs/features/users-roles.md) · [Teams & partners](docs/features/teams-partners.md) |
+| **Developers** | [Building & testing](docs/for-developers/building.md) · [End-to-end tests](e2e/README.md) · [Load testing](loadtest/README.md) |
 
-Everyone lands on `/dashboard`, which shows each role its own blocks:
-what is running and waiting (the whole site for admins, their teams for
-managers, their own partner for partners), assigned proctoring and
-evaluation, and the user's own exams.
+The docs are a VitePress site in `docs/`: `make docs-dev` previews it,
+`make docs` builds it.
 
-### Exam teams
+## Development
 
-For training and exams that should stay inside a department, an admin
-makes exam teams in `/admin/teams` and names each team's managers. A
-manager can manage several teams.
+```sh
+make run         # run from source, reading static/, templates/ and the SQL files from disk
+make test        # everything: test-unit, then test-e2e
+make test-unit   # go vet, then the Go tests with the race detector
+make test-e2e    # the Cypress end-to-end tests, in a real browser
+make cover       # fails if internal/core or internal/auth drop below 80%
+```
 
-- A team owns exams (with their schedules, submissions, results and
-  certificates) and question categories (with their questions). What a
-  manager creates goes to their team.
-- A manager sees and changes only their teams' content. Content of no team
-  is open to every manager, so an installation without teams works as
-  before. An admin sees everything.
-- Per team, the admin sets who else can see its **questions** and its
-  **results**: this team only (the default), all teams, or selected teams.
-  Shared questions can be read and used in the other team's exams; shared
-  results cover the candidate list, scores, the results export and
-  analytics. Shared content is never editable, and sharing results does not
-  show the questions.
-- Batches and quick quizzes are not team-owned.
-- A team that still owns exams or categories cannot be deleted.
-
-Content (categories, questions, exams, schedules, batches, quizzes) is made
-in `/studio`. Users, partners, exam teams, submissions, certificates, payments and
-settings are in `/admin`.
-
-## Layout
+The Go tests need a PostgreSQL they can create schemas in: point
+`INVIGIL_TEST_DB` at it (see `internal/testutil`). Without a reachable
+database the tests that need one are skipped locally and fail in CI. The
+end-to-end tests need Node 22 or newer as well; see
+[e2e/README.md](e2e/README.md).
 
 ```
 cmd/invigil/      the binary: flags, wiring, --install, --upgrade
@@ -129,30 +158,3 @@ The API is `POST /api/<group>/<function>` with JSON or form arguments. A
 reply is `{"message": ...}`; an error is a 4xx or 5xx status with
 `{"message": "why"}`. Requests that change something need the CSRF token
 from the `invigil_csrf` cookie in an `X-CSRF-Token` header.
-
-## Tests
-
-The Go tests need a PostgreSQL they can create schemas in. Point
-`INVIGIL_TEST_DB` at it (see `internal/testutil`), then:
-
-```sh
-make test        # everything: test-unit, then test-e2e
-make test-unit   # go vet, then the Go tests with the race detector
-make test-e2e    # the Cypress end-to-end tests, in a real browser
-make cover       # fails if internal/core or internal/auth drop below 80%
-```
-
-Without a reachable database the Go tests that need one are skipped locally
-and fail in CI.
-
-The end-to-end tests cover the site as its users see it: signing in, user
-management and roles, exam teams, the studio, taking an exam, proctoring,
-evaluation, certificates, quick quizzes and the admin page. They need Node
-22 or newer as well. Each run builds the server from the working tree and
-starts it on its own port with an empty database on the same test
-PostgreSQL, so it does not touch a development site or its data. See
-[e2e/README.md](e2e/README.md).
-
-## Deploying
-
-See [docs/deployment.md](docs/deployment.md). Load testing: [loadtest/README.md](loadtest/README.md).

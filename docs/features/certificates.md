@@ -28,11 +28,13 @@ one can be sent again.
 A template is a whole HTML page. These values are filled in:
 
 ```
-{{ .StudentName }}    {{ .ExamTitle }}       {{ .Score }}
-{{ .MarksObtained }}  {{ .TotalMarks }}      {{ .PassPercentage }}
-{{ .CompletionDate }} {{ .ExamDuration }}    {{ .CertificateID }}
-{{ .IssueDate }}      {{ .ExpiryDate }}      {{ .SiteName }}
-{{ .PartnerName }}    {{ .PartnerLogo }}
+{{ .StudentName }}     {{ .ExamTitle }}
+{{ .Score }}           {{ .PassPercentage }}
+{{ .MarksObtained }}   {{ .TotalMarks }}
+{{ .CompletionDate }}  {{ .ExamDuration }}
+{{ .CertificateID }}   {{ .SiteName }}
+{{ .IssueDate }}       {{ .ExpiryDate }}
+{{ .PartnerName }}     {{ .PartnerLogo }}
 ```
 
 **Preview** renders the template with sample values. Scripts do not run on

@@ -15,7 +15,7 @@ export default defineConfig({
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }]],
 
   themeConfig: {
-    logo: '/favicon.svg',
+    siteTitle: false,
     search: { provider: 'local' },
 
     nav: [
