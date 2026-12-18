@@ -270,6 +270,7 @@ func settingsSecrets(s models.Settings) map[string]any {
 func (a *App) settingsResponse(s models.Settings) map[string]any {
 	payload := models.Settings{
 		AllowedEmailDomains: s.AllowedEmailDomains,
+		AllowSignup:         s.AllowSignup,
 		LinkedinShareText:   s.LinkedinShareText,
 		XShareText:          s.XShareText,
 		DefaultTextModel:    s.DefaultTextModel,
@@ -413,6 +414,7 @@ func (a *App) adSaveSettings(c echo.Context) error {
 	prev := a.effectiveSettingsFrom(oldDB)
 	next := oldDB
 	next.AllowedEmailDomains = in.list("allowed_email_domains")
+	next.AllowSignup = in.flag("allow_signup")
 	next.LinkedinShareText = strings.TrimSpace(in.str("linkedin_share_text"))
 	next.XShareText = strings.TrimSpace(in.str("x_share_text"))
 	next.DefaultTextModel = strings.TrimSpace(in.str("default_text_model"))

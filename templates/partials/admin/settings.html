@@ -41,6 +41,18 @@
 
         <div class="setting-part setting-part-next" x-show="settingsSection === 'registration'">
           <div class="setting-part-head">
+            <h3>Sign-up</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('signup') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('signup') ? 'Open' : 'Closed'"></span>
+            </span>
+          </div>
+          <label><input type="checkbox" x-model="settingsForm.allow_signup"> Let anyone create a candidate account at <a href="/signup">/signup</a></label>
+          <small data-hint>A new account gets an emailed link to choose a password, so the address has to be real. The allowed email domains above apply.</small>
+        </div>
+
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'registration'">
+          <div class="setting-part-head">
             <h3>Single sign-on (OIDC)</h3>
             <span class="setting-state" :class="{ 'is-set': isPartSet('oidc') }">
               {{ template "icon" "check" }}

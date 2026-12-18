@@ -138,6 +138,7 @@ func (a *App) routes(g *echo.Group) {
 
 	// Auth pages.
 	g.GET("/login", a.pageLogin)
+	g.GET("/signup", a.pageSignup)
 	g.GET("/forgot-password", a.pageForgotPassword)
 	g.GET("/set-password", a.pageSetPassword)
 	g.GET("/profile", a.pageProfile, login)
@@ -147,6 +148,7 @@ func (a *App) routes(g *echo.Group) {
 	// Auth API.
 	g.POST("/api/auth/login", a.apiLogin)
 	g.POST("/api/auth/logout", a.apiLogout)
+	g.POST("/api/auth/signup", a.apiSignup)
 	g.POST("/api/auth/forgot_password", a.apiForgotPassword)
 	g.POST("/api/auth/set_password", a.apiSetPassword)
 	g.POST("/api/auth/update_profile", a.apiUpdateProfile, login)

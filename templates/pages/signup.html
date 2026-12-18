@@ -1,0 +1,48 @@
+{{ define "layout" }}public{{ end }}
+{{ define "title" }}Sign up - {{ .SiteName }}{{ end }}
+
+{{ define "content" }}
+<div class="auth">
+  <section class="auth-card auth-card-wide"
+           x-data="{
+             first_name: '', last_name: '', email: '', error: '', busy: false, sent: false,
+             submit() {
+               this.error = '';
+               this.busy = true;
+               frappe.call({ method: 'auth.signup', silent: true,
+                             args: { first_name: this.first_name, last_name: this.last_name, email: this.email } })
+                 .then(() => { this.sent = true; })
+                 .catch(e => { this.error = (e.responseJSON && e.responseJSON.message) || 'Could not sign you up'; })
+                 .finally(() => { this.busy = false; });
+             },
+           }">
+    <h1>Create an account</h1>
+    <p class="auth-sub" x-show="!sent">We will email you a link to choose your password.</p>
+
+    <form id="signupForm" novalidate x-show="!sent" @submit.prevent="submit()">
+      <div class="auth-row">
+        <div data-field>
+          <label for="first_name">First name</label>
+          <input type="text" id="first_name" name="first_name" autocomplete="given-name" maxlength="100" required autofocus x-model="first_name">
+        </div>
+        <div data-field>
+          <label for="last_name">Last name</label>
+          <input type="text" id="last_name" name="last_name" autocomplete="family-name" maxlength="100" x-model="last_name">
+        </div>
+      </div>
+      <div data-field>
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" autocomplete="email" required x-model="email">
+      </div>
+      <div role="alert" data-variant="danger" x-show="error" x-text="error" x-cloak></div>
+      <button type="submit" :disabled="busy">Sign up</button>
+    </form>
+
+    <div class="auth-note" x-show="sent" x-cloak>
+      <p>Check your inbox. If <strong x-text="email"></strong> can be used, a link to set your password is on its way.</p>
+    </div>
+
+    <p class="auth-foot">Already have an account? <a href="/login">Log in</a></p>
+  </section>
+</div>
+{{ end }}

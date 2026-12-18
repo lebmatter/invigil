@@ -9,6 +9,7 @@ import (
 
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/models"
 )
 
 // --- pages -----------------------------------------------------------------
@@ -21,7 +22,26 @@ func (a *App) pageLogin(c echo.Context) error {
 	return a.render(c, http.StatusOK, "login", map[string]any{
 		"Next":     next,
 		"OIDCName": a.auth.OIDCName(),
+		"Signup":   a.signupOpen(),
 	})
+}
+
+// signupOpen reports whether an admin has opened sign-up in the settings.
+func (a *App) signupOpen() bool {
+	s, err := a.core.GetSettings()
+	return err == nil && s.AllowSignup
+}
+
+// pageSignup is where someone makes their own candidate account. It exists
+// only while sign-up is open.
+func (a *App) pageSignup(c echo.Context) error {
+	if auth.User(c) != nil {
+		return c.Redirect(http.StatusFound, "/dashboard")
+	}
+	if !a.signupOpen() {
+		return c.Redirect(http.StatusFound, "/login")
+	}
+	return a.render(c, http.StatusOK, "signup", nil)
 }
 
 func (a *App) pageForgotPassword(c echo.Context) error {
@@ -116,6 +136,64 @@ func (a *App) apiForgotPassword(c echo.Context) error {
 		if err := a.core.SendPasswordLink(u, a.cfg.SiteName, false); err != nil {
 			a.lo.Printf("error: sending reset link: %v", err)
 		}
+	}
+	return ok(c, "ok")
+}
+
+// apiSignup makes a candidate account with no password and mails a link to
+// choose one, so an account is usable only by someone who reads mail at its
+// address.
+func (a *App) apiSignup(c echo.Context) error {
+	var in struct {
+		FirstName string `json:"first_name" form:"first_name"`
+		LastName  string `json:"last_name" form:"last_name"`
+		Email     string `json:"email" form:"email"`
+	}
+	if err := c.Bind(&in); err != nil {
+		return core.Invalid("Invalid request")
+	}
+	if !a.signupOpen() {
+		return core.Forbidden("Sign-up is not open")
+	}
+	first, last := strings.TrimSpace(in.FirstName), strings.TrimSpace(in.LastName)
+	if first == "" {
+		return core.Invalid("Enter your first name")
+	}
+	if len(first) > 100 || len(last) > 100 {
+		return core.Invalid("That name is too long")
+	}
+	email, err := core.NormalizeEmail(in.Email)
+	if err != nil {
+		return err
+	}
+
+	lim := a.core.Limiter()
+	if !lim.Allow("signup:ip:"+clientIP(c), 20, time.Hour) ||
+		!lim.Allow("signup:acct:"+email, 3, time.Hour) {
+		return core.TooMany()
+	}
+
+	// The response is the same whether or not the address has an account,
+	// so this endpoint cannot be used to find out which emails are
+	// registered. Someone who already has one gets a reset link instead.
+	if u, err := a.core.GetUserByEmail(email); err == nil {
+		if u.Enabled {
+			if err := a.core.SendPasswordLink(u, a.cfg.SiteName, false); err != nil {
+				a.lo.Printf("error: sending reset link: %v", err)
+			}
+		}
+		return ok(c, "ok")
+	}
+	u, err := a.core.CreateUser(core.NewUser{Email: email, FirstName: first, LastName: last, Roles: []string{models.RoleCandidate}})
+	if err != nil {
+		// Made by another request a moment ago: nothing more to do.
+		if core.ErrCode(err) == http.StatusConflict {
+			return ok(c, "ok")
+		}
+		return err
+	}
+	if err := a.core.SendPasswordLink(u, a.cfg.SiteName, true); err != nil {
+		a.lo.Printf("error: sending sign-up link: %v", err)
 	}
 	return ok(c, "ok")
 }

@@ -83,10 +83,13 @@ func (u *User) IsStaff() bool { return u.HasRole(RoleAdmin, RoleManager) }
 type Settings struct {
 	// AllowedEmailDomains restricts new accounts to these domains. Empty allows any.
 	AllowedEmailDomains []string `json:"allowed_email_domains"`
-	LinkedinShareText   string   `json:"linkedin_share_text"`
-	XShareText          string   `json:"x_share_text"`
-	DefaultTextModel    string   `json:"default_text_model"`
-	DefaultImageModel   string   `json:"default_image_model"`
+	// AllowSignup opens /signup, where anyone can make a candidate account
+	// for an address they can read mail at. Off unless an admin turns it on.
+	AllowSignup       bool   `json:"allow_signup"`
+	LinkedinShareText string `json:"linkedin_share_text"`
+	XShareText        string `json:"x_share_text"`
+	DefaultTextModel  string `json:"default_text_model"`
+	DefaultImageModel string `json:"default_image_model"`
 
 	Email    *EmailSettings    `json:"email,omitempty"`
 	Storage  *StorageSettings  `json:"storage,omitempty"`

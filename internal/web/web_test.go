@@ -500,6 +500,105 @@ func TestForgotAndSetPassword(t *testing.T) {
 	}
 }
 
+func TestSignup(t *testing.T) {
+	e := newEnv(t)
+	e.user("u@example.com", pw)
+	b := e.browser()
+	in := map[string]string{"first_name": "Nia", "last_name": "New", "email": "New@Example.com"}
+
+	// Closed until an admin opens it: no page, no link to it, no accounts.
+	if r := b.get("/signup"); r.code != 302 || r.hdr.Get("Location") != "/login" {
+		t.Fatalf("closed page: %d %q", r.code, r.hdr.Get("Location"))
+	}
+	if r := b.get("/login"); strings.Contains(r.body, `href="/signup"`) {
+		t.Error("login links to a closed sign-up")
+	}
+	if r := b.post("/api/auth/signup", in); r.code != 403 {
+		t.Fatalf("closed api: %d", r.code)
+	}
+	if _, err := e.core.GetUserByEmail("new@example.com"); err == nil {
+		t.Fatal("an account was made while sign-up was closed")
+	}
+
+	if err := e.core.SaveSettings(models.Settings{AllowSignup: true, AllowedEmailDomains: []string{"example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.get("/signup"); r.code != 200 || !strings.Contains(r.body, `id="signupForm"`) {
+		t.Fatalf("open page: %d", r.code)
+	}
+	if r := b.get("/login"); !strings.Contains(r.body, `href="/signup"`) {
+		t.Error("login does not link to sign-up")
+	}
+
+	for name, bad := range map[string]map[string]string{
+		"no name":      {"first_name": " ", "email": "x@example.com"},
+		"bad email":    {"first_name": "X", "email": "not-an-email"},
+		"other domain": {"first_name": "X", "email": "x@elsewhere.org"},
+	} {
+		if r := b.post("/api/auth/signup", bad); r.code != 400 {
+			t.Errorf("%s: %d", name, r.code)
+		}
+	}
+
+	// The same answer for a new address and for one that has an account.
+	for _, email := range []string{in["email"], "u@example.com"} {
+		in["email"] = email
+		if r := b.post("/api/auth/signup", in); r.code != 200 || r.msg != "ok" {
+			t.Fatalf("signup %s: %d %s", email, r.code, r.body)
+		}
+	}
+	u, err := e.core.GetUserByEmail("new@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.FullName != "Nia New" || u.PasswordHash != "" || !u.HasRole(models.RoleCandidate) || u.IsStaff() {
+		t.Fatalf("new account: %+v", u)
+	}
+
+	var mails []models.OutboxMail
+	if _, _, err := e.core.ProcessOutbox(10, func(m models.OutboxMail) error { mails = append(mails, m); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(mails) != 2 {
+		t.Fatalf("%d mails, want a link for each address", len(mails))
+	}
+	var body string
+	for _, m := range mails {
+		if m.Recipient == "new@example.com" {
+			body = m.Body
+		}
+	}
+	i := strings.Index(body, "/set-password?token=")
+	if i < 0 {
+		t.Fatalf("no link in the mail: %s", body)
+	}
+	tok := body[i+len("/set-password?token="):]
+	tok = tok[:strings.Index(tok, `"`)]
+	if r := b.post("/api/auth/set_password", map[string]string{"token": tok, "password": "a new password 1"}); r.code != 200 {
+		t.Fatalf("set password: %d %s", r.code, r.body)
+	}
+	if r := b.get("/dashboard"); r.code != 200 || !strings.Contains(r.body, "new@example.com") {
+		t.Fatalf("dashboard after sign-up: %d", r.code)
+	}
+
+	// Signed in, the page has nothing to offer.
+	if r := b.get("/signup"); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+		t.Fatalf("signed in: %d %q", r.code, r.hdr.Get("Location"))
+	}
+
+	// One address can ask only a few times an hour.
+	g := e.browser()
+	in["email"] = "again@example.com"
+	for i := 0; i < 3; i++ {
+		if r := g.post("/api/auth/signup", in); r.code != 200 {
+			t.Fatalf("ask %d: %d", i+1, r.code)
+		}
+	}
+	if r := g.post("/api/auth/signup", in); r.code != 429 {
+		t.Fatalf("fourth ask: %d, want 429", r.code)
+	}
+}
+
 func TestSetPasswordForDisabledUserDoesNotLogIn(t *testing.T) {
 	e := newEnv(t)
 	u := e.user("off@example.com", "")

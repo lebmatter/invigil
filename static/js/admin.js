@@ -18,6 +18,7 @@ function adminApp() {
   function newSettingsForm() {
     return {
       allowed_email_domains: "",
+      allow_signup: false,
       linkedin_share_text: "",
       x_share_text: "",
       default_text_model: "",
@@ -39,6 +40,7 @@ function adminApp() {
     var out = newSettingsForm();
     s = s || {};
     out.allowed_email_domains = (s.allowed_email_domains || []).join(", ");
+    out.allow_signup = !!s.allow_signup;
     out.linkedin_share_text = s.linkedin_share_text || "";
     out.x_share_text = s.x_share_text || "";
     out.default_text_model = s.default_text_model || "";
@@ -625,6 +627,7 @@ function adminApp() {
     // field, or an integration the server reports as configured.
     settingsParts: {
       domains: { field: "allowed_email_domains" },
+      signup: { flag: "allow_signup" },
       oidc: { config: "oidc" },
       email: { config: "smtp" },
       ai: { config: "ai" },
@@ -1459,6 +1462,7 @@ function adminApp() {
 
     isPartSet: function (key) {
       var part = this.settingsParts[key];
+      if (part.flag) return !!this.settingsSaved[part.flag];
       if (part.field) return String(this.settingsSaved[part.field] || "").trim() !== "";
       return !!this.configured[part.config];
     },

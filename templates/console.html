@@ -43,7 +43,7 @@
 {{ define "header-account" }}
   {{ if .User }}
   {{ template "user-menu" . }}
-  {{ else }}
+  {{ else if ne .Path "/login" }}
   <a class="button small" href="/login?redirect-to={{ .Path }}">Log in</a>
   {{ end }}
 {{ end }}

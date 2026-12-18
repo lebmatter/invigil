@@ -1,19 +1,13 @@
-{{ define "title" }}Login - {{ .SiteName }}{{ end }}
-
-{{ define "head" }}
-<link rel="stylesheet" href="/static/css/dashboard.css">
-<link rel="stylesheet" href="/static/css/exam-result.css">
-{{ end }}
+{{ define "layout" }}public{{ end }}
+{{ define "title" }}Log in - {{ .SiteName }}{{ end }}
 
 {{ define "content" }}
-<div class="container dashboard-page">
-  <div class="result-card result-scorecard" style="max-width: 420px; margin: 3rem auto;">
-    <div class="text-center mb-4">
-      <img src="/static/img/invigil-logo.svg" alt="{{ .SiteName }}" style="max-height: 44px">
-    </div>
-    <div class="result-card-title"><i data-feather="log-in"></i>Login</div>
+<div class="auth">
+  <section class="auth-card">
+    <h1>Log in</h1>
+    <p class="auth-sub">Welcome back. Enter your email and password.</p>
 
-    <form id="loginForm" class="mt-3" novalidate data-next="{{ .Data.Next }}"
+    <form id="loginForm" novalidate data-next="{{ .Data.Next }}"
           x-data="{
             email: '', password: '', error: '', busy: false,
             submit() {
@@ -27,26 +21,27 @@
             },
           }"
           @submit.prevent="submit()">
-      <div class="form-group mb-3">
+      <div data-field>
         <label for="email">Email</label>
-        <input type="email" class="form-control" id="email" name="email" autocomplete="username" required autofocus x-model="email">
+        <input type="email" id="email" name="email" autocomplete="username" required autofocus x-model="email">
       </div>
-      <div class="form-group mb-3">
+      <div data-field>
         <label for="password">Password</label>
-        <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required x-model="password">
+        <input type="password" id="password" name="password" autocomplete="current-password" required x-model="password">
       </div>
-      <div class="text-danger small mb-3" role="alert" x-show="error" x-text="error" x-cloak></div>
-      <button type="submit" class="btn btn-primary w-100" :disabled="busy">Login</button>
+      <div role="alert" data-variant="danger" x-show="error" x-text="error" x-cloak></div>
+      <button type="submit" :disabled="busy">Login</button>
     </form>
+    <p class="auth-link"><a href="/forgot-password">Forgot password?</a></p>
 
     {{ if .Data.OIDCName }}
-    <div class="text-center text-muted small my-3">or</div>
-    <a class="btn btn-secondary w-100" href="/auth/oidc/login?redirect-to={{ .Data.Next }}">Login with {{ .Data.OIDCName }}</a>
+    <p class="auth-or">or</p>
+    <a class="button outline" href="/auth/oidc/login?redirect-to={{ .Data.Next }}">Login with {{ .Data.OIDCName }}</a>
     {{ end }}
 
-    <div class="text-center mt-3">
-      <a href="/forgot-password" class="small">Forgot password?</a>
-    </div>
-  </div>
+    {{ if .Data.Signup }}
+    <p class="auth-foot">New here? <a href="/signup">Create an account</a></p>
+    {{ end }}
+  </section>
 </div>
 {{ end }}

@@ -504,6 +504,27 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 .site-header-in .logo { height: 2.25rem; }
 .site-main { flex: 1; width: 100%; max-width: 76rem; margin-inline: auto; padding: var(--space-12) var(--space-6) var(--space-16); }
 .site-main .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+/* Log in, sign up and the password pages: one card in the middle. */
+.auth { display: grid; place-items: start center; padding-block: var(--space-6); }
+.auth-card { width: 100%; max-width: 26rem; padding: var(--space-8); background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: var(--radius-large); box-shadow: var(--shadow-small); }
+.auth-card-wide { max-width: 34rem; }
+.auth-card h1 { margin: 0; font-size: var(--text-3); font-weight: var(--font-bold); letter-spacing: -0.015em; }
+.auth-sub { margin: var(--space-1) 0 0; color: var(--muted-foreground); }
+.auth-card form { display: grid; gap: var(--space-4); margin-top: var(--space-6); }
+.auth-card form [data-field] { margin: 0; }
+.auth-link { margin: var(--space-4) 0 0; font-size: var(--text-7); text-align: center; }
+.auth-link a { text-decoration: none; }
+.auth-link a:hover { text-decoration: underline; }
+.auth-card form input { width: 100%; margin: 0; }
+.auth-card form [role=alert] { margin: 0; }
+.auth-card button[type=submit], .auth-card > a.button { width: 100%; justify-content: center; text-align: center; }
+.auth-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.auth-or { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0; color: var(--muted-foreground); font-size: var(--text-7); }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.auth-note { margin: var(--space-5) 0; padding: var(--space-4); border-radius: var(--radius-medium); background: var(--brand-tint); }
+.auth-note p { margin: 0; overflow-wrap: anywhere; }
+.auth-foot { margin: var(--space-6) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: var(--text-7); text-align: center; }
+[x-cloak] { display: none !important; }
 /* /open-exams: the page title, then the exams by month and the practice
    exam, or a note beside the practice exam. */
 .open-head { margin-bottom: var(--space-6); padding-bottom: var(--space-5); border-bottom: 1px solid var(--border); }
@@ -531,6 +552,8 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 @media (max-width: 768px) {
   .site-main { padding: var(--space-6) var(--space-4); }
   .open-none { grid-template-columns: 1fr; gap: var(--space-6); }
+  .auth-card { padding: var(--space-5); }
+  .auth-row { grid-template-columns: 1fr; }
   .site-header-in, .site-footer > div { padding-inline: var(--space-4); }
   .site-main .tiles { grid-template-columns: 1fr; }
   .open-none .tile-practice { order: -1; }
