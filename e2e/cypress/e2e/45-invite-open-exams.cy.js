@@ -167,7 +167,7 @@ describe("open exams", () => {
       const who = newCandidate();
       cy.logout();
       cy.visit("/open-exams");
-      cy.contains("h1", "Public Exams");
+      cy.contains("h1", "Open exams");
       tile(exam.title).within(() => {
         cy.contains(".badge", "Free");
         cy.contains(".badge", "Choices");
@@ -274,7 +274,7 @@ describe("open exams", () => {
       const who = newCandidate();
       cy.login(who);
       cy.visit("/open-exams");
-      cy.contains("h1", "Public Exams");
+      cy.contains("h1", "Open exams");
       cy.contains("article.tile", exam.title).should("not.exist");
 
       cy.visit("/exams/register/" + schedule.short_uuid);

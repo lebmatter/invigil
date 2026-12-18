@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"time"
 
@@ -281,12 +282,46 @@ func (a *App) pageRegister(c echo.Context) error {
 }
 
 // pageOpenExams lists public exams; it needs no login.
+// openMonth is the open exams whose first date falls in one month.
+type openMonth struct {
+	Name  string
+	Exams []core.OpenExam
+}
+
+// openMonths puts open exams in the order of their first date, under the
+// month it falls in. An exam whose window is already open counts as now.
+func openMonths(open []core.OpenExam, now time.Time) []openMonth {
+	at := func(e core.OpenExam) time.Time {
+		if e.First.Before(now) {
+			return now
+		}
+		return e.First
+	}
+	sort.SliceStable(open, func(i, j int) bool { return at(open[i]).Before(at(open[j])) })
+	months := []openMonth{}
+	for _, e := range open {
+		name := at(e).Local().Format("January 2006")
+		if n := len(months); n == 0 || months[n-1].Name != name {
+			months = append(months, openMonth{Name: name})
+		}
+		months[len(months)-1].Exams = append(months[len(months)-1].Exams, e)
+	}
+	return months
+}
+
 func (a *App) pageOpenExams(c echo.Context) error {
 	open, err := a.core.OpenExams()
 	if err != nil {
 		return err
 	}
-	return a.render(c, http.StatusOK, "open_exams", map[string]any{"Exams": open, "LoggedIn": auth.User(c) != nil})
+	// The practice exam is one of the cards, when its paper can be drawn.
+	practice, err := a.core.PracticePaper()
+	if err != nil {
+		practice = nil
+	}
+	return a.render(c, http.StatusOK, "open_exams", map[string]any{
+		"Months": openMonths(open, a.core.Now()), "Practice": practice, "LoggedIn": auth.User(c) != nil,
+	})
 }
 
 func (a *App) apiAcceptInvitation(c echo.Context) error {

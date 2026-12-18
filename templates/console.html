@@ -33,6 +33,20 @@
       <g fill="var(--brand-indigo)"><circle cx="12.65" cy="24.8" r="8.16"/><circle cx="152.38" cy="24.8" r="8.16"/><circle cx="237.12" cy="24.8" r="8.16"/></g>
     </svg>
 {{ end }}
+{{- /* The header is the same on every layout: the logo at the left end, the
+       account menu (or the way in) at the right end. */ -}}
+{{ define "header-brand" }}
+  <a class="site-logo" href="{{ if .User }}/dashboard{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
+    {{ template "logo" . }}
+  </a>
+{{ end }}
+{{ define "header-account" }}
+  {{ if .User }}
+  {{ template "user-menu" . }}
+  {{ else }}
+  <a class="button small" href="/login?redirect-to={{ .Path }}">Log in</a>
+  {{ end }}
+{{ end }}
 {{ define "user-menu" }}
   <ot-dropdown x-data="siteNav">
     <button class="ghost small user-button" popovertarget="user-menu" aria-label="Account menu">
@@ -78,15 +92,9 @@
 
 <header data-topnav>
   {{ if .User }}<button data-sidebar-toggle aria-label="Toggle menu" class="ghost small">☰</button>{{ end }}
-  <a href="/dashboard" aria-label="{{ .SiteName }} home">
-    {{ template "logo" . }}
-  </a>
+  {{ template "header-brand" . }}
   <span class="grow"></span>
-  {{ if .User }}
-  {{ template "user-menu" . }}
-  {{ else }}
-  <a class="button small" href="/login?redirect-to={{ .Path }}">Log in</a>
-  {{ end }}
+  {{ template "header-account" . }}
 </header>
 
 {{ if .User }}

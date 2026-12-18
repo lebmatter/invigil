@@ -89,8 +89,11 @@ func TestPracticePage(t *testing.T) {
 
 	wantPage(t, "practice done", s.cand.get("/practice?done=1"), "Practice complete", `href="/practice"`)
 
-	// The public exams page links to it from its header.
-	wantPage(t, "open exams", s.guest.get("/open-exams"), `<a href="/practice">Practice exam</a>`)
+	// The public exams page has it as a card, not as a link of its header.
+	r = s.guest.get("/open-exams")
+	wantPage(t, "open exams", r, `class="tile tile-practice"`, "<h3>Practice exam</h3>", `href="/practice">Log in to practise</a>`)
+	wantNot(t, "open exams", r, `<a href="/practice">Practice exam</a>`)
+	wantPage(t, "open exams, signed in", s.cand.get("/open-exams"), `href="/practice">Start practice</a>`)
 
 	// Nothing was stored by opening the practice page.
 	if n := len(arr(t, must(t, s.mgr.st("get_exams", map[string]any{})))); n != 0 {

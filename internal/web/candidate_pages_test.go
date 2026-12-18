@@ -162,7 +162,7 @@ func TestOpenExamsPage(t *testing.T) {
 	// No login needed.
 	r := s.guest.get("/open-exams")
 	// Guests get the studio's header with a way to log in, and no sidebar.
-	wantPage(t, "empty", r, "Public Exams", "No public exams available", "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`, `class="site-logo" href="/open-exams"`, "site-footer")
+	wantPage(t, "empty", r, "<h1>Open exams</h1>", "No open exams right now", `href="/login?redirect-to=%2fdashboard">Log in to see it</a>`, "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`, `class="site-logo" href="/open-exams"`, "site-footer")
 	wantNot(t, "empty", r, "<aside data-sidebar", "/studio", `href="/admin`, "user-menu", "bootstrap")
 
 	_, code := s.publicExam("Open Finals", true, 0)
@@ -185,7 +185,7 @@ func TestOpenExamsPage(t *testing.T) {
 
 	// The sittings have begun: nothing left to register for.
 	clock.Advance(61 * time.Minute)
-	wantPage(t, "after the start", s.guest.get("/open-exams"), "No public exams available")
+	wantPage(t, "after the start", s.guest.get("/open-exams"), "No open exams right now")
 }
 
 func TestDashboardPage(t *testing.T) {
@@ -278,7 +278,7 @@ func TestDashboardByRole(t *testing.T) {
 			}
 		}
 		// Everyone has the dashboard in the sidebar, and the logo leads to it.
-		wantPage(t, tc.name, r, `<a href="/dashboard" data-home`, `<a href="/dashboard" aria-label`)
+		wantPage(t, tc.name, r, `<a href="/dashboard" data-home`, `<a class="site-logo" href="/dashboard" aria-label`)
 	}
 
 	// The numbers are scoped: staff count the whole site, a partner its own.

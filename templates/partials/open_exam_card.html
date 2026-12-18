@@ -1,6 +1,7 @@
 {{- /* A public exam with a date picker. Arguments: .Exam (core.OpenExam) and .LoggedIn. */ -}}
 <article class="tile" x-data="{ selectedSchedule: '' }">
-  {{ if .Exam.Image }}<img class="tile-image" src="{{ .Exam.Image }}" alt="">{{ end }}
+  {{ if .Exam.Image }}<img class="tile-image" src="{{ .Exam.Image }}" alt="">
+  {{ else }}<div class="tile-cover">{{ template "icon" "certificate" }}</div>{{ end }}
   <div class="tile-tags">
     {{ if .Exam.Paid }}
     <span class="badge badge-paid" data-variant="warning">₹{{ printf "%.0f" .Exam.Price }}</span>
@@ -13,6 +14,7 @@
     <h3>{{ .Exam.Title }}</h3>
     {{ if .Exam.Description }}<p class="tile-desc">{{ .Exam.Description }}</p>{{ end }}
     <p class="tile-meta">
+      {{ if .Exam.When }}<span class="tile-when">{{ .Exam.When }}</span>{{ end }}
       <span>{{ .Exam.Duration }} min</span>
       <span>{{ len .Exam.Schedules }} schedule{{ if gt (len .Exam.Schedules) 1 }}s{{ end }}</span>
     </p>

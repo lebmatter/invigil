@@ -27,6 +27,11 @@ func wantPage(t *testing.T, name string, r resp, has ...string) {
 	// come from the gateway so that card details never touch this server.
 	// It is only on the registration page of a paid exam.
 	local := strings.ReplaceAll(r.body, `<script src="https://checkout.razorpay.com/v1/checkout.js"></script>`, "")
+	// The footer's two links out (the project's site and its source) are
+	// links to follow, not assets the page loads.
+	for _, link := range []string{"https://invigil.app", "https://github.com/lebmatter/invigil"} {
+		local = strings.ReplaceAll(local, `<a href="`+link+`" target="_blank" rel="noopener">`, "<a>")
+	}
 	if m := remoteAssetRe.FindString(local); m != "" {
 		t.Errorf("%s: loads a remote asset: %q", name, m)
 	}

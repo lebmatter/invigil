@@ -155,6 +155,10 @@ type OpenExam struct {
 	Paid                                    bool
 	Price                                   float64
 	Schedules                               []OpenSchedule
+	// First is the earliest start among Schedules, and When says it for a
+	// card: the date and time of the only schedule, or the first date.
+	First time.Time
+	When  string
 }
 
 // OpenExams lists public exams that can be registered for now: every
@@ -194,6 +198,17 @@ func (c *Core) OpenExams() ([]OpenExam, error) {
 		out[idx].Schedules = append(out[idx].Schedules, OpenSchedule{
 			ShortUUID: s.ShortUUID, Start: s.StartDateTime.Local().Format(displayTime), ScheduleType: s.ScheduleType, Badge: badge,
 		})
+		if out[idx].First.IsZero() || s.StartDateTime.Time.Before(out[idx].First) {
+			out[idx].First = s.StartDateTime.Time
+		}
+	}
+	for i := range out {
+		first := out[i].First.Local()
+		if len(out[i].Schedules) == 1 {
+			out[i].When = first.Format("Mon, 2 Jan · 15:04")
+		} else {
+			out[i].When = "From " + first.Format("2 Jan")
+		}
 	}
 	return out, nil
 }
