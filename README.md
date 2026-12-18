@@ -1,7 +1,6 @@
 <p align="center">
   <a href="docs/index.md">
-    <img src="docs/public/logo.svg#gh-light-mode-only" alt="Invigil" width="300">
-    <img src="docs/public/logo-dark.svg#gh-dark-mode-only" alt="Invigil" width="300">
+    <img src="docs/public/logo-readme.svg" alt="Invigil" width="340">
   </a>
 </p>
 
