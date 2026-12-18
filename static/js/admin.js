@@ -95,6 +95,8 @@ function adminApp() {
       hint: def.hint || "Search",
       empty: def.empty,
       columns: def.columns,
+      hasExtraColumns: def.columns.some(function (c) { return c.extra; }),
+      expanded: false,
       filters: def.filters || [],
       search: "",
       filter: filter,
@@ -352,15 +354,15 @@ function adminApp() {
         open: function (r) { app.openExam(r); },
         columns: [
           { key: "title", label: "Exam", value: function (r) { return r.title; }, sub: function (r) { return r.name; } },
-          { key: "type", label: "Questions type", value: function (r) { return r.question_type; } },
+          { key: "type", extra: true, label: "Question type", value: function (r) { return r.question_type; } },
           { key: "questions", label: "Questions", cls: "num", value: function (r) { return r.total_questions; } },
-          { key: "marks", label: "Marks", cls: "num", value: function (r) { return r.total_marks; } },
+          { key: "marks", extra: true, label: "Marks", cls: "num", value: function (r) { return r.total_marks; } },
           { key: "duration", label: "Duration", cls: "num", value: function (r) { return r.duration + " min"; } },
           { key: "schedules", label: "Schedules", cls: "num", value: function (r) { return r.schedule_count; } },
-          { key: "team", label: "Team", value: function (r) { return r.team || "—"; } },
-          { key: "partner", label: "Partner", value: function (r) { return r.partner || "—"; } },
+          { key: "team", extra: true, label: "Team", value: function (r) { return r.team || "—"; } },
+          { key: "partner", extra: true, label: "Partner", value: function (r) { return r.partner || "—"; } },
           { key: "public", label: "Listing", type: "badge", value: function (r) { return r.is_public ? "Public" : "Private"; },
-            variant: function (r) { return r.is_public ? "success" : "secondary"; } },
+            variant: function () { return "secondary"; } },
           { key: "updated", label: "Updated", value: function (r) { return when(r.updated_at); } },
         ],
         filters: [
@@ -673,6 +675,7 @@ function adminApp() {
 
 
     // email templates
+    emailPreview: "",
     emailForm: { id: "", subject: "", body: "" },
 
     // certificates
@@ -854,7 +857,7 @@ function adminApp() {
 
     deleteExam: function () {
       var self = this;
-      frappe.confirm("Delete this exam? Its schedules, submissions and certificates are deleted with it.", function () {
+      frappe.confirm("<strong>" + frappe.utils.escape_html(self.examForm.name) + "</strong><br>Delete this exam? Its schedules, submissions and certificates are deleted with it.", function () {
         self.run(apiCall({ method: "studio.delete_exam", args: { name: self.examForm.name } })).then(function () {
           self.$refs.adminExamModal.close();
           alertOK("Exam deleted");
@@ -1134,7 +1137,7 @@ function adminApp() {
 
     deleteCertTemplate: function () {
       var self = this;
-      frappe.confirm("Delete this certificate template?", function () {
+      frappe.confirm("<strong>" + frappe.utils.escape_html(self.certForm.name) + "</strong><br>Delete this certificate template?", function () {
         self.run(call("delete_certificate_template", { name: self.certForm.name })).then(function () {
           self.$refs.adminCertTemplateModal.close();
           self.tables.certTemplates.reload();
@@ -1216,7 +1219,7 @@ function adminApp() {
 
     deletePartner: function () {
       var self = this;
-      frappe.confirm("Delete this partner? Its exams and questions must be removed first.", function () {
+      frappe.confirm("<strong>" + frappe.utils.escape_html(self.partner.name) + "</strong><br>Delete this partner? Its exams and questions must be removed first.", function () {
         self.run(call("delete_partner", { partner: self.partner.name })).then(function () {
           self.$refs.adminPartnerModal.close();
           self.tables.partners.reload();
@@ -1290,7 +1293,7 @@ function adminApp() {
 
     deleteTeam: function () {
       var self = this;
-      frappe.confirm("Delete this team? Its exams and question categories must be moved or deleted first.", function () {
+      frappe.confirm("<strong>" + frappe.utils.escape_html(self.team.name) + "</strong><br>Delete this team? Its exams and question categories must be moved or deleted first.", function () {
         self.run(call("delete_team", { team: self.team.name })).then(function () {
           self.$refs.adminTeamModal.close();
           self.tables.teams.reload();
@@ -1506,8 +1509,20 @@ function adminApp() {
     // ---- email templates ---------------------------------------------------
 
     openEmail: function (t) {
+      this.emailPreview = "";
       this.emailForm = { id: t.id, subject: t.subject, body: t.body };
       this.$refs.adminEmailModal.showModal();
+    },
+
+    previewEmail: function () {
+      // Inert template parsing avoids fetching resources from email markup.
+      // The preview stays isolated from the app and never loads remote assets.
+      var template = document.createElement("template");
+      template.innerHTML = this.emailForm.body;
+      template.content.querySelectorAll("meta, base, script, iframe, object, embed, link").forEach(function (node) {
+        node.remove();
+      });
+      this.emailPreview = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">` + template.innerHTML;
     },
 
     saveEmail: function () {

@@ -11,9 +11,9 @@
 </section>
 
 <!-- A record that is only read: a payment, an issued certificate, a verification -->
-<dialog id="adminInfoModal" x-ref="adminInfoModal">
+<dialog aria-labelledby="adminInfoModal-title" id="adminInfoModal" x-ref="adminInfoModal">
   <div class="dlg-head">
-    <h3 x-text="info.title"></h3>
+    <h3 id="adminInfoModal-title" x-text="info.title"></h3>
     {{ template "dlg-close" }}
   </div>
   <div class="dlg-body">

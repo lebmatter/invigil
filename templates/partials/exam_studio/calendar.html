@@ -20,18 +20,18 @@
         <template x-for="sch in calendarScheduleList()" :key="sch.name">
           <div class="item" :class="{ dim: sch.status === 'Completed' }" @click="calendarJumpToSchedule(sch)">
             <span class="cal-dot" :class="'cal-color-' + examColorIndex(sch.exam)"></span>
-            <div class="item-main">
-              <div class="item-title" x-text="sch.exam_title"></div>
-              <div class="item-sub" x-text="formatCalendarDate(sch.start_date_time)"></div>
-              <div class="item-meta">
+            <button type="button" class="item-main">
+              <span class="item-title" x-text="sch.exam_title"></span>
+              <span class="item-sub" x-text="formatCalendarDate(sch.start_date_time)"></span>
+              <span class="item-meta">
                 <span class="badge" :data-variant="statusVariant(sch.status || 'Upcoming')" x-text="sch.status || 'Upcoming'"></span>
                 <span x-text="sch.schedule_type" x-show="sch.schedule_type"></span>
                 <span class="badge outline" x-text="sch.badge" x-show="sch.badge"></span>
                 <span x-show="sch.candidate_count > 0" x-text="sch.candidate_count + ' candidates'"></span>
-                <a x-show="sch.status === 'Completed'" @click.stop
-                   :href="'/exam-analytics?exam=' + encodeURIComponent(sch.exam) + '&schedule=' + encodeURIComponent(sch.name)">Analyse</a>
-              </div>
-            </div>
+              </span>
+            </button>
+            <a x-show="sch.status === 'Completed'" @click.stop
+               :href="'/exam-analytics?exam=' + encodeURIComponent(sch.exam) + '&schedule=' + encodeURIComponent(sch.name)">Analyse</a>
           </div>
         </template>
       </div>
@@ -68,7 +68,8 @@
               <div class="cal-day" :class="{ 'cal-day-today': day.isToday, 'cal-day-other': !day.isCurrentMonth }">
                 <div class="cal-day-num" x-text="day.date"></div>
                 <template x-for="ev in day.schedules" :key="ev.name + '-' + day.date + '-' + day.month">
-                  <div class="cal-event"
+                  <div class="cal-event" :tabindex="ev.isStart ? 0 : null"
+                       :aria-label="ev.exam_title + (ev.badge ? ' · ' + ev.badge : '')"
                        :class="[
                          ev.status === 'Completed' ? 'cal-event-completed' : 'cal-color-' + ev.colorIndex,
                          ev.isStart && ev.isEnd ? 'cal-event-single' :

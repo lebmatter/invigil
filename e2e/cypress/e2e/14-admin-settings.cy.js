@@ -137,6 +137,8 @@ describe("admin: email templates", () => {
       modal().contains("h3", invite.id);
       cy.get("#email-subject").should("have.value", invite.subject).clear().type(`${marker} for you`);
       cy.get("#email-body").should("have.value", invite.body);
+      modal().contains("button", "Preview").click();
+      modal().find("iframe.preview").should("be.visible").and("have.attr", "sandbox", "");
       modal().contains("button", "Save template").click();
       cy.toast("Template saved");
       cy.get("#adminEmailModal").should("not.have.attr", "open");

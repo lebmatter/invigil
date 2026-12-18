@@ -15,7 +15,12 @@
   <div class="page-head">
     <div>
       <h2>Exams <span class="badge" data-variant="secondary" x-show="currentPartner" x-text="partnerName"></span></h2>
-      <p>Pick an exam to see its schedules, then a schedule to see its candidates.</p>
+      <p x-show="!selectedExam">Select an exam to view its schedules and candidates.</p>
+      <p x-show="selectedExam" class="selection-path" aria-live="polite">
+        <span x-text="selectedExam?.title"></span>
+        <span aria-hidden="true"> / </span>
+        <span x-text="selectedSchedule?.name || 'Select a schedule'"></span>
+      </p>
     </div>
     <div class="actions" x-show="!currentPartner">
       <button class="outline" title="Import an exam from a JSON export" @click="$refs.examImportFile.click()" :disabled="importingExam">Import</button>
@@ -37,10 +42,11 @@
     </div>
   </template>
 
-  <div class="cols cols-3">
+  <div class="cols cols-3 exam-columns">
+    <!-- Narrow layouts stack the lists. Retain a way back to the selection. -->
 
     <!-- Exams -->
-    <article class="panel">
+    <article class="panel" x-ref="examList">
       <div class="panel-head">
         <h2>Exams <span class="count" x-text="exams.length" x-show="exams.length > 0"></span></h2>
       </div>
@@ -48,14 +54,16 @@
         <input type="search" x-model="examSearchQuery" @input.debounce.300ms="searchExams()" placeholder="Search exams" aria-label="Search exams">
       </div>
       <div class="panel-body">
-        <div class="empty" x-show="exams.length === 0 && !examSearchQuery"><strong>No exams yet</strong>Create an exam and schedule it.</div>
+        <div class="empty" x-show="exams.length === 0 && !examSearchQuery"><img class="empty-art" src="/static/img/exam-paper.svg" alt="">
+          <strong>No exams yet</strong>
+          <span x-show="!currentPartner">Create an exam and schedule it.</span></div>
         <div class="empty" x-show="exams.length === 0 && examSearchQuery"><strong>No exams found</strong>Try a different search term.</div>
 
         <template x-for="exam in exams" :key="exam.name">
           <div class="item" :class="{ active: selectedExam && selectedExam.name === exam.name }" @click="selectExam(exam)">
-            <div class="item-main">
-              <div class="item-title" x-text="exam.title"></div>
-              <div class="item-meta">
+            <button type="button" class="item-main" :aria-pressed="!!(selectedExam && selectedExam.name === exam.name)">
+              <span class="item-title" x-text="exam.title"></span>
+              <span class="item-meta">
                 <span class="badge" data-variant="secondary" x-text="exam.exam_mode" x-show="exam.exam_mode && exam.exam_mode.toLowerCase() !== 'exam'"></span>
                 <span x-text="exam.question_type" x-show="exam.question_type"></span>
                 <span x-text="exam.duration + ' min'"></span>
@@ -63,10 +71,10 @@
                 <span x-show="exam.enable_payment && exam.price" x-text="'₹' + exam.price"></span>
                 <span class="badge outline" x-show="exam.team" x-text="exam.team" title="Exam team"></span>
                 <span class="badge" data-variant="secondary" x-show="resultsOnly(exam)" title="Another team shares this exam's results with yours">Results only</span>
-              </div>
-            </div>
-            <div class="menu-wrap" x-show="!currentPartner">
-              <button class="ghost small icon" @click.stop="toggleExamDropdown(exam.name)" aria-label="Exam actions">⋮</button>
+              </span>
+            </button>
+            <div class="menu-wrap" x-show="!currentPartner" @keydown.escape.stop="examDropdownOpen = null; $el.querySelector('button').focus()">
+              <button class="ghost small icon" @click.stop="toggleExamDropdown(exam.name)" aria-label="Exam actions" :aria-expanded="examDropdownOpen === exam.name">⋮</button>
               <div class="menu" :style="menuStyle" x-show="examDropdownOpen === exam.name" @click.outside="examDropdownOpen = null" x-cloak>
                 <button x-show="!resultsOnly(exam)" @click.stop="editExam(exam); examDropdownOpen = null">Edit</button>
                 <button x-show="!resultsOnly(exam)" @click.stop="duplicateExam(exam); examDropdownOpen = null">Duplicate</button>
@@ -80,7 +88,11 @@
     </article>
 
     <!-- Schedules of the selected exam -->
-    <article class="panel">
+    <article class="panel" x-ref="scheduleList">
+      <button type="button" class="list-back ghost small" x-show="selectedExam"
+              @click="($refs.examList.querySelector('.active button') || $refs.examList.querySelector('input')).focus()">
+        ← Exams
+      </button>
       <div class="panel-head">
         <h2>Schedules <span class="count" x-text="schedules.length" x-show="schedules.length > 0"></span></h2>
         <button class="small" @click="openScheduleModal('create')" x-show="selectedExam && !currentPartner && !resultsOnly(selectedExam)">+ New</button>
@@ -92,18 +104,18 @@
 
         <template x-for="sch in schedules" :key="sch.name">
           <div class="item" :class="{ active: selectedSchedule && selectedSchedule.name === sch.name }" @click="selectSchedule(sch)">
-            <div class="item-main">
-              <div class="item-title" x-text="sch.name"></div>
-              <div class="item-meta">
+            <button type="button" class="item-main" :aria-pressed="!!(selectedSchedule && selectedSchedule.name === sch.name)">
+              <span class="item-title" x-text="sch.name"></span>
+              <span class="item-meta">
                 <span class="badge" :data-variant="statusVariant(sch.status || 'Upcoming')" x-text="sch.status || 'Upcoming'"></span>
                 <span x-text="formatDateTime(sch.start_date_time)"></span>
                 <span x-text="sch.schedule_type" x-show="sch.schedule_type"></span>
                 <span class="badge outline" x-text="sch.badge" x-show="sch.badge"></span>
                 <span x-show="sch.candidate_count > 0" x-text="sch.candidate_count + ' candidates'"></span>
-              </div>
-            </div>
-            <div class="menu-wrap" x-show="!currentPartner">
-              <button class="ghost small icon" @click.stop="toggleScheduleDropdown(sch.name)" aria-label="Schedule actions">⋮</button>
+              </span>
+            </button>
+            <div class="menu-wrap" x-show="!currentPartner" @keydown.escape.stop="scheduleDropdownOpen = null; $el.querySelector('button').focus()">
+              <button class="ghost small icon" @click.stop="toggleScheduleDropdown(sch.name)" aria-label="Schedule actions" :aria-expanded="scheduleDropdownOpen === sch.name">⋮</button>
               <div class="menu" :style="menuStyle" x-show="scheduleDropdownOpen === sch.name" @click.outside="scheduleDropdownOpen = null" x-cloak>
                 <button x-show="!resultsOnly(selectedExam)" :disabled="sch.status === 'Completed'" @click.stop="editSchedule(sch); scheduleDropdownOpen = null">Edit</button>
                 <button x-show="!resultsOnly(selectedExam)" :disabled="sch.status === 'Completed'" @click.stop="copyScheduleInviteLink(sch); scheduleDropdownOpen = null">Copy invite link</button>
@@ -121,6 +133,10 @@
 
     <!-- Candidates of the selected schedule -->
     <article class="panel">
+      <button type="button" class="list-back ghost small" x-show="selectedSchedule"
+              @click="$refs.scheduleList.querySelector('.active button')?.focus()">
+        ← Schedules
+      </button>
       <div class="panel-head">
         <h2>Candidates <span class="count" x-text="candidates.length" x-show="candidates.length > 0"></span></h2>
         <button class="small" @click="openCandidateModal()" x-show="selectedSchedule && selectedSchedule.status !== 'Completed' && !currentPartner && !resultsOnly(selectedExam)">+ Add</button>
@@ -151,9 +167,9 @@
 </section>
 
 <!-- Create or edit an exam -->
-<dialog id="examEditorModal" x-ref="examEditorModal" class="wide">
+<dialog aria-labelledby="examEditorModal-title" id="examEditorModal" x-ref="examEditorModal" class="wide">
   <div class="dlg-head">
-    <h3 x-text="examModalMode === 'create' ? 'New exam' : 'Edit exam'"></h3>
+    <h3 id="examEditorModal-title" x-text="examModalMode === 'create' ? 'New exam' : 'Edit exam'"></h3>
     <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-tabs">
@@ -184,7 +200,7 @@
       <div class="row">
         <div class="col-8" data-field>
           <label class="req" for="exam-title">Title</label>
-          <input id="exam-title" type="text" x-model="examForm.title" placeholder="Exam title">
+          <input id="exam-title" type="text" x-model="examForm.title" data-required="title" aria-required="true" placeholder="Exam title">
         </div>
         <div class="col-4" data-field>
           <label>Mode</label>
@@ -198,7 +214,7 @@
       <div class="row">
         <div class="col-3" data-field>
           <label class="req" for="exam-duration">Duration (minutes)</label>
-          <input id="exam-duration" type="number" x-model.number="examForm.duration" min="1">
+          <input id="exam-duration" type="number" x-model.number="examForm.duration" data-required="duration" aria-required="true" min="1">
         </div>
         <div class="col-3" data-field>
           <label for="exam-pass">Pass percentage</label>
@@ -217,7 +233,7 @@
         <label class="req">Description</label>
         <div class="rich">
           {{ template "richbar" }}
-          <div class="rich-editor" contenteditable="true" x-ref="examDescriptionEditor"
+          <div class="rich-editor" contenteditable="true" x-ref="examDescriptionEditor" role="textbox" aria-label="Description" data-required="description" aria-required="true"
                @input="examForm.description = $event.target.innerHTML" data-placeholder="What the exam covers"></div>
         </div>
       </div>
@@ -225,7 +241,7 @@
         <label>Instructions (optional)</label>
         <div class="rich">
           {{ template "richbar" }}
-          <div class="rich-editor" contenteditable="true" x-ref="examInstructionsEditor"
+          <div class="rich-editor" contenteditable="true" x-ref="examInstructionsEditor" role="textbox" aria-label="Instructions"
                @input="examForm.instructions = $event.target.innerHTML" data-placeholder="Instructions for candidates"></div>
         </div>
       </div>
@@ -379,17 +395,20 @@
 
   </div>
   <div class="dlg-foot">
-    <button @click="saveExam()" :aria-busy="savingExam" data-spinner="small"
-            :disabled="savingExam || !examForm.title || !examForm.duration || !examForm.description"
-            x-text="examModalMode === 'create' ? 'Create exam' : 'Save exam'"></button>
+    <button type="button" class="ghost small field-link" x-show="examRequirement(examForm)"
+            @click="examModalTab = 'details'; focusExamField($el.closest('dialog'), examForm)"
+            x-text="({ title: 'Enter a title', duration: 'Set a duration of at least 1 minute', description: 'Enter a description' })[examRequirement(examForm)]"></button>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+    <button @click="saveExam()" :aria-busy="savingExam" data-spinner="small"
+            :disabled="savingExam || !!examRequirement(examForm)"
+            x-text="examModalMode === 'create' ? 'Create exam' : 'Save exam'"></button>
   </div>
 </dialog>
 
 <!-- Create or edit a schedule -->
-<dialog id="scheduleEditorModal" x-ref="scheduleEditorModal">
+<dialog aria-labelledby="scheduleEditorModal-title" id="scheduleEditorModal" x-ref="scheduleEditorModal">
   <div class="dlg-head">
-    <h3 x-text="scheduleModalMode === 'create' ? 'New schedule' : 'Edit schedule'"></h3>
+    <h3 id="scheduleEditorModal-title" x-text="scheduleModalMode === 'create' ? 'New schedule' : 'Edit schedule'"></h3>
     <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
@@ -452,7 +471,7 @@
         <input id="schedule-examiner-search" type="search" class="mt-2" x-model="examinerQuery" @input.debounce.300ms="searchExaminers()" placeholder="Search users by name or email to add">
         <div class="results mt-2" x-show="examinerResults.length > 0">
           <template x-for="u in examinerResults" :key="'exr-' + u.name">
-            <div class="item" @click="addExaminer(u)" x-text="(u.full_name || u.name) + ' (' + u.name + ')'"></div>
+            <button type="button" class="item" @click="addExaminer(u)" x-text="(u.full_name || u.name) + ' (' + u.name + ')'"></button>
           </template>
         </div>
         <small data-hint>Candidates are spread evenly across the examiners.</small>
@@ -471,17 +490,17 @@
     </div>
   </div>
   <div class="dlg-foot">
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     <button @click="saveSchedule()" :aria-busy="savingSchedule" data-spinner="small"
             :disabled="savingSchedule || !scheduleForm.schedule_name || !scheduleForm.start_date_time"
             x-text="scheduleModalMode === 'create' ? 'Create schedule' : 'Save schedule'"></button>
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>
 
 <!-- Add candidates to a schedule -->
-<dialog id="candidateAddModal" x-ref="candidateAddModal">
+<dialog aria-labelledby="candidateAddModal-title" id="candidateAddModal" x-ref="candidateAddModal">
   <div class="dlg-head">
-    <h3>Add candidates</h3>
+    <h3 id="candidateAddModal-title">Add candidates</h3>
     <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
@@ -498,13 +517,13 @@
       </div>
       <div class="results" x-show="candidateSearchResults.length > 0">
         <template x-for="user in candidateSearchResults" :key="'usr-' + user.name">
-          <div class="item" @click="toggleUserSelection(user)">
+          <label class="item">
             <input type="checkbox" :checked="selectedUsers.includes(user.name)" @click.stop="toggleUserSelection(user)" :aria-label="'Select ' + user.name">
-            <div class="item-main">
-              <div class="item-title" x-text="user.full_name"></div>
-              <div class="item-sub" x-text="user.name"></div>
-            </div>
-          </div>
+            <span class="item-main">
+              <span class="item-title" x-text="user.full_name"></span>
+              <span class="item-sub" x-text="user.name"></span>
+            </span>
+          </label>
         </template>
       </div>
       <p class="muted" x-show="candidateSearchQuery && candidateSearchResults.length === 0">No users found.</p>
@@ -529,8 +548,8 @@
     </div>
   </div>
   <div class="dlg-foot">
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     <button @click="addCandidates()" :aria-busy="addingCandidates" data-spinner="small"
             :disabled="addingCandidates || (candidateAddMode === 'search' && selectedUsers.length === 0) || (candidateAddMode === 'email' && !candidateEmails.trim()) || (candidateAddMode === 'batch' && !candidateBatch)">Add candidates</button>
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>

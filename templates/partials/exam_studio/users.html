@@ -23,10 +23,10 @@
         <div class="empty" x-show="filteredBatches.length === 0 && batchSearchQuery"><strong>No batches found</strong>Try a different search term.</div>
         <template x-for="batch in filteredBatches" :key="batch.name">
           <div class="item" :class="{ active: selectedBatch && selectedBatch.name === batch.name }" @click="selectBatch(batch)">
-            <div class="item-main">
-              <div class="item-title" x-text="batch.batch_name"></div>
-              <div class="item-sub" x-text="batch.user_count + ' users' + (batch.description ? ' · ' + batch.description : '')"></div>
-            </div>
+            <button type="button" class="item-main" :aria-pressed="!!(selectedBatch && selectedBatch.name === batch.name)">
+              <span class="item-title" x-text="batch.batch_name"></span>
+              <span class="item-sub" x-text="batch.user_count + ' users' + (batch.description ? ' · ' + batch.description : '')"></span>
+            </button>
           </div>
         </template>
       </div>
@@ -153,13 +153,15 @@
                   <div>
                     <div class="table log">
                       <table>
-                        <thead><tr><th>Email</th><th>First name</th><th>Last name</th></tr></thead>
+                        <thead><tr><th>Line</th><th>Email</th><th>First name</th><th>Last name</th><th>Issue</th></tr></thead>
                         <tbody>
                           <template x-for="(row, ri) in csvParsed.slice(0, 50)" :key="'csv-' + ri">
                             <tr :style="(!row.email || !row.first_name) ? 'color:var(--danger)' : ''">
+                              <td class="num" x-text="row.line"></td>
                               <td x-text="row.email"></td>
                               <td x-text="row.first_name"></td>
                               <td x-text="row.last_name"></td>
+                              <td x-text="[!row.email && 'Missing email', !row.first_name && 'Missing first name'].filter(Boolean).join(', ')"></td>
                             </tr>
                           </template>
                         </tbody>
@@ -181,9 +183,9 @@
   </div>
 
   <!-- Add existing users to the batch -->
-  <dialog id="addExistingUsersModal" x-ref="addExistingUsersModal">
+  <dialog aria-labelledby="addExistingUsersModal-title" id="addExistingUsersModal" x-ref="addExistingUsersModal">
     <div class="dlg-head">
-      <h3>Add existing users</h3>
+      <h3 id="addExistingUsersModal-title">Add existing users</h3>
       <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="dlg-body">
@@ -199,13 +201,13 @@
         </div>
         <div class="results" x-show="searchResults.length > 0">
           <template x-for="user in searchResults" :key="'su-' + user.name">
-            <div class="item" @click="toggleUserSelection(user.name)">
+            <label class="item">
               <input type="checkbox" :checked="selectedEmails.includes(user.name)" @click.stop="toggleUserSelection(user.name)" :aria-label="'Select ' + user.name">
-              <div class="item-main">
-                <div class="item-title" x-text="user.full_name"></div>
-                <div class="item-sub" x-text="user.name"></div>
-              </div>
-            </div>
+              <span class="item-main">
+                <span class="item-title" x-text="user.full_name"></span>
+                <span class="item-sub" x-text="user.name"></span>
+              </span>
+            </label>
           </template>
         </div>
         <p class="muted" x-show="searchQuery && searchQuery.length >= 2 && searchResults.length === 0">No users found.</p>
@@ -219,16 +221,16 @@
       </div>
     </div>
     <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
       <button @click="addExistingUsersFromModal()" :aria-busy="addingUsers" data-spinner="small"
               :disabled="addingUsers || (existingAddMode === 'search' && selectedEmails.length === 0) || (existingAddMode === 'emails' && !bulkEmailsText.trim())">Add to batch</button>
-      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     </div>
   </dialog>
 
   <!-- New batch -->
-  <dialog id="batchCreateModal" x-ref="batchCreateModal">
+  <dialog aria-labelledby="batchCreateModal-title" id="batchCreateModal" x-ref="batchCreateModal">
     <div class="dlg-head">
-      <h3>New batch</h3>
+      <h3 id="batchCreateModal-title">New batch</h3>
       <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="dlg-body">
@@ -242,9 +244,9 @@
       </div>
     </div>
     <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
       <button @click="createBatch()" :aria-busy="creatingBatch" data-spinner="small"
               :disabled="creatingBatch || !batchForm.batch_name.trim()">Create batch</button>
-      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     </div>
   </dialog>
 </section>

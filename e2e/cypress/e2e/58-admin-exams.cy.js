@@ -35,6 +35,9 @@ describe("admin exams: list", () => {
     cy.get('aside a[data-nav="admin"][data-section="exams"]').should("have.attr", "aria-current", "page");
     search(tag);
     rows().should("have.length", 3);
+    table().contains("th", "Marks").should("not.be.visible");
+    table().contains("button", "All columns").click();
+    table().contains("th", "Marks").should("be.visible");
     table().find(".panel-foot").should("contain", "1–3 of 3").and("contain", "Page 1 of 1");
 
     cy.then(() => {

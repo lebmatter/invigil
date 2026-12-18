@@ -15,9 +15,9 @@
 </section>
 
 <!-- Create / edit user -->
-<dialog id="adminUserModal" x-ref="adminUserModal">
+<dialog aria-labelledby="adminUserModal-title" id="adminUserModal" x-ref="adminUserModal">
   <div class="dlg-head">
-    <h3 x-text="userForm.id ? 'Edit user' : 'New user'"></h3>
+    <h3 id="adminUserModal-title" x-text="userForm.id ? 'Edit user' : 'New user'"></h3>
     <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
@@ -51,16 +51,16 @@
     </div>
   </div>
   <div class="dlg-foot">
-    <button @click="saveUser()" :disabled="busy">Save</button>
     <button class="outline" x-show="userForm.id" @click="sendPasswordLink()" :disabled="busy">Send password link</button>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+    <button @click="saveUser()" :disabled="busy">Save</button>
   </div>
 </dialog>
 
 <!-- Import users from CSV -->
-<dialog id="adminImportModal" x-ref="adminImportModal">
+<dialog aria-labelledby="adminImportModal-title" id="adminImportModal" x-ref="adminImportModal">
   <div class="dlg-head">
-    <h3>Import users</h3>
+    <h3 id="adminImportModal-title">Import users</h3>
     <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">

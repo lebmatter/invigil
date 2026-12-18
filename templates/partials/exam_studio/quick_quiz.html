@@ -24,17 +24,17 @@
 
         <template x-for="quiz in filteredQuizzes" :key="quiz.name">
           <div class="item" :class="{ active: selectedQuiz && selectedQuiz.name === quiz.name }" @click="selectQuiz(quiz)">
-            <div class="item-main">
-              <div class="item-title" x-text="quiz.title"></div>
-              <div class="item-meta">
+            <button type="button" class="item-main" :aria-pressed="!!(selectedQuiz && selectedQuiz.name === quiz.name)">
+              <span class="item-title" x-text="quiz.title"></span>
+              <span class="item-meta">
                 <span class="badge" :data-variant="statusVariant(quiz.status)" x-text="quiz.status"></span>
                 <span x-text="quiz.quiz_mode"></span>
                 <span x-text="quiz.total_questions + ' questions'"></span>
-              </div>
-            </div>
+              </span>
+            </button>
             <!-- The actions work on the selected quiz. -->
-            <div class="menu-wrap" x-show="selectedQuiz && selectedQuiz.name === quiz.name && editData">
-              <button class="ghost small icon" @click.stop="toggleQuizDropdown(quiz.name)" aria-label="Quiz actions">⋮</button>
+            <div class="menu-wrap" x-show="selectedQuiz && selectedQuiz.name === quiz.name && editData" @keydown.escape.stop="quizDropdownOpen = null; $el.querySelector('button').focus()">
+              <button class="ghost small icon" @click.stop="toggleQuizDropdown(quiz.name)" aria-label="Quiz actions" :aria-expanded="quizDropdownOpen === quiz.name">⋮</button>
               <div class="menu" :style="menuStyle" x-show="quizDropdownOpen === quiz.name" @click.outside="quizDropdownOpen = null" x-cloak>
                 <button @click.stop="openSettingsModal(); quizDropdownOpen = null">Settings</button>
                 <button @click.stop="duplicateQuiz(); quizDropdownOpen = null">Duplicate</button>
@@ -66,9 +66,9 @@
               <div>
                 <div class="item" :class="{ active: editingQuestionIdx === idx }" @click="editQuestion(idx)">
                   <span class="muted num" x-text="'Q' + (idx + 1)"></span>
-                  <div class="item-main">
-                    <div class="item-title" x-text="q.question"></div>
-                  </div>
+                  <button type="button" class="item-main" :aria-pressed="!!(editingQuestionIdx === idx)">
+                    <span class="item-title" x-text="q.question"></span>
+                  </button>
                   <button class="ghost small icon" @click.stop="removeQuestion(idx)" aria-label="Delete question" title="Delete question">&times;</button>
                 </div>
                 <div class="q-editor" x-show="editingQuestionIdx === idx">
@@ -161,11 +161,11 @@
   </div>
 
   <!-- Quiz settings (new or existing) -->
-  <dialog id="quizSettingsModal" x-ref="quizSettingsModal">
+  <dialog aria-labelledby="quizSettingsModal-title" id="quizSettingsModal" x-ref="quizSettingsModal">
     <template x-if="modalData">
       <div>
         <div class="dlg-head">
-          <h3 x-text="modalData.name ? 'Quiz settings' : 'New quiz'"></h3>
+          <h3 id="quizSettingsModal-title" x-text="modalData.name ? 'Quiz settings' : 'New quiz'"></h3>
           <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
         </div>
         <div class="dlg-body">
@@ -224,17 +224,17 @@
           </div>
         </div>
         <div class="dlg-foot">
-          <button @click="confirmModal()" :disabled="!modalData.title.trim()" x-text="modalData.name ? 'Save settings' : 'Create quiz'"></button>
           <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
+          <button @click="confirmModal()" :disabled="!modalData.title.trim()" x-text="modalData.name ? 'Save settings' : 'Create quiz'"></button>
         </div>
       </div>
     </template>
   </dialog>
 
   <!-- Add questions to the quiz -->
-  <dialog id="quizGenerateModal" x-ref="quizGenerateModal">
+  <dialog aria-labelledby="quizGenerateModal-title" id="quizGenerateModal" x-ref="quizGenerateModal">
     <div class="dlg-head">
-      <h3>Add questions</h3>
+      <h3 id="quizGenerateModal-title">Add questions</h3>
       <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="dlg-tabs">
@@ -297,11 +297,11 @@
     </div>
 
     <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
       <button x-show="addQuestionTab === 'generate'" @click="generateFromModal()" :aria-busy="aiGenerating" data-spinner="small"
               :disabled="aiGenerating || !aiTopic.trim() || !aiConfigured">Generate questions</button>
       <button x-show="addQuestionTab === 'import'" @click="importFromModal()" :disabled="!importCategory">Import questions</button>
       <button x-show="addQuestionTab === 'manual'" @click="addManualFromModal()" :disabled="!manualQuestion.trim()">Add question</button>
-      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     </div>
   </dialog>
 </section>

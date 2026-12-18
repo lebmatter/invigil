@@ -97,7 +97,7 @@ describe("candidates of a schedule, as an admin", () => {
     candidateDialog().should("not.have.attr", "open");
 
     panel("Candidates").find("h2 .count").should("have.text", "2");
-    candidateRow(byName.full).contains(".badge", "Registered").should("have.attr", "data-variant", "warning");
+    candidateRow(byName.full).contains(".badge", "Registered").should("have.attr", "data-variant", "info");
     candidateRow(byEmail.full).contains(".badge", "Registered");
     panel("Candidates").contains(other.full).should("not.exist");
     scheduleRow(schedule).contains("span", "2 candidates").should("be.visible");

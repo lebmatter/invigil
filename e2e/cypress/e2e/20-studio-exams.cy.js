@@ -36,6 +36,18 @@ describe("studio exams, as an admin", () => {
     cy.loginAdmin();
   });
 
+  it("gives the exam and its menu separate focus targets and returns focus on Escape", () => {
+    const exam = seedStudioExam();
+    openStudio("exams");
+    findExam(exam.title).find("button.item-main").focus().should("have.focus").click();
+    examRow(exam.title).find("button.item-main").should("have.attr", "aria-pressed", "true");
+    const menu = () => examRow(exam.title).find('button[aria-label="Exam actions"]');
+    menu().focus().should("have.focus").click();
+    examRow(exam.title).find(".menu").should("be.visible").find("button").first().focus()
+      .trigger("keydown", { key: "Escape", bubbles: true });
+    menu().should("have.focus").and("have.attr", "aria-expanded", "false");
+  });
+
   it("shows what to do before an exam and a schedule are picked", () => {
     const exam = seedStudioExam();
     openStudio("exams");
@@ -178,6 +190,9 @@ describe("studio exams, as an admin", () => {
     openStudio("exams");
     cy.contains("button", "+ New exam").click();
     createButton().should("be.disabled");
+    examDialog().contains('[role="tab"]', "Results").click();
+    examDialog().contains("button", "Enter a title").click();
+    cy.get("#exam-title").should("have.focus");
 
     cy.get("#exam-title").type(title, { delay: 0 });
     createButton().should("be.disabled");
@@ -496,6 +511,10 @@ describe("studio exams, as an admin", () => {
     cy.intercept("POST", "/api/studio/search_exams").as("search");
     const search = () => cy.get('input[aria-label="Search exams"]');
 
+    // The initial list is capped and can omit either seeded exam.
+    const titles = () => panel("Exams").find(".item-title");
+    let initial;
+    titles().then(($items) => { initial = [...$items].map((item) => item.textContent); });
     search().type(token, { delay: 0 });
     cy.wait("@search");
     examRow(alpha).should("be.visible");
@@ -519,8 +538,9 @@ describe("studio exams, as an admin", () => {
     // Clearing the box brings the list back.
     search().clear();
     panel("Exams").contains("No exams found").should("not.be.visible");
-    examRow(alpha).should("exist");
-    examRow(beta).should("exist");
+    titles().should(($items) => {
+      expect([...$items].map((item) => item.textContent)).to.deep.equal(initial);
+    });
   });
 
   it("exports an exam as JSON, with its whole question bank", () => {

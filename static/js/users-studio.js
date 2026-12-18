@@ -356,13 +356,15 @@ function usersStudioApp() {
     // file itself when it is imported.
     parseCsv(content) {
       this.csvText = content;
-      var lines = content.split(/\r?\n/).filter(function(l) { return l.trim(); });
+      var lines = content.split(/\r?\n/).map(function (text, index) {
+        return { text: text, line: index + 1 };
+      }).filter(function (row) { return row.text.trim(); });
       if (lines.length < 2) {
         this.csvError = "CSV must have a header row and at least one data row";
         return;
       }
 
-      var headerLine = lines[0].toLowerCase();
+      var headerLine = lines[0].text.toLowerCase();
       var headers = headerLine.split(",").map(function(h) { return h.trim().replace(/^["']|["']$/g, ""); });
       var emailIdx = headers.indexOf("email");
       var fnIdx = headers.indexOf("first_name");
@@ -379,8 +381,9 @@ function usersStudioApp() {
 
       var parsed = [];
       for (var i = 1; i < lines.length; i++) {
-        var cols = lines[i].split(",").map(function(c) { return c.trim().replace(/^["']|["']$/g, ""); });
+        var cols = lines[i].text.split(",").map(function(c) { return c.trim().replace(/^["']|["']$/g, ""); });
         parsed.push({
+          line: lines[i].line,
           email: cols[emailIdx] || "",
           first_name: cols[fnIdx] || "",
           last_name: lnIdx !== -1 ? (cols[lnIdx] || "") : "",

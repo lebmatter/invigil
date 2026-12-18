@@ -15,15 +15,17 @@
         </template>
       </select>
     </template>
+    <button type="button" class="outline small" x-show="t.hasExtraColumns" :aria-pressed="t.expanded"
+            @click="t.expanded = !t.expanded" x-text="t.expanded ? 'Fewer columns' : 'All columns'"></button>
     <button type="button" class="ghost small" x-show="t.narrowed()" @click="t.clear()">Clear</button>
   </div>
 
-  <div class="table">
+  <div class="table" tabindex="0" role="region" :aria-label="t.noun" :aria-busy="t.loading">
     <table>
       <thead>
         <tr>
           <template x-for="c in t.columns" :key="c.key">
-            <th :class="c.cls" :aria-sort="t.ariaSort(c)">
+            <th :class="c.cls" x-show="!c.extra || t.expanded || t.sort === c.key" :aria-sort="t.ariaSort(c)">
               <template x-if="c.sort !== false">
                 <button type="button" class="th-sort" @click="t.sortBy(c)" :title="'Sort by ' + c.label.toLowerCase()">
                   <span x-text="c.label"></span>
@@ -39,10 +41,10 @@
           <tr><td :colspan="t.columns.length" class="empty-row" x-text="t.loading ? 'Loading…' : t.empty"></td></tr>
         </template>
         <template x-for="r in t.rows" :key="t.id(r)">
-          <tr class="row-link" tabindex="0" @click="t.open(r)" @keydown.enter.self="t.open(r)">
+          <tr class="row-link" tabindex="0" @click="t.open(r)" @keydown.enter.self="t.open(r)" @keydown.space.self.prevent="t.open(r)">
             <template x-for="c in t.columns" :key="c.key">
               {{/* On one line: a cell holds its text and nothing else, not even spaces. */}}
-              <td :class="c.cls"><template x-if="c.type === 'badge'"><span class="badge" :data-variant="t.variant(c, r)" x-text="t.val(c, r)"></span></template><template x-if="c.type === 'badges'"><span class="badges"><template x-for="b in t.val(c, r)" :key="b"><span class="badge" data-variant="secondary" x-text="b"></span></template></span></template><template x-if="!c.type"><span x-text="t.val(c, r)"></span></template><template x-if="!!c.sub"><span class="sub" x-text="t.sub(c, r)"></span></template></td>
+              <td :class="c.cls" x-show="!c.extra || t.expanded || t.sort === c.key"><template x-if="c.type === 'badge'"><span class="badge" :data-variant="t.variant(c, r)" x-text="t.val(c, r)"></span></template><template x-if="c.type === 'badges'"><span class="badges"><template x-for="b in t.val(c, r)" :key="b"><span class="badge" data-variant="secondary" x-text="b"></span></template></span></template><template x-if="!c.type"><span x-text="t.val(c, r)"></span></template><template x-if="!!c.sub"><span class="sub" x-text="t.sub(c, r)"></span></template></td>
             </template>
           </tr>
         </template>
@@ -51,7 +53,7 @@
   </div>
 
   <div class="panel-foot">
-    <span class="dt-summary" x-text="t.summary()"></span>
+    <span role="status" class="dt-summary" x-text="t.summary()"></span>
     <label class="dt-size push">
       Rows per page
       <select aria-label="Rows per page" x-model.number="t.size" @change="t.load(1)">

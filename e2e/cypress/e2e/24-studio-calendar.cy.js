@@ -127,9 +127,9 @@ describe("studio calendar, as an admin", () => {
     });
     listRow(coming.title).scrollIntoView();
     listRow(coming.title).within(() => {
-      cy.contains(".badge", "Upcoming").should("have.attr", "data-variant", "warning");
+      cy.contains(".badge", "Upcoming").should("have.attr", "data-variant", "info");
       cy.contains("span", "Flexible");
-      cy.contains("candidates").should("not.be.visible");
+      cy.contains(".item-meta > span", "candidates").should("not.be.visible");
     });
     // A completed schedule is dimmed and links to its analytics.
     listRow(done.title).scrollIntoView();

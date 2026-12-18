@@ -10,24 +10,31 @@
 </section>
 
 <!-- Edit an email -->
-<dialog id="adminEmailModal" x-ref="adminEmailModal" class="wide">
+<dialog aria-labelledby="adminEmailModal-title" id="adminEmailModal" x-ref="adminEmailModal" class="wide">
   <div class="dlg-head">
-    <h3 x-text="emailForm.id"></h3>
+    <h3 id="adminEmailModal-title" x-text="emailForm.id"></h3>
     {{ template "dlg-close" }}
   </div>
-  <div class="dlg-body">
-    <div data-field>
-      <label for="email-subject">Subject</label>
-      <input id="email-subject" type="text" x-model="emailForm.subject" maxlength="300">
+  <div class="dlg-body template-editor" :class="{ 'with-preview': emailPreview }">
+    <div>
+      <div data-field>
+        <label for="email-subject">Subject</label>
+        <input id="email-subject" type="text" x-model="emailForm.subject" maxlength="300">
+      </div>
+      <div data-field>
+        <label for="email-body">Body (HTML)</label>
+        <textarea id="email-body" class="code" rows="14" x-model="emailForm.body" @input="emailPreview = ''"></textarea>
+        <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
+      </div>
     </div>
-    <div data-field>
-      <label for="email-body">Body (HTML)</label>
-      <textarea id="email-body" class="code" rows="14" x-model="emailForm.body"></textarea>
-      <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
+    <div x-show="emailPreview">
+      <p class="muted small-text">Layout preview with template variables. External content is blocked.</p>
+      <iframe class="preview" title="Email preview" sandbox="" inert :srcdoc="emailPreview"></iframe>
     </div>
   </div>
   <div class="dlg-foot">
-    <button @click="saveEmail()" :disabled="busy">Save template</button>
+    <button type="button" class="outline" @click="previewEmail()">Preview</button>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+    <button @click="saveEmail()" :disabled="busy">Save template</button>
   </div>
 </dialog>

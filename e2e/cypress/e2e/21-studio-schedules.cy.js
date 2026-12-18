@@ -96,11 +96,11 @@ describe("studio schedules, as an admin", () => {
 
     panel("Schedules").find("h2 .count").should("have.text", "1");
     scheduleRow(name).within(() => {
-      cy.contains(".badge", "Upcoming").should("have.attr", "data-variant", "warning");
+      cy.contains(".badge", "Upcoming").should("have.attr", "data-variant", "info");
       cy.contains("span", shown(at));
       cy.contains("span", "Fixed");
       cy.contains(".badge", "BATCH A").should("be.visible");
-      cy.contains("candidates").should("not.be.visible");
+      cy.contains(".item-meta > span", "candidates").should("not.be.visible");
     });
     scheduleOf(exam.name, name).then((s) => {
       expect(s.exam).to.eq(exam.name);
@@ -313,7 +313,7 @@ describe("studio schedules, as an admin", () => {
 
     openStudio("exams");
     selectExam(exam.title);
-    scheduleRow(upcoming).find(".item-meta .badge").first().should("have.text", "Upcoming").and("have.attr", "data-variant", "warning");
+    scheduleRow(upcoming).find(".item-meta .badge").first().should("have.text", "Upcoming").and("have.attr", "data-variant", "info");
     scheduleRow(ongoing).find(".item-meta .badge").first().should("have.text", "Ongoing").and("have.attr", "data-variant", "success");
     scheduleRow(completed).find(".item-meta .badge").first().should("have.text", "Completed").and("have.attr", "data-variant", "secondary");
 

@@ -11,9 +11,9 @@
 </section>
 
 <!-- Create or edit a team, and its managers -->
-<dialog id="adminTeamModal" x-ref="adminTeamModal" class="mid">
+<dialog aria-labelledby="adminTeamModal-title" id="adminTeamModal" x-ref="adminTeamModal" class="mid">
   <div class="dlg-head">
-    <h3 x-text="team && team.name ? team.name : 'New team'"></h3>
+    <h3 id="adminTeamModal-title" x-text="team && team.name ? team.name : 'New team'"></h3>
     {{ template "dlg-close" }}
   </div>
   <template x-if="team">
@@ -70,9 +70,9 @@
         </div>
       </div>
       <div class="dlg-foot">
-        <button @click="saveTeam()" :disabled="busy">Save</button>
         <button class="outline" data-variant="danger" x-show="team.name" @click="deleteTeam()" :disabled="busy">Delete</button>
         <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+        <button @click="saveTeam()" :disabled="busy">Save</button>
       </div>
     </div>
   </template>

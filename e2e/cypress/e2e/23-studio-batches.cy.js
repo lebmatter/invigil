@@ -266,10 +266,14 @@ describe("studio batches, as an admin", () => {
     newUsers().contains("strong", "people.csv").should("be.visible");
     newUsers().find("tbody tr").should("have.length", 5);
     newUsers().find("tbody tr").eq(0).find("td").then(($td) => {
-      expect([...$td].map((td) => td.textContent)).to.deep.eq([one, "Ada", "Lovelace"]);
+      expect([...$td].map((td) => td.textContent)).to.deep.eq(["2", one, "Ada", "Lovelace", ""]);
     });
     newUsers().find("tbody tr").eq(1).find("td").then(($td) => {
-      expect([...$td].map((td) => td.textContent)).to.deep.eq([two, "Grace", ""]);
+      expect([...$td].map((td) => td.textContent)).to.deep.eq(["3", two, "Grace", "", ""]);
+    });
+    newUsers().find("tbody tr").eq(4).within(() => {
+      cy.get("td").first().should("have.text", "6");
+      cy.get("td").last().should("have.text", "Missing first name");
     });
     newUsers().contains("5 row(s) read").should("be.visible");
     cy.sql("SELECT id FROM users WHERE email = ANY($1::TEXT[])", [`{${one},${two}}`]).should("have.length", 0);

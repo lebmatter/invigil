@@ -34,6 +34,21 @@
       section: "",
     });
 
+    // Keep the current link in view on a narrow tab strip, including deep links.
+    Alpine.effect(function () {
+      var section = Alpine.store("nav")?.section;
+      if (!section) return;
+      Alpine.nextTick(function () {
+        var tabs = document.querySelector(".studio-tabs");
+        var link = tabs && tabs.querySelector("[aria-current=page]");
+        if (!link || tabs.scrollWidth <= tabs.clientWidth) return;
+        var item = link.getBoundingClientRect();
+        var strip = tabs.getBoundingClientRect();
+        if (item.left < strip.left) tabs.scrollLeft += item.left - strip.left;
+        if (item.right > strip.right) tabs.scrollLeft += item.right - strip.right;
+      });
+    });
+
     // <a data-nav="studio" data-section="exams" x-bind="navLink">
     Alpine.bind("navLink", function () {
       return {
@@ -56,12 +71,41 @@
     });
   });
 
+  // Both exam editors use the same required fields. The footer points to
+  // the first missing field even if another tab is currently visible.
+  window.examRequirement = function (form) {
+    if (!String(form.title || "").trim()) return "title";
+    if (!(form.duration >= 1)) return "duration";
+    if (!String(form.description || "").replace(/<[^>]*>|&nbsp;/gi, "").trim()) return "description";
+    return "";
+  };
+
+  window.focusExamField = function (dialog, form) {
+    var field = dialog.querySelector('[data-required="' + window.examRequirement(form) + '"]');
+    if (!field) return;
+    // Alpine can defer x-show until after the DOM update. Wait for the
+    // details panel to have a layout box before moving focus into it.
+    if (field.getClientRects().length) {
+      field.focus();
+      return;
+    }
+    var observer = new ResizeObserver(function () {
+      if (field.getClientRects().length) {
+        observer.disconnect();
+        field.focus();
+      }
+    });
+    observer.observe(field);
+    dialog.addEventListener("close", function () { observer.disconnect(); }, { once: true });
+  };
+
   // ---- badges --------------------------------------------------------------
 
   var VARIANTS = {
-    success: ["ongoing", "started", "passed", "paid", "published", "active", "valid", "configured", "simple"],
-    warning: ["upcoming", "registered", "created", "draft", "pending", "result pending", "medium"],
-    danger: ["failed", "terminated", "disabled", "invalid", "not found", "registration cancelled", "not attempted", "hard"],
+    success: ["ongoing", "started", "passed", "paid", "published", "active", "valid", "configured"],
+    info: ["upcoming", "registered"],
+    warning: ["created", "draft", "pending", "result pending"],
+    danger: ["failed", "terminated", "disabled", "invalid", "not found", "registration cancelled", "not attempted"],
   };
 
   // statusVariant picks the badge colour for a status word; anything it does

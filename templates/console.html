@@ -66,7 +66,7 @@
 {{ define "ui-dialogs" }}
 <div x-data>
 <template x-for="d in $store.ui.dialogs" :key="d.id">
-  <dialog x-init="$store.ui.open($el)" @close="$store.ui.closed(d, $el)">
+  <dialog :aria-label="d.title" x-init="$store.ui.open($el)" @close="$store.ui.closed(d, $el)">
     <div class="dlg-head">
       <h3 x-text="d.title"></h3>
       <button type="button" class="ghost small icon" aria-label="Close" @click="$store.ui.hide($el.closest('dialog'))">&times;</button>

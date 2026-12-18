@@ -11,9 +11,9 @@
 </section>
 
 <!-- Submission detail: opened from the dashboard, a schedule or the list -->
-<dialog id="adminSubmissionModal" x-ref="adminSubmissionModal" class="mid">
+<dialog aria-labelledby="adminSubmissionModal-title" id="adminSubmissionModal" x-ref="adminSubmissionModal" class="mid">
   <div class="dlg-head">
-    <h3 x-text="detail ? detail.submission.candidate_name : 'Submission'"></h3>
+    <h3 id="adminSubmissionModal-title" x-text="detail ? detail.submission.candidate_name : 'Submission'"></h3>
     <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
@@ -24,6 +24,7 @@
           <span x-text="detail.exam_title"></span> ·
           <span x-text="detail.submission.exam_schedule"></span>
         </p>
+        <h4>Attempt summary</h4>
         <div class="actions mb-4">
           <span class="badge" :data-variant="statusVariant(detail.submission.status)" x-text="detail.submission.status"></span>
           <span class="badge outline">Marks: <strong class="num" x-text="detail.submission.total_marks + ' / ' + detail.exam_total_marks"></strong></span>
@@ -38,6 +39,7 @@
           Schedule ends: <span x-text="frappe.datetime.str_to_user(detail.schedule_end)"></span>
         </p>
 
+        <h4>Session controls</h4>
         <div class="row">
           <div class="col-4" data-field>
             <label for="sub-extra">Extra time (minutes)</label>

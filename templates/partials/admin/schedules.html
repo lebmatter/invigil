@@ -10,9 +10,9 @@
 </section>
 
 <!-- A schedule's board: its candidates and what can be done with it -->
-<dialog id="adminScheduleModal" x-ref="adminScheduleModal" class="wide" @close="if ($event.target === $el) board = null">
+<dialog aria-labelledby="adminScheduleModal-title" id="adminScheduleModal" x-ref="adminScheduleModal" class="wide" @close="if ($event.target === $el) board = null">
   <div class="dlg-head">
-    <h3 x-text="board ? board.schedule.name : 'Schedule'"></h3>
+    <h3 id="adminScheduleModal-title" x-text="board ? board.schedule.name : 'Schedule'"></h3>
     {{ template "dlg-close" }}
   </div>
   <div class="dlg-body">
@@ -63,7 +63,7 @@
         </div>
         <button class="small mb-4" @click="addCandidates()" :disabled="busy || !bulkEmails.trim()">Add</button>
 
-        <div class="table">
+        <div class="table schedule-table" role="region" tabindex="0" aria-label="Candidates">
           <table>
             <thead>
               <tr><th>Candidate</th><th>Status</th><th>Marks</th><th>Result</th><th>Warnings</th><th>Attention</th></tr>
@@ -73,7 +73,7 @@
                 <tr><td colspan="6" class="empty-row">No candidates yet.</td></tr>
               </template>
               <template x-for="r in board.submissions" :key="r.name">
-                <tr class="row-link" tabindex="0" @click="openSubmission(r.name)" @keydown.enter.self="openSubmission(r.name)">
+                <tr class="row-link" tabindex="0" @click="openSubmission(r.name)" @keydown.enter.self="openSubmission(r.name)" @keydown.space.self.prevent="openSubmission(r.name)">
                   <td><span x-text="r.candidate_name"></span><span class="sub" x-text="r.candidate"></span></td>
                   <td><span class="badge" :data-variant="statusVariant(r.status)" x-text="r.status"></span></td>
                   <td class="num" x-text="r.total_marks + ' / ' + r.exam_total_marks"></td>

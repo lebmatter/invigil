@@ -22,9 +22,9 @@
 </section>
 
 <!-- Create or edit an exam -->
-<dialog id="adminExamModal" x-ref="adminExamModal" class="wide">
+<dialog aria-labelledby="adminExamModal-title" id="adminExamModal" x-ref="adminExamModal" class="wide">
   <div class="dlg-head">
-    <h3 x-text="examForm.name ? 'Edit exam' : 'New exam'"></h3>
+    <h3 id="adminExamModal-title" x-text="examForm.name ? 'Edit exam' : 'New exam'"></h3>
     {{ template "dlg-close" }}
   </div>
   <div class="dlg-tabs">
@@ -44,7 +44,7 @@
       <div class="row">
         <div class="col-8" data-field>
           <label class="req" for="ax-title">Title</label>
-          <input id="ax-title" type="text" x-model="examForm.title" maxlength="140" placeholder="Exam title">
+          <input id="ax-title" type="text" x-model="examForm.title" data-required="title" aria-required="true" maxlength="140" placeholder="Exam title">
         </div>
         <div class="col-4" data-field>
           <label>Mode</label>
@@ -58,7 +58,7 @@
       <div class="row">
         <div class="col-3" data-field>
           <label class="req" for="ax-duration">Duration (minutes)</label>
-          <input id="ax-duration" type="number" x-model.number="examForm.duration" min="1">
+          <input id="ax-duration" type="number" x-model.number="examForm.duration" data-required="duration" aria-required="true" min="1">
         </div>
         <div class="col-3" data-field>
           <label for="ax-pass">Pass percentage</label>
@@ -85,7 +85,7 @@
         <label class="req">Description</label>
         <div class="rich">
           {{ template "richbar" }}
-          <div class="rich-editor" contenteditable="true" x-ref="examDescriptionEditor" aria-label="Description"
+          <div class="rich-editor" contenteditable="true" x-ref="examDescriptionEditor" role="textbox" data-required="description" aria-required="true" aria-label="Description"
                @input="examForm.description = $event.target.innerHTML" data-placeholder="What the exam covers"></div>
         </div>
       </div>
@@ -240,10 +240,13 @@
 
   </div>
   <div class="dlg-foot">
-    <button @click="saveExam()" :disabled="busy || !examForm.title || !examForm.duration || !examForm.description"
-            x-text="examForm.name ? 'Save exam' : 'Create exam'"></button>
-    <a class="button outline" href="/studio/exams" x-show="examForm.name">Open the Studio</a>
     <button class="outline" data-variant="danger" x-show="examForm.name" @click="deleteExam()" :disabled="busy">Delete</button>
+    <button type="button" class="ghost small field-link" x-show="examRequirement(examForm)"
+            @click="examTab = 'details'; focusExamField($el.closest('dialog'), examForm)"
+            x-text="({ title: 'Enter a title', duration: 'Set a duration of at least 1 minute', description: 'Enter a description' })[examRequirement(examForm)]"></button>
+    <a class="button outline" href="/studio/exams" x-show="examForm.name">Open the Studio</a>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+    <button @click="saveExam()" :disabled="busy || !!examRequirement(examForm)"
+            x-text="examForm.name ? 'Save exam' : 'Create exam'"></button>
   </div>
 </dialog>

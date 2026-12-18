@@ -55,14 +55,14 @@
         <div class="empty" x-show="categories.length === 0 && categorySearchQuery"><strong>No categories found</strong>Try a different search term.</div>
         <template x-for="cat in categories" :key="cat.name">
           <div class="item" :class="{ active: category === cat.name }" @click="selectCategory(cat)">
-            <div class="item-main">
-              <div class="item-title" x-text="cat.title"></div>
-              <div class="item-sub" x-text="(cat.question_count || 0) + ' questions'"></div>
-              <div class="item-meta" x-show="cat.team">
+            <button type="button" class="item-main" :aria-pressed="!!(category === cat.name)">
+              <span class="item-title" x-text="cat.title"></span>
+              <span class="item-sub" x-text="(cat.question_count || 0) + ' questions'"></span>
+              <span class="item-meta" x-show="cat.team">
                 <span class="badge outline" x-text="cat.team" title="Exam team"></span>
                 <span class="badge" data-variant="secondary" x-show="cat.access === 'view'" title="Shared by another team: you can use these questions, not change them">Shared, read only</span>
-              </div>
-            </div>
+              </span>
+            </button>
           </div>
         </template>
       </div>
@@ -91,13 +91,13 @@
         <div class="empty" aria-busy="true" x-show="generating && generatedQuestions.length === 0">Generating questions. This may take a moment.</div>
         <template x-for="(q, index) in generatedQuestions" :key="index">
           <div class="item" @click="openModal(index, 'generated')">
-            <div class="item-main">
-              <div class="item-title wrap" x-text="stripHtml(q.question).substring(0, 100) + (stripHtml(q.question).length > 100 ? '…' : '')"></div>
-              <div class="item-meta">
+            <button type="button" class="item-main">
+              <span class="item-title wrap" x-text="stripHtml(q.question).substring(0, 100) + (stripHtml(q.question).length > 100 ? '…' : '')"></span>
+              <span class="item-meta">
                 <span class="badge" :data-variant="statusVariant(q.difficulty)" x-text="q.difficulty"></span>
                 <span x-text="q.type"></span>
-              </div>
-            </div>
+              </span>
+            </button>
           </div>
         </template>
       </div>
@@ -114,14 +114,14 @@
         <div class="empty" x-show="approvedQuestions.length === 0"><strong>No questions</strong>Approved questions of the selected category show here.</div>
         <template x-for="(q, index) in approvedQuestions" :key="'approved-' + index">
           <div class="item" @click="openModal(index, 'approved')">
-            <div class="item-main">
-              <div class="item-title wrap" x-text="stripHtml(q.question).substring(0, 80) + (stripHtml(q.question).length > 80 ? '…' : '')"></div>
-              <div class="item-meta">
+            <button type="button" class="item-main">
+              <span class="item-title wrap" x-text="stripHtml(q.question).substring(0, 80) + (stripHtml(q.question).length > 80 ? '…' : '')"></span>
+              <span class="item-meta">
                 <span class="badge" :data-variant="statusVariant(q.difficulty)" x-text="q.difficulty" x-show="q.difficulty"></span>
                 <span x-text="q.type"></span>
                 <span class="badge" :data-variant="q._existing ? 'secondary' : 'warning'" x-text="q._existing ? 'Saved' : 'Not saved'"></span>
-              </div>
-            </div>
+              </span>
+            </button>
           </div>
         </template>
       </div>
@@ -135,11 +135,11 @@
 </section>
 
 <!-- Question editor -->
-<dialog id="questionEditorModal" x-ref="questionEditorModal" class="wide">
+<dialog aria-labelledby="questionEditorModal-title" id="questionEditorModal" x-ref="questionEditorModal" class="wide">
   <template x-if="currentQ()">
     <div>
       <div class="dlg-head">
-        <h3>Question <span class="badge" :data-variant="currentQ()._existing ? 'secondary' : 'warning'" x-text="currentQ()._existing ? 'Saved' : 'Not saved'"></span></h3>
+        <h3 id="questionEditorModal-title">Question <span class="badge" :data-variant="currentQ()._existing ? 'secondary' : 'warning'" x-text="currentQ()._existing ? 'Saved' : 'Not saved'"></span></h3>
         <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
       </div>
       <div class="dlg-tabs">
@@ -323,29 +323,22 @@
 
       <!-- Actions depend on where the question was opened from -->
       <div class="dlg-foot">
-        <template x-if="editSource === 'generated'">
-          <div class="actions">
-            <button @click="insertFromModal()">Approve</button>
-            <button class="outline" @click="regenerateFromModal()" :aria-busy="regenerating" data-spinner="small" :disabled="regenerating">Regenerate</button>
-          </div>
-        </template>
-        <template x-if="editSource === 'approved'">
-          <div class="actions">
-            <button @click="updateQuestion()" :aria-busy="updating" data-spinner="small" :disabled="updating"
-                    x-text="currentQ()?._existing ? 'Update' : 'Save changes'"></button>
-            <button class="outline" data-variant="danger" @click="removeFromModal()">Remove</button>
-          </div>
-        </template>
+        <button x-show="editSource === 'approved'" class="outline" data-variant="danger" @click="removeFromModal()">Remove</button>
+        <span class="muted small-text" x-show="editSource === 'generated'" x-text="currentCategory()?.title"></span>
+        <button x-show="editSource === 'generated'" class="outline" @click="regenerateFromModal()" :aria-busy="regenerating" data-spinner="small" :disabled="regenerating">Regenerate</button>
         <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+        <button x-show="editSource === 'generated'" @click="insertFromModal()">Approve</button>
+        <button x-show="editSource === 'approved'" @click="updateQuestion()" :aria-busy="updating" data-spinner="small" :disabled="updating"
+                x-text="currentQ()?._existing ? 'Update' : 'Save changes'"></button>
       </div>
     </div>
   </template>
 </dialog>
 
 <!-- Generate questions -->
-<dialog id="generateQuestionsModal" x-ref="generateQuestionsModal">
+<dialog aria-labelledby="generateQuestionsModal-title" id="generateQuestionsModal" x-ref="generateQuestionsModal">
   <div class="dlg-head">
-    <h3>Generate questions</h3>
+    <h3 id="generateQuestionsModal-title">Generate questions</h3>
     <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
@@ -403,16 +396,16 @@
     </div>
   </div>
   <div class="dlg-foot">
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     <button @click="generateFromModal()" :aria-busy="generating" data-spinner="small"
             :disabled="generating || !category || (!prompt.trim() && !fileContent) || !aiConfigured">Generate questions</button>
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>
 
 <!-- New category -->
-<dialog id="newCategoryModal" x-ref="newCategoryModal" class="narrow">
+<dialog aria-labelledby="newCategoryModal-title" id="newCategoryModal" x-ref="newCategoryModal" class="narrow">
   <div class="dlg-head">
-    <h3>New category</h3>
+    <h3 id="newCategoryModal-title">New category</h3>
     <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
@@ -430,7 +423,7 @@
     </div>
   </div>
   <div class="dlg-foot">
-    <button @click="createCategoryFromModal()" :disabled="!newCategoryName.trim()">Create category</button>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
+    <button @click="createCategoryFromModal()" :disabled="!newCategoryName.trim()">Create category</button>
   </div>
 </dialog>

@@ -11,9 +11,9 @@
 </section>
 
 <!-- Create or edit a partner, and its members -->
-<dialog id="adminPartnerModal" x-ref="adminPartnerModal" class="mid">
+<dialog aria-labelledby="adminPartnerModal-title" id="adminPartnerModal" x-ref="adminPartnerModal" class="mid">
   <div class="dlg-head">
-    <h3 x-text="partner && partner.name ? partner.name : 'New partner'"></h3>
+    <h3 id="adminPartnerModal-title" x-text="partner && partner.name ? partner.name : 'New partner'"></h3>
     {{ template "dlg-close" }}
   </div>
   <template x-if="partner">
@@ -62,9 +62,9 @@
         </div>
       </div>
       <div class="dlg-foot">
-        <button @click="savePartner()" :disabled="busy">Save</button>
         <button class="outline" data-variant="danger" x-show="partner.name" @click="deletePartner()" :disabled="busy">Delete</button>
         <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+        <button @click="savePartner()" :disabled="busy">Save</button>
       </div>
     </div>
   </template>

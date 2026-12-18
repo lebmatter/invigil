@@ -13,9 +13,9 @@
       <div class="panel-body">
         <template x-for="s in settingsSections" :key="s.key">
           <div class="item" :class="{ active: settingsSection === s.key }" :data-setting="s.key" @click="settingsSection = s.key">
-            <div class="item-main">
-              <div class="item-title" x-text="s.label"></div>
-            </div>
+            <button type="button" class="item-main" :aria-pressed="!!(settingsSection === s.key)">
+              <span class="item-title" x-text="s.label"></span>
+            </button>
           </div>
         </template>
       </div>
@@ -71,8 +71,8 @@
             </div>
             <div class="col-6" data-field>
               <label for="set-oidc-secret">Client secret</label>
-              <input id="set-oidc-secret" type="password" autocomplete="off" x-model="settingsForm.oidc.client_secret"
-                     :placeholder="secrets.oidc.client_secret ? 'Saved — leave blank to keep' : ''">
+              <input id="set-oidc-secret" type="password" autocomplete="off" x-model="settingsForm.oidc.client_secret" aria-describedby="set-oidc-secret-hint">
+              <small id="set-oidc-secret-hint" data-hint x-show="secrets.oidc.client_secret">Saved. Leave blank to keep the current value.</small>
             </div>
           </div>
           <div class="row">
@@ -133,8 +133,8 @@
           <p class="muted small-text mt-2" x-text="aiProviderHint()"></p>
           <div data-field>
             <label for="set-ai-key">API key</label>
-            <input id="set-ai-key" type="password" autocomplete="off" x-model="settingsForm.ai.api_key"
-                   :placeholder="secrets.ai.api_key ? 'Saved — leave blank to keep' : ''">
+            <input id="set-ai-key" type="password" autocomplete="off" x-model="settingsForm.ai.api_key" aria-describedby="set-ai-key-hint">
+            <small id="set-ai-key-hint" data-hint x-show="secrets.ai.api_key">Saved. Leave blank to keep the current value.</small>
           </div>
           <div data-field x-show="settingsForm.ai.provider === 'custom'">
             <label for="set-ai-url">Base URL</label>
@@ -206,8 +206,8 @@
               </div>
               <div class="col-6" data-field>
                 <label for="set-smtp-pass">Password</label>
-                <input id="set-smtp-pass" type="password" autocomplete="off" x-model="settingsForm.email.smtp.password"
-                       :placeholder="secrets.smtp.password ? 'Saved — leave blank to keep' : ''">
+                <input id="set-smtp-pass" type="password" autocomplete="off" x-model="settingsForm.email.smtp.password" aria-describedby="set-smtp-pass-hint">
+                <small id="set-smtp-pass-hint" data-hint x-show="secrets.smtp.password">Saved. Leave blank to keep the current value.</small>
               </div>
             </div>
             <div class="row">
@@ -241,13 +241,13 @@
             <div class="row">
               <div class="col-6" data-field>
                 <label for="set-gmail-secret">Client secret</label>
-                <input id="set-gmail-secret" type="password" autocomplete="off" x-model="settingsForm.email.gmail.client_secret"
-                       :placeholder="secrets.gmail.client_secret ? 'Saved — leave blank to keep' : ''">
+                <input id="set-gmail-secret" type="password" autocomplete="off" x-model="settingsForm.email.gmail.client_secret" aria-describedby="set-gmail-secret-hint">
+                <small id="set-gmail-secret-hint" data-hint x-show="secrets.gmail.client_secret">Saved. Leave blank to keep the current value.</small>
               </div>
               <div class="col-6" data-field>
                 <label for="set-gmail-refresh">Refresh token</label>
-                <input id="set-gmail-refresh" type="password" autocomplete="off" x-model="settingsForm.email.gmail.refresh_token"
-                       :placeholder="secrets.gmail.refresh_token ? 'Saved — leave blank to keep' : ''">
+                <input id="set-gmail-refresh" type="password" autocomplete="off" x-model="settingsForm.email.gmail.refresh_token" aria-describedby="set-gmail-refresh-hint">
+                <small id="set-gmail-refresh-hint" data-hint x-show="secrets.gmail.refresh_token">Saved. Leave blank to keep the current value.</small>
               </div>
             </div>
             <small data-hint>Authorise a Google Cloud OAuth client with the gmail.send scope for a Gmail or Google Workspace mailbox.</small>
@@ -267,8 +267,8 @@
             <div class="row">
               <div class="col-6" data-field>
                 <label for="set-ms-secret">Client secret</label>
-                <input id="set-ms-secret" type="password" autocomplete="off" x-model="settingsForm.email.microsoft.client_secret"
-                       :placeholder="secrets.microsoft.client_secret ? 'Saved — leave blank to keep' : ''">
+                <input id="set-ms-secret" type="password" autocomplete="off" x-model="settingsForm.email.microsoft.client_secret" aria-describedby="set-ms-secret-hint">
+                <small id="set-ms-secret-hint" data-hint x-show="secrets.microsoft.client_secret">Saved. Leave blank to keep the current value.</small>
               </div>
               <div class="col-6" data-field>
                 <label for="set-ms-from">From address</label>
@@ -305,19 +305,19 @@
           <div class="row">
             <div class="col-6" data-field>
               <label for="set-s3-access">Access key</label>
-              <input id="set-s3-access" type="password" autocomplete="off" x-model="settingsForm.storage.access_key"
-                     :placeholder="secrets.storage.access_key ? 'Saved — leave blank to keep' : ''">
+              <input id="set-s3-access" type="password" autocomplete="off" x-model="settingsForm.storage.access_key" aria-describedby="set-s3-access-hint">
+              <small id="set-s3-access-hint" data-hint x-show="secrets.storage.access_key">Saved. Leave blank to keep the current value.</small>
             </div>
             <div class="col-6" data-field>
               <label for="set-s3-secret">Secret key</label>
-              <input id="set-s3-secret" type="password" autocomplete="off" x-model="settingsForm.storage.secret_key"
-                     :placeholder="secrets.storage.secret_key ? 'Saved — leave blank to keep' : ''">
+              <input id="set-s3-secret" type="password" autocomplete="off" x-model="settingsForm.storage.secret_key" aria-describedby="set-s3-secret-hint">
+              <small id="set-s3-secret-hint" data-hint x-show="secrets.storage.secret_key">Saved. Leave blank to keep the current value.</small>
             </div>
           </div>
           <label><input type="checkbox" x-model="settingsForm.storage.path_style"> Path-style bucket URLs (MinIO)</label>
           <div class="actions mt-4" x-show="settingsForm.storage.bucket">
             <button type="button" class="outline small" @click="testStorage()" :disabled="busy">Test recordings bucket</button>
-            <span x-show="storageCheck" :style="'color:var(--' + (storageCheck && storageCheck.ok ? 'success' : 'danger') + ')'"
+            <span role="status" x-show="storageCheck" :style="'color:var(--' + (storageCheck && storageCheck.ok ? 'success' : 'danger') + ')'"
                   x-text="storageCheck ? storageCheck.message : ''"></span>
           </div>
         </div>
@@ -338,8 +338,8 @@
             </div>
             <div class="col-6" data-field>
               <label for="set-pay-secret">Razorpay key secret</label>
-              <input id="set-pay-secret" type="password" autocomplete="off" x-model="settingsForm.payments.key_secret"
-                     :placeholder="secrets.payments.key_secret ? 'Saved — leave blank to keep' : ''">
+              <input id="set-pay-secret" type="password" autocomplete="off" x-model="settingsForm.payments.key_secret" aria-describedby="set-pay-secret-hint">
+              <small id="set-pay-secret-hint" data-hint x-show="secrets.payments.key_secret">Saved. Leave blank to keep the current value.</small>
             </div>
           </div>
         </div>
