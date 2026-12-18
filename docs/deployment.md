@@ -198,5 +198,5 @@ it on only if that is acceptable for your question content.
 ## Before an exam with many candidates
 
 Run the load test against a staging copy with the expected number of
-candidates: see [../loadtest/README.md](../loadtest/README.md). Signing in
+candidates: see [the load test guide](https://github.com/lebmatter/invigil/blob/main/loadtest/README.md). Signing in
 is deliberately expensive (bcrypt), so the start of an exam is the peak.

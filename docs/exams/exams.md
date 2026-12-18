@@ -1,0 +1,76 @@
+# Exams
+
+An exam is the paper and its rules: which questions, how long, how it is
+proctored and when results show. It is sat through one or more
+[schedules](/exams/schedules).
+
+Create one in **Studio > Exams > + New exam**. An exam's menu also has
+**Edit**, **Duplicate**, **Export JSON** and **Analyse exam**.
+
+## Exam or Training
+
+| Mode | Use it for |
+|---|---|
+| Exam | A timed, scored paper. Proctoring, chat and the calculator are available. |
+| Training | Guided practice. No proctoring tools; questions can show their [help text](/exams/questions#help-text). |
+
+## Details
+
+| Setting | Notes |
+|---|---|
+| Title, description | The description shows on exam cards and the registration page. |
+| Duration | In minutes. The paper is submitted automatically when time runs out. |
+| Pass percentage | The share of total marks needed to pass. |
+| Question type | Choices, User Input or Mixed. Anything but Choices needs [evaluation](/exams/results#evaluation). |
+| Instructions | Shown before the candidate starts. |
+| Team | Keeps the exam inside an [exam team](/features/teams-partners). |
+
+## Questions
+
+Add one row per category: how many questions to draw and the mark of each. The
+exam's total questions and marks follow from these rows.
+
+**Randomize question order** gives each candidate a different order.
+
+## Proctoring
+
+These apply to Exam mode only.
+
+| Setting | What it does |
+|---|---|
+| Video proctoring | Records the webcam and shows it live to the proctor. Needs a [storage bucket](/deployment#storage-bucket-proctoring-recordings). |
+| Screen recording | The candidate shares their whole screen; screenshots are kept. |
+| Chat with the proctor | A chat box on the exam page. |
+| Calculator | An on-screen calculator. |
+| Warnings before termination | How many tab changes end the exam. |
+| Disable copy and paste | Blocks both on the exam page. |
+
+See [Proctoring](/exams/proctoring) for what the proctor sees.
+
+## Results
+
+| Show result | The candidate sees their score |
+|---|---|
+| After the schedule is completed | Once the schedule has closed. |
+| Right after submission | At once. |
+| After a specific date | From the date you set. |
+| Do not show the score | Never. |
+
+For exams that need evaluation, **Evaluation ends in** sets how many days
+evaluators have after the schedule.
+
+A **leaderboard** can rank candidates across all schedules of the exam or per
+schedule. See [Analytics & Leaderboards](/features/analytics).
+
+## Certificate
+
+Tick **Issue a certificate to candidates who pass**, choose a template and how
+many years it is valid for (0 for no expiry). See
+[Certificates](/features/certificates).
+
+## Payment and partner
+
+- **Public exam** lists the exam on the open exams page; **Require payment**
+  charges a fee to register. See [Public & Paid Exams](/features/public-exams).
+- **Partner** hands the exam to an outside organisation. See
+  [Teams & Partners](/features/teams-partners).

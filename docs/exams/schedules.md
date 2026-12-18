@@ -1,0 +1,82 @@
+# Schedules & Candidates
+
+A schedule is one sitting of an exam: a start time and the people who take it.
+An exam can have many.
+
+## Creating a schedule
+
+In **Studio > Exams**, select an exam and press **+ New** under *Schedules*.
+
+| Setting | Notes |
+|---|---|
+| Schedule name | Kept as created; it cannot be renamed later. |
+| Start date and time | The studio warns when other exams are scheduled at that time. |
+| Schedule type | Fixed or Flexible, see below. |
+| Badge | An optional label shown on the schedule. |
+| Examiners | Who proctors and who evaluates. |
+| Batches | Whose members are registered for it. |
+
+### Fixed or Flexible
+
+| Type | When candidates sit it |
+|---|---|
+| Fixed | Everyone starts at the start time and has the exam's duration. |
+| Flexible | Each candidate starts any time within *Expires in (days)* and still gets the full duration. |
+
+### Examiners
+
+Add users and tick **Proctor**, **Evaluate** or both. Candidates are spread
+evenly across the examiners. Proctors work in `/proctor`, evaluators in
+`/evaluate`; neither needs access to the Studio.
+
+## Adding candidates
+
+Select a schedule and press **+ Add** under *Candidates*:
+
+- **Existing users**: search by name or email.
+- **By email**: paste addresses separated by commas. Only existing users are added.
+- **By batch**: everyone in the batch.
+
+The exam then shows on each candidate's dashboard. You can also send people a
+link: the schedule's menu has **Copy invite link**, and whoever opens it, logs
+in and accepts is registered.
+
+## Batches
+
+A batch is a named group of candidates, managed in **Studio > Batches**.
+
+- **+ New batch**, then add existing users or create new ones.
+- New users can be typed one at a time or imported from a CSV with the columns
+  `email`, `first_name`, `last_name`. New accounts get a welcome email with a
+  link to set their password.
+- Attach a batch to a schedule to register all its members. Tick **Also
+  register people added to these batches later** to keep the schedule in step.
+
+## The calendar
+
+**Studio > Calendar** shows every schedule by date.
+
+## While a schedule runs
+
+**Admin > Schedules** follows a schedule live and refreshes every 30 seconds:
+each candidate's status, marks, warnings and attention score.
+
+| Action | What it does |
+|---|---|
+| Add candidates | Register latecomers. |
+| Copy invite link | The link described above. |
+| Force terminate | Ends every exam of the schedule that is registered or under way. Cannot be undone. |
+
+A single attempt is handled in **Admin > Submissions**: give **extra time**,
+change the assigned proctor or evaluator, or terminate that one exam.
+
+## Candidate statuses
+
+| Status | Meaning |
+|---|---|
+| Registered | Added, not started. |
+| Started | Sitting the exam now. |
+| Submitted | Finished, by hand or when time ran out. |
+| Terminated | Ended by a proctor, an admin or the proctoring rules. |
+| Not Attempted | The schedule closed before they started. |
+| Registration Cancelled | Removed from the schedule. |

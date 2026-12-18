@@ -56,3 +56,13 @@ cover:
 		echo "internal/$$p: $$pct%"; \
 		awk -v p=$$pct 'BEGIN { exit (p < 80) ? 1 : 0 }' || { echo "coverage below 80% for internal/$$p"; exit 1; }; \
 	done
+
+# Builds the VitePress docs site in docs/ into docs/.vitepress/dist.
+.PHONY: docs
+docs:
+	cd docs && npm ci && npm run build
+
+# Live preview of the docs while writing them.
+.PHONY: docs-dev
+docs-dev:
+	cd docs && npm ci && npm run dev

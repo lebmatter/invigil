@@ -1,0 +1,60 @@
+# Questions
+
+Questions live in **Studio > Exam Questions**, grouped into categories. An exam
+draws its paper from one or more categories.
+
+## Categories
+
+**+ New category** makes one. A category can belong to an
+[exam team](/features/teams-partners), in which case only that team's managers
+and admins see it, unless the team shares its questions.
+
+## Question types
+
+| Type | The candidate | Marked |
+|---|---|---|
+| Choices | Picks one option, or several when more than one is ticked correct. | Automatically. Full marks only for exactly the correct options. |
+| User Input | Types an answer. | By an [evaluator](/exams/results#evaluation). You can record possible answers for them. |
+
+A question has up to four options. Each option can carry an explanation of why
+it is right or wrong.
+
+## Writing a question
+
+Select a category and press **+ New**. A question has three tabs:
+
+- **Question**: the text, difficulty, mark, type and the options.
+- **Help text**: optional reading shown with the question (see below).
+- **Images**: an image for the question and for each option. Upload one or
+  generate it with AI.
+
+## Help text
+
+Help turns a question into a small lesson, which suits
+[Training](/exams/exams#exam-or-training) exams.
+
+| Show help | When |
+|---|---|
+| Do not show | Never. |
+| Before question | The candidate reads it first. |
+| After wrong answer | Only when they get it wrong. |
+| After any answer | Always, after answering. |
+
+Help is a text, a YouTube video or a Google Slides deck. It can end with a
+quick quiz of up to three short questions to check the reading.
+
+## Generating with AI
+
+**+ Generate** drafts questions from a topic, with an optional `.txt` or `.csv`
+reference file. Drafts wait under *Generated*; only the ones you **Approve**
+join the category. See [AI Generation](/features/ai).
+
+## Marks and difficulty
+
+An exam asks a category for a number of questions *of a given mark*, so keep
+the marks in a category consistent. Difficulty is used in analytics.
+
+## Moving questions between sites
+
+An exam's menu has **Export JSON**; **Import** in the Studio brings the exam,
+its category and its questions into another Invigil site.

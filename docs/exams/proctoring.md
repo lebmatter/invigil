@@ -1,0 +1,72 @@
+# Proctoring
+
+Proctoring is set per exam, under its **Proctoring** tab, and applies to exams
+in Exam mode. See [Exams](/exams/exams#proctoring) for the switches.
+
+## What you need
+
+- A proctor: a user named as an examiner with **Proctor** ticked on the
+  [schedule](/exams/schedules#examiners).
+- For video proctoring or screen recording, an S3-compatible bucket. Set it up
+  as in [Deployment](/deployment#storage-bucket-proctoring-recordings) and test
+  it in **Admin > Settings > Recordings bucket**.
+
+Recordings go straight from the candidate's browser to the bucket and never
+pass through Invigil.
+
+## The proctor dashboard
+
+Proctors open `/proctor`. It lists the candidates assigned to them in three
+tabs: **Live**, **Pending** (registered, not started) and **Terminated**.
+
+- **Video grid**: every live candidate side by side, each with a warning count
+  and an attention score.
+- **Messages**: candidates' chat messages. Open one to reply privately.
+- **Playback**: pause a feed, step back through recorded clips, jump to live.
+- **Screenshots** and **gaze metrics** for the selected candidate.
+- **Terminate Exam** ends that candidate's exam.
+
+## Warnings
+
+The exam page reports these to the proctor as they happen:
+
+| Warning | Raised when |
+|---|---|
+| Tab change | The candidate leaves the exam tab. |
+| Fullscreen exit | They leave fullscreen. |
+| Monitor change | A display is added or removed. |
+| No webcam | The camera is disconnected. |
+| No face | No face is visible to the camera. |
+| Screen capture lost | Screen sharing stops. |
+
+## Automatic termination
+
+An exam ends on its own when:
+
+- tab changes reach the exam's **Warnings before the exam is terminated**;
+- the webcam stays disconnected for 60 seconds;
+- no face is visible for 60 seconds;
+- screen sharing is not restored within 60 seconds.
+
+The candidate is told the reason, and it shows on their result page.
+
+## Attention score
+
+With video proctoring on, the candidate's browser tracks where they look and
+scores their attention from 0 to 100. Time spent looking away, distracted or
+with no face in view lowers it. The video is analysed in the browser.
+
+Treat the score as a pointer to which recording to review, not as proof.
+
+## After the exam
+
+- **Admin > Schedules > Proctor archive** replays a finished schedule: video,
+  screenshots, gaze metrics and the chat history of each candidate.
+- **Admin > Submissions** shows one attempt's messages, warnings and recordings.
+- The **Incidents** tab of [analytics](/features/analytics) counts warnings by
+  type and by candidate.
+
+::: warning Recordings are personal data
+Decide how long to keep them and set a lifecycle rule on the bucket to delete
+older ones.
+:::

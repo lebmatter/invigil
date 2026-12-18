@@ -1,0 +1,136 @@
+/* The light Indigo theme of the Invigil website (invigil-oat-theme.css):
+   ink #1B1A3A, indigo #5B5BF0, Inter. */
+@font-face {
+  font-family: Inter;
+  src: url(/fonts/inter-latin-wght-normal.woff2);
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --iv-ink: #1b1a3a;
+  --iv-indigo: #5b5bf0;
+  --iv-indigo-dark: #4545d8;
+  --iv-tint: #eeeefd;
+  --iv-muted: #f1f1f8;
+  --iv-border: #e3e2f0;
+
+  --vp-font-family-base: Inter, system-ui, sans-serif;
+
+  --vp-c-bg: #fbfbfe;
+  --vp-c-bg-alt: #f7f7fc;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: var(--iv-muted);
+
+  --vp-c-text-1: var(--iv-ink);
+  --vp-c-text-2: #5d5c7a;
+  --vp-c-text-3: #9a99b5;
+
+  --vp-c-divider: var(--iv-border);
+  --vp-c-gutter: var(--iv-border);
+  --vp-c-border: #d8d7ea;
+
+  --vp-c-brand-1: var(--iv-indigo);
+  --vp-c-brand-2: var(--iv-indigo-dark);
+  --vp-c-brand-3: var(--iv-indigo);
+  --vp-c-brand-soft: var(--iv-tint);
+
+  --vp-button-brand-bg: var(--iv-indigo);
+  --vp-button-brand-hover-bg: var(--iv-indigo-dark);
+
+  --vp-c-tip-1: var(--iv-indigo);
+  --vp-c-tip-soft: var(--iv-tint);
+  --vp-c-warning-1: #a65b00;
+  --vp-c-warning-soft: #fff6dc;
+  --vp-c-danger-1: #c6343b;
+  --vp-c-danger-soft: #ffefeb;
+
+  --vp-code-block-bg: var(--iv-muted);
+  --vp-sidebar-bg-color: #f7f7fc;
+}
+
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.VPNavBarTitle .title {
+  letter-spacing: -0.03em;
+}
+
+.VPNavBarTitle .title {
+  font-weight: 800;
+}
+
+.iv-hero {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  margin: 8px 0 24px;
+}
+
+.iv-hero .iv-logo {
+  width: 240px;
+  flex: none;
+}
+
+.iv-hero img {
+  width: 220px;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .iv-hero img {
+    display: none;
+  }
+}
+
+/* The feature cards of the website, as link tiles. */
+.iv-cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+  margin: 20px 0;
+}
+
+.vp-doc .iv-cards a {
+  display: block;
+  padding: 18px 18px 20px;
+  border: 1px solid #1b1a3a0e;
+  border-radius: 14px;
+  background: #f0efff;
+  color: var(--vp-c-text-2);
+  font-weight: 400;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: transform 0.2s, border-color 0.2s;
+}
+
+.vp-doc .iv-cards a:nth-child(4n + 2) {
+  background: #fff6dc;
+}
+
+.vp-doc .iv-cards a:nth-child(4n + 3) {
+  background: #ffefeb;
+}
+
+.vp-doc .iv-cards a:nth-child(4n + 4) {
+  background: #e5f8f1;
+}
+
+.vp-doc .iv-cards a:hover {
+  transform: translateY(-3px);
+  border-color: #1b1a3a45;
+}
+
+.iv-cards strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--iv-ink);
+  font-size: 17px;
+  letter-spacing: -0.03em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp-doc .iv-cards a {
+    transition: none;
+  }
+}

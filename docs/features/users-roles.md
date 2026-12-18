@@ -1,0 +1,76 @@
+# Users & Roles
+
+Accounts are managed in **Admin > Users**.
+
+## Roles
+
+A user can hold several roles. Without one, a user is a candidate.
+
+| Role | Reaches |
+|---|---|
+| candidate | Dashboard, their exams, results and certificates. |
+| proctor | `/proctor`, for the schedules they are assigned to. |
+| evaluator | `/evaluate`, for the papers they are assigned. |
+| partner | The Studio and analytics, limited to their own partner's content. |
+| manager | The Studio and analytics, within their exam teams. |
+| admin | Everything, including `/admin`. |
+
+Proctors and evaluators are named per schedule; see
+[Schedules & Candidates](/exams/schedules#examiners). Managers and partners are
+covered in [Teams & Partners](/features/teams-partners).
+
+## Adding users
+
+**+ New user** takes an email, a name and roles. Tick **Email a link to set a
+password** and the user gets a link valid for 7 days.
+
+### Importing a CSV
+
+**Import CSV** takes a file whose first row names the columns:
+
+```csv
+email,first_name,last_name,roles
+asha@example.com,Asha,Rao,
+ravi@example.com,Ravi,Nair,proctor evaluator
+```
+
+- `email` is required; the rest are optional.
+- Separate several roles with a space.
+- Up to 20,000 users at a time. Accounts that already exist are left alone.
+- The import runs in the background; rows that failed are listed with a reason.
+
+To create candidates straight into a group, import them into a
+[batch](/exams/schedules#batches) instead.
+
+## Passwords
+
+- Users set their first password from an emailed link.
+- `/forgot-password` mails a reset link, valid for 1 hour.
+- **Send password link** on a user sends a fresh one.
+- Unticking **Account enabled** blocks a user from signing in.
+
+## Restricting who can join
+
+**Admin > Settings > Allowed email domains** limits new accounts to the
+domains you list. **Sign-up** lets people make their own candidate account; see
+[Public & Paid Exams](/features/public-exams#letting-people-sign-up).
+
+## Single sign-on
+
+Invigil can sign users in through any OpenID Connect provider, next to
+password login. Set it in **Admin > Settings > Single sign-on** or in the
+config:
+
+```toml
+[oidc]
+enabled = true
+provider_url = "https://idp.example.com"
+client_id = "invigil"
+provider_name = "SSO"       # label on the login button
+auto_create = false         # create a candidate on first sign-in
+```
+
+Set the secret with `INVIGIL_OIDC__CLIENT_SECRET`. Register
+`<root_url>/auth/oidc/callback` as the redirect URL at your provider.
+
+With `auto_create` off, only users that already exist can sign in with SSO.

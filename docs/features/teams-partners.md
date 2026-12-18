@@ -1,0 +1,53 @@
+# Teams & Partners
+
+Two ways to divide a site's content. Use **teams** for departments inside your
+organisation, and **partners** for outside organisations that run their own
+exams on your site.
+
+## Exam teams
+
+An admin makes teams in **Admin > Teams** and names each team's managers. A
+manager can belong to several teams.
+
+- A team owns exams (with their schedules, submissions, results and
+  certificates) and question categories (with their questions). What a manager
+  creates goes to their team.
+- A manager sees and changes only their teams' content.
+- Content of no team is open to every manager, so a site without teams works
+  as before.
+- Admins see everything.
+
+### Sharing between teams
+
+Per team, the admin sets who else can see its **questions** and its
+**results**:
+
+| Visibility | Who sees it |
+|---|---|
+| This team only | The default. |
+| All teams | Every manager. |
+| Selected teams | The teams you name. |
+
+Shared questions can be read and used in the other team's exams. Shared
+results cover the candidate list, scores, the results export and analytics.
+Shared content is never editable, and sharing results does not show the
+questions.
+
+Batches and quick quizzes are not team-owned. A team that still owns exams or
+categories cannot be deleted.
+
+## Partners
+
+A partner is an outside organisation with its own exams, questions and
+batches. Make one in **Admin > Partners**:
+
+- **Name, description, logo**. The logo shows on the partner's certificates.
+- **Members** get the partner role and manage only this partner's content.
+- **Active** turns the partner on or off.
+
+To hand an exam to a partner, choose it on the exam's **Partner** tab. Tick
+**Partner manages the questions** to let the partner pick the exam's questions
+one by one instead of drawing them from categories.
+
+Partner users see their exams and schedules, add candidates and download
+results. They do not see proctoring data.

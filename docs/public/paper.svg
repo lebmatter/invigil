@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 490" fill="none" stroke="#1b1a3a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+<style>
+.mark{stroke-dasharray:52;animation:draw 6s infinite;animation-delay:var(--delay);stroke:#5454ec;stroke-width:5}
+@keyframes draw{0%,12%{stroke-dashoffset:52}22%,84%{stroke-dashoffset:0}95%,100%{stroke-dashoffset:-52}}
+.pen{animation:float 4s infinite ease-in-out}
+@keyframes float{50%{transform:translate(-5px,9px)}}
+.tick{animation:rotate 12s infinite linear;transform-origin:101px 299px}
+@keyframes rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs>
+<path id="spark" d="M0 -21 Q2 -3 16 0 Q2 3 0 21 Q-2 3 -16 0 Q-2 -3 0 -21Z"/>
+<g id="q">
+<rect width="29" height="29" rx="5"/>
+<path d="M51 5h139M51 23h99" stroke="#cbcadc" stroke-width="8"/>
+</g>
+</defs>
+<ellipse cx="307" cy="443" rx="194" ry="13" fill="#eeedfc" stroke="none"/>
+<g transform="rotate(-10 300 245)">
+<rect x="146" y="70" width="303" height="365" rx="13" fill="#a6a6fa"/>
+<rect x="151" y="65" width="303" height="365" rx="13" fill="#dadaff"/>
+</g>
+<rect x="148" y="59" width="310" height="375" rx="12" transform="rotate(-3 303 245)" fill="white"/>
+<g transform="rotate(7 308 240)">
+<rect x="151" y="49" width="314" height="380" rx="12" fill="#1b1a3a"/>
+<rect x="148" y="45" width="314" height="380" rx="12" fill="white"/>
+<g fill="#1b1a3a" stroke="none" font-family="sans-serif" font-weight="900" font-size="29" letter-spacing="1">
+<text x="180" y="105">EXAM</text></g>
+<path d="M181 124h108" stroke="#c8c8db" stroke-width="7"/>
+<path d="M179 151h252" stroke-width="2"/>
+<g transform="translate(180 184)">
+<use href="#q"/><use href="#q" y="59"/><use href="#q" y="118"/>
+<path class="mark" d="M6 12l9 10 21-29"/>
+<path class="mark" style="--delay:.6s" d="M6 71l9 10 21-29"/>
+<path class="mark" style="--delay:1.2s" d="M6 130l9 10 21-29"/>
+<rect y="177" width="29" height="29" rx="5"/>
+<path d="M51 182h111M51 200h78" stroke="#cbcadc" stroke-width="8"/>
+</g>
+<g transform="rotate(-20 390 103)" stroke="#5959ef" stroke-width="4">
+<path d="M417 74C380 53 332 95 353 124S438 138 430 94Q428 78 404 76"/>
+<path d="M370 116l16-30 6 31m-15-11 18-1m4-9h19m-9-10v20"/>
+</g></g>
+<g class="pen">
+<g transform="translate(504 152) rotate(34)">
+<path d="M-21 32V224L0 277 21 224V32Z" fill="#ffbd3c"/>
+<rect x="-21" y="0" width="42" height="47" rx="12" fill="#ff9b9d"/>
+<path d="M-20 49h27v175h-27" fill="#ffdd67"/>
+<path d="M-10 59v149" stroke="white" stroke-width="4"/>
+<path d="M-21 224q6-12 14 0 7-12 14 0 7-12 14 0L0 277Z" fill="#ffe4bd"/>
+<path d="M-7 258h14l-7 19Z" fill="#1b1a3a"/>
+<rect x="-23" y="26" width="46" height="23" rx="4" fill="#eeeefa"/>
+<path d="M-22 42h44" stroke-width="2"/>
+</g></g>
+<path d="M372 390q-11 19-32 18" stroke="#5354ef" stroke-width="4"/>
+<g transform="rotate(-16 101 299)">
+<rect x="93" y="224" width="16" height="28" fill="white"/>
+<rect x="84" y="218" width="34" height="14" rx="4" fill="#9d9dfc"/>
+<path d="M134 258l11-13 11 11-10 12" fill="#acaafa"/>
+<circle cx="101" cy="299" r="56" fill="#9898fb"/>
+<circle cx="101" cy="299" r="45" fill="white"/>
+<path d="M101 254v45l42-14Q133 255 101 254" fill="#dad9ff" stroke="none"/>
+<path d="M101 261v6m38 32h-6m-32 38v-6m-38-32h6"/>
+<path class="tick" d="M101 299l26-18" stroke-width="4"/>
+<circle cx="101" cy="299" r="5" fill="#1b1a3a"/>
+</g>
+<use href="#spark" x="79" y="131" fill="#ffda55"/>
+<use href="#spark" x="510" y="378" fill="#a5a4ff"/>
+<use href="#spark" transform="translate(536 349) scale(.6)" fill="#ffda55"/>
+<path d="M137 64l-12-22m-6 37-26-10m65-14 1-24M536 222l19-10m-22 29 27 3" stroke-width="4"/>
+<path d="M420 36q42-32 79 5t-5 12q-25-24 45-20" stroke-dasharray="5 7" stroke-width="2"/>
+<path d="M523 25l57-14-29 49-5-23Z" fill="#adadff"/>
+<path d="M546 37l34-26" stroke-width="2"/>
+</svg>

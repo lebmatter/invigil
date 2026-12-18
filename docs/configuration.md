@@ -1,0 +1,95 @@
+# Configuration
+
+Invigil reads `config.toml` (or the file named with `--config`). Write a
+commented sample with:
+
+```sh
+./invigil --new-config
+```
+
+[`config.sample.toml`](https://github.com/lebmatter/invigil/blob/main/config.sample.toml)
+documents every setting.
+
+## Environment variables
+
+Any value can come from the environment instead of the file:
+`INVIGIL_<SECTION>__<KEY>`, with a double underscore after the section.
+
+```sh
+INVIGIL_APP__ROOT_URL=https://exams.example.com
+INVIGIL_DB__PASSWORD=...
+INVIGIL_SESSION__SECURE_COOKIES=true
+```
+
+Keep credentials in the environment or a secret store, not in the file.
+
+## Sections
+
+| Section | What it sets |
+|---|---|
+| `[app]` | Listen address, public `root_url`, site name, trusted proxies. |
+| `[db]` | PostgreSQL host, user, database, `ssl_mode`, pool sizes. |
+| `[session]` | How long a login lasts; HTTPS-only cookies. |
+| `[smtp]` | Outgoing email. Without it, mail is written to the log. |
+| `[uploads]` | Where studio images go: `filesystem` or `s3`. |
+| `[storage]` | S3-compatible bucket for webcam video and screenshots. |
+| `[oidc]` | Single sign-on next to password login. |
+| `[payments]` | Razorpay, for paid public exams. |
+| `[ai]` | AI generation in the studio. |
+| `[certificates]` | A command that renders certificates to PDF for email. |
+
+Everything below `[uploads]` is optional and off until configured.
+
+## The minimum
+
+```toml
+[app]
+address = "127.0.0.1:9000"
+root_url = "https://exams.example.com"   # no trailing slash
+
+[db]
+host = "127.0.0.1"
+user = "invigil"
+database = "invigil"
+ssl_mode = "verify-full"                 # for a database on another host
+
+[session]
+secure_cookies = true                    # whenever root_url is https
+```
+
+Set `INVIGIL_DB__PASSWORD` in the environment.
+
+## Settings in the admin area
+
+**Admin > Settings** holds the options an admin changes without a restart:
+
+| Setting | What it does |
+|---|---|
+| Allowed email domains | New accounts must use one of these. Empty allows any. |
+| Sign-up | Lets anyone create a candidate account at `/signup`. |
+| Single sign-on (OIDC) | Provider URL, client, button label, auto-create accounts. |
+| Share text | The LinkedIn and X text on a candidate's result page. |
+| AI generation | Provider, key and the text and image models. |
+| Outgoing email | SMTP, Gmail or Microsoft 365. |
+| Recordings bucket | The S3 bucket, with a button to test it. |
+| Online payments | Razorpay keys. |
+| Demo content | Import demo exams and quizzes; open the practice exam. |
+
+Secrets saved here are stored securely and never shown again. The wording of
+the emails the site sends is under **Admin > Email templates**.
+
+## Email
+
+Configure email before real use: invitations, password links and certificates
+all go by mail. Until then they are written to the server log.
+
+```toml
+[smtp]
+host = "smtp.example.com"
+port = 587
+username = "invigil"
+from = "Invigil <noreply@example.com>"
+tls = "starttls"        # none, starttls or tls
+```
+
+Set the password with `INVIGIL_SMTP__PASSWORD`.

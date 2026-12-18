@@ -6,3 +6,9 @@ coverage.out
 *.test
 .env
 loadtest/candidates.csv
+
+# Docs site (VitePress)
+docs/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+docs/.wrangler/
