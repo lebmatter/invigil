@@ -1,7 +1,14 @@
-// The studio's Calendar section: the list of every schedule, the month
-// grid, moving between months, and what a manager's calendar leaves out.
+// The Calendar page: the list of every schedule, the month grid, moving
+// between months, and what a manager's calendar leaves out.
 import { uid, email, iso } from "../support/commands";
 import { exactly, localStamp, seedStudioExam, seedCandidate, seedTeam, openStudio, panel } from "../support/studio";
+
+// openCalendar opens the calendar page and waits for it to be drawn.
+function openCalendar() {
+  cy.visit("/calendar");
+  cy.contains("h1", "Calendar");
+  cy.get("section.view:visible .cal-nav").should("be.visible");
+}
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -32,15 +39,14 @@ function nextMonthTenth() {
   return new Date(now.getFullYear(), now.getMonth() + 1, 10, 10, 0, 0, 0);
 }
 
-describe("studio calendar, as an admin", () => {
+describe("calendar, as an admin", () => {
   beforeEach(() => {
     cy.loginAdmin();
   });
 
   it("opens on this month, with today marked", () => {
     const today = new Date();
-    openStudio("calendar");
-    cy.contains("h2", "Calendar");
+    openCalendar();
     shouldShowMonth(today);
 
     // Monday to Sunday, six weeks.
@@ -60,7 +66,7 @@ describe("studio calendar, as an admin", () => {
   });
 
   it("moves between months with the arrows and the pickers", () => {
-    openStudio("calendar");
+    openCalendar();
     const now = new Date();
     const at = (offset) => new Date(now.getFullYear(), now.getMonth() + offset, 1);
     const prev = () => cy.get('section.view:visible button[aria-label="Previous month"]');
@@ -116,7 +122,7 @@ describe("studio calendar, as an admin", () => {
     cy.seedSchedule(done.name, { schedule_name: doneName });
     cy.shiftSchedule(doneName, -3 * 24 * 60);
 
-    openStudio("calendar");
+    openCalendar();
     listRow(running.title).scrollIntoView();
     listRow(running.title).within(() => {
       cy.contains(".badge", "Ongoing").should("have.attr", "data-variant", "success");
@@ -165,7 +171,7 @@ describe("studio calendar, as an admin", () => {
     cy.seedSchedule(exam.name, { schedule_name: name, badge: "TODAY" });
 
     startOf(name).then((start) => {
-      openStudio("calendar");
+      openCalendar();
       listRow(exam.title).scrollIntoView();
       listRow(exam.title).click();
       shouldShowMonth(start);
@@ -193,7 +199,7 @@ describe("studio calendar, as an admin", () => {
       badge: "",
     });
 
-    openStudio("calendar");
+    openCalendar();
     shouldShowMonth(new Date());
     // (The six weeks on show may reach into next month; its days are apart.)
     cy.get(`${thisMonth} ${eventOf(exam.title)}`).should("not.exist");
@@ -224,7 +230,7 @@ describe("studio calendar, as an admin", () => {
     cy.shiftSchedule(name, -3 * 24 * 60);
 
     startOf(name).then((start) => {
-      openStudio("calendar");
+      openCalendar();
       listRow(exam.title).scrollIntoView();
       listRow(exam.title).click();
       shouldShowMonth(start);
@@ -245,7 +251,7 @@ describe("studio calendar, as an admin", () => {
     cy.seedSchedule(exam.name, { start_date_time: localStamp(second), badge: "TWO" });
     cy.seedSchedule(other.name, { start_date_time: localStamp(second), badge: "OTHER" });
 
-    openStudio("calendar");
+    openCalendar();
     cy.get('section.view:visible button[aria-label="Next month"]').click();
     shouldShowMonth(first);
     const colour = ($el) => [...$el[0].classList].find((c) => /^cal-color-\d$/.test(c));
@@ -262,29 +268,25 @@ describe("studio calendar, as an admin", () => {
     dayCell(15).find(".cal-event").filter(`[title^="${exam.title}"], [title^="${other.title}"]`).should("have.length", 2);
   });
 
-  it("is reached from the sidebar without loading the page again", () => {
+  it("is reached from the sidebar, below the studio", () => {
     const exam = seedStudioExam();
     cy.seedSchedule(exam.name, { start_date_time: iso(600) });
     openStudio("exams");
-    cy.window().then((win) => {
-      win.stayedOnPage = true;
-    });
-    cy.section("studio", "calendar");
-    cy.location("pathname").should("eq", "/studio/calendar");
-    cy.contains("section.view:visible .page-head h2", "Calendar");
-    cy.get('.studio-tabs a[data-section="calendar"]').should("have.attr", "aria-current", "page");
+    cy.get('.studio-tabs a[data-section="calendar"]').should("not.exist");
+    cy.get("aside[data-sidebar] a[href='/studio']").parent().next().find("a").should("have.attr", "href", "/calendar").click();
+    cy.location("pathname").should("eq", "/calendar");
+    cy.get("aside[data-sidebar] a[href='/calendar']").should("have.attr", "aria-current", "page");
+    cy.get("aside[data-sidebar] a[href='/studio']").should("not.have.attr", "aria-current");
     listRow(exam.title).should("exist");
-    cy.section("studio", "batches");
-    cy.location("pathname").should("eq", "/studio/batches");
-    cy.contains("section.view:visible .page-head h2", "Batches");
-    cy.section("studio", "exams");
-    cy.location("pathname").should("eq", "/studio/exams");
-    cy.contains("section.view:visible .page-head h2", "Exams");
-    cy.window().its("stayedOnPage").should("eq", true);
+  });
+
+  it("is still found at its old address in the studio", () => {
+    cy.visit("/studio/calendar");
+    cy.location("pathname").should("eq", "/calendar");
   });
 });
 
-describe("studio calendar, as a manager", () => {
+describe("calendar, as a manager", () => {
   const manager = email("mgr");
   let team;
   let otherTeam;
@@ -307,7 +309,7 @@ describe("studio calendar, as a manager", () => {
     [mine, open, theirs].forEach((exam) => cy.seedSchedule(exam.name, { start_date_time: localStamp(at) }));
 
     cy.login(manager);
-    openStudio("calendar");
+    openCalendar();
     listRow(mine.title).should("exist");
     listRow(open.title).should("exist");
     panel("Schedules").contains(".item-title", exactly(theirs.title)).should("not.exist");

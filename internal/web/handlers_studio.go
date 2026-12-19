@@ -41,6 +41,9 @@ func (a *App) studioRoutes(g *echo.Group) {
 	login := auth.RequireLogin
 	g.GET("/studio", a.pageStudio, login)
 	g.GET("/studio/:section", a.pageStudio, login)
+	g.GET("/calendar", a.pageCalendar, login)
+	// The calendar was a studio section; old links still find it.
+	g.GET("/studio/calendar", func(c echo.Context) error { return c.Redirect(http.StatusFound, "/calendar") }, login)
 	g.GET("/uploads/:name", a.serveUpload)
 	g.POST("/api/upload", a.studio(a.apiUpload), login)
 
@@ -103,9 +106,19 @@ func (a *App) studioRoutes(g *echo.Group) {
 
 // --- page ------------------------------------------------------------------
 
-// studioSections are the studio's sections, as listed in the sidebar
-// (templates/console.html).
-var studioSections = map[string]bool{"exams": true, "questions": true, "quiz": true, "batches": true, "calendar": true}
+// studioSections are the studio's sections, its tabs
+// (templates/pages/exam_studio.html).
+var studioSections = map[string]bool{"exams": true, "questions": true, "quiz": true, "batches": true}
+
+// pageCalendar shows every schedule the caller can see by date. It is for
+// the studio's users; the schedules are loaded by studio.get_all_schedules.
+func (a *App) pageCalendar(c echo.Context) error {
+	if _, err := core.ScopeFor(auth.User(c)); err != nil {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return a.render(c, http.StatusOK, "calendar", nil)
+}
 
 func (a *App) pageStudio(c echo.Context) error {
 	u := auth.User(c)

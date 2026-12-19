@@ -157,7 +157,7 @@ func TestStudioPage(t *testing.T) {
 		t.Fatalf("manager: %d %s", r.code, r.body)
 	}
 	for _, want := range []string{
-		`x-data="examStudioApp()"`, `section === 'exams'`, `section === 'questions'`, `section === 'batches'`, `section === 'calendar'`,
+		`x-data="examStudioApp()"`, `section === 'exams'`, `section === 'questions'`, `section === 'batches'`,
 		`/static/js/exam-studio.js`, `/static/css/console.css`, `/static/vendor/oat-1.1.0.min.css`, `window.examStudioData`,
 		`"aiConfigured":true`, `"currentPartner":""`, `"section":"exams"`, `Net Basics`, `Networking`, `Acme Security`,
 		`data-app="studio"`, `href="/studio/questions"`, `<a href="/dashboard" data-home `, `/static/vendor/tabler-icons-3.59.0.svg#clipboard-list`,
@@ -178,7 +178,25 @@ func TestStudioPage(t *testing.T) {
 	}
 
 	// Each section has its own address; an unknown one goes back to the first.
-	wantPage(t, "calendar section", s.mgr.get("/studio/calendar"), `"section":"calendar"`)
+	// The calendar is a page of its own, linked from the sidebar under the
+	// studio; its old address as a studio section leads there.
+	if strings.Contains(r.body, `href="/studio/calendar"`) || strings.Contains(r.body, `section === 'calendar'`) {
+		t.Error("the studio still has a calendar section")
+	}
+	wantPage(t, "sidebar", r, `href="/studio" data-studio`, `<a href="/calendar"`)
+	if r := s.mgr.get("/studio/calendar"); r.code != 302 || r.hdr.Get("Location") != "/calendar" {
+		t.Errorf("old calendar address: %d %s", r.code, r.hdr.Get("Location"))
+	}
+	r = s.mgr.get("/calendar")
+	wantPage(t, "calendar", r, `data-app="calendar"`, `x-data="calendarApp()"`, `/static/js/calendar.js`, "<h1>Calendar</h1>",
+		`:aria-current="$store.nav.app === 'calendar' && 'page'"`)
+	if r.hdr.Get("Cache-Control") != "no-store" {
+		t.Errorf("calendar page is cacheable: %q", r.hdr.Get("Cache-Control"))
+	}
+	if r := s.cand.get("/calendar"); r.code != 403 {
+		t.Errorf("candidate opens the calendar: %d", r.code)
+	}
+	wantNot(t, "candidate sidebar", s.cand.get("/dashboard"), `href="/calendar"`)
 	if r := s.mgr.get("/studio/nope"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
 		t.Errorf("unknown section: %d %s", r.code, r.hdr.Get("Location"))
 	}

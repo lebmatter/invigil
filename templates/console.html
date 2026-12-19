@@ -103,10 +103,12 @@
     <ul>
       <li><a href="/dashboard" data-home :aria-current="$store.nav.app === 'dashboard' && 'page'">{{ template "icon" "layout-dashboard" }} Dashboard</a></li>
       <li><a href="/open-exams">{{ template "icon" "world" }} Open exams</a></li>
-      {{/* The studio is one page with its sections as tabs. Candidates,
-           proctors and evaluators have the dashboard only. */}}
+      {{/* The studio is one page with its sections as tabs; the calendar is
+           a page of its own. Candidates, proctors and evaluators have the
+           dashboard only. */}}
       {{ if or .IsManager .IsPartner }}
       <li><a href="/studio" data-studio :aria-current="$store.nav.app === 'studio' && 'page'">{{ template "icon" "clipboard-list" }} Studio</a></li>
+      <li><a href="/calendar" :aria-current="$store.nav.app === 'calendar' && 'page'">{{ template "icon" "calendar" }} Calendar</a></li>
       {{ end }}
     </ul>
     {{ if .IsAdmin }}

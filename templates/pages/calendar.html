@@ -1,0 +1,100 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}calendar{{ end }}
+{{ define "title" }}Calendar - {{ .SiteName }}{{ end }}
+
+{{ define "content" }}
+<div class="studio" x-data="calendarApp()">
+  <div class="page-head">
+    <div>
+      <h1>Calendar</h1>
+      <p>Every schedule by date. Schedules are created from an exam, in the Studio.</p>
+    </div>
+  </div>
+
+  <section class="view">
+    <div class="cols cols-2">
+
+      <article class="panel">
+        <div class="panel-head">
+          <h2>Schedules <span class="count" x-text="calendarSchedules.length" x-show="calendarSchedules.length > 0"></span></h2>
+        </div>
+        <div class="panel-body">
+          <div class="empty" aria-busy="true" x-show="!calendarLoaded">Loading schedules…</div>
+          <div class="empty" x-show="calendarLoaded && calendarSchedules.length === 0"><strong>No schedules</strong>Create one from an exam.</div>
+
+          <template x-for="sch in calendarScheduleList()" :key="sch.name">
+            <div class="item" :class="{ dim: sch.status === 'Completed' }" @click="calendarJumpToSchedule(sch)">
+              <span class="cal-dot" :class="'cal-color-' + examColorIndex(sch.exam)"></span>
+              <button type="button" class="item-main">
+                <span class="item-title" x-text="sch.exam_title"></span>
+                <span class="item-sub" x-text="formatCalendarDate(sch.start_date_time)"></span>
+                <span class="item-meta">
+                  <span class="badge" :data-variant="statusVariant(sch.status || 'Upcoming')" x-text="sch.status || 'Upcoming'"></span>
+                  <span x-text="sch.schedule_type" x-show="sch.schedule_type"></span>
+                  <span class="badge outline" x-text="sch.badge" x-show="sch.badge"></span>
+                  <span x-show="sch.candidate_count > 0" x-text="sch.candidate_count + ' candidates'"></span>
+                </span>
+              </button>
+              <a x-show="sch.status === 'Completed'" @click.stop
+                 :href="'/exam-analytics?exam=' + encodeURIComponent(sch.exam) + '&schedule=' + encodeURIComponent(sch.name)">Analyse</a>
+            </div>
+          </template>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="cal-nav">
+          <button class="outline small" @click="calendarPrev()" aria-label="Previous month">←</button>
+          <div class="line">
+            <select aria-label="Month" x-model.number="calendarMonth">
+              <template x-for="(m, i) in calendarMonthNames" :key="i">
+                <option :value="i" x-text="m" :selected="i === calendarMonth"></option>
+              </template>
+            </select>
+            <select aria-label="Year" x-model.number="calendarYear">
+              <template x-for="y in calendarYearOptions()" :key="y">
+                <option :value="y" x-text="y" :selected="y === calendarYear"></option>
+              </template>
+            </select>
+          </div>
+          <button class="outline small" @click="calendarNext()" aria-label="Next month">→</button>
+        </div>
+
+        <div class="cal-grid">
+          <template x-for="day in calendarDayNames" :key="day">
+            <div class="cal-day-header" x-text="day"></div>
+          </template>
+        </div>
+
+        <div class="empty" aria-busy="true" x-show="!calendarLoaded"></div>
+        <template x-if="calendarLoaded">
+          <div class="cal-grid">
+            <template x-for="(day, di) in calendarGrid().flat()" :key="di">
+                <div class="cal-day" :class="{ 'cal-day-today': day.isToday, 'cal-day-other': !day.isCurrentMonth }">
+                  <div class="cal-day-num" x-text="day.date"></div>
+                  <template x-for="ev in day.schedules" :key="ev.name + '-' + day.date + '-' + day.month">
+                    <div class="cal-event" :tabindex="ev.isStart ? 0 : null"
+                         :aria-label="ev.exam_title + (ev.badge ? ' · ' + ev.badge : '')"
+                         :class="[
+                           ev.status === 'Completed' ? 'cal-event-completed' : 'cal-color-' + ev.colorIndex,
+                           ev.isStart && ev.isEnd ? 'cal-event-single' :
+                             ev.isStart ? 'cal-event-start' :
+                             ev.isEnd ? 'cal-event-end' : 'cal-event-middle'
+                         ]"
+                         :title="ev.exam_title + (ev.badge ? ' · ' + ev.badge : '')"
+                         x-text="ev.isStart ? (ev.badge || ev.exam_title) : ' '"></div>
+                  </template>
+                </div>
+            </template>
+          </div>
+        </template>
+      </article>
+
+    </div>
+  </section>
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script src="/static/js/calendar.js"></script>
+{{ end }}

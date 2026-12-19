@@ -170,7 +170,7 @@ func (a *App) pageDashboard(c echo.Context) error {
 		p.Stats = []statTile{
 			{"Exams in progress", ops.InProgress, "#running"},
 			{"Awaiting evaluation", ops.PendingEvaluation, pending},
-			{"Upcoming schedules", ops.UpcomingSchedules, "/studio/calendar"},
+			{"Upcoming schedules", ops.UpcomingSchedules, "/calendar"},
 		}
 		if admin {
 			p.Stats = append(p.Stats, statTile{"Active users", ops.Users, "/admin/users"})

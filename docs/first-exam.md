@@ -57,7 +57,8 @@ it opens when the schedule starts. Answer the questions and press **Submit**.
 | Area | For | What is there |
 |---|---|---|
 | `/dashboard` | Everyone | Your exams, results and certificates; what is running, for staff. |
-| `/studio` | Managers, partners, admins | Exams, questions, quick quizzes, batches, calendar. |
+| `/studio` | Managers, partners, admins | Exams, questions, quick quizzes, batches. |
+| `/calendar` | Managers, partners, admins | Every schedule by date. |
 | `/admin` | Admins | Exams, schedules, submissions, certificates, payments, partners, teams, users, settings, email templates. |
 | `/proctor` | Proctors | The live proctoring dashboard. |
 | `/evaluate` | Evaluators | Papers waiting to be marked. |

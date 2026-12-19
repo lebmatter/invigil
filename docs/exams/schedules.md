@@ -54,7 +54,7 @@ A batch is a named group of candidates, managed in **Studio > Batches**.
 
 ## The calendar
 
-**Studio > Calendar** shows every schedule by date.
+**Calendar**, in the sidebar below Studio, shows every schedule by date.
 
 ## While a schedule runs
 
