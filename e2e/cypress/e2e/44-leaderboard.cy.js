@@ -159,12 +159,12 @@ describe("leaderboard: schedule level", () => {
 });
 
 describe("leaderboard: availability", () => {
-  it("is linked from the dashboard's completed exams", () => {
+  it("is linked from the completed exams in My exams", () => {
     field().then(({ exam, a, people }) => {
       cy.login(people.asha);
       submissionId(people.asha, a.name).then((sub) => {
-        cy.visit("/dashboard?tab=completed");
-        cy.contains("#completed tr", exam.title).contains("a", "Leaderboard").click();
+        cy.visit("/my-exams");
+        cy.contains("#completed article.tile", exam.title).contains("a", "Leaderboard").click();
         cy.location("pathname").should("eq", "/leaderboard/" + sub);
         stat("Your Rank").find(".stat-value").should("have.text", "#1");
       });
@@ -176,8 +176,8 @@ describe("leaderboard: availability", () => {
       open(people.asha, a);
       cy.contains(".empty-state", "Not Available").and("contain", "Leaderboard is not enabled for this exam.");
       cy.get(".leaderboard-table").should("not.exist");
-      cy.visit("/dashboard?tab=completed");
-      cy.contains("#completed tr", exam.title).contains("a", "Leaderboard").should("not.exist");
+      cy.visit("/my-exams");
+      cy.contains("#completed article.tile", exam.title).contains("a", "Leaderboard").should("not.exist");
     });
   });
 

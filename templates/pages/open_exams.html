@@ -40,37 +40,12 @@
       <p>Exams appear here when registration starts.{{ if .Data.Practice }} Meanwhile, try the practice exam so the real one feels familiar.{{ end }}</p>
       <p class="open-none-invited">{{ template "icon" "mail" }}
         <span>Invited to an exam?
-        {{ if $in }}<a href="/dashboard">See it on your dashboard</a>
-        {{ else }}<a href="/login?redirect-to=%2fdashboard">Log in to see it</a>{{ end }}</span>
+        {{ if $in }}<a href="/my-exams">See it in My exams</a>
+        {{ else }}<a href="/login?redirect-to=%2fmy-exams">Log in to see it</a>{{ end }}</span>
       </p>
     </div>
     {{ template "practice-card" . }}
   </div>
   {{ end }}
 </div>
-{{ end }}
-
-{{/* The practice exam (/practice) as a card. */}}
-{{ define "practice-card" }}
-{{ $in := .Data.LoggedIn }}
-{{ with .Data.Practice }}
-<article class="tile tile-practice">
-  <div class="tile-cover">{{ template "icon" "route" }}</div>
-  <div class="tile-tags">
-    <span class="badge">Practice</span>
-    <span class="badge" data-variant="secondary">Nothing is recorded</span>
-  </div>
-  <div class="tile-body">
-    <h3>Practice exam</h3>
-    <p class="tile-desc">Get used to the exam page before the real thing: a short mixed paper with chat and camera on. No answers, video or score are kept.</p>
-    <p class="tile-meta">
-      <span>{{ .Duration }} min</span>
-      <span>{{ len .Questions }} questions</span>
-    </p>
-  </div>
-  <div class="tile-foot">
-    <a class="button small" href="/practice">{{ if $in }}Start practice{{ else }}Log in to practise{{ end }}</a>
-  </div>
-</article>
-{{ end }}
 {{ end }}

@@ -50,8 +50,8 @@ describe("invite link", () => {
 
       cy.contains("#accept-invite", "Accept Invitation").click();
       cy.toast("Invitation accepted successfully.");
-      // Then on to the dashboard, where the exam now waits.
-      cy.location().should((loc) => expect(loc.pathname + loc.search).to.eq("/dashboard?tab=upcoming"));
+      // Then on to My exams, where the exam now waits.
+      cy.location().should((loc) => expect(loc.pathname + loc.hash).to.eq("/my-exams#upcoming"));
       cy.contains("#upcoming article.tile", exam.title).should("be.visible");
       registrations(who, schedule.name).should("deep.eq", [{ status: "Registered" }]);
     });
@@ -68,7 +68,7 @@ describe("invite link", () => {
       cy.visit("/exam/invite/" + schedule.short_uuid);
       cy.contains(".result-message", "You have already accepted this invitation.");
       cy.get("#accept-invite").should("not.exist");
-      cy.contains(".result-actions a", "Dashboard").should("have.attr", "href", "/dashboard");
+      cy.contains(".result-actions a", "My exams").should("have.attr", "href", "/my-exams#upcoming");
 
       cy.api("schedule.accept_invitation", { invite_code: schedule.short_uuid })
         .its("message")
@@ -85,8 +85,8 @@ describe("invite link", () => {
       meta("Schedule Status").find(".status-pill").should("have.text", "Ongoing").and("have.class", "status-passed");
       cy.get("#accept-invite").click();
       cy.toast("Invitation accepted successfully.");
-      cy.location("pathname").should("eq", "/dashboard");
-      cy.get("#live-tab .count").should("have.text", "1");
+      cy.location("pathname").should("eq", "/my-exams");
+      cy.get("#live .count").should("have.text", "1");
       cy.visit("/exam");
       cy.contains(".bold-heading", exam.title);
       cy.get("#quiz-btn").should("be.visible");
@@ -191,8 +191,8 @@ describe("open exams", () => {
       meta("Price").find(".price-display").should("have.text", "Free");
 
       cy.contains("#register-btn", "Register").click();
-      cy.uiDialog().should("contain", "Success").and("contain", "Registration complete! Redirecting to dashboard");
-      cy.location().should((loc) => expect(loc.pathname + loc.search).to.eq("/dashboard?tab=upcoming"));
+      cy.uiDialog().should("contain", "Success").and("contain", "Registration complete! Redirecting to My exams");
+      cy.location().should((loc) => expect(loc.pathname + loc.hash).to.eq("/my-exams#upcoming"));
       cy.contains("#upcoming article.tile", exam.title).should("be.visible");
       registrations(who, schedule.name).should("deep.eq", [{ status: "Registered" }]);
     });
@@ -212,7 +212,7 @@ describe("open exams", () => {
       cy.location("pathname").should("eq", "/exams/register/" + schedule.short_uuid);
       cy.get("#register-btn").click();
       cy.uiDialog().should("contain", "Registration complete!");
-      cy.location("pathname").should("eq", "/dashboard");
+      cy.location("pathname").should("eq", "/my-exams");
 
       // Back on the registration page: registered already, nothing to press.
       cy.visit("/exams/register/" + schedule.short_uuid);
@@ -228,16 +228,17 @@ describe("open exams", () => {
     });
   });
 
-  it("offers the same exams on the candidate's dashboard", () => {
+  it("leads a candidate from My exams to the open exams", () => {
     offer({ is_public: 1 }).then(({ exam, schedule }) => {
       const who = newCandidate();
       cy.login(who);
-      cy.visit("/dashboard");
-      cy.contains("section", "Open exams").within(() => {
-        tile(exam.title).within(() => {
-          cy.get("select").select(schedule.short_uuid);
-          cy.contains("button", "Register").click();
-        });
+      cy.visit("/my-exams");
+      cy.contains(".open-head a", "open for registration").click();
+      cy.location("pathname").should("eq", "/open-exams");
+      cy.contains(".site-nav a", "Open exams").should("have.attr", "aria-current", "page");
+      tile(exam.title).within(() => {
+        cy.get("select").select(schedule.short_uuid);
+        cy.contains("button", "Register").click();
       });
       cy.location("pathname").should("eq", "/exams/register/" + schedule.short_uuid);
       meta("Exam").should("have.text", exam.title);

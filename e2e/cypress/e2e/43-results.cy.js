@@ -36,8 +36,8 @@ describe("result: score card", () => {
         .should("match", /^\d\d [A-Z][a-z]{2} \d{4}, \d\d:\d\d [AP]M$/);
       // No certificate was issued for this exam.
       cy.contains(".result-meta .meta-row", "Certificate").should("not.exist");
-      cy.contains(".result-actions a", "Dashboard").should("have.attr", "href", "/dashboard");
-      cy.contains(".result-actions a", "My Exams").should("have.attr", "href", "/dashboard?tab=completed");
+      cy.contains(".result-actions a", "My exams").should("have.attr", "href", "/my-exams#completed");
+      cy.contains(".result-actions a", "Open exams").should("have.attr", "href", "/open-exams");
     });
   });
 
@@ -89,9 +89,9 @@ describe("result: when the score is shown", () => {
         .invoke("trim")
         .should("match", /^Result will be published after \d\d [A-Z][a-z]{2} \d{4}, \d\d:\d\d:\d\d\.$/);
       cy.get(".score-value").should("not.exist");
-      // The dashboard does not give the result away either.
-      cy.visit("/dashboard?tab=completed");
-      cy.contains("#completed tr", exam.title).within(() => {
+      // My exams does not give the result away either.
+      cy.visit("/my-exams");
+      cy.contains("#completed article.tile", exam.title).within(() => {
         cy.contains(".badge", "Result Pending");
         cy.contains("a", "Result").should("not.exist");
       });
@@ -101,8 +101,8 @@ describe("result: when the score is shown", () => {
       cy.visit("/exam/" + sub);
       cy.contains(".result-card-title", "Score Card");
       cy.get(".score-value").should("have.text", "4");
-      cy.visit("/dashboard?tab=completed");
-      cy.contains("#completed tr", exam.title).within(() => {
+      cy.visit("/my-exams");
+      cy.contains("#completed article.tile", exam.title).within(() => {
         cy.contains(".badge", "Passed");
         cy.contains("a", "Result").should("have.attr", "href", "/exam/" + sub);
       });
@@ -139,8 +139,8 @@ describe("result: when the score is shown", () => {
       cy.visit("/exam/" + sub);
       cy.contains(".alert-message-box", "The score will not be displayed for this exam.");
       cy.get(".score-value").should("not.exist");
-      cy.visit("/dashboard?tab=completed");
-      cy.contains("#completed tr", exam.title).within(() => {
+      cy.visit("/my-exams");
+      cy.contains("#completed article.tile", exam.title).within(() => {
         cy.contains("a", "Result").should("not.exist");
         cy.contains(".badge", "Passed").should("not.exist");
       });

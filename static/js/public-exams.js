@@ -10,7 +10,7 @@ function examRegister() {
     done(message) {
       frappe.msgprint({ title: "Success", message: message, indicator: "green" });
       setTimeout(function () {
-        window.location.href = "/dashboard?tab=upcoming";
+        window.location.href = "/my-exams#upcoming";
       }, 1500);
     },
 
@@ -24,7 +24,7 @@ function examRegister() {
       frappe.call({
         method: "payment.register_for_free",
         args: { schedule_id: this.$root.dataset.scheduleId },
-        callback: () => this.done("Registration complete! Redirecting to dashboard…"),
+        callback: () => this.done("Registration complete! Redirecting to My exams…"),
         error: () => this.restore(),
       });
     },
@@ -39,7 +39,7 @@ function examRegister() {
           razorpay_payment_id: response.razorpay_payment_id,
           razorpay_signature: response.razorpay_signature,
         },
-        callback: () => this.done("Payment received and registration complete! Redirecting to dashboard…"),
+        callback: () => this.done("Payment received and registration complete! Redirecting to My exams…"),
         error: () => this.restore(),
       });
     },

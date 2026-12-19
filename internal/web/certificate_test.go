@@ -103,7 +103,7 @@ func TestCertificateIssueAndView(t *testing.T) {
 
 	// Linked from the candidate's dashboard, and from the result page once
 	// the score is published.
-	wantPage(t, "dashboard", e.cand.get("/dashboard?tab=completed"), path)
+	wantPage(t, "dashboard", e.cand.get("/my-exams"), path)
 	clock.Advance(2 * time.Hour)
 	wantPage(t, "result", e.cand.get("/exam/"+e.sub), "Score Card", path)
 

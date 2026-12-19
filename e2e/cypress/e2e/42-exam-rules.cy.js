@@ -437,7 +437,8 @@ describe("running out of time", () => {
       const other = newCandidate();
       cy.login(other);
       cy.visit("/exam?auto_submitted=1&submission=" + sub);
-      cy.location("pathname").should("eq", "/dashboard");
+      // Sent to the dashboard, which for a candidate is My exams.
+      cy.location("pathname").should("eq", "/my-exams");
     });
   });
 

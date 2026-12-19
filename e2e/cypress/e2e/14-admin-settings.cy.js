@@ -276,7 +276,7 @@ describe("admin: partners", () => {
     modal().contains("No members.").should("be.visible");
     roles().should("not.include", "partner");
     cy.login(who);
-    cy.request({ url: "/studio", failOnStatusCode: false }).its("status").should("eq", 403);
+    cy.request({ url: "/studio", followRedirect: false }).its("headers.location").should("eq", "/dashboard");
   });
 
   it("marks a partner inactive, which takes it off the exam editor's list", () => {

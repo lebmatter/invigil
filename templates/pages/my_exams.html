@@ -1,0 +1,121 @@
+{{ define "layout" }}public{{ end }}
+{{ define "title" }}My exams - {{ .SiteName }}{{ end }}
+{{ define "app" }}my-exams{{ end }}
+
+{{ define "content" }}
+{{ $d := .Data.Dash }}
+<div class="view" x-data>
+  <div class="open-head open-head-row">
+    <div>
+      <h1>My exams</h1>
+      <p>Your live, upcoming and finished exams.</p>
+    </div>
+    {{ if .Data.Open }}
+    <a class="button outline small" href="/open-exams">{{ template "icon" "world" }} {{ .Data.Open }} open for registration</a>
+    {{ end }}
+  </div>
+
+  {{ if $d.LiveFixed }}
+  {{/* A fixed-time exam is waiting: go to it after a countdown the candidate can cancel. */}}
+  <div id="liveExamBanner" role="alert" data-variant="success" class="live-banner"
+       x-data="{ seconds: 10, timer: 0 }"
+       x-init="timer = setInterval(() => { if (--seconds <= 0) { clearInterval(timer); window.location.href = '/exam'; } }, 1000)"
+       x-show="timer">
+    <span><span class="live-dot"></span> A live exam is in progress. Taking you there in <strong x-text="seconds">10</strong> seconds…</span>
+    <button type="button" class="outline small" @click="clearInterval(timer); timer = 0">Stay here</button>
+  </div>
+  {{ end }}
+
+  {{ if or $d.Live $d.Upcoming $d.PastPage.Total }}
+  {{ if $d.Live }}
+  <section class="open-month" id="live">
+    <h2><span class="live-dot"></span>Live now <span class="count">{{ len $d.Live }}</span></h2>
+    <div class="tiles">
+      {{ range $d.Live }}{{ template "/templates/partials/exam_card.html" . }}{{ end }}
+    </div>
+  </section>
+  {{ end }}
+
+  <section class="open-month" id="upcoming">
+    <h2>Upcoming <span class="count">{{ len $d.Upcoming }}</span></h2>
+    {{ if $d.Upcoming }}
+    <div class="tiles">
+      {{ range $d.Upcoming }}{{ template "/templates/partials/exam_card.html" . }}{{ end }}
+    </div>
+    {{ else }}
+    <p class="open-empty">{{ template "icon" "calendar" }} <span>No upcoming sessions. <a href="/open-exams">Browse open exams</a></span></p>
+    {{ end }}
+  </section>
+
+  <section class="open-month" id="completed">
+    <h2>Completed <span class="count">{{ $d.PastPage.Total }}</span></h2>
+    {{ if $d.Past }}
+    <div class="tiles">
+      {{ range $d.Past }}{{ template "past-card" . }}{{ end }}
+    </div>
+    {{ $p := $d.PastPage }}
+    {{ if gt $p.TotalPages 1 }}
+    <nav class="open-pages" aria-label="Completed exams pages">
+      <span>{{ $p.From }}–{{ $p.To }} of {{ $p.Total }}</span>
+      <span class="grow"></span>
+      {{ if $p.HasPrev }}<a class="button outline small" href="?page={{ sub $p.Page 1 }}#completed">← Previous</a>{{ end }}
+      <span>Page {{ $p.Page }} of {{ $p.TotalPages }}</span>
+      {{ if $p.HasNext }}<a class="button outline small" href="?page={{ add $p.Page 1 }}#completed">Next →</a>{{ end }}
+    </nav>
+    {{ end }}
+    {{ else }}
+    <p class="open-empty">{{ template "icon" "certificate" }} <span>No completed exams yet. Finished exams and their results appear here.</span></p>
+    {{ end }}
+  </section>
+  {{ else }}
+  {{/* No exams at all yet: say how to get one, beside the practice exam. */}}
+  <div class="open-none">
+    <div class="open-none-text">
+      <span class="open-none-icon">{{ template "icon" "file-text" }}</span>
+      <h2>No exams yet</h2>
+      <p>Register for an open exam, or open the invite link you were sent, and it will appear here.{{ if .Data.Practice }} Meanwhile, try the practice exam so the real one feels familiar.{{ end }}</p>
+      <p class="open-none-invited">{{ template "icon" "world" }}
+        <span><a href="/open-exams">Browse open exams</a></span>
+      </p>
+    </div>
+    {{ template "practice-card" . }}
+  </div>
+  {{ end }}
+</div>
+{{ end }}
+
+{{/* A finished (or missed) exam: its result and what can be opened. */}}
+{{ define "past-card" }}
+<article class="tile tile-past">
+  <div class="tile-tags">
+    {{ if eq .Status "Submitted" }}
+      {{ if not .ShowResult }}
+      <span class="badge" data-variant="warning">Result Pending</span>
+      {{ else if eq .ResultStatus "Passed" }}
+      <span class="badge" data-variant="success">Passed</span>
+      {{ else if eq .ResultStatus "Failed" }}
+      <span class="badge" data-variant="danger">Failed</span>
+      {{ else }}
+      <span class="badge" data-variant="secondary">Submitted</span>
+      {{ end }}
+    {{ else if eq .Status "Terminated" }}
+    <span class="badge" data-variant="danger">Terminated</span>
+    {{ else }}
+    <span class="badge" data-variant="secondary">{{ .Status }}</span>
+    {{ end }}
+    {{ if eq .ScheduleType "Flexible" }}<span class="badge outline">Flexible</span>{{ end }}
+  </div>
+  <div class="tile-body">
+    <h3>{{ .ExamTitle }}</h3>
+    <p class="tile-meta"><span class="tile-when">{{ .StartDisplay }}</span></p>
+  </div>
+  {{ $result := or (and (eq .Status "Submitted") .ShowResult) (eq .Status "Terminated") }}
+  {{ if or $result .Certificate .Leaderboard }}
+  <div class="tile-foot">
+    {{ if $result }}<a class="button small" href="/exam/{{ .Submission }}">Result</a>{{ end }}
+    {{ if .Certificate }}<a class="button outline small" href="/certificate/{{ .Certificate }}">Certificate</a>{{ end }}
+    {{ if .Leaderboard }}<a class="button outline small" href="/leaderboard/{{ .Submission }}">Leaderboard</a>{{ end }}
+  </div>
+  {{ end }}
+</article>
+{{ end }}

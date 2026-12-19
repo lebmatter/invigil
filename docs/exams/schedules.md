@@ -37,7 +37,7 @@ Select a schedule and press **+ Add** under *Candidates*:
 - **By email**: paste addresses separated by commas. Only existing users are added.
 - **By batch**: everyone in the batch.
 
-The exam then shows on each candidate's dashboard. You can also send people a
+The exam then shows in each candidate's **My exams**. You can also send people a
 link: the schedule's menu has **Copy invite link**, and whoever opens it, logs
 in and accepts is registered.
 

@@ -46,5 +46,5 @@ func TestLeaderboardPage(t *testing.T) {
 	}
 	wantPage(t, "manager", s.mgr.get(path), "Rankings")
 	// The dashboard links to it.
-	wantPage(t, "dashboard", s.cand.get("/dashboard?tab=completed"), path)
+	wantPage(t, "dashboard", s.cand.get("/my-exams"), path)
 }

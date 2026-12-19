@@ -23,8 +23,8 @@ describe("profile", () => {
   it("shows the account and saves a new name", () => {
     const who = person("Lata", "Before");
     cy.visit("/profile");
-    cy.contains(".result-card-title", "Profile");
-    cy.contains(".result-card-subtitle", who);
+    cy.contains(".profile-head h1", "Lata Before");
+    cy.contains(".profile-head p", who);
     cy.get("#first_name").should("have.value", "Lata");
     cy.get("#last_name").should("have.value", "Before");
 
@@ -32,6 +32,8 @@ describe("profile", () => {
     cy.get("#last_name").clear().type("After");
     cy.contains("#profileForm button", "Save").click();
     cy.toast("Profile saved");
+    // The name at the top follows without a reload.
+    cy.contains(".profile-head h1", "Latha After");
 
     cy.sql("SELECT first_name, last_name, full_name FROM users WHERE email = $1", [who])
       .its("0")
@@ -54,7 +56,7 @@ describe("profile", () => {
     const who = person("Pass", "Word");
     const fresh = "a-new-password-2";
     cy.visit("/profile");
-    cy.contains(".result-card-title", "Change password");
+    cy.contains(".profile-row h2", "Password");
     cy.get("#current_password").type(PASSWORD);
     cy.get("#new_password").type(fresh);
     cy.contains("#passwordForm button", "Change password").click();
@@ -63,7 +65,7 @@ describe("profile", () => {
     cy.get("#current_password").should("have.value", "");
     cy.get("#new_password").should("have.value", "");
     cy.visit("/profile");
-    cy.contains(".result-card-subtitle", who);
+    cy.contains(".profile-head p", who);
 
     cy.logout();
     signIn(who, PASSWORD);
@@ -71,7 +73,7 @@ describe("profile", () => {
     cy.location("pathname").should("eq", "/login");
 
     signIn(who, fresh);
-    cy.location("pathname").should("eq", "/dashboard");
+    cy.location("pathname").should("eq", "/my-exams");
     cy.contains(who);
   });
 

@@ -37,13 +37,13 @@ More in [Exams](/exams/exams).
 3. Save, then select the schedule. In **Candidates**, press **+ Add** and pick
    users, paste emails or choose a batch.
 
-The exam now shows on each candidate's dashboard. More in
+The exam now shows in each candidate's **My exams**. More in
 [Schedules & Candidates](/exams/schedules).
 
 ## 4. Take it
 
-Log in as a candidate. The exam is on the **Dashboard** under *Your exams*;
-it opens when the schedule starts. Answer the questions and press **Submit**.
+Log in as a candidate. The exam is in **My exams** (`/my-exams`), under
+*Upcoming* until the schedule starts and *Live now* once it does. Answer the questions and press **Submit**.
 
 ## 5. See the result
 
@@ -56,7 +56,9 @@ it opens when the schedule starts. Answer the questions and press **Submit**.
 
 | Area | For | What is there |
 |---|---|---|
-| `/dashboard` | Everyone | Your exams, results and certificates; what is running, for staff. |
+| `/my-exams` | Anyone signed in | Your live, upcoming and finished exams, results and certificates. A candidate's home page: candidates have no dashboard, studio, calendar or admin. |
+| `/dashboard` | Staff, partners, proctors, evaluators | What is running, for staff and partners; proctoring and evaluation work. |
+| `/profile` | Anyone signed in | Your name and password. |
 | `/studio` | Managers, partners, admins | Exams, questions, quick quizzes, batches. |
 | `/calendar` | Managers, partners, admins | Every schedule by date. |
 | `/admin` | Admins | Exams, schedules, submissions, certificates, payments, partners, teams, users, settings, email templates. |

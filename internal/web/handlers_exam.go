@@ -42,8 +42,8 @@ type resultPage struct {
 }
 
 var dashboardActions = []alertAction{
-	{Label: "Go to Dashboard", Icon: "home", Href: "/dashboard", Primary: true},
-	{Label: "My Exams", Icon: "list", Href: "/dashboard?tab=completed"},
+	{Label: "My exams", Icon: "list", Href: "/my-exams", Primary: true},
+	{Label: "Open exams", Icon: "globe", Href: "/open-exams"},
 }
 
 func (a *App) examRoutes(g *echo.Group) {
@@ -57,9 +57,7 @@ func (a *App) examRoutes(g *echo.Group) {
 	g.GET("/exams/register/:code", a.pageRegister, login)
 	g.GET("/open-exams", a.pageOpenExams)
 	g.GET("/exams", func(c echo.Context) error { return c.Redirect(http.StatusFound, "/open-exams") })
-	g.GET("/my-exams", func(c echo.Context) error {
-		return c.Redirect(http.StatusFound, "/dashboard?tab=completed")
-	})
+	g.GET("/my-exams", a.pageMyExams, login)
 
 	g.POST("/api/schedule/accept_invitation", a.apiAcceptInvitation, login)
 	g.POST("/api/payment/register_for_free", a.apiRegisterFree, login)
@@ -147,6 +145,14 @@ type dayBar struct {
 func (a *App) pageDashboard(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	u := auth.User(c)
+	// Someone who only sits exams has My exams for a dashboard.
+	if u.OnlyCandidate() {
+		to := "/my-exams"
+		if tab := c.QueryParam("tab"); tab == "live" || tab == "upcoming" || tab == "completed" {
+			to += "#" + tab
+		}
+		return c.Redirect(http.StatusFound, to)
+	}
 	admin := u.HasRole(models.RoleAdmin)
 	p := dashboardPage{Subheading: "Your live and upcoming exams."}
 
@@ -324,6 +330,41 @@ func (a *App) pageOpenExams(c echo.Context) error {
 	})
 }
 
+// myExamsPage is a user's own exams, drawn like the open exams page.
+type myExamsPage struct {
+	Dash *core.Dashboard
+	// Open is how many public exams can be registered for now.
+	Open int
+	// Practice and LoggedIn are for the practice card, shown when the user
+	// has no exams yet.
+	Practice *core.PracticePaper
+	LoggedIn bool
+}
+
+// pageMyExams is the candidate's dashboard: live, upcoming and finished
+// exams, on the public layout beside Open exams.
+func (a *App) pageMyExams(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	page, _ := strconv.Atoi(c.QueryParam("page"))
+	d, err := a.core.CandidateDashboard(auth.User(c), page)
+	if err != nil {
+		return err
+	}
+	p := myExamsPage{Dash: d, LoggedIn: true}
+	open, err := a.core.OpenExams()
+	if err != nil {
+		return err
+	}
+	p.Open = len(open)
+	if len(d.Live)+len(d.Upcoming)+d.PastPage.Total == 0 {
+		// The practice exam is offered when its paper can be drawn.
+		if p.Practice, err = a.core.PracticePaper(); err != nil {
+			p.Practice = nil
+		}
+	}
+	return a.render(c, http.StatusOK, "my_exams", p)
+}
+
 func (a *App) apiAcceptInvitation(c echo.Context) error {
 	in, err := readArgs(c)
 	if err != nil {
@@ -374,7 +415,7 @@ func (a *App) pageExam(c echo.Context) error {
 			Text:  "Your exam time has expired and your exam has been automatically submitted.",
 			Actions: []alertAction{
 				{Label: "View Result", Icon: "file-text", Href: "/exam/" + url.PathEscape(sub.ID), Primary: true},
-				{Label: "My Exams", Icon: "list", Href: "/dashboard?tab=completed"},
+				{Label: "My exams", Icon: "list", Href: "/my-exams#completed"},
 			},
 		}})
 	}
@@ -422,7 +463,7 @@ func (a *App) pagePractice(c echo.Context) error {
 			Title: "Practice complete",
 			Text:  "That was a practice run: nothing was recorded and there is no score. A real exam works the same way.",
 			Actions: []alertAction{
-				{Label: "Go to Dashboard", Icon: "home", Href: "/dashboard", Primary: true},
+				{Label: "My exams", Icon: "list", Href: "/my-exams", Primary: true},
 				{Label: "Practise again", Icon: "refresh-cw", Href: "/practice"},
 			},
 		}})

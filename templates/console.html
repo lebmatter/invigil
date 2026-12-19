@@ -36,7 +36,7 @@
 {{- /* The header is the same on every layout: the logo at the left end, the
        account menu (or the way in) at the right end. */ -}}
 {{ define "header-brand" }}
-  <a class="site-logo" href="{{ if .User }}/dashboard{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
+  <a class="site-logo" href="{{ if .IsCandidate }}/my-exams{{ else if .User }}/dashboard{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
     {{ template "logo" . }}
   </a>
 {{ end }}

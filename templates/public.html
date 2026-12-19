@@ -10,9 +10,16 @@
 <header data-topnav>
   <div class="site-header-in">
   {{ template "header-brand" . }}
+  {{/* A candidate's whole app is these pages: their links sit in the header. */}}
+  {{ if .IsCandidate }}
+  <nav class="site-nav" aria-label="Main">
+    <a href="/open-exams"{{ if eq .Path "/open-exams" }} aria-current="page"{{ end }}>Open exams</a>
+    <a href="/my-exams"{{ if eq .Path "/my-exams" }} aria-current="page"{{ end }}>My exams</a>
+  </nav>
+  {{ end }}
   <span class="grow"></span>
-  {{/* No sidebar here: one link back into the app for someone signed in. */}}
-  {{ if .User }}
+  {{/* No sidebar here: one link back into the app for anyone else signed in. */}}
+  {{ if and .User (not .IsCandidate) }}
   {{ if or .IsManager .IsPartner }}<a class="button ghost small" href="/studio">Studio</a>
   {{ else }}<a class="button ghost small" href="/dashboard">Dashboard</a>{{ end }}
   {{ end }}

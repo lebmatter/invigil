@@ -12,18 +12,20 @@ const users = {
 };
 const partnerName = `${tag} Partner`;
 
-// What each page answers: 200, a redirect to the dashboard for a page the
-// role has no part in, or 403 for the studio.
+// What each page answers: 200, or a redirect to the dashboard for a page
+// the role has no part in. A candidate's dashboard is My exams.
 const OK = 200;
 const HOME = "/dashboard";
 const pages = {
-  //                      candidate proctor evaluator partner manager admin
-  "/dashboard":           [OK,      OK,     OK,       OK,     OK,     OK],
-  "/profile":             [OK,      OK,     OK,       OK,     OK,     OK],
-  "/open-exams":          [OK,      OK,     OK,       OK,     OK,     OK],
-  "/exam":                [OK,      OK,     OK,       OK,     OK,     OK],
-  "/studio":              [403,     403,    403,      OK,     OK,     OK],
-  "/studio/questions":    [403,     403,    403,      OK,     OK,     OK],
+  //                      candidate     proctor evaluator partner manager admin
+  "/dashboard":           ["/my-exams", OK,     OK,       OK,     OK,     OK],
+  "/my-exams":            [OK,          OK,     OK,       OK,     OK,     OK],
+  "/profile":             [OK,          OK,     OK,       OK,     OK,     OK],
+  "/open-exams":          [OK,          OK,     OK,       OK,     OK,     OK],
+  "/exam":                [OK,          OK,     OK,       OK,     OK,     OK],
+  "/studio":              [HOME,        HOME,   HOME,     OK,     OK,     OK],
+  "/studio/questions":    [HOME,        HOME,   HOME,     OK,     OK,     OK],
+  "/calendar":            [HOME,        HOME,   HOME,     OK,     OK,     OK],
   "/proctor":             [HOME,    OK,     HOME,     HOME,   OK,     OK],
   "/evaluate":            [HOME,    HOME,   OK,       HOME,   OK,     OK],
   "/exam-analytics":      [HOME,    HOME,   HOME,     OK,     OK,     OK],
@@ -90,6 +92,18 @@ describe("roles", () => {
       });
 
       it("sees its own sidebar and dashboard", () => {
+        if (role === "candidate") {
+          // A candidate has no sidebar: Open exams and My exams are in the header.
+          cy.visit("/dashboard");
+          cy.location("pathname").should("eq", "/my-exams");
+          cy.get(".user-email").should("have.text", users[role]);
+          cy.get("aside").should("not.exist");
+          cy.get(".site-nav a").should("have.length", 2);
+          cy.contains(".site-nav a", "My exams").should("have.attr", "aria-current", "page");
+          cy.contains(".site-nav a", "Open exams").should("have.attr", "href", "/open-exams");
+          cy.contains("h1", "My exams");
+          return;
+        }
         cy.visit("/dashboard");
         cy.get(".user-email").should("have.text", users[role]);
         const studio = ["partner", "manager", "admin"].includes(role);
@@ -100,7 +114,6 @@ describe("roles", () => {
         cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 10 : 0);
 
         const subheading = {
-          candidate: "Your live and upcoming exams.",
           proctor: "Your proctoring and evaluation work.",
           evaluator: "Your proctoring and evaluation work.",
           partner: "What is running for your partner.",
@@ -117,10 +130,12 @@ describe("roles", () => {
     });
   });
 
-  it("shows a candidate who opens the studio a refusal, not the studio", () => {
+  it("sends a candidate who opens the studio or admin to My exams", () => {
     cy.login(users.candidate);
-    cy.visit("/studio", { failOnStatusCode: false });
-    cy.contains(".result-card-title", "Forbidden");
+    ["/studio", "/calendar", "/admin"].forEach((path) => {
+      cy.visit(path);
+      cy.location("pathname").should("eq", "/my-exams");
+    });
     cy.contains("h2", "Exams").should("not.exist");
   });
 

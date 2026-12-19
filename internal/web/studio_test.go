@@ -148,8 +148,11 @@ func TestStudioPage(t *testing.T) {
 	if r := s.guest.get("/studio"); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
 		t.Fatalf("guest: %d %s", r.code, r.hdr.Get("Location"))
 	}
-	if r := s.cand.get("/studio"); r.code != 403 {
-		t.Fatalf("candidate: %d", r.code)
+	// A candidate is sent to their dashboard, which is My exams.
+	for _, p := range []string{"/studio", "/studio/questions", "/calendar"} {
+		if r := s.cand.get(p); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+			t.Fatalf("candidate %s: %d %s", p, r.code, r.hdr.Get("Location"))
+		}
 	}
 
 	r := s.mgr.get("/studio")
@@ -193,15 +196,9 @@ func TestStudioPage(t *testing.T) {
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("calendar page is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}
-	if r := s.cand.get("/calendar"); r.code != 403 {
-		t.Errorf("candidate opens the calendar: %d", r.code)
-	}
-	wantNot(t, "candidate sidebar", s.cand.get("/dashboard"), `href="/calendar"`)
+	wantNot(t, "candidate header", s.cand.get("/my-exams"), `href="/calendar"`, `href="/studio`, `href="/dashboard"`)
 	if r := s.mgr.get("/studio/nope"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
 		t.Errorf("unknown section: %d %s", r.code, r.hdr.Get("Location"))
-	}
-	if r := s.cand.get("/studio/exams"); r.code != 403 {
-		t.Errorf("candidate opens a section: %d", r.code)
 	}
 	wantPage(t, "admin in the studio", s.adm().get("/studio"), `href="/admin/users"`, `href="/admin/partners"`, "See live dashboard")
 

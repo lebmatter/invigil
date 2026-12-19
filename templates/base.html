@@ -104,7 +104,7 @@
     <div class="d-flex w-100 justify-content-between align-items-center">
       <div class="d-flex align-items-center">
         {{/* The logo at the left end, as in the console's header. */}}
-        <a class="navbar-brand me-3 py-0" href="{{ if .User }}/dashboard{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
+        <a class="navbar-brand me-3 py-0" href="{{ if .IsCandidate }}/my-exams{{ else if .User }}/dashboard{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
           <img src="/static/img/invigil-logo.svg" alt="{{ .SiteName }}">
         </a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
@@ -112,7 +112,14 @@
         </button>
         <div class="collapse navbar-collapse" id="navbarNav">
           <ul class="navbar-nav">
-            {{ if .User }}
+            {{ if .IsCandidate }}
+            <li class="nav-item" :class="{ active: current('/open-exams') }">
+              <a class="nav-link" href="/open-exams">Open exams</a>
+            </li>
+            <li class="nav-item" :class="{ active: current('/my-exams') }">
+              <a class="nav-link" href="/my-exams">My exams</a>
+            </li>
+            {{ else if .User }}
             {{ if and .IsPartner (not .IsManager) }}
             <li class="nav-item" :class="{ active: current('/studio') }">
               <a class="nav-link" href="/studio">Studio</a>

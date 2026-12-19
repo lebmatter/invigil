@@ -224,8 +224,10 @@ type pageData struct {
 	IsManager bool
 	IsAdmin   bool
 	IsPartner bool
-	Boot      map[string]any
-	Data      any
+	// IsCandidate is true for a user who only sits exams (OnlyCandidate).
+	IsCandidate bool
+	Boot        map[string]any
+	Data        any
 }
 
 // render executes a page template inside the base layout.
@@ -233,15 +235,16 @@ func (a *App) render(c echo.Context, code int, page string, data any) error {
 	u := auth.User(c)
 	csrf, _ := c.Get(csrfKey).(string)
 	pd := pageData{
-		SiteName:  a.cfg.SiteName,
-		Path:      c.Request().URL.Path,
-		CSRF:      csrf,
-		User:      u,
-		IsManager: u.IsStaff(),
-		IsAdmin:   u.HasRole(models.RoleAdmin),
-		IsPartner: u.HasRole(models.RolePartner),
-		Boot:      map[string]any{"csrf": csrf, "user": "Guest", "fullName": ""},
-		Data:      data,
+		SiteName:    a.cfg.SiteName,
+		Path:        c.Request().URL.Path,
+		CSRF:        csrf,
+		User:        u,
+		IsManager:   u.IsStaff(),
+		IsAdmin:     u.HasRole(models.RoleAdmin),
+		IsPartner:   u.HasRole(models.RolePartner),
+		IsCandidate: u.OnlyCandidate(),
+		Boot:        map[string]any{"csrf": csrf, "user": "Guest", "fullName": ""},
+		Data:        data,
 	}
 	if u != nil {
 		pd.Boot["user"] = u.Email

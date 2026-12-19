@@ -13,7 +13,7 @@
       <p class="mb-0">{{ .Data.Message }}</p>
     </div>
     <div class="result-actions">
-      <a href="{{ if .User }}/dashboard{{ else }}/login{{ end }}" class="btn btn-primary">{{ if .User }}Go to dashboard{{ else }}Login{{ end }}</a>
+      <a href="{{ if .IsCandidate }}/my-exams{{ else if .User }}/dashboard{{ else }}/login{{ end }}" class="btn btn-primary">{{ if .IsCandidate }}Go to My exams{{ else if .User }}Go to dashboard{{ else }}Login{{ end }}</a>
     </div>
   </div>
 </div>

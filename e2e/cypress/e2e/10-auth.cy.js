@@ -23,19 +23,19 @@ describe("login", () => {
     cy.get("#loginForm").contains("button", "Login").click();
 
     cy.location("pathname").should("eq", "/profile");
-    cy.contains(".result-card-subtitle", user);
+    cy.contains(".profile-head p", user);
   });
 
-  it("lands on the dashboard after a plain login", () => {
+  it("lands on My exams after a plain login", () => {
     cy.visit("/login");
     cy.get("#email").type(user);
     cy.get("#password").type(PASSWORD + "{enter}");
-    cy.location("pathname").should("eq", "/dashboard");
+    cy.location("pathname").should("eq", "/my-exams");
     cy.get(".user-email").should("have.text", user);
 
     // Someone signed in has no use for the login page.
     cy.visit("/login");
-    cy.location("pathname").should("eq", "/dashboard");
+    cy.location("pathname").should("eq", "/my-exams");
   });
 
   it("refuses a wrong password without saying which part was wrong", () => {
@@ -58,14 +58,14 @@ describe("login", () => {
     cy.visit("/login?redirect-to=//evil.example/x");
     cy.get("#email").type(user);
     cy.get("#password").type(PASSWORD + "{enter}");
-    cy.location("pathname").should("eq", "/dashboard");
+    cy.location("pathname").should("eq", "/my-exams");
   });
 
   it("logs out from the account menu", () => {
     cy.visit("/login");
     cy.get("#email").type(user);
     cy.get("#password").type(PASSWORD + "{enter}");
-    cy.location("pathname").should("eq", "/dashboard");
+    cy.location("pathname").should("eq", "/my-exams");
 
     cy.get(".user-button").click();
     cy.get("#user-menu").contains("Log out").click();
@@ -157,7 +157,7 @@ describe("password links", () => {
       cy.get("#password").clear().type(newPassword);
       cy.get("#confirm").clear().type(newPassword);
       cy.contains("button", "Save password").click();
-      cy.location("pathname").should("eq", "/dashboard");
+      cy.location("pathname").should("eq", "/my-exams");
       cy.get(".user-email").should("have.text", user);
 
       // The link works once.
@@ -203,7 +203,7 @@ describe("password links", () => {
       // Those cookies are a working session until the password changes.
       cy.logout();
       restore();
-      cy.request({ url: "/dashboard", followRedirect: false }).its("status").should("eq", 200);
+      cy.request({ url: "/profile", followRedirect: false }).its("status").should("eq", 200);
 
       cy.logout();
       cy.api("auth.forgot_password", { email: user });
@@ -214,7 +214,7 @@ describe("password links", () => {
       // Back on the first device: its session no longer signs in.
       cy.logout();
       restore();
-      cy.request({ url: "/dashboard", followRedirect: false }).its("status").should("eq", 302);
+      cy.request({ url: "/profile", followRedirect: false }).its("status").should("eq", 302);
     });
   });
 });

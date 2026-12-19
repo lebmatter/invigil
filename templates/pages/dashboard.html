@@ -113,7 +113,7 @@
     </div>
     {{ if .Data.Work }}
     <div class="tiles">
-      {{ range .Data.Work }}{{ template "/templates/partials/dashboard/card.html" . }}{{ end }}
+      {{ range .Data.Work }}{{ template "/templates/partials/exam_card.html" . }}{{ end }}
     </div>
     {{ else }}
     <div class="panel empty"><strong>Nothing assigned right now</strong>No proctoring sessions in the next seven days and no papers to evaluate.</div>
@@ -135,7 +135,7 @@
     <div id="live" role="tabpanel" aria-labelledby="live-tab" x-show="tab === 'live'" x-cloak>
       {{ if $d.Live }}
       <div class="tiles">
-        {{ range $d.Live }}{{ template "/templates/partials/dashboard/card.html" . }}{{ end }}
+        {{ range $d.Live }}{{ template "/templates/partials/exam_card.html" . }}{{ end }}
       </div>
       {{ else }}
       <div class="panel empty"><strong>Nothing live right now</strong>No exam is open for you at the moment.</div>
@@ -145,7 +145,7 @@
     <div id="upcoming" role="tabpanel" aria-labelledby="upcoming-tab" x-show="tab === 'upcoming'" x-cloak>
       {{ if $d.Upcoming }}
       <div class="tiles">
-        {{ range $d.Upcoming }}{{ template "/templates/partials/dashboard/card.html" . }}{{ end }}
+        {{ range $d.Upcoming }}{{ template "/templates/partials/exam_card.html" . }}{{ end }}
       </div>
       {{ else }}
       <div class="panel empty"><strong>No upcoming sessions</strong>You're all clear for the days ahead.</div>

@@ -23,8 +23,8 @@ describe("exam page: nothing to take", () => {
     cy.visit("/exam");
     cy.contains(".alert-status", "No exams scheduled.");
     cy.contains(".alert-message-box", "You do not have any live or upcoming exams.");
-    cy.contains(".alert-actions a", "Go to Dashboard").should("have.attr", "href", "/dashboard");
-    cy.contains(".alert-actions a", "My Exams").should("have.attr", "href", "/dashboard?tab=completed");
+    cy.contains(".alert-actions a", "My exams").should("have.attr", "href", "/my-exams");
+    cy.contains(".alert-actions a", "Open exams").should("have.attr", "href", "/open-exams");
     // No exam, so no exam form either.
     cy.get("#quiz-form").should("not.exist");
   });
@@ -452,7 +452,7 @@ describe("exam page: resuming", () => {
       cy.get("#nextQs").click();
       onQuestion(2);
 
-      cy.visit("/dashboard");
+      cy.visit("/my-exams");
       cy.contains("article.tile", exam.title).contains("a", "Continue Exam").click();
       cy.location("pathname").should("eq", "/exam");
       // No start screen the second time.

@@ -1,60 +1,48 @@
-// The candidate's dashboard: the live, upcoming and completed tabs with
-// their cards and empty states, the live-exam banner, flexible schedules,
-// the completed list's pages and the /my-exams shortcut.
+// My exams, the candidate's dashboard: the live, upcoming and completed
+// sections with their cards and empty states, the live-exam banner,
+// flexible schedules, the completed list's pages and the old dashboard links.
 import { iso, uid } from "../support/commands";
 import { newCandidate, seedChoiceExam, sit, submissionId } from "../support/exam";
 
 // A flexible schedule is open for days and does not pull the candidate
-// into the exam, which keeps a test on the dashboard.
+// into the exam, which keeps a test on the page.
 const flexible = { schedule_type: "Flexible", schedule_expire_in_days: 2 };
 
-const tabCount = (tab) => cy.get(`#${tab}-tab .count`);
+const tabCount = (section) => cy.get(`#${section} h2 .count`);
 const card = (panel, title) => cy.contains(`#${panel} article.tile`, title);
 
-describe("dashboard: a new candidate", () => {
-  it("shows three empty tabs", () => {
+describe("my exams: a new candidate", () => {
+  it("says there are no exams yet and points to the open ones", () => {
     cy.loginAdmin();
     const who = newCandidate();
     cy.login(who);
-    cy.visit("/dashboard");
-    cy.contains("h1", "Dashboard");
-    cy.contains(".page-head p", "Your live and upcoming exams.");
-    cy.contains("h2", "Your exams");
-    tabCount("live").should("have.text", "0");
-    tabCount("upcoming").should("have.text", "0");
-    tabCount("completed").should("have.text", "0");
-
-    // Live is the tab shown first.
-    cy.get("#live-tab").should("have.attr", "aria-selected", "true");
-    cy.get("#live").should("be.visible").and("contain", "Nothing live right now").and("contain", "No exam is open for you at the moment.");
-    cy.get("#upcoming").should("not.be.visible");
+    // The dashboard is My exams for a candidate.
+    cy.visit("/my-exams");
+    cy.location("pathname").should("eq", "/my-exams");
+    cy.contains("h1", "My exams");
+    cy.contains(".open-head p", "Your live, upcoming and finished exams.");
+    cy.contains(".open-none h2", "No exams yet");
+    cy.contains(".open-none a", "Browse open exams").should("have.attr", "href", "/open-exams");
+    cy.get("#live, #upcoming, #completed").should("not.exist");
     cy.get("#liveExamBanner").should("not.exist");
 
-    cy.get("#upcoming-tab").click();
-    cy.get("#upcoming-tab").should("have.attr", "aria-selected", "true");
-    cy.get("#live").should("not.be.visible");
-    cy.get("#upcoming").should("be.visible").and("contain", "No upcoming sessions");
-
-    cy.get("#completed-tab").click();
-    cy.get("#upcoming").should("not.be.visible");
-    cy.get("#completed").should("be.visible").and("contain", "No completed exams yet").and("contain", "Finished exams will appear here.");
-
-    // Candidates are offered the open exams; the operations blocks are not theirs.
-    cy.contains("h2", "Open exams");
+    // The public layout: links in the header, no sidebar, no operations blocks.
+    cy.get("aside").should("not.exist");
+    cy.contains(".site-nav a", "My exams").should("have.attr", "aria-current", "page");
     cy.contains("h2", "Running now").should("not.exist");
     cy.contains("h2", "Your work").should("not.exist");
   });
 
   it("sends a guest to the login page", () => {
     cy.logout();
-    cy.request({ url: "/dashboard", followRedirect: false }).then((res) => {
+    cy.request({ url: "/my-exams", followRedirect: false }).then((res) => {
       expect(res.status).to.eq(302);
-      expect(res.headers.location).to.eq("/login?redirect-to=%2Fdashboard");
+      expect(res.headers.location).to.eq("/login?redirect-to=%2Fmy-exams");
     });
   });
 });
 
-describe("dashboard: a live exam", () => {
+describe("my exams: a live exam", () => {
   it("shows the card and a banner the candidate can dismiss", () => {
     cy.loginAdmin();
     const who = newCandidate();
@@ -62,9 +50,11 @@ describe("dashboard: a live exam", () => {
       cy.seedSchedule(exam.name, { badge: "Finals" }).then((schedule) => {
         cy.addCandidates(schedule.name, [who]);
         cy.login(who);
-        cy.visit("/dashboard");
+        cy.visit("/my-exams");
         tabCount("live").should("have.text", "1");
         tabCount("upcoming").should("have.text", "0");
+        cy.get("#upcoming").should("contain", "No upcoming sessions");
+        cy.get("#completed").should("contain", "No completed exams yet");
         card("live", exam.title).within(() => {
           cy.contains(".tile-tags .badge", "Finals");
           // The description is shown as plain text.
@@ -82,7 +72,7 @@ describe("dashboard: a live exam", () => {
         cy.get("#liveExamBanner").should("be.visible").and("contain", "A live exam is in progress.");
         cy.contains("#liveExamBanner button", "Stay here").click();
         cy.get("#liveExamBanner").should("not.be.visible");
-        cy.location("pathname").should("eq", "/dashboard");
+        cy.location("pathname").should("eq", "/my-exams");
 
         card("live", exam.title).contains("a", "Start Exam").click();
         cy.location("pathname").should("eq", "/exam");
@@ -99,11 +89,11 @@ describe("dashboard: a live exam", () => {
         cy.addCandidates(schedule.name, [who]);
         cy.login(who);
         cy.clock();
-        cy.visit("/dashboard");
+        cy.visit("/my-exams");
         cy.contains("#liveExamBanner strong", "10");
         cy.tick(4000);
         cy.contains("#liveExamBanner strong", "6");
-        cy.location("pathname").should("eq", "/dashboard");
+        cy.location("pathname").should("eq", "/my-exams");
         cy.tick(6000);
         cy.location("pathname").should("eq", "/exam");
       });
@@ -117,7 +107,7 @@ describe("dashboard: a live exam", () => {
       cy.seedSchedule(exam.name).then((schedule) => {
         cy.addCandidates(schedule.name, [who]);
         sit(who, schedule.name, 1, { end: false });
-        cy.visit("/dashboard");
+        cy.visit("/my-exams");
         tabCount("live").should("have.text", "1");
         card("live", exam.title).contains(".tile-foot a", "Continue Exam").should("have.attr", "href", "/exam");
         card("live", exam.title).contains("a", "Start Exam").should("not.exist");
@@ -132,7 +122,7 @@ describe("dashboard: a live exam", () => {
       cy.seedSchedule(exam.name, flexible).then((schedule) => {
         cy.addCandidates(schedule.name, [who]);
         cy.login(who);
-        cy.visit("/dashboard");
+        cy.visit("/my-exams");
         card("live", exam.title).within(() => {
           cy.contains(".tile-tags .badge", "Flexible");
           // No badge was given to the schedule: the default label.
@@ -153,7 +143,7 @@ describe("dashboard: a live exam", () => {
         cy.seedSchedule(fixedExam.name).then((s) => cy.addCandidates(s.name, [who]));
         cy.seedSchedule(flexExam.name, flexible).then((s) => cy.addCandidates(s.name, [who]));
         cy.login(who);
-        cy.visit("/dashboard");
+        cy.visit("/my-exams");
         cy.contains("#liveExamBanner button", "Stay here").click();
         tabCount("live").should("have.text", "2");
         // The fixed sitting comes first and is the one that can be started.
@@ -171,8 +161,8 @@ describe("dashboard: a live exam", () => {
   });
 });
 
-describe("dashboard: upcoming exams", () => {
-  it("lists them in the upcoming tab, earliest first, with nothing to start", () => {
+describe("my exams: upcoming exams", () => {
+  it("lists them under Upcoming, earliest first, with nothing to start", () => {
     cy.loginAdmin();
     const who = newCandidate();
     seedChoiceExam(1).then((later) => {
@@ -180,13 +170,12 @@ describe("dashboard: upcoming exams", () => {
         cy.seedSchedule(later.name, { start_date_time: iso(3 * 24 * 60) }).then((s) => cy.addCandidates(s.name, [who]));
         cy.seedSchedule(sooner.name, { start_date_time: iso(90) }).then((s) => cy.addCandidates(s.name, [who]));
         cy.login(who);
-        cy.visit("/dashboard");
-        tabCount("live").should("have.text", "0");
+        cy.visit("/my-exams");
+        // Nothing live: no live section at all.
+        cy.get("#live").should("not.exist");
         tabCount("upcoming").should("have.text", "2");
-        cy.get("#live").should("contain", "Nothing live right now");
         cy.get("#liveExamBanner").should("not.exist");
 
-        cy.get("#upcoming-tab").click();
         cy.get("#upcoming article.tile h3").then(($h) => {
           expect([...$h].map((h) => h.textContent)).to.deep.eq([sooner.title, later.title]);
         });
@@ -199,26 +188,26 @@ describe("dashboard: upcoming exams", () => {
     });
   });
 
-  it("opens on the tab named in the address", () => {
+  it("takes the old dashboard tabs to their section", () => {
     cy.loginAdmin();
     const who = newCandidate();
     seedChoiceExam(1).then((exam) => {
       cy.seedSchedule(exam.name, { start_date_time: iso(120) }).then((s) => cy.addCandidates(s.name, [who]));
       cy.login(who);
+      cy.request({ url: "/dashboard?tab=upcoming", followRedirect: false }).then((res) => {
+        expect(res.status).to.eq(302);
+        expect(res.headers.location).to.eq("/my-exams#upcoming");
+      });
       cy.visit("/dashboard?tab=upcoming");
-      cy.get("#upcoming-tab").should("have.attr", "aria-selected", "true");
-      cy.get("#upcoming").should("be.visible");
+      cy.location().should((loc) => expect(loc.pathname + loc.hash).to.eq("/my-exams#upcoming"));
       card("upcoming", exam.title).should("be.visible");
-      cy.get("#live").should("not.be.visible");
-      // An unknown tab falls back to live.
-      cy.visit("/dashboard?tab=nonsense");
-      cy.get("#live-tab").should("have.attr", "aria-selected", "true");
-      cy.get("#live").should("be.visible");
+      // An unknown tab is dropped.
+      cy.request({ url: "/dashboard?tab=nonsense", followRedirect: false }).its("headers.location").should("eq", "/my-exams");
     });
   });
 });
 
-describe("dashboard: completed exams", () => {
+describe("my exams: completed exams", () => {
   it("lists each finished exam with its outcome and a link to the result", () => {
     cy.loginAdmin();
     const who = newCandidate();
@@ -260,14 +249,11 @@ describe("dashboard: completed exams", () => {
     });
 
     cy.login(who).then(() => {
-      cy.visit("/dashboard?tab=completed");
+      cy.visit("/my-exams");
       tabCount("completed").should("have.text", "4");
-      tabCount("live").should("have.text", "0");
+      cy.get("#live").should("not.exist");
       cy.get("#completed").should("be.visible");
-      cy.get("#completed thead th").then(($th) => {
-        expect([...$th].map((th) => th.textContent)).to.deep.eq(["Exam", "Date", "Result", ""]);
-      });
-      const row = (title) => cy.contains("#completed tbody tr", title);
+      const row = (title) => card("completed", title);
 
       row(titles.passed).within(() => {
         cy.contains(".badge", "Flexible");
@@ -284,7 +270,7 @@ describe("dashboard: completed exams", () => {
       row(titles.missed).within(() => {
         cy.get(".badge[data-variant='secondary']").should("have.text", "Not Attempted");
         cy.contains("a", "Result").should("not.exist");
-        cy.get("td.nowrap")
+        cy.get(".tile-when")
           .invoke("text")
           .should("match", /^\d\d [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/);
       });
@@ -297,25 +283,6 @@ describe("dashboard: completed exams", () => {
       cy.location("pathname").should("match", /^\/exam\/[^/]+$/);
       cy.contains(".result-card-subtitle", titles.failed);
       cy.contains(".result-hero .status-pill", "Failed");
-    });
-  });
-
-  it("redirects /my-exams to the completed tab", () => {
-    cy.loginAdmin();
-    const who = newCandidate();
-    seedChoiceExam(1).then((exam) => {
-      cy.seedSchedule(exam.name, flexible).then((s) => {
-        cy.addCandidates(s.name, [who]);
-        sit(who, s.name, 1);
-        cy.request({ url: "/my-exams", followRedirect: false }).then((res) => {
-          expect(res.status).to.eq(302);
-          expect(res.headers.location).to.eq("/dashboard?tab=completed");
-        });
-        cy.visit("/my-exams");
-        cy.location().should((loc) => expect(loc.pathname + loc.search).to.eq("/dashboard?tab=completed"));
-        cy.get("#completed-tab").should("have.attr", "aria-selected", "true");
-        cy.contains("#completed tbody tr", exam.title).should("be.visible");
-      });
     });
   });
 
@@ -334,32 +301,32 @@ describe("dashboard: completed exams", () => {
       cy.shiftSchedule(names[0], -24 * 60);
 
       cy.login(who);
-      cy.visit("/dashboard?tab=completed");
+      cy.visit("/my-exams");
       tabCount("completed").should("have.text", "21");
-      cy.get("#completed tbody tr").should("have.length", 20);
-      cy.get("#completed nav.panel-foot").within(() => {
+      cy.get("#completed article.tile").should("have.length", 20);
+      cy.get("#completed nav.open-pages").within(() => {
         cy.contains("1–20 of 21");
         cy.contains("Page 1 of 2");
         cy.contains("a", "Previous").should("not.exist");
         cy.contains("a", "Next").click();
       });
 
-      cy.location("search").should("eq", "?tab=completed&completed_page=2");
+      cy.location().should((loc) => expect(loc.search + loc.hash).to.eq("?page=2#completed"));
       cy.get("#completed").should("be.visible");
-      cy.get("#completed tbody tr").should("have.length", 1);
-      cy.get("#completed nav.panel-foot").within(() => {
+      cy.get("#completed article.tile").should("have.length", 1);
+      cy.get("#completed nav.open-pages").within(() => {
         cy.contains("21–21 of 21");
         cy.contains("Page 2 of 2");
         cy.contains("a", "Next").should("not.exist");
         cy.contains("a", "Previous").click();
       });
-      cy.location("search").should("eq", "?tab=completed&completed_page=1");
-      cy.get("#completed tbody tr").should("have.length", 20);
+      cy.location("search").should("eq", "?page=1");
+      cy.get("#completed article.tile").should("have.length", 20);
 
       // A page past the end shows the last one.
-      cy.visit("/dashboard?tab=completed&completed_page=99");
-      cy.get("#completed tbody tr").should("have.length", 1);
-      cy.contains("#completed nav.panel-foot", "Page 2 of 2");
+      cy.visit("/my-exams?page=99");
+      cy.get("#completed article.tile").should("have.length", 1);
+      cy.contains("#completed nav.open-pages", "Page 2 of 2");
     });
   });
 });

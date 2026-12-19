@@ -269,14 +269,15 @@ func TestPagesRender(t *testing.T) {
 	cases := []struct {
 		email            string
 		wantNav, missing string
+		home             string
 	}{
-		{"u@example.com", `href="/dashboard"`, `href="/admin"`},
-		{"m@example.com", `href="/studio`, `href="/admin`},
-		{"p@example.com", `href="/studio`, `href="/admin"`},
+		{"u@example.com", `href="/my-exams"`, `href="/admin"`, "/my-exams"},
+		{"m@example.com", `href="/studio`, `href="/admin`, "/dashboard"},
+		{"p@example.com", `href="/studio`, `href="/admin"`, "/dashboard"},
 	}
 	for _, tc := range cases {
 		b := e.login(tc.email, pw)
-		for _, p := range []string{"/dashboard", "/profile"} {
+		for _, p := range []string{tc.home, "/profile"} {
 			r := b.get(p)
 			if r.code != 200 {
 				t.Fatalf("%s %s: %d", tc.email, p, r.code)
@@ -342,7 +343,7 @@ func TestLoginFlow(t *testing.T) {
 	if got := r.msg.(map[string]any)["redirect"]; got != "/profile" {
 		t.Fatalf("redirect = %v", got)
 	}
-	if r := b.get("/dashboard"); r.code != 200 {
+	if r := b.get("/profile"); r.code != 200 {
 		t.Fatalf("dashboard after login: %d", r.code)
 	}
 
@@ -357,7 +358,7 @@ func TestLoginFlow(t *testing.T) {
 	if r.code != 200 {
 		t.Fatalf("logout: %d", r.code)
 	}
-	if r := b.get("/dashboard"); r.code != 302 {
+	if r := b.get("/profile"); r.code != 302 {
 		t.Fatalf("still logged in after logout: %d", r.code)
 	}
 	// Protected API calls answer 401 JSON, not a redirect.
@@ -473,11 +474,11 @@ func TestForgotAndSetPassword(t *testing.T) {
 	if r.code != 200 || r.msg.(map[string]any)["redirect"] != "/dashboard" {
 		t.Fatalf("set password: %d %s", r.code, r.body)
 	}
-	if r := stale.get("/dashboard"); r.code == 200 {
+	if r := stale.get("/profile"); r.code == 200 {
 		t.Fatal("a session from before the reset is still signed in")
 	}
 	// Signed in afterwards, the old password is dead, the token is spent.
-	if r := b.get("/dashboard"); r.code != 200 {
+	if r := b.get("/profile"); r.code != 200 {
 		t.Fatalf("not signed in after setting the password: %d", r.code)
 	}
 	if _, err := e.core.Authenticate("u@example.com", pw); err == nil {
@@ -577,7 +578,7 @@ func TestSignup(t *testing.T) {
 	if r := b.post("/api/auth/set_password", map[string]string{"token": tok, "password": "a new password 1"}); r.code != 200 {
 		t.Fatalf("set password: %d %s", r.code, r.body)
 	}
-	if r := b.get("/dashboard"); r.code != 200 || !strings.Contains(r.body, "new@example.com") {
+	if r := b.get("/profile"); r.code != 200 || !strings.Contains(r.body, "new@example.com") {
 		t.Fatalf("dashboard after sign-up: %d", r.code)
 	}
 
@@ -614,7 +615,7 @@ func TestSetPasswordForDisabledUserDoesNotLogIn(t *testing.T) {
 	if r.code != 200 || r.msg.(map[string]any)["redirect"] != "/login" {
 		t.Fatalf("disabled user: %d %s", r.code, r.body)
 	}
-	if r := b.get("/dashboard"); r.code != 302 {
+	if r := b.get("/profile"); r.code != 302 {
 		t.Fatal("disabled user was signed in")
 	}
 }
@@ -630,8 +631,20 @@ func TestProfileAndChangePassword(t *testing.T) {
 	if r := b.post("/api/auth/update_profile", map[string]string{"first_name": "Asha", "last_name": "Rao"}); r.code != 200 {
 		t.Fatalf("update profile: %d", r.code)
 	}
-	if r := b.get("/profile"); !strings.Contains(r.body, `value="Asha"`) {
+	r := b.get("/profile")
+	if !strings.Contains(r.body, `value="Asha"`) {
 		t.Fatal("profile page does not show the new name")
+	}
+	// The profile is on the public layout, as Open exams and My exams are.
+	for _, want := range []string{"site-footer", `class="profile-row"`, `data-name="Asha Rao"`, "Change password", `class="site-nav"`} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("profile page is missing %q", want)
+		}
+	}
+	for _, not := range []string{"<aside data-sidebar", "bootstrap", "dashboard.css", "data-feather"} {
+		if strings.Contains(r.body, not) {
+			t.Errorf("profile page still has %q", not)
+		}
 	}
 
 	if r := b.post("/api/auth/change_password", map[string]string{"current_password": "nope", "new_password": "brand new password"}); r.code != 400 {
@@ -643,14 +656,14 @@ func TestProfileAndChangePassword(t *testing.T) {
 		t.Fatalf("change password: %d %s", r.code, r.body)
 	}
 	// The other device is signed out; someone else's session is untouched.
-	if r := other.get("/dashboard"); r.code == 200 {
+	if r := other.get("/profile"); r.code == 200 {
 		t.Fatal("another device stayed signed in after the password changed")
 	}
-	if r := bystander.get("/dashboard"); r.code != 200 {
+	if r := bystander.get("/profile"); r.code != 200 {
 		t.Fatalf("another user's session was ended: %d", r.code)
 	}
 	// Still signed in on this browser, and the new password works.
-	if r := b.get("/dashboard"); r.code != 200 {
+	if r := b.get("/profile"); r.code != 200 {
 		t.Fatalf("signed out after changing password: %d", r.code)
 	}
 	e.login("u@example.com", "brand new password")

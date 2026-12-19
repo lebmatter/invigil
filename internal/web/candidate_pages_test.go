@@ -162,7 +162,7 @@ func TestOpenExamsPage(t *testing.T) {
 	// No login needed.
 	r := s.guest.get("/open-exams")
 	// Guests get the studio's header with a way to log in, and no sidebar.
-	wantPage(t, "empty", r, "<h1>Open exams</h1>", "No open exams right now", `href="/login?redirect-to=%2fdashboard">Log in to see it</a>`, "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`, `class="site-logo" href="/open-exams"`, "site-footer")
+	wantPage(t, "empty", r, "<h1>Open exams</h1>", "No open exams right now", `href="/login?redirect-to=%2fmy-exams">Log in to see it</a>`, "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`, `class="site-logo" href="/open-exams"`, "site-footer")
 	wantNot(t, "empty", r, "<aside data-sidebar", "/studio", `href="/admin`, "user-menu", "bootstrap")
 
 	_, code := s.publicExam("Open Finals", true, 0)
@@ -176,8 +176,14 @@ func TestOpenExamsPage(t *testing.T) {
 
 	r = s.cand.get("/open-exams")
 	// Signed in, the page still has the header only: account menu, no sidebar.
-	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule", "user-menu", `href="/dashboard"`)
-	wantNot(t, "candidate", r, "Login to Register", "<aside data-sidebar", "data-home")
+	// A candidate has Open exams and My exams in the header.
+	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule", "user-menu", `class="site-nav"`,
+		`<a href="/open-exams" aria-current="page">Open exams</a>`, `<a href="/my-exams">My exams</a>`, `class="site-logo" href="/my-exams"`)
+	wantNot(t, "candidate", r, "Login to Register", "<aside data-sidebar", "data-home", `href="/dashboard"`, `href="/studio"`)
+	// Anyone else keeps the one link back into the app.
+	r = s.mgr.get("/open-exams")
+	wantPage(t, "manager", r, `href="/studio">Studio</a>`)
+	wantNot(t, "manager", r, `class="site-nav"`)
 
 	if r := s.guest.get("/exams"); r.code != 302 || r.hdr.Get("Location") != "/open-exams" {
 		t.Fatalf("/exams: %d", r.code)
@@ -188,50 +194,59 @@ func TestOpenExamsPage(t *testing.T) {
 	wantPage(t, "after the start", s.guest.get("/open-exams"), "No open exams right now")
 }
 
-func TestDashboardPage(t *testing.T) {
+func TestMyExamsPage(t *testing.T) {
 	s := newSitting(t)
-	_, openCode := s.publicExam("Open Finals", true, 0)
+	s.publicExam("Open Finals", true, 0)
 
-	if r := s.guest.get("/dashboard"); r.code != 302 {
+	if r := s.guest.get("/my-exams"); r.code != 302 {
 		t.Fatalf("guest: %d", r.code)
+	}
+	// A candidate has My exams in place of the dashboard; a tab becomes its section.
+	for path, want := range map[string]string{"/dashboard": "/my-exams", "/dashboard?tab=completed": "/my-exams#completed",
+		`/dashboard?tab="><script>`: "/my-exams"} {
+		if r := s.cand.get(path); r.code != 302 || r.hdr.Get("Location") != want {
+			t.Errorf("candidate %s: %d %s, want %s", path, r.code, r.hdr.Get("Location"), want)
+		}
 	}
 
 	// Registered for a sitting that opens in an hour.
-	r := s.cand.get("/dashboard")
-	wantPage(t, "upcoming", r, "Open exams", "/static/css/console.css", `data-app="dashboard"`, `<a href="/open-exams">`, `value="`+openCode+`"`, "Your live and upcoming exams.", "Nothing live right now",
-		"Finals", "No completed exams yet", `id="live-tab"`)
-	// A candidate has no studio or admin, so the sidebar does not offer them.
-	wantNot(t, "upcoming", r, "liveExamBanner", "Start Exam", "dashboard.js", "/studio", `href="/admin`, "bootstrap")
+	r := s.cand.get("/my-exams")
+	wantPage(t, "upcoming", r, "<h1>My exams</h1>", "/static/css/console.css", `data-app="my-exams"`, "site-footer",
+		`<a href="/my-exams" aria-current="page">My exams</a>`, `<a href="/open-exams">Open exams</a>`, "1 open for registration",
+		`id="upcoming"`, "Finals", "No completed exams yet")
+	// The public layout: no sidebar, no studio, admin or dashboard, and no live section yet.
+	wantNot(t, "upcoming", r, "<aside data-sidebar", "liveExamBanner", `id="live"`, "Start Exam", "/studio", `href="/admin`, `href="/dashboard"`, "bootstrap")
 	if r.hdr.Get("Cache-Control") != "no-store" {
-		t.Errorf("dashboard is cacheable: %q", r.hdr.Get("Cache-Control"))
+		t.Errorf("my exams is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}
-	r = s.cand.get("/dashboard?tab=upcoming")
-	wantPage(t, "upcoming tab", r, `data-tab="upcoming"`)
-	// An unknown tab falls back to the first.
-	wantPage(t, "odd tab", s.cand.get(`/dashboard?tab="><script>`), `data-tab="live"`)
 
 	// Live: the card opens the exam and the page offers to go there.
 	clock.Advance(61 * time.Minute)
-	r = s.cand.get("/dashboard")
-	wantPage(t, "live", r, "Start Exam", `href="/exam"`, `id="liveExamBanner"`, "window.location.href = '/exam'", "No upcoming sessions")
+	r = s.cand.get("/my-exams")
+	wantPage(t, "live", r, `id="live"`, "Start Exam", `href="/exam"`, `id="liveExamBanner"`, "window.location.href = '/exam'", "No upcoming sessions")
 	must(t, s.cand.sub("start_exam", map[string]any{"exam_submission": s.sub}))
-	wantPage(t, "started", s.cand.get("/dashboard"), "Continue Exam")
+	wantPage(t, "started", s.cand.get("/my-exams"), "Continue Exam")
 
 	// Submitted: history, with the result held back until the schedule ends.
 	must(t, s.cand.sub("end_exam", map[string]any{"exam_submission": s.sub}))
-	r = s.cand.get("/dashboard?tab=completed")
-	wantPage(t, "submitted", r, "Result Pending", `data-tab="completed"`, "Nothing live right now")
-	wantNot(t, "submitted", r, "liveExamBanner", `href="/exam/`+s.sub+`"`, "/leaderboard/")
+	r = s.cand.get("/my-exams")
+	wantPage(t, "submitted", r, "Result Pending", `id="completed"`)
+	wantNot(t, "submitted", r, "liveExamBanner", `id="live"`, `href="/exam/`+s.sub+`"`, "/leaderboard/")
 
 	clock.Advance(time.Hour)
-	r = s.cand.get("/dashboard?tab=completed")
+	r = s.cand.get("/my-exams")
 	wantPage(t, "result out", r, `href="/exam/`+s.sub+`"`, `data-variant="danger">Failed`)
 
 	// The other candidate never showed up; each sees only their own.
-	r = s.other.get("/dashboard?tab=completed")
+	r = s.other.get("/my-exams")
 	wantPage(t, "no-show", r, "Not Attempted")
 	wantNot(t, "no-show", r, s.sub, `href="/exam/`+s.otherSub+`"`)
 
+	// Someone who runs exams keeps the dashboard, and can still open My exams.
+	if r := s.mgr.get("/dashboard"); r.code != 200 {
+		t.Errorf("manager dashboard: %d", r.code)
+	}
+	wantPage(t, "manager", s.mgr.get("/my-exams"), "<h1>My exams</h1>", "No exams yet", `href="/studio">Studio</a>`)
 }
 
 // The dashboard is made of blocks, and each role gets its own.
@@ -261,7 +276,6 @@ func TestDashboardByRole(t *testing.T) {
 		{"manager", s.mgr, []string{stats, running, chart}},
 		{"partner", s.acme, []string{stats, running}},
 		{"proctor", s.proctor, []string{work, open}},
-		{"candidate", s.cand, []string{mine, open}},
 	}
 	for _, tc := range cases {
 		r := tc.b.get("/dashboard")

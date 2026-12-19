@@ -77,6 +77,13 @@ func (u *User) HasRole(roles ...string) bool {
 // exam teams (see core.Scope).
 func (u *User) IsStaff() bool { return u.HasRole(RoleAdmin, RoleManager) }
 
+// OnlyCandidate reports whether the user is signed in and only sits exams:
+// no role that runs, proctors or marks them. Such a user has My exams in
+// place of the dashboard, and no studio, calendar or admin.
+func (u *User) OnlyCandidate() bool {
+	return u != nil && !u.HasRole(RoleAdmin, RoleManager, RolePartner, RoleProctor, RoleEvaluator)
+}
+
 // Settings are the admin-editable application settings. Integration
 // sections are pointers so an installation that only uses the config file
 // keeps inheriting its values until an admin saves that section.

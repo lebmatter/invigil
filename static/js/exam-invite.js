@@ -12,7 +12,7 @@ function examInvite() {
         callback: function (r) {
           frappe.show_alert({ message: r.message.message, indicator: "green" });
           setTimeout(function () {
-            window.location.href = "/dashboard?tab=upcoming";
+            window.location.href = "/my-exams#upcoming";
           }, 1500);
         },
         error: () => {

@@ -35,7 +35,7 @@ func wantPage(t *testing.T, name string, r resp, has ...string) {
 	if m := remoteAssetRe.FindString(local); m != "" {
 		t.Errorf("%s: loads a remote asset: %q", name, m)
 	}
-	for _, old := range []string{"/assets/exampro", "/api/method/", "/my-exams", `data-toggle=`} {
+	for _, old := range []string{"/assets/exampro", "/api/method/", `data-toggle=`} {
 		if strings.Contains(r.body, old) {
 			t.Errorf("%s: still refers to %q", name, old)
 		}
@@ -68,7 +68,7 @@ func TestExamPage(t *testing.T) {
 	s.user("idle@example.com", pw)
 	idle := s.login("idle@example.com", pw)
 	r := idle.get("/exam")
-	wantPage(t, "no exam", r, "Alert!", "No exams scheduled.", `href="/dashboard"`)
+	wantPage(t, "no exam", r, "Alert!", "No exams scheduled.", `href="/my-exams"`, `href="/open-exams"`)
 	wantNot(t, "no exam", r, "var exam =", "examform.js", "Finals")
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("exam page is cacheable: %q", r.hdr.Get("Cache-Control"))
@@ -130,7 +130,7 @@ func TestExamPage(t *testing.T) {
 	must(t, s.cand.sub("end_exam", me))
 	wantPage(t, "after submitting", s.cand.get("/exam"), "No exams scheduled.")
 
-	if r := s.guest.get("/my-exams"); r.code != 302 || r.hdr.Get("Location") != "/dashboard?tab=completed" {
+	if r := s.guest.get("/my-exams"); r.code != 302 || r.hdr.Get("Location") != "/login?redirect-to=%2Fmy-exams" {
 		t.Errorf("/my-exams: %d %s", r.code, r.hdr.Get("Location"))
 	}
 }
@@ -251,7 +251,7 @@ func TestExamAssets(t *testing.T) {
 	for _, path := range []string{"/static/js/examform.js", "/static/js/examutils.js", "/static/js/exam-index.js",
 		"/static/js/gazer.js", "/static/js/screenCapture.js", "/static/js/inactivityDetector.js"} {
 		body := b.get(path).body
-		for _, old := range []string{"/api/method/", "exampro.exam_pro", "cdn.jsdelivr.net", "/assets/exampro", "/my-exams"} {
+		for _, old := range []string{"/api/method/", "exampro.exam_pro", "cdn.jsdelivr.net", "/assets/exampro"} {
 			if strings.Contains(body, old) {
 				t.Errorf("%s still refers to %q", path, old)
 			}

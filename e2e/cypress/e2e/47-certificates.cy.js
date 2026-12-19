@@ -1,5 +1,5 @@
 // Certificates from the candidate's side: the link on the result page and
-// the dashboard once one is issued, the certificate page itself, the emailed
+// My exams once one is issued, the certificate page itself, the emailed
 // link, and the verification page.
 import { email } from "../support/commands";
 import { newCandidate, seedChoiceExam, sit, submissionId } from "../support/exam";
@@ -67,11 +67,11 @@ describe("certificate: for the candidate", () => {
     });
   });
 
-  it("links it from the dashboard and emails the link", () => {
+  it("links it from My exams and emails the link", () => {
     issued().then(({ exam, passed, cert }) => {
       cy.login(passed);
-      cy.visit("/dashboard?tab=completed");
-      cy.contains("#completed tr", exam.title).within(() => {
+      cy.visit("/my-exams");
+      cy.contains("#completed article.tile", exam.title).within(() => {
         cy.contains(".badge", "Passed");
         cy.contains("a", "Certificate").should("have.attr", "href", "/certificate/" + cert);
       });
@@ -87,8 +87,8 @@ describe("certificate: for the candidate", () => {
         cy.contains(".result-card-title", "Score Card");
         cy.contains(".result-hero .status-pill", "Failed");
         cy.contains("a", "View Certificate").should("not.exist");
-        cy.visit("/dashboard?tab=completed");
-        cy.contains("#completed tr", exam.title).contains("a", "Certificate").should("not.exist");
+        cy.visit("/my-exams");
+        cy.contains("#completed article.tile", exam.title).contains("a", "Certificate").should("not.exist");
         cy.mail(failed).then((mails) => {
           expect(mails.filter((m) => (m.links || []).some((l) => /\/certificate\//.test(l)))).to.have.length(0);
         });
@@ -105,7 +105,7 @@ describe("certificate: for the candidate", () => {
       cy.seedSchedule(exam.name, { schedule_type: "Flexible", schedule_expire_in_days: 2 }).then((schedule) => {
         cy.addCandidates(schedule.name, [who]);
         cy.login(who);
-        cy.visit("/dashboard");
+        cy.visit("/my-exams");
         cy.contains("#live article.tile", exam.title).contains(".tile-tags .badge", "Certificate");
       });
     });

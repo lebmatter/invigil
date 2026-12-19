@@ -39,11 +39,14 @@ func (a *App) studio(h studioHandler) echo.HandlerFunc {
 
 func (a *App) studioRoutes(g *echo.Group) {
 	login := auth.RequireLogin
-	g.GET("/studio", a.pageStudio, login)
-	g.GET("/studio/:section", a.pageStudio, login)
-	g.GET("/calendar", a.pageCalendar, login)
+	// The studio and calendar pages are for those who run exams; anyone
+	// else is sent to their dashboard (a candidate on to My exams).
+	runs := auth.RequireRoles(models.RoleAdmin, models.RoleManager, models.RolePartner)
+	g.GET("/studio", a.pageStudio, runs)
+	g.GET("/studio/:section", a.pageStudio, runs)
+	g.GET("/calendar", a.pageCalendar, runs)
 	// The calendar was a studio section; old links still find it.
-	g.GET("/studio/calendar", func(c echo.Context) error { return c.Redirect(http.StatusFound, "/calendar") }, login)
+	g.GET("/studio/calendar", func(c echo.Context) error { return c.Redirect(http.StatusFound, "/calendar") }, runs)
 	g.GET("/uploads/:name", a.serveUpload)
 	g.POST("/api/upload", a.studio(a.apiUpload), login)
 
