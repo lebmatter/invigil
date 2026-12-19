@@ -6,7 +6,7 @@ describe("harness", () => {
   it("serves the site", () => {
     cy.request("/api/ping").its("body.message").should("eq", "pong");
     cy.visit("/login");
-    cy.contains(".result-card-title", "Login");
+    cy.contains(".auth-card h1", "Log in");
   });
 
   it("signs the admin in and reaches the control API", () => {
@@ -22,6 +22,7 @@ describe("harness", () => {
 
     cy.login(who);
     cy.visit("/dashboard");
+    cy.location("pathname").should("eq", "/my-exams");
     cy.contains(who);
   });
 });
