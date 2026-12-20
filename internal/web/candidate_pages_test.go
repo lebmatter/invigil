@@ -307,7 +307,7 @@ func TestStudioOverviewByRole(t *testing.T) {
 	}
 	// Only staff make exams; only admins see the user count.
 	wantPage(t, "manager", s.mgr.get("/studio"), `href="/studio/exams?new=1"`)
-	wantNot(t, "partner", s.acme.get("/studio"), `href="/studio/exams?new=1"`, `href="/admin`, `href="/calendar"><`)
+	wantNot(t, "partner", s.acme.get("/studio"), `href="/studio/exams?new=1"`, `href="/admin`)
 	wantNot(t, "proctor", s.proctor.get("/studio"), `href="/admin`, `href="/calendar"`, "Acme Quiz")
 
 	// Who may not: guests log in, candidates go to My exams; proctors and
@@ -328,11 +328,25 @@ func TestStudioOverviewByRole(t *testing.T) {
 		}
 	}
 
-	// The upcoming count on the calendar card is scoped.
-	upcoming := func(b *browser) string {
-		m := regexp.MustCompile(`(?s)href="/calendar">\s*<span class="action-icon">.*?<small>[^<]*</small></span>\s*(?:<span class="count">(\d+)</span>)?\s*</a>`).FindStringSubmatch(b.get("/studio").body)
+	// The authoring cards, each with its own address; the counts are scoped.
+	wantPage(t, "authoring", s.adm().get("/studio"), `class="feature-card tint-lav" href="/studio/exams"`, `href="/studio/quiz"`,
+		`href="/studio/batches"`, `href="/studio/questions"`)
+	exams := func(b *browser) string {
+		m := regexp.MustCompile(`<span class="feature-count">([^<]*exams?[^<]*)</span>`).FindStringSubmatch(b.get("/studio").body)
 		if m == nil {
-			t.Fatal("no calendar card")
+			t.Fatal("no exam count")
+		}
+		return m[1]
+	}
+	if a, p, o := exams(s.adm()), exams(s.acme), exams(s.beta); a != "2 exams" || p != "1 exam" || o != "No exams yet" {
+		t.Errorf("exam counts: admin %q, Acme %q, Beta %q", a, p, o)
+	}
+
+	// The upcoming count on the calendar button is scoped.
+	upcoming := func(b *browser) string {
+		m := regexp.MustCompile(`(?s)href="/calendar">.*?Calendar(?: <span class="count" title="Upcoming schedules">(\d+)</span>)?</a>`).FindStringSubmatch(b.get("/studio").body)
+		if m == nil {
+			t.Fatal("no calendar button")
 		}
 		return m[1]
 	}

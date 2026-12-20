@@ -18,7 +18,11 @@ type overviewPage struct {
 	// Activity reaches the page as JSON; Alpine switches the period.
 	Activity []activityView
 	Admin    []actionCard
-	Author   []actionCard
+	Author   []featureCard
+	// NewExam shows the New exam button (staff only); Upcoming is the
+	// calendar button's count ("" for none).
+	NewExam  bool
+	Upcoming string
 	// EvalCount is the evaluator's waiting papers ("" for none).
 	EvalCount string
 	// PendingHref is where the awaiting-evaluation tile leads, if anywhere
@@ -38,6 +42,25 @@ type liveCard struct {
 type actionCard struct {
 	Title, Text, Icon, Href, Count string
 	Primary                        bool
+}
+
+// featureCard is one of the large authoring cards. Art names its drawing
+// (the "feature-art" template), Tint its colour; Count of Noun is shown
+// when Noun is set.
+type featureCard struct {
+	Title, Text, Art, Tint, Href, Noun string
+	Count                              int
+}
+
+// CountText is "12 exams", "1 exam" or "No exams yet".
+func (f featureCard) CountText() string {
+	switch f.Count {
+	case 0:
+		return "No " + f.Noun + "s yet"
+	case 1:
+		return "1 " + f.Noun
+	}
+	return strconv.Itoa(f.Count) + " " + f.Noun + "s"
 }
 
 type activityView struct {
@@ -142,17 +165,21 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 		}
 	}
 	if h.Authoring {
-		// Only staff make exams; a partner user works on their partner's.
-		if u.IsStaff() {
-			p.Author = append(p.Author, actionCard{Title: "New exam", Text: "Start one from scratch or an export", Icon: "file-text", Href: "/studio/exams?new=1", Primary: true})
+		// The main work, as large cards in the website's colours and
+		// drawings; making an exam (staff only) and the calendar are
+		// buttons in the section's head.
+		p.NewExam = u.IsStaff()
+		p.Upcoming = count(h.Upcoming)
+		p.Author = []featureCard{
+			{Title: "Exams", Text: "Build papers, schedule them, invite candidates and follow the results.", Art: "exams", Tint: "lav",
+				Href: "/studio/exams", Count: h.Exams, Noun: "exam"},
+			{Title: "Quick quiz", Text: "Share a short quiz, or host a live game with a leaderboard.", Art: "quiz", Tint: "sun",
+				Href: "/studio/quiz"},
+			{Title: "Batches", Text: "Group candidates once and add them to any schedule.", Art: "batches", Tint: "coral",
+				Href: "/studio/batches"},
+			{Title: "Question bank", Text: "Categories and questions, written by hand or generated with AI.", Art: "bank", Tint: "mint",
+				Href: "/studio/questions", Count: h.Questions, Noun: "question"},
 		}
-		p.Author = append(p.Author, []actionCard{
-			{Title: "Exams", Text: "Edit, schedule and invite", Icon: "clipboard-list", Href: "/studio/exams", Count: count(h.Exams)},
-			{Title: "Question bank", Text: "Categories and questions", Icon: "help-circle", Href: "/studio/questions", Count: count(h.Questions)},
-			{Title: "Quick quiz", Text: "Short and hosted quizzes", Icon: "bolt", Href: "/studio/quiz"},
-			{Title: "Batches", Text: "Groups of candidates", Icon: "users-group", Href: "/studio/batches"},
-			{Title: "Calendar", Text: "Upcoming schedules by date", Icon: "calendar", Href: "/calendar", Count: count(h.Upcoming)},
-		}...)
 	}
 	return a.render(c, http.StatusOK, "studio_overview", p)
 }

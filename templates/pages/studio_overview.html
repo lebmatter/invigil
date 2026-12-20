@@ -99,12 +99,25 @@
   {{ end }}
 
   {{ if $d.Authoring }}
-  <section class="ov-section role-author" id="authoring">
+  <section class="ov-section" id="authoring">
     <div class="ov-head">
-      <svg class="ov-art" viewBox="0 0 80 80" aria-hidden="true"><g transform="rotate(-10 40 40)"><rect x="16" y="12" width="46" height="60" rx="5" fill="#ffcf48"/><rect x="21" y="9" width="46" height="59" rx="4"/><rect x="32" y="5" width="23" height="11" rx="3" fill="#ffcf48"/><path d="m28 29 4 4 7-9m-11 18 4 4 7-9"/><path d="M45 30h14M45 43h14M45 56h9"/></g></svg>
       <div><h2>Exam authoring</h2><p>Exams, questions and the people who sit them.</p></div>
+      <span class="grow"></span>
+      <div class="ov-head-actions">
+        <a class="button outline small" href="/calendar">{{ template "icon" "calendar" }} Calendar{{ with $d.Upcoming }} <span class="count" title="Upcoming schedules">{{ . }}</span>{{ end }}</a>
+        {{ if $d.NewExam }}<a class="button small" href="/studio/exams?new=1">+ New exam</a>{{ end }}
+      </div>
     </div>
-    <div class="actions-grid">{{ range $d.Author }}{{ template "action-card" . }}{{ end }}</div>
+    <div class="feature-grid">
+      {{ range $d.Author }}
+      <a class="feature-card tint-{{ .Tint }}" href="{{ .Href }}">
+        {{ template "feature-art" .Art }}
+        <strong>{{ .Title }}</strong>
+        <p>{{ .Text }}</p>
+        {{ if .Noun }}<span class="feature-count">{{ .CountText }}</span>{{ end }}
+      </a>
+      {{ end }}
+    </div>
   </section>
   {{ end }}
 
@@ -158,6 +171,16 @@
   <span class="action-text"><strong>{{ .Title }}</strong><small>{{ .Text }}</small></span>
   {{ with .Count }}<span class="count">{{ . }}</span>{{ end }}
 </a>
+{{ end }}
+
+{{/* The authoring cards' drawings, as on the website: foreground strokes
+     on white with one pastel accent. */}}
+{{ define "feature-art" }}
+{{ if eq . "exams" }}<svg viewBox="0 0 80 80" aria-hidden="true"><g transform="rotate(-10 40 40)"><rect x="16" y="12" width="46" height="60" rx="5" fill="#aaa8ff"/><rect x="21" y="9" width="46" height="59" rx="4"/><rect x="32" y="5" width="23" height="11" rx="3" fill="#9492fc"/><path d="m28 29 4 4 7-9m-11 18 4 4 7-9m-11 18 4 4 7-9" stroke="#5858ed"/><path d="M45 30h14M45 43h14M45 56h9"/></g></svg>
+{{ else if eq . "quiz" }}<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M49 7 11 46h23l-6 28 41-45H44Z" fill="#ffcf48"/><path d="M18 26 8 22m18-5-5-9m38 44 10 5m-18 4 4 10"/></svg>
+{{ else if eq . "batches" }}<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="55" cy="25" r="10" fill="#ffad9b"/><path d="M37 60q0-21 18-21t18 21Z" fill="#ff9986"/><circle cx="31" cy="30" r="12"/><path d="M9 70q0-24 22-24t22 24Z"/><path d="m25 58 4 4 8-8" stroke="#ff7a62"/></svg>
+{{ else if eq . "bank" }}<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M7 20q18-5 33 5 15-10 33-5v48q-18-5-33 3-15-8-33-3Z" fill="#82dabb"/><path d="M12 12q15-3 28 7 13-10 28-7v49q-15-3-28 6-13-9-28-6Z"/><path d="M40 19v47M19 26l13 3m-13 7 13 3m-13 7 9 2m20-10 13-3m-13 13 13-3"/><path d="M50 14v14l5-5 5 3V12Z" fill="#82dabb"/></svg>
+{{ end }}
 {{ end }}
 
 {{ define "scripts" }}

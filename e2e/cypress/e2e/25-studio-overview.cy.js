@@ -82,11 +82,12 @@ describe("studio overview", () => {
         cy.contains("a", "Open schedule").should("have.attr", "href", `/partner/schedule/${encodeURIComponent(t.now)}`);
       });
 
-      // Sections: authoring only, and no New exam card (staff make exams).
+      // Sections: authoring only, and no New exam button (staff make exams).
       cy.get("#authoring").should("exist");
       cy.get("#admin, #proctoring, #evaluation").should("not.exist");
-      cy.get("#authoring .action-card").should("not.contain", "New exam");
-      cy.contains("#authoring .action-card", "Exams").find(".count").should("have.text", "1");
+      cy.get("#authoring").should("not.contain", "New exam");
+      cy.get("#authoring .feature-card").should("have.length", 4);
+      cy.contains("#authoring .feature-card", "Exams").find(".feature-count").should("have.text", "1 exam");
 
       // Activity: the week (the default), then 24 hours, then all time.
       cy.get("#activityPeriod").should("have.value", "7d");
@@ -141,7 +142,8 @@ describe("studio overview", () => {
     cy.contains("#admin .action-card", "Users").find(".count").invoke("text").should("match", /^\d+$/);
     cy.get("#authoring").should("exist");
 
-    cy.contains("#authoring .action-card", "New exam").click();
+    cy.contains("#authoring .feature-card", "Question bank").should("have.attr", "href", "/studio/questions");
+    cy.contains("#authoring a", "New exam").click();
     cy.location("pathname").should("eq", "/studio/exams");
     cy.location("search").should("eq", "");
     cy.get("#examEditorModal-title").should("be.visible").and("have.text", "New exam");
