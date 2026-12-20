@@ -242,7 +242,7 @@ func TestTransportAndAuth(t *testing.T) {
 	if r := e.post(tok, rpc(1, "ping", nil), "MCP-Protocol-Version", "1999-01-01"); r.code != 400 {
 		t.Fatalf("protocol version: %d", r.code)
 	}
-		if r := e.post(tok, `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`); r.code != 200 || r.body["error"] == nil {
+	if r := e.post(tok, `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`); r.code != 200 || r.body["error"] == nil {
 		t.Fatalf("batch: %d %s", r.code, r.raw)
 	}
 	if r := e.post(tok, map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}); r.code != 202 {

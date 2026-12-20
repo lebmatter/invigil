@@ -1,4 +1,4 @@
-package mcp
+package ops
 
 import (
 	"github.com/lebmatter/invigil/internal/core"
@@ -36,8 +36,8 @@ func (a saveScheduleArgs) target() string {
 	return a.Name
 }
 
-func scheduleTools() []*Tool {
-	return []*Tool{
+func scheduleTools() []*Op {
+	return []*Op{
 		tool("list_schedules", "List schedules", core.PermSchedulesRead, read,
 			"The team's schedules (sittings of its exams), with status and candidate count.",
 			func(x *Ctx, in *listSchedulesArgs) (any, error) {
@@ -64,7 +64,7 @@ func scheduleTools() []*Tool {
 				"the fields given of one. Examiners and batches are set in the studio.",
 			func(x *Ctx, in *saveScheduleArgs) (any, error) {
 				if in.Schedule == "" && (in.Name == "" || in.Exam == "" || in.StartDateTime == nil) {
-					return nil, argError{"A new schedule needs name, exam and start_date_time"}
+					return nil, ArgError{"A new schedule needs name, exam and start_date_time"}
 				}
 				si := core.ScheduleInput{Name: in.Schedule, ScheduleName: in.Name, Exam: in.Exam,
 					StartDateTime: in.StartDateTime, ScheduleType: in.ScheduleType, Badge: in.Badge}
@@ -93,8 +93,8 @@ type candidateRow struct {
 	Batch      *string `json:"batch"`
 }
 
-func candidateTools() []*Tool {
-	return []*Tool{
+func candidateTools() []*Op {
+	return []*Op{
 		tool("schedule_candidates", "List a schedule's candidates", core.PermUsersRead, read,
 			"Who is registered for a schedule, and how far each has got.",
 			func(x *Ctx, in *scheduleArgs) (any, error) {
@@ -200,8 +200,8 @@ func (x *Ctx) ownSubmission(id string) error {
 	return x.core.SubmissionInTeam(id, x.team())
 }
 
-func submissionTools() []*Tool {
-	return []*Tool{
+func submissionTools() []*Op {
+	return []*Op{
 		tool("list_submissions", "List a schedule's attempts", core.PermSubmissionsRead, read,
 			"Every attempt at a schedule: status, marks, result and who proctors and evaluates it.",
 			func(x *Ctx, in *scheduleArgs) (any, error) {
@@ -249,7 +249,7 @@ func submissionTools() []*Tool {
 			"Gives an attempt to another of its schedule's proctors and/or evaluators.",
 			func(x *Ctx, in *reassignArgs) (any, error) {
 				if in.Proctor == "" && in.Evaluator == "" {
-					return nil, argError{"Give proctor, evaluator or both"}
+					return nil, ArgError{"Give proctor, evaluator or both"}
 				}
 				if err := x.ownSubmission(in.Submission); err != nil {
 					return nil, err
@@ -282,8 +282,8 @@ type resultRow struct {
 	Certificate *string `json:"certificate"`
 }
 
-func resultTools() []*Tool {
-	return []*Tool{
+func resultTools() []*Op {
+	return []*Op{
 		tool("schedule_results", "List a schedule's results", core.PermResultsRead, read,
 			"Each candidate's status, result and marks in a schedule.",
 			func(x *Ctx, in *scheduleArgs) (any, error) {
@@ -338,8 +338,8 @@ func scoreView(s core.Score) map[string]any {
 	return map[string]any{"total_marks": s.TotalMarks, "evaluation_status": s.EvaluationStatus, "result_status": s.ResultStatus}
 }
 
-func evaluationTools() []*Tool {
-	return []*Tool{
+func evaluationTools() []*Op {
+	return []*Op{
 		tool("pending_evaluations", "List papers to evaluate", core.PermEvaluationsRead, read,
 			"The team's submitted papers assigned to you that still need marking.",
 			func(x *Ctx, _ *none) (any, error) {

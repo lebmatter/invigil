@@ -1,4 +1,4 @@
-package mcp
+package ops
 
 import (
 	"strconv"
@@ -94,8 +94,8 @@ type readingTimeArgs struct {
 
 func (a readingTimeArgs) target() string { return a.Category }
 
-func questionTools() []*Tool {
-	return []*Tool{
+func questionTools() []*Op {
+	return []*Op{
 		tool("list_categories", "List question categories", core.PermQuestionsRead, read,
 			"The team's question categories, with their question counts.",
 			func(x *Ctx, in *searchArgs) (any, error) {
@@ -130,7 +130,7 @@ func questionTools() []*Tool {
 				ins := make([]core.QuestionInput, len(in.Questions))
 				for i, q := range in.Questions {
 					if q.Question == nil || q.Type == nil {
-						return nil, argError{"questions[" + strconv.Itoa(i) + "] needs question and type"}
+						return nil, ArgError{"questions[" + strconv.Itoa(i) + "] needs question and type"}
 					}
 					ins[i] = q.input()
 					ins[i].Category = q.Category
@@ -212,8 +212,8 @@ func (f examFields) input() core.ExamInput {
 	return in
 }
 
-func examTools() []*Tool {
-	return []*Tool{
+func examTools() []*Op {
+	return []*Op{
 		tool("list_exams", "List exams", core.PermExamsRead, read,
 			"The team's exams. Search matches the title.",
 			func(x *Ctx, in *searchArgs) (any, error) {
@@ -235,7 +235,7 @@ func examTools() []*Tool {
 				"or changes the fields given of one. Publishing, payment, certificates and proctoring stay in the studio.",
 			func(x *Ctx, in *saveExamArgs) (any, error) {
 				if in.Exam == "" && (in.Title == nil || in.Duration == nil || in.QuestionType == nil) {
-					return nil, argError{"A new exam needs title, duration and question_type"}
+					return nil, ArgError{"A new exam needs title, duration and question_type"}
 				}
 				return x.core.SaveExam(x.scope, in.Exam, in.input())
 			}),

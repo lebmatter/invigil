@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/ops"
 	"github.com/lebmatter/invigil/models"
 )
 
@@ -58,8 +59,8 @@ type Server struct {
 	core   *core.Core
 	opt    Options
 	origin string
-	tools  []*Tool
-	byName map[string]*Tool
+	tools  []*ops.Op
+	byName map[string]*ops.Op
 }
 
 // New returns a Server with every tool.
@@ -76,16 +77,13 @@ func New(co *core.Core, opt Options) *Server {
 	if opt.Log == nil {
 		opt.Log = log.New(io.Discard, "", 0)
 	}
-	s := &Server{core: co, opt: opt, byName: map[string]*Tool{}}
+	s := &Server{core: co, opt: opt, byName: map[string]*ops.Op{}}
 	if u, err := url.Parse(opt.RootURL); err == nil && u.Host != "" {
 		s.origin = u.Scheme + "://" + u.Host
 	}
-	for _, t := range allTools() {
-		if !core.ValidPermission(t.Perm) {
-			panic("mcp: tool " + t.Name + " needs unknown permission " + t.Perm)
-		}
-		if s.byName[t.Name] != nil {
-			panic("mcp: tool " + t.Name + " is defined twice")
+	for _, t := range ops.All() {
+		if !t.MCP {
+			continue
 		}
 		s.byName[t.Name] = t
 		s.tools = append(s.tools, t)
@@ -94,7 +92,7 @@ func New(co *core.Core, opt Options) *Server {
 }
 
 // Tools returns every tool, for documentation and tests.
-func (s *Server) Tools() []*Tool { return s.tools }
+func (s *Server) Tools() []*ops.Op { return s.tools }
 
 // JSON-RPC.
 
@@ -261,7 +259,7 @@ func (s *Server) listTools(cl *core.Caller) []map[string]any {
 	out := []map[string]any{}
 	for _, t := range s.tools {
 		if cl.Can(t.Perm) {
-			out = append(out, t.describe())
+			out = append(out, describe(t))
 		}
 	}
 	return out
@@ -296,10 +294,9 @@ func (s *Server) callTool(cl *core.Caller, ip string, params json.RawMessage) (a
 		audit(models.AuditDenied, "")
 		return toolError(fmt.Sprintf("This token does not hold %s, which %s needs", t.Perm, t.Name)), nil
 	}
-	x := &Ctx{core: s.core, caller: cl, scope: cl.Scope()}
-	out, target, err := t.run(x, p.Arguments)
+	out, target, err := t.Run(ops.NewCtx(s.core, cl), p.Arguments)
 	if err != nil {
-		var ae argError
+		var ae ops.ArgError
 		switch {
 		case errors.As(err, &ae):
 			audit(models.AuditDenied, target)
@@ -328,6 +325,23 @@ func (s *Server) callTool(cl *core.Caller, ip string, params json.RawMessage) (a
 	}
 	audit(models.AuditOK, target)
 	return map[string]any{"content": []map[string]any{{"type": "text", "text": string(b)}}, "isError": false}, nil
+}
+
+// describe is a tool as tools/list shows it.
+func describe(t *ops.Op) map[string]any {
+	return map[string]any{
+		"name":        t.Name,
+		"title":       t.Title,
+		"description": t.Description,
+		"inputSchema": t.Schema(),
+		"annotations": map[string]any{
+			"title":           t.Title,
+			"readOnlyHint":    t.ReadOnly,
+			"destructiveHint": false,
+			"idempotentHint":  t.ReadOnly || t.Idempotent,
+			"openWorldHint":   false,
+		},
+	}
 }
 
 func toolError(msg string) map[string]any {

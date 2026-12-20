@@ -1,4 +1,4 @@
-package mcp
+package ops
 
 import (
 	"bytes"
@@ -53,7 +53,7 @@ func fieldRule(f reflect.StructField) rule {
 		}
 		n, err := strconv.ParseFloat(v, 64)
 		if err != nil {
-			panic(fmt.Sprintf("mcp: field %s: bad %s %q", f.Name, tag, v))
+			panic(fmt.Sprintf("ops: field %s: bad %s %q", f.Name, tag, v))
 		}
 		return &n
 	}
@@ -75,14 +75,14 @@ func fieldRule(f reflect.StructField) rule {
 // build every one.
 func schemaOf(t reflect.Type) map[string]any {
 	if t.Kind() != reflect.Struct {
-		panic("mcp: arguments must be a struct, not " + t.String())
+		panic("ops: arguments must be a struct, not " + t.String())
 	}
 	props := map[string]any{}
 	required := []string{}
 	for _, f := range fields(t) {
 		r := fieldRule(f)
 		if r.name == "" || r.name == "-" {
-			panic("mcp: field " + f.Name + " of " + t.String() + " has no json name")
+			panic("ops: field " + f.Name + " of " + t.String() + " has no json name")
 		}
 		p := typeSchema(f.Type, r)
 		if r.desc != "" {
@@ -144,7 +144,7 @@ func typeSchema(t reflect.Type, r rule) map[string]any {
 	case reflect.Slice:
 		s := map[string]any{"type": "array"}
 		if r.max == nil {
-			panic("mcp: list " + r.name + " has no max")
+			panic("ops: list " + r.name + " has no max")
 		}
 		s["maxItems"] = int(*r.max)
 		if r.min != nil {
@@ -165,7 +165,7 @@ func typeSchema(t reflect.Type, r rule) map[string]any {
 	case reflect.Struct:
 		return schemaOf(t)
 	}
-	panic("mcp: unsupported argument type " + t.String())
+	panic("ops: unsupported argument type " + t.String())
 }
 
 func bounds(s map[string]any, r rule) map[string]any {

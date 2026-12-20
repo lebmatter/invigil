@@ -178,7 +178,7 @@ Plan: `/home/mattra/.claude/plans/check-how-flowctl-implemented-luminous-crescen
 Plan: `~/.claude/plans/invigil-rest-api-for-integrations.md`. Team tokens (made by admins, no person behind them) for ERPs and LMSes, with the MCP rules: one team, the grant caps every token, checked on every call, no deletes, `pii:read`, audited, rate limited.
 
 - [x] Grants per channel (`team_grants`, mcp and api; migration 1 moves the MCP grants), team tokens (`inv_tok_`, REST only, at most 20 live per team, 30 to 365 days), personal tokens MCP only; API catalogue (no evaluations, adds `candidates:create`); `[api]` config; admin calls for both channels and `create_team_token`; team dialog has MCP and API access
-- [ ] Shared operations package (`internal/ops`) used by `/mcp` and the REST API
+- [x] Shared operations package (`internal/ops`): each operation has one argument struct (schema and checks), a permission, and an MCP tool name and/or a REST route; `/mcp` lists the MCP ones
 - [ ] Team-scoped core: results and certificates since a time with cursor paging, roster sync that creates candidate-only accounts
 - [ ] `/api/v1` (`internal/rest`): routes, error envelope, cursor paging, `Idempotency-Key`, rate-limit headers, audit, `/api/v1/openapi.json`
 - [ ] Admin > API tokens: make a team token (shown once with a curl example), kind and channel filters
