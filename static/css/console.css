@@ -827,3 +827,9 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: #1b1a3a45; }
 :root[style*="dark"] .feature-card { border-color: var(--border); }
 @media (max-width: 1100px) { .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .feature-grid { grid-template-columns: 1fr; } .feature-card { padding: 20px; } }
+
+/* Counters beside the sidebar's admin links; "due" is work waiting. */
+.nav-count { margin-left: auto; min-width: 1.5rem; padding: 1px 7px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 12px; font-weight: 600; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; }
+.nav-count.due { background: #fff6dc; color: #8a6100; }
+:root[style*="dark"] .nav-count.due { background: #3a3220; color: #ffcf48; }
+aside[data-sidebar] nav a[aria-current] .nav-count { background: var(--card); color: var(--primary); }

@@ -129,7 +129,9 @@ describe("roles", () => {
         cy.contains(".page-head p", subheading);
 
         // A section for each role held; activity for everyone.
-        cy.get("#admin").should(role === "admin" ? "exist" : "not.exist");
+        // Admin has no section on the overview: its counts are in the sidebar.
+        cy.get("#admin").should("not.exist");
+        cy.get("aside .nav-count").should(role === "admin" ? "exist" : "not.exist");
         cy.get("#authoring").should(runs ? "exist" : "not.exist");
         cy.get("#proctoring").should(role === "proctor" ? "exist" : "not.exist");
         cy.get("#evaluation").should(role === "evaluator" ? "exist" : "not.exist");

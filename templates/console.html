@@ -114,16 +114,17 @@
       <li><a href="/open-exams">{{ template "icon" "world" }} Open exams</a></li>
     </ul>
     {{ if .IsAdmin }}
+    {{ $n := .AdminCounts }}
     <h6>Admin</h6>
     <ul>
-      <li><a href="/admin/exams" data-nav="admin" data-section="exams" x-bind="navLink">{{ template "icon" "file-text" }} Exams</a></li>
-      <li><a href="/admin/schedules" data-nav="admin" data-section="schedules" x-bind="navLink">{{ template "icon" "calendar-clock" }} Schedules</a></li>
-      <li><a href="/admin/submissions" data-nav="admin" data-section="submissions" x-bind="navLink">{{ template "icon" "inbox" }} Submissions</a></li>
+      <li><a href="/admin/exams" data-nav="admin" data-section="exams" x-bind="navLink">{{ template "icon" "file-text" }} Exams{{ with $n.Exams }}<span class="nav-count" title="Exams">{{ . }}</span>{{ end }}</a></li>
+      <li><a href="/admin/schedules" data-nav="admin" data-section="schedules" x-bind="navLink">{{ template "icon" "calendar-clock" }} Schedules{{ with $n.Upcoming }}<span class="nav-count" title="Upcoming schedules">{{ . }}</span>{{ end }}</a></li>
+      <li><a href="/admin/submissions" data-nav="admin" data-section="submissions" x-bind="navLink">{{ template "icon" "inbox" }} Submissions{{ with $n.Pending }}<span class="nav-count due" title="Awaiting evaluation">{{ . }}</span>{{ end }}</a></li>
       <li><a href="/admin/certificates" data-nav="admin" data-section="certificates" x-bind="navLink">{{ template "icon" "certificate" }} Certificates</a></li>
       <li><a href="/admin/payments" data-nav="admin" data-section="payments" x-bind="navLink">{{ template "icon" "credit-card" }} Payments</a></li>
-      <li><a href="/admin/partners" data-nav="admin" data-section="partners" x-bind="navLink">{{ template "icon" "building" }} Partners</a></li>
-      <li><a href="/admin/teams" data-nav="admin" data-section="teams" x-bind="navLink">{{ template "icon" "users-group" }} Teams</a></li>
-      <li><a href="/admin/users" data-nav="admin" data-section="users" x-bind="navLink">{{ template "icon" "users" }} Users</a></li>
+      <li><a href="/admin/partners" data-nav="admin" data-section="partners" x-bind="navLink">{{ template "icon" "building" }} Partners{{ with $n.Partners }}<span class="nav-count" title="Partners">{{ . }}</span>{{ end }}</a></li>
+      <li><a href="/admin/teams" data-nav="admin" data-section="teams" x-bind="navLink">{{ template "icon" "users-group" }} Teams{{ with $n.Teams }}<span class="nav-count" title="Teams">{{ . }}</span>{{ end }}</a></li>
+      <li><a href="/admin/users" data-nav="admin" data-section="users" x-bind="navLink">{{ template "icon" "users" }} Users{{ with $n.Users }}<span class="nav-count" title="Active users">{{ . }}</span>{{ end }}</a></li>
       <li><a href="/admin/settings" data-nav="admin" data-section="settings" x-bind="navLink">{{ template "icon" "settings" }} Settings</a></li>
       <li><a href="/admin/email" data-nav="admin" data-section="email" x-bind="navLink">{{ template "icon" "mail" }} Email templates</a></li>
     </ul>

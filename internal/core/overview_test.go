@@ -74,10 +74,10 @@ func TestStudioOverviewScopes(t *testing.T) {
 		return out
 	}
 
-	// Admin: every schedule, every section of theirs, the user count.
+	// Admin: every schedule and every section of theirs.
 	h := overview(t, c, admin)
 	if !h.Admin || !h.Authoring || h.Proctoring || h.Evaluation || h.Assigned || h.ScopeLabel != "Across the site" ||
-		len(h.Live) != 2 || h.Users == 0 || h.Exams != 2 {
+		len(h.Live) != 2 || h.Exams != 2 {
 		t.Fatalf("admin: %+v", h)
 	}
 	if l := live(h)[w.s.ID]; l.Registered != 3 || l.Sitting != 2 || l.NotStarted != 1 || l.ExamTitle != "Watched" {
@@ -87,16 +87,16 @@ func TestStudioOverviewScopes(t *testing.T) {
 		t.Fatalf("admin 24h: %+v", a)
 	}
 
-	// Manager (of no team, so of every exam of no team): no admin section
-	// and no user count. Team narrowing is in TestTeamScopedOverview.
+	// Manager (of no team, so of every exam of no team). Team narrowing is
+	// in the teams tests.
 	h = overview(t, c, mgr)
-	if h.Admin || !h.Authoring || h.Users != 0 || len(h.Live) != 2 || h.Exams != 2 {
+	if h.Admin || !h.Authoring || len(h.Live) != 2 || h.Exams != 2 {
 		t.Fatalf("manager: %+v", h)
 	}
 
 	// Partner: only Acme's schedule and its numbers.
 	h = overview(t, c, acme)
-	if h.Admin || !h.Authoring || h.ScopeLabel != "For Acme" || len(h.Live) != 1 || h.Exams != 1 || h.Users != 0 {
+	if h.Admin || !h.Authoring || h.ScopeLabel != "For Acme" || len(h.Live) != 1 || h.Exams != 1 {
 		t.Fatalf("partner: %+v", h)
 	}
 	if l := live(h)[acmeSched.ID]; l.Registered != 1 || l.NotStarted != 1 || l.Sitting != 0 {
@@ -109,7 +109,7 @@ func TestStudioOverviewScopes(t *testing.T) {
 	// A proctor: their own candidates only, no authoring, no counts of others.
 	h = overview(t, c, w.p1)
 	if h.Admin || h.Authoring || !h.Proctoring || !h.Assigned || h.ScopeLabel != "Your assigned candidates" ||
-		h.Exams != 0 || h.Users != 0 || len(h.Live) != 1 {
+		h.Exams != 0 || len(h.Live) != 1 {
 		t.Fatalf("proctor: %+v", h)
 	}
 	if l := h.Live[0]; l.ID != w.s.ID || l.Registered != 2 || l.Sitting != 1 || l.NotStarted != 1 {
@@ -161,5 +161,24 @@ func TestStudioOverviewScopes(t *testing.T) {
 	all := period(t, h, "all")
 	if len(all.Bars) != 12 || all.Bars[11].Started != 2 || all.BarsMax != 2 || len(period(t, h, "24h").Bars) != 24 {
 		t.Fatalf("all later: %+v", all)
+	}
+}
+
+// The sidebar's admin counters count the whole site, for admins only.
+func TestAdminCounts(t *testing.T) {
+	w := newWatched(t)
+	c := w.c
+	admin := mkUser(t, c, "root@example.com", models.RoleAdmin)
+	for _, u := range []*models.User{nil, w.a, w.p1, boss(t, c)} {
+		_, err := c.AdminCounts(u)
+		wantCode(t, err, 403)
+	}
+	mkPartner(t, c, "Acme")
+	n, err := c.AdminCounts(admin)
+	noErr(t, err)
+	// newWatched: one exam, one schedule in an hour; users: 3 candidates,
+	// 2 proctors, the manager, the admin and Acme's member.
+	if n.Exams != 1 || n.Upcoming != 1 || n.Pending != 0 || n.Partners != 1 || n.Teams != 0 || n.Users != 8 {
+		t.Fatalf("counts: %+v", n)
 	}
 }

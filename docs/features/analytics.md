@@ -37,9 +37,12 @@ proctors or marks exams. It has:
 - **Live now**, shown while a schedule is open: each running exam with how
   many candidates are sitting, have submitted, have not started or were
   terminated, and the warnings raised so far.
-- A section of shortcuts for each role the user holds: **Admin**,
-  **Proctoring** (their sessions now and in the next seven days),
-  **Evaluation** (papers waiting for them) and **Exam authoring**.
+- A section for each role the user holds: **Proctoring** (their sessions
+  now and in the next seven days), **Evaluation** (papers waiting for them)
+  and **Exam authoring** (Exams, Quick quiz, Batches and Question bank).
+  Admins have no section of their own: the sidebar's admin links carry the
+  site-wide counts (exams, upcoming schedules, submissions awaiting
+  evaluation, partners, teams and active users).
 - **Activity** for the last 24 hours, 7 days, 30 days or all time: exams
   held, candidates who started, exams done, the pass rate and papers awaiting
   evaluation, with a chart of exams started (by hour, day or month, in UTC).

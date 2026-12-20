@@ -1392,8 +1392,7 @@ SELECT
       AND (NOT $7::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($8::TEXT[]))) AS exams,
   (SELECT COUNT(*) FROM questions q JOIN question_categories qc ON qc.id = q.category_id
     WHERE ($2 = '' OR qc.partner_id = $2)
-      AND (NOT $5::BOOLEAN OR qc.team_id IS NULL OR qc.team_id = ANY($6::TEXT[]))) AS questions,
-  (SELECT COUNT(*) FROM users WHERE enabled) AS users;
+      AND (NOT $5::BOOLEAN OR qc.team_id IS NULL OR qc.team_id = ANY($6::TEXT[]))) AS questions;
 
 -- name: query-activity-stats
 -- $1 now, $2 partner, $3 narrow, $4 teams, $5 assigned user (0 = anyone).
@@ -1446,3 +1445,13 @@ FROM submissions
 WHERE schedule_id = $1 AND status <> 'Registration Cancelled'
   AND ($2::BIGINT = 0 OR assigned_proctor_id = $2)
 GROUP BY status;
+
+-- name: get-admin-counts
+-- $1 now. The counters beside the admin links of the sidebar.
+SELECT
+  (SELECT COUNT(*) FROM exams) AS exams,
+  (SELECT COUNT(*) FROM schedules WHERE start_date_time > $1) AS upcoming_schedules,
+  (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted' AND evaluation_status = 'Pending') AS pending_evaluation,
+  (SELECT COUNT(*) FROM partners) AS partners,
+  (SELECT COUNT(*) FROM exam_teams) AS teams,
+  (SELECT COUNT(*) FROM users WHERE enabled) AS users;

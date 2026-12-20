@@ -28,7 +28,7 @@ func TestReviewIsForStaff(t *testing.T) {
 		_, err = c.ExportAnswers(u, w.s.ID)
 		wantCode(t, err, 403)
 		// Someone who runs no exams sees no one else's on the overview.
-		if h, err := c.StudioOverview(u); err == nil && (h.Authoring || h.Admin || h.Users != 0) {
+		if h, err := c.StudioOverview(u); err == nil && (h.Authoring || h.Admin) {
 			t.Errorf("%s gets the overview of those who run exams: %+v", name, h)
 		}
 		_, err = c.ScheduleBoard(u, w.s.ID)
@@ -194,7 +194,7 @@ func TestTerminateSchedule(t *testing.T) {
 	// which belongs to admins.
 	o, err := c.StudioOverview(mgr)
 	noErr(t, err)
-	if o.Admin || o.Upcoming != 0 || o.Users != 0 ||
+	if o.Admin || o.Upcoming != 0 ||
 		len(o.Live) != 1 || o.Live[0].ID != w.s.ID || o.Live[0].Sitting != 0 || o.Live[0].Submitted != 1 || o.Live[0].Terminated != 3 {
 		t.Fatalf("overview: %+v", o)
 	}

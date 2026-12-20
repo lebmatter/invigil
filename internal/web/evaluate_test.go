@@ -88,6 +88,8 @@ func TestEvaluatePage(t *testing.T) {
 	}
 	wantPage(t, "overview card", e.ev.get("/studio"), "1 submission pending evaluation.", "Open Evaluator",
 		`id="evaluation"`, `<span class="count">1</span>`)
+	// The admin's sidebar counts the paper as work waiting.
+	wantPage(t, "admin sidebar", e.adm().get("/studio"), `Submissions<span class="nav-count due" title="Awaiting evaluation">1</span>`)
 
 	d := obj(t, must(t, e.ev.ev("get_submission_details", id)))
 	answers := arr(t, d["answers"])

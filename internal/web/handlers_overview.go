@@ -17,7 +17,6 @@ type overviewPage struct {
 	Live []liveCard
 	// Activity reaches the page as JSON; Alpine switches the period.
 	Activity []activityView
-	Admin    []actionCard
 	Author   []featureCard
 	// NewExam shows the New exam button (staff only); Upcoming is the
 	// calendar button's count ("" for none).
@@ -150,19 +149,6 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 		p.PendingHref = "/admin/submissions"
 	case h.Evaluation:
 		p.PendingHref = "/evaluate"
-	}
-	if h.Admin {
-		p.Admin = []actionCard{
-			{Title: "Schedules", Text: "Every schedule and its live board", Icon: "calendar-clock", Href: "/admin/schedules"},
-			{Title: "Submissions", Text: "Attempts, marks and recordings", Icon: "inbox", Href: "/admin/submissions", Count: count(h.Pending)},
-			{Title: "Users", Text: "Accounts, roles and imports", Icon: "users", Href: "/admin/users", Count: count(h.Users)},
-			{Title: "Teams", Text: "Who manages which exams", Icon: "users-group", Href: "/admin/teams"},
-			{Title: "Partners", Text: "Exam partners and their members", Icon: "building", Href: "/admin/partners"},
-			{Title: "Certificates", Text: "Templates and issued certificates", Icon: "certificate", Href: "/admin/certificates"},
-			{Title: "Payments", Text: "Orders from paid exams", Icon: "credit-card", Href: "/admin/payments"},
-			{Title: "Settings", Text: "Login, storage, AI and demo", Icon: "settings", Href: "/admin/settings"},
-			{Title: "Email templates", Text: "The wording of every mail", Icon: "mail", Href: "/admin/email"},
-		}
 	}
 	if h.Authoring {
 		// The main work, as large cards in the website's colours and

@@ -261,7 +261,6 @@ func TestStudioOverviewByRole(t *testing.T) {
 	both := s.login(s.user("both@example.com", pw, models.RoleProctor, models.RoleEvaluator).Email, pw)
 
 	const (
-		admin   = `id="admin"`
 		author  = `id="authoring"`
 		proctor = `id="proctoring"`
 		eval    = `id="evaluation"`
@@ -269,14 +268,14 @@ func TestStudioOverviewByRole(t *testing.T) {
 		act     = `id="activity"`
 		tabs    = `href="/studio/exams"`
 	)
-	all := []string{admin, author, proctor, eval, tabs}
+	all := []string{`id="admin"`, author, proctor, eval, tabs}
 	cases := []struct {
 		name  string
 		b     *browser
 		want  []string
 		scope string
 	}{
-		{"admin", s.adm(), []string{admin, author, tabs}, "Across the site"},
+		{"admin", s.adm(), []string{author, tabs}, "Across the site"},
 		{"manager", s.mgr, []string{author, tabs}, "Exams that belong to no team"},
 		{"partner", s.acme, []string{author, tabs}, "For Acme"},
 		{"proctor", s.proctor, []string{proctor}, "Your assigned candidates"},
@@ -305,7 +304,16 @@ func TestStudioOverviewByRole(t *testing.T) {
 			t.Errorf("%s: overview is cacheable", tc.name)
 		}
 	}
-	// Only staff make exams; only admins see the user count.
+	// An admin's site-wide counts are beside the sidebar's admin links,
+	// not on the overview; nobody else has them.
+	wantPage(t, "admin sidebar", s.adm().get("/studio"), `Exams<span class="nav-count" title="Exams">2</span>`,
+		`Schedules<span class="nav-count" title="Upcoming schedules">2</span>`, `<span class="nav-count" title="Active users">`)
+	wantNot(t, "admin sidebar", s.adm().get("/studio"), `title="Awaiting evaluation"`, `title="Teams"`)
+	for name, b := range map[string]*browser{"manager": s.mgr, "partner": s.acme, "proctor": s.proctor} {
+		wantNot(t, name+" sidebar", b.get("/studio"), "nav-count")
+	}
+
+	// Only staff make exams.
 	wantPage(t, "manager", s.mgr.get("/studio"), `href="/studio/exams?new=1"`)
 	wantNot(t, "partner", s.acme.get("/studio"), `href="/studio/exams?new=1"`, `href="/admin`)
 	wantNot(t, "proctor", s.proctor.get("/studio"), `href="/admin`, `href="/calendar"`, "Acme Quiz")

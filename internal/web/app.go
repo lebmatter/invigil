@@ -228,6 +228,19 @@ type pageData struct {
 	IsCandidate bool
 	Boot        map[string]any
 	Data        any
+
+	// adminCounts is run only if the page asks for AdminCounts (the
+	// console sidebar, for an admin).
+	adminCounts func() *core.AdminCounts
+}
+
+// AdminCounts are the counters beside the sidebar's admin links: zeros
+// (shown as none) for anyone but an admin, or if they cannot be read.
+func (p pageData) AdminCounts() *core.AdminCounts {
+	if p.adminCounts == nil {
+		return &core.AdminCounts{}
+	}
+	return p.adminCounts()
 }
 
 // render executes a page template inside the base layout.
@@ -249,6 +262,16 @@ func (a *App) render(c echo.Context, code int, page string, data any) error {
 	if u != nil {
 		pd.Boot["user"] = u.Email
 		pd.Boot["fullName"] = u.FullName
+	}
+	if pd.IsAdmin {
+		pd.adminCounts = func() *core.AdminCounts {
+			n, err := a.core.AdminCounts(u)
+			if err != nil {
+				c.Logger().Errorf("admin counts: %v", err)
+				return &core.AdminCounts{}
+			}
+			return n
+		}
 	}
 	return a.tpl.render(c, code, page, pd)
 }

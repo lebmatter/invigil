@@ -134,12 +134,15 @@ describe("studio overview", () => {
     });
   });
 
-  it("gives an admin every section and the New exam shortcut", () => {
+  it("gives an admin counters in the sidebar and the New exam shortcut", () => {
     cy.loginAdmin();
     cy.visit("/studio");
     cy.contains(".page-head p", "Across the site");
-    cy.get("#admin .action-card").should("have.length", 9);
-    cy.contains("#admin .action-card", "Users").find(".count").invoke("text").should("match", /^\d+$/);
+    // No admin section: the site-wide counts sit beside the sidebar's links.
+    cy.get("#admin").should("not.exist");
+    cy.contains("aside a", "Users").find(".nav-count").invoke("text").should("match", /^\d+$/);
+    cy.contains("aside a", "Exams").find(".nav-count").invoke("text").should("match", /^\d+$/);
+    cy.contains("aside a", "Settings").find(".nav-count").should("not.exist");
     cy.get("#authoring").should("exist");
 
     cy.contains("#authoring .feature-card", "Question bank").should("have.attr", "href", "/studio/questions");

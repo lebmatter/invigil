@@ -37,10 +37,10 @@ type StudioHome struct {
 	Live     []LiveSchedule
 	Activity []ActivityPeriod
 
-	// Counts for the section cards. Users is for admins only; Exams,
-	// Questions and Upcoming for those who author exams.
+	// Counts for the section cards: Exams, Questions and Upcoming for
+	// those who author exams. (Admins' site-wide counts are in the
+	// sidebar: AdminCounts.)
 	Pending   int
-	Users     int
 	Exams     int
 	Questions int
 	Upcoming  int
@@ -173,7 +173,6 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 			Upcoming  int `db:"upcoming_schedules"`
 			Exams     int `db:"exams"`
 			Questions int `db:"questions"`
-			Users     int `db:"users"`
 		}
 		qNarrow, qTeams := content.teamFilter(kindQuestions)
 		eNarrow, eTeams := content.teamFilter(kindResults)
@@ -181,9 +180,6 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 			return nil, err
 		}
 		o.Pending, o.Upcoming, o.Exams, o.Questions = counts.Pending, counts.Upcoming, counts.Exams, counts.Questions
-		if o.Admin {
-			o.Users = counts.Users
-		}
 		if o.Live, err = c.liveSchedules(content, 0); err != nil {
 			return nil, err
 		}
@@ -347,4 +343,27 @@ func (c *Core) activity(now time.Time, sc overviewScope) ([]ActivityPeriod, erro
 		}
 	}
 	return periods, nil
+}
+
+// AdminCounts are the site-wide counters shown beside the admin links of
+// the sidebar.
+type AdminCounts struct {
+	Exams    int `db:"exams"`
+	Upcoming int `db:"upcoming_schedules"`
+	Pending  int `db:"pending_evaluation"`
+	Partners int `db:"partners"`
+	Teams    int `db:"teams"`
+	Users    int `db:"users"`
+}
+
+// AdminCounts counts the whole site; for admins only.
+func (c *Core) AdminCounts(u *models.User) (*AdminCounts, error) {
+	if !u.HasRole(models.RoleAdmin) {
+		return nil, Forbidden("")
+	}
+	var n AdminCounts
+	if err := c.q.GetAdminCounts.Get(&n, c.now()); err != nil {
+		return nil, err
+	}
+	return &n, nil
 }
