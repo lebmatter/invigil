@@ -153,7 +153,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 ## Safe Exam Browser
 
 - [x] `exams.require_seb` ("Require Safe Exam Browser" on the exam's Proctoring tab in the studio and admin): turns screen recording off (SEB blocks screen capture), off for Training, copied with the exam and in exports. An SEB badge marks such exams in the studio list and selection, the admin exam dialog, and a Browser column and filter in Admin > Exams
-- [ ] Config generation (`core/seb.go`): settings plist and its Config Key; one-time launch tokens (`seb_launches`)
+- [x] Config generation (`core/seb.go`): settings plist (unencrypted XML) and its Config Key (SEB-JSON: keys sorted case-insensitively, nothing escaped, empty dictionaries and `originatorVersion` left out); one-time launch tokens (`seb_launches`, hashed, 5 min, used once, pruned hourly a day after expiry); `SubmissionRequiresSEB`, cached 30 s
 - [ ] Routes: `/api/seb/launch`, `/seb/:token/config.seb`, `/seb/:token/start` (signs the candidate in inside SEB), `/seb/quit`; Config Key hash check on `/exam`, session gate on the submission calls
 - [ ] Candidate side: "Start exam in Safe Exam Browser" with the explainer modal (download per OS, steps, open link); My exams card label and badge; Quit SEB after the exam
 - [ ] Try it in a real Safe Exam Browser (Windows/macOS) and record a Config Key fixture from SEB's own config tool

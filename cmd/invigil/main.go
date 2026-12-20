@@ -160,7 +160,7 @@ func main() {
 	// With certificates.pdf_command set, a certificate's mail carries the
 	// certificate as a PDF.
 	go mailer.Run(ctx, co, mailer.Attaching(senderSwitch, co.MailAttachments, lo), co.MailQueued(), 15*time.Second, lo)
-	go pruneSessions(ctx, au, lo)
+	go pruneSessions(ctx, au, co, lo)
 	go jobs.RunSweeper(ctx, co, 30*time.Second, lo)
 	go jobs.RunImports(ctx, co, co.UserImportQueued(), 30*time.Second, lo)
 
@@ -338,7 +338,9 @@ func runInstall(co *core.Core, cfg *config.Config, adminEmail string, lo *log.Lo
 	return nil
 }
 
-func pruneSessions(ctx context.Context, au *auth.Auth, lo *log.Logger) {
+// pruneSessions deletes expired sessions and old Safe Exam Browser
+// launches, hourly.
+func pruneSessions(ctx context.Context, au *auth.Auth, co *core.Core, lo *log.Logger) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -348,6 +350,9 @@ func pruneSessions(ctx context.Context, au *auth.Auth, lo *log.Logger) {
 		case <-t.C:
 			if err := au.Prune(); err != nil {
 				lo.Printf("pruning sessions: %v", err)
+			}
+			if err := co.PruneSEBLaunches(); err != nil {
+				lo.Printf("pruning SEB launches: %v", err)
 			}
 		}
 	}

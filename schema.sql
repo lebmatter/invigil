@@ -357,6 +357,22 @@ CREATE INDEX IF NOT EXISTS idx_submissions_evaluator ON submissions (assigned_ev
 CREATE UNIQUE INDEX IF NOT EXISTS idx_submissions_active ON submissions (candidate_id, schedule_id)
     WHERE status NOT IN ('Terminated', 'Submitted');
 
+-- One-time links that open a submission in Safe Exam Browser. SEB loads its
+-- settings from /seb/<token>/config.seb and starts at /seb/<token>/start,
+-- which uses the token up and signs the candidate in. config_key is the SEB
+-- Config Key of those settings, checked against what SEB reports later.
+-- Only the SHA-256 of the token is stored.
+CREATE TABLE IF NOT EXISTS seb_launches (
+    token_hash    TEXT PRIMARY KEY,
+    user_id       BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    video         BOOLEAN NOT NULL DEFAULT FALSE,
+    config_key    TEXT NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at    TIMESTAMPTZ NOT NULL,
+    used_at       TIMESTAMPTZ
+);
+
 CREATE TABLE IF NOT EXISTS answers (
     id                 BIGSERIAL PRIMARY KEY,
     submission_id      TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,

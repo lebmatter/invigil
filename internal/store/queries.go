@@ -268,6 +268,13 @@ type Queries struct {
 	CountQuizCompleted       *sqlx.Stmt `query:"count-quiz-completed"`
 	QueryQuizAnswerStats     *sqlx.Stmt `query:"query-quiz-answer-stats"`
 
+	// Safe Exam Browser.
+	InsertSEBLaunch       *sqlx.Stmt `query:"insert-seb-launch"`
+	GetSEBLaunch          *sqlx.Stmt `query:"get-seb-launch"`
+	UseSEBLaunch          *sqlx.Stmt `query:"use-seb-launch"`
+	PruneSEBLaunches      *sqlx.Stmt `query:"prune-seb-launches"`
+	SubmissionRequiresSEB *sqlx.Stmt `query:"submission-requires-seb"`
+
 	// names of every query found in queries.sql.
 	names map[string]struct{}
 }

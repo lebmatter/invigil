@@ -1457,3 +1457,31 @@ SELECT
   (SELECT COUNT(*) FROM partners) AS partners,
   (SELECT COUNT(*) FROM exam_teams) AS teams,
   (SELECT COUNT(*) FROM users WHERE enabled) AS users;
+
+
+-- ---------------------------------------------------------------------------
+-- Safe Exam Browser launches
+-- ---------------------------------------------------------------------------
+-- name: insert-seb-launch
+INSERT INTO seb_launches (token_hash, user_id, submission_id, video, config_key, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: get-seb-launch
+SELECT token_hash, user_id, submission_id, video, config_key, expires_at, used_at
+FROM seb_launches WHERE token_hash = $1;
+
+-- name: use-seb-launch
+-- $2 now. Returns the row once: an unused, unexpired launch.
+UPDATE seb_launches SET used_at = $2
+WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $2
+RETURNING token_hash, user_id, submission_id, video, config_key, expires_at, used_at;
+
+-- name: prune-seb-launches
+-- Launches a day past their expiry; a used one stays as long, as its session
+-- checks its Config Key against it.
+DELETE FROM seb_launches WHERE expires_at < $1::TIMESTAMPTZ - INTERVAL '1 day';
+
+-- name: submission-requires-seb
+-- Whether the candidate $2 must sit submission $1 in Safe Exam Browser.
+SELECT e.require_seb FROM submissions s JOIN exams e ON e.id = s.exam_id
+WHERE s.id = $1 AND s.candidate_id = $2;
