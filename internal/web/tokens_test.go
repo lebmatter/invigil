@@ -1,6 +1,8 @@
 package web_test
 
 import (
+	"bytes"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -144,5 +146,55 @@ func TestTokensWhenMCPOff(t *testing.T) {
 	}
 	if r := risk.au("create_token", map[string]any{"label": "x", "team": "Risk", "permissions": []string{"exams:read"}, "ttl_days": 7}); r.code != 403 {
 		t.Fatalf("made with MCP off: %d", r.code)
+	}
+}
+
+// mcpCall posts one JSON-RPC message to /mcp with a bearer token and no
+// CSRF token, as an agent does.
+func mcpCall(b *browser, token, body string) resp {
+	req, _ := http.NewRequest("POST", b.e.srv.URL+"/mcp", bytes.NewReader([]byte(body)))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	return b.do(req)
+}
+
+func TestMCPEndpoint(t *testing.T) {
+	e, risk := tokenEnv(t)
+	must(t, e.admin.ad("set_mcp_grant", map[string]any{"team": "Risk", "enabled": true, "permissions": []string{"questions:read"}}))
+	made := obj(t, must(t, risk.au("create_token", map[string]any{
+		"label": "Claude", "team": "Risk", "permissions": []string{"questions:read"}, "ttl_days": 7,
+	})))
+	tok := made["token"].(string)
+
+	// Bearer only: no CSRF token is needed, and the session cookie alone
+	// gets nowhere.
+	ping := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	r := mcpCall(e.guest, tok, ping)
+	if r.code != 200 || !strings.Contains(r.body, "list_categories") || strings.Contains(r.body, "create_category") {
+		t.Fatalf("tools/list: %d %s", r.code, r.body)
+	}
+	if r := mcpCall(risk, "", ping); r.code != 401 {
+		t.Fatalf("session only: %d", r.code)
+	}
+	r = mcpCall(e.guest, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_categories","arguments":{}}}`)
+	if r.code != 200 || !strings.Contains(r.body, `"isError":false`) {
+		t.Fatalf("call: %d %s", r.code, r.body)
+	}
+	log := obj(t, must(t, e.admin.ad("get_audit_log", map[string]any{"search": "list_categories"})))
+	entries := arr(t, log["entries"])
+	if len(entries) != 1 || obj(t, entries[0])["channel"] != "mcp" || obj(t, entries[0])["token_label"] != "Claude" {
+		t.Fatalf("audit: %v", entries)
+	}
+}
+
+func TestMCPEndpointOff(t *testing.T) {
+	old := mcpConfig
+	mcpConfig = web.MCPConfig{}
+	t.Cleanup(func() { mcpConfig = old })
+	e := newEnv(t)
+	if r := mcpCall(e.browser(), "inv_pat_x", `{"jsonrpc":"2.0","id":1,"method":"ping"}`); r.code != 404 || !strings.Contains(r.body, "turned off") {
+		t.Fatalf("MCP off: %d %s", r.code, r.body)
 	}
 }

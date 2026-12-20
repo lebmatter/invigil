@@ -196,6 +196,7 @@ func main() {
 			Enabled:       cfg.MCP.Enabled,
 			MaxBodySize:   cfg.MCP.MaxBodySize,
 			RatePerMinute: cfg.MCP.RatePerMinute,
+			Version:       version,
 		},
 	}, lo)
 	if err != nil {

@@ -54,16 +54,25 @@ var Permissions = []Permission{
 	{PermQuestionsWrite, "Create and edit question categories and questions"},
 	{PermExamsRead, "Read exams and their question selection"},
 	{PermExamsWrite, "Create, edit and duplicate exams"},
-	{PermSchedulesRead, "Read schedules, their examiners and batches"},
-	{PermSchedulesWrite, "Create and edit schedules, their examiners and batches"},
-	{PermUsersRead, "Read batches and the candidates of batches and schedules"},
-	{PermUsersWrite, "Create batches and candidates, add candidates to batches and schedules"},
+	{PermSchedulesRead, "Read schedules and their examiners"},
+	{PermSchedulesWrite, "Create and edit schedules"},
+	{PermUsersRead, "Read the candidates registered for schedules"},
+	{PermUsersWrite, "Register existing candidates for schedules, by email"},
 	{PermSubmissionsRead, "Read submissions and their answers (no recordings)"},
 	{PermSubmissionsWrite, "Grant extra time and reassign proctors and evaluators"},
 	{PermResultsRead, "Read results and analytics"},
 	{PermEvaluationsRead, "Read the evaluations assigned to you"},
 	{PermEvaluationsWrite, "Mark and finish the evaluations assigned to you"},
 	{PermPIIRead, "See candidates' names and emails (masked otherwise)"},
+}
+
+// PermissionNames lists every permission's name, in catalogue order.
+func PermissionNames() []string {
+	out := make([]string, len(Permissions))
+	for i, p := range Permissions {
+		out[i] = p.Name
+	}
+	return out
 }
 
 var permIndex = func() map[string]int {
@@ -458,6 +467,20 @@ func (c *Core) AuthenticateToken(raw, ip string) (*Caller, error) {
 		return nil, err
 	}
 	return &Caller{User: u, Token: &t, Perms: perms}, nil
+}
+
+// SubmissionInTeam checks that a submission belongs to an exam of team. A
+// submission of another team, or of none, is not found, so a token cannot
+// learn that it exists.
+func (c *Core) SubmissionInTeam(id, team string) error {
+	t, err := c.submissionTeam(id)
+	if err != nil {
+		return err
+	}
+	if t == nil || *t != team {
+		return NotFound("Exam submission")
+	}
+	return nil
 }
 
 // --- audit -------------------------------------------------------------------

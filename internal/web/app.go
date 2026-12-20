@@ -18,6 +18,7 @@ import (
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
 	"github.com/lebmatter/invigil/internal/mailer"
+	"github.com/lebmatter/invigil/internal/mcp"
 	"github.com/lebmatter/invigil/internal/media"
 	"github.com/lebmatter/invigil/internal/payments"
 	"github.com/lebmatter/invigil/internal/realtime"
@@ -63,6 +64,8 @@ type MCPConfig struct {
 	Enabled       bool
 	MaxBodySize   int64
 	RatePerMinute int
+	// Version is reported to MCP clients.
+	Version string
 }
 
 // App wires the HTTP handlers to the domain layer.
@@ -122,6 +125,23 @@ func (a *App) Echo() *echo.Echo {
 		static.ServeHTTP(c.Response(), r)
 		return nil
 	})
+
+	// The MCP endpoint takes API tokens, never the session cookie, so it
+	// sits outside the session and CSRF group.
+	if a.cfg.MCP.Enabled {
+		srv := mcp.New(a.core, mcp.Options{
+			RootURL: a.cfg.RootURL, MaxBodySize: a.cfg.MCP.MaxBodySize, RatePerMinute: a.cfg.MCP.RatePerMinute,
+			Version: a.cfg.MCP.Version, Log: a.lo,
+		})
+		e.Any("/mcp", func(c echo.Context) error {
+			srv.Serve(c.Response(), c.Request(), c.RealIP())
+			return nil
+		})
+	} else {
+		e.Any("/mcp", func(c echo.Context) error {
+			return c.JSON(http.StatusNotFound, map[string]any{"error": "MCP is turned off on this site"})
+		})
+	}
 
 	g := e.Group("")
 	g.Use(middleware.CSRFWithConfig(middleware.CSRFConfig{
