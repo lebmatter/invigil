@@ -16,6 +16,8 @@ import (
 //     questions or results are readable, never writable, when that team
 //     shares them.
 //   - A partner user sees only their partner's rows.
+//   - An API token works in a strict scope (MCPScope): its one team only,
+//     not even content of no team, and no other team's shared content.
 type Scope struct {
 	UserID int64
 	// All is true for admins.
@@ -29,6 +31,9 @@ type Scope struct {
 	Teams         []string
 	QuestionTeams []string
 	ResultTeams   []string
+	// Strict keeps a manager scope to its teams' rows: content of no team
+	// is out of it too.
+	Strict bool
 }
 
 // What a team can share with other teams.
@@ -61,6 +66,14 @@ func ScopeFor(u *models.User) (Scope, error) {
 	return Scope{}, Forbidden("")
 }
 
+// MCPScope is the scope of an API token bound to team: a strict manager
+// scope of that team alone, whatever the user's own roles. Its caller must
+// already be checked to be in charge of the team (Core.AuthenticateToken).
+func MCPScope(u *models.User, team string) Scope {
+	t := []string{team}
+	return Scope{UserID: u.ID, Manager: true, Strict: true, Teams: t, QuestionTeams: t, ResultTeams: t}
+}
+
 // Staff reports whether the caller is an admin or a manager.
 func (s Scope) Staff() bool { return s.All || s.Manager }
 
@@ -73,14 +86,19 @@ func (s Scope) filter() string {
 }
 
 // teamFilter returns the team arguments of a list query: whether to
-// narrow the rows at all, and the teams (besides "no team") to keep.
-// kind "" keeps the teams the caller manages; kindQuestions or kindResults
-// adds the teams that share that with them.
+// narrow the rows at all, and the teams to keep, where "" stands for no
+// team (the queries match COALESCE(team_id, '')). kind "" keeps the teams
+// the caller manages; kindQuestions or kindResults adds the teams that
+// share that with them. A strict scope leaves "no team" out.
 func (s Scope) teamFilter(kind string) (bool, pq.StringArray) {
 	if !s.Manager {
 		return false, pq.StringArray{}
 	}
-	return true, pq.StringArray(append([]string{}, s.teams(kind)...))
+	teams := append([]string{}, s.teams(kind)...)
+	if !s.Strict {
+		teams = append(teams, "")
+	}
+	return true, pq.StringArray(teams)
 }
 
 func (s Scope) teams(kind string) []string {
@@ -109,7 +127,10 @@ func (s Scope) owns(partner, team *string) bool {
 	case s.All:
 		return true
 	case s.Manager:
-		return team == nil || in(s.Teams, *team)
+		if team == nil {
+			return !s.Strict
+		}
+		return in(s.Teams, *team)
 	}
 	return partner != nil && s.Partner != "" && *partner == s.Partner
 }
@@ -146,8 +167,17 @@ func (s Scope) stamp() *string {
 //
 // An admin may put a row in any team or none. A manager may only keep it
 // where it is or put it in a team they manage; what they create goes to
-// their first team unless they name another.
+// their first team unless they name another. A strict scope never leaves
+// a row without a team.
 func (s Scope) team(want, current *string, isNew bool) (*string, error) {
+	t, err := s.pickTeam(want, current, isNew)
+	if err == nil && s.Strict && t == nil {
+		return nil, Forbidden("An API token works only inside its team")
+	}
+	return t, err
+}
+
+func (s Scope) pickTeam(want, current *string, isNew bool) (*string, error) {
 	if want != nil && *want == "" && isNew && s.Manager && len(s.Teams) > 0 {
 		want = nil
 	}

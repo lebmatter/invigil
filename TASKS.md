@@ -165,7 +165,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 Plan: `/home/mattra/.claude/plans/check-how-flowctl-implemented-luminous-crescent.md`. Admins grant MCP permissions to an exam team; its managers (and admins) make personal API tokens for that team, holding some of the grant, lasting 7, 30 or 90 days; every call is checked again and narrowed to the team.
 
 - [x] Schema (`mcp_team_grants`, `api_tokens`, `audit_log`), permission catalogue (`core.Permissions`; a write implies its read), grants, tokens (`inv_pat_`, SHA-256 only, 10 live per user, revoked on a new password) and `AuthenticateToken` (live token, enabled user still in charge of the team, enabled grant, token ∩ grant), audit log
-- [ ] Strict team Scope (`core.MCPScope`): only the bound team's rows, never content of no team
+- [x] Strict team Scope (`core.MCPScope`): only the bound team's rows, never content of no team nor another team's shared content; what it saves stays in the team. List queries match `COALESCE(team_id, '')` against the scope's teams, "" standing for no team
 - [ ] Profile: API tokens (create, shown once, list, revoke)
 - [ ] Admin: MCP access per team, all tokens, audit log
 - [ ] `/mcp` endpoint (official Go SDK, stateless Streamable HTTP), read tools

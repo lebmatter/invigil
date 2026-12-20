@@ -299,7 +299,7 @@ FROM question_categories c WHERE c.id = $1;
 SELECT c.*, (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count
 FROM question_categories c
 WHERE ($1 = '' OR c.partner_id = $1)
-  AND (NOT $4::BOOLEAN OR c.team_id IS NULL OR c.team_id = ANY($5::TEXT[]))
+  AND (NOT $4::BOOLEAN OR COALESCE(c.team_id, '') = ANY($5::TEXT[]))
   AND ($2 = '' OR c.id ILIKE '%' || $2 || '%')
 ORDER BY c.created_at DESC, c.id
 LIMIT $3;
@@ -390,7 +390,7 @@ SELECT category_id, type, mark, COUNT(*) AS count
 FROM questions
 WHERE ($1 = '' OR category_id IN (SELECT id FROM question_categories WHERE partner_id = $1))
   AND (NOT $2::BOOLEAN OR category_id IN (
-        SELECT id FROM question_categories WHERE team_id IS NULL OR team_id = ANY($3::TEXT[])))
+        SELECT id FROM question_categories WHERE COALESCE(team_id, '') = ANY($3::TEXT[])))
 GROUP BY category_id, type, mark
 ORDER BY category_id, type, mark;
 
@@ -451,7 +451,7 @@ SELECT EXISTS (SELECT 1 FROM exams WHERE id = $1);
 -- Most recently scheduled (or edited) first.
 SELECT e.* FROM exams e
 WHERE ($1 = '' OR e.partner_id = $1)
-  AND (NOT $4::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($5::TEXT[]))
+  AND (NOT $4::BOOLEAN OR COALESCE(e.team_id, '') = ANY($5::TEXT[]))
   AND ($2 = '' OR e.title ILIKE '%' || $2 || '%')
 ORDER BY GREATEST(e.updated_at, COALESCE((SELECT MAX(s.start_date_time) FROM schedules s WHERE s.exam_id = e.id), e.updated_at)) DESC, e.id
 LIMIT $3;
@@ -570,7 +570,7 @@ SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certif
        (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
 FROM schedules s JOIN exams e ON e.id = s.exam_id
 WHERE ($1 = '' OR e.partner_id = $1) AND ($2 = '' OR s.exam_id = $2)
-  AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))
+  AND (NOT $3::BOOLEAN OR COALESCE(e.team_id, '') = ANY($4::TEXT[]))
 ORDER BY s.start_date_time, s.id;
 
 -- name: delete-schedule
@@ -1386,15 +1386,15 @@ ORDER BY a.question_idx, a.selected_option;
 SELECT
   (SELECT COUNT(*) FROM submissions sub JOIN exams e ON e.id = sub.exam_id
     WHERE sub.status = 'Submitted' AND sub.evaluation_status = 'Pending' AND ($2 = '' OR e.partner_id = $2)
-      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS pending_evaluation,
+      AND (NOT $3::BOOLEAN OR COALESCE(e.team_id, '') = ANY($4::TEXT[]))) AS pending_evaluation,
   (SELECT COUNT(*) FROM schedules s JOIN exams e ON e.id = s.exam_id
     WHERE s.start_date_time > $1 AND ($2 = '' OR e.partner_id = $2)
-      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS upcoming_schedules,
+      AND (NOT $3::BOOLEAN OR COALESCE(e.team_id, '') = ANY($4::TEXT[]))) AS upcoming_schedules,
   (SELECT COUNT(*) FROM exams e WHERE ($2 = '' OR e.partner_id = $2)
-      AND (NOT $7::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($8::TEXT[]))) AS exams,
+      AND (NOT $7::BOOLEAN OR COALESCE(e.team_id, '') = ANY($8::TEXT[]))) AS exams,
   (SELECT COUNT(*) FROM questions q JOIN question_categories qc ON qc.id = q.category_id
     WHERE ($2 = '' OR qc.partner_id = $2)
-      AND (NOT $5::BOOLEAN OR qc.team_id IS NULL OR qc.team_id = ANY($6::TEXT[]))) AS questions;
+      AND (NOT $5::BOOLEAN OR COALESCE(qc.team_id, '') = ANY($6::TEXT[]))) AS questions;
 
 -- name: query-activity-stats
 -- $1 now, $2 partner, $3 narrow, $4 teams, $5 assigned user (0 = anyone).
@@ -1409,13 +1409,13 @@ sub AS (
          COALESCE(sub.exam_submitted_time, sub.updated_at) AS finished
   FROM submissions sub JOIN exams e ON e.id = sub.exam_id
   WHERE ($2 = '' OR e.partner_id = $2)
-    AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))
+    AND (NOT $3::BOOLEAN OR COALESCE(e.team_id, '') = ANY($4::TEXT[]))
     AND ($5::BIGINT = 0 OR sub.assigned_proctor_id = $5 OR sub.assigned_evaluator_id = $5)
 ),
 sch AS (
   SELECT s.start_date_time FROM schedules s JOIN exams e ON e.id = s.exam_id
   WHERE ($2 = '' OR e.partner_id = $2)
-    AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))
+    AND (NOT $3::BOOLEAN OR COALESCE(e.team_id, '') = ANY($4::TEXT[]))
     AND ($5::BIGINT = 0 OR EXISTS (SELECT 1 FROM submissions x WHERE x.schedule_id = s.id
                                      AND (x.assigned_proctor_id = $5 OR x.assigned_evaluator_id = $5)))
 )
@@ -1435,7 +1435,7 @@ SELECT DATE_TRUNC($2, sub.exam_started_time AT TIME ZONE 'UTC') AS at, COUNT(*) 
 FROM submissions sub JOIN exams e ON e.id = sub.exam_id
 WHERE sub.exam_started_time >= $1
   AND ($3 = '' OR e.partner_id = $3)
-  AND (NOT $4::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($5::TEXT[]))
+  AND (NOT $4::BOOLEAN OR COALESCE(e.team_id, '') = ANY($5::TEXT[]))
   AND ($6::BIGINT = 0 OR sub.assigned_proctor_id = $6 OR sub.assigned_evaluator_id = $6)
 GROUP BY 1 ORDER BY 1;
 

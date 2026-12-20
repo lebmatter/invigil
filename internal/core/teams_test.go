@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -476,5 +477,93 @@ func TestManagerOfSeveralTeams(t *testing.T) {
 	noErr(t, err)
 	if e.TeamID != nil {
 		t.Fatalf("exam team: %v", *e.TeamID)
+	}
+}
+
+// An API token's scope is its team alone: no content of no team, no other
+// team's shared content, whoever its user is.
+func TestStrictTeamScope(t *testing.T) {
+	c := setup(t)
+	am := mkTeam(t, c, "A")
+	a := scopeOf(t, c, am)
+	b := scopeOf(t, c, mkTeam(t, c, "B"))
+	// B shares its questions and results with everyone.
+	_, err := c.UpdateTeam("B", core.TeamInput{QuestionsVisibility: models.VisibleAll, ResultsVisibility: models.VisibleAll})
+	noErr(t, err)
+	a = scopeOf(t, c, am)
+
+	mkCategory(t, c, a, "A cat")
+	fill(t, c, a, "A cat", 2, 1)
+	mkCategory(t, c, b, "B cat")
+	fill(t, c, b, "B cat", 2, 1)
+	mkCategory(t, c, staff, "Common")
+	fill(t, c, staff, "Common", 2, 1)
+	_, err = c.SaveExam(a, "", examIn("A exam", row("A cat", 1, 1)))
+	noErr(t, err)
+	_, err = c.SaveExam(b, "", examIn("B exam", row("B cat", 1, 1)))
+	noErr(t, err)
+	_, err = c.SaveExam(staff, "", examIn("Common exam", row("Common", 1, 1)))
+	noErr(t, err)
+
+	cats := func(sc core.Scope) []string {
+		list, err := c.QueryCategories(sc, "", 0)
+		noErr(t, err)
+		var out []string
+		for _, x := range list {
+			out = append(out, x.ID)
+		}
+		return out
+	}
+	exams := func(sc core.Scope) []string {
+		list, err := c.QueryExams(sc, "", 0)
+		noErr(t, err)
+		var out []string
+		for _, x := range list {
+			out = append(out, x.Title)
+		}
+		return out
+	}
+	// The manager's own scope sees all three.
+	if got := cats(a); len(got) != 3 {
+		t.Fatalf("A's own scope sees %v", got)
+	}
+
+	// The token scope, for the manager and for an admin alike.
+	for _, u := range []*models.User{am, mkUser(t, c, "admin@example.com", models.RoleAdmin)} {
+		s := core.MCPScope(u, "A")
+		got := strings.Join(cats(s), ",")
+		if !strings.Contains(got, "A cat") || strings.Contains(got, "B cat") || strings.Contains(got, "Common") {
+			t.Fatalf("strict scope sees categories %v", got)
+		}
+		if got := exams(s); len(got) != 1 || got[0] != "A exam" {
+			t.Fatalf("strict scope sees exams %v", got)
+		}
+		bd, err := c.QuestionBreakdown(s)
+		noErr(t, err)
+		for _, x := range bd {
+			if x.Category != "A cat" {
+				t.Fatalf("breakdown: %+v", bd)
+			}
+		}
+		for _, cat := range []string{"B cat", "Common"} {
+			_, err = c.CategoryQuestions(s, cat)
+			wantCode(t, err, 403)
+			_, err = c.CreateQuestion(s, choiceQ(cat, "intruder", 1))
+			wantCode(t, err, 403)
+		}
+		_, err = c.SaveExam(s, "", examIn("Borrowed", row("B cat", 1, 1)))
+		wantCode(t, err, 403)
+		// New content lands in the team; it cannot leave it.
+		cat, err := c.CreateCategory(s, "New "+u.Email, nil)
+		noErr(t, err)
+		if cat.TeamID == nil || *cat.TeamID != "A" {
+			t.Fatalf("new category team %v", cat.TeamID)
+		}
+		_, err = c.CreateCategory(s, "Teamless "+u.Email, sp(""))
+		noErr(t, err)
+		_, err = c.SetCategoryTeam(s, cat.ID, "")
+		wantCode(t, err, 403)
+		_, err = c.SetCategoryTeam(s, cat.ID, "B")
+		wantCode(t, err, 403)
 	}
 }
