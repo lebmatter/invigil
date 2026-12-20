@@ -362,7 +362,7 @@ function adminApp() {
           { key: "schedules", label: "Schedules", cls: "num", value: function (r) { return r.schedule_count; } },
           { key: "team", extra: true, label: "Team", value: function (r) { return r.team || "—"; } },
           { key: "partner", extra: true, label: "Partner", value: function (r) { return r.partner || "—"; } },
-          { key: "seb", extra: true, label: "Browser", type: "badge", value: function (r) { return r.require_seb ? "SEB" : "Any"; },
+          { key: "seb", label: "Browser", type: "badge", value: function (r) { return r.require_seb ? "SEB" : "Any"; },
             variant: function (r) { return r.require_seb ? "info" : "secondary"; } },
           { key: "public", label: "Listing", type: "badge", value: function (r) { return r.is_public ? "Public" : "Private"; },
             variant: function () { return "secondary"; } },
