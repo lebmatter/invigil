@@ -34,7 +34,8 @@ Shared content is never editable, and sharing results does not show the
 questions.
 
 A team can also be given MCP access, so its managers can let AI agents work
-in it: see [AI Agents (MCP)](/features/mcp).
+in it (see [AI Agents (MCP)](/features/mcp)), and API access, so integrations
+such as an LMS can work in it (see [REST API](/features/api)).
 
 Batches and quick quizzes are not team-owned. A team that still owns exams or
 categories cannot be deleted.

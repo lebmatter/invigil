@@ -38,6 +38,7 @@ Keep credentials in the environment or a secret store, not in the file.
 | `[ai]` | AI generation in the studio. |
 | `[certificates]` | A command that renders certificates to PDF for email. |
 | `[mcp]` | The `/mcp` endpoint for AI agents ([AI Agents](/features/mcp)). |
+| `[api]` | The REST API at `/api/v1` for integrations ([REST API](/features/api)). |
 
 Everything below `[uploads]` is optional and off until configured.
 

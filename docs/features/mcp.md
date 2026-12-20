@@ -77,6 +77,10 @@ next call. Changing a password revokes all of that user's tokens.
 A token makes at most `rate_per_minute` requests a minute (120 by default).
 A user holds at most 10 live tokens.
 
+Integrations such as an ERP or an LMS use the [REST API](/features/api)
+with team tokens instead. A personal token works over MCP only, and a team
+token over the REST API only.
+
 ## Audit log
 
 **Admin > API tokens** lists every token, with revoke, and the audit log:
@@ -95,5 +99,5 @@ message per `POST`, answered with JSON (no sessions or event streams). It
 serves `initialize`, `ping`, `tools/list` and `tools/call` for protocol
 versions 2025-06-18, 2025-03-26 and 2024-11-05. Requests from a browser page
 of another site (an `Origin` other than `root_url`) are refused. The code is
-in `internal/mcp`; tokens, grants and the audit log are in
-`internal/core/tokens.go`.
+in `internal/mcp`, and the tools in `internal/ops`, which the REST API
+shares. Tokens, grants and the audit log are in `internal/core/tokens.go`.
