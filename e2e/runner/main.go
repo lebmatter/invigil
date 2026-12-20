@@ -168,6 +168,8 @@ func run(lo *log.Logger, port int, spec, browser string, open, serve bool) (int,
 		"INVIGIL_AI__BASE_URL=" + controlURL + "/ai",
 		"INVIGIL_AI__TEXT_MODEL=e2e-text",
 		"INVIGIL_AI__IMAGE_MODEL=e2e-image",
+		// The MCP endpoint, for AI agents with API tokens.
+		"INVIGIL_MCP__ENABLED=true",
 	}
 	// The server keeps the machine's time zone, as the browser does: the
 	// studio shows and takes wall-clock times. An empty TZ would mean UTC.

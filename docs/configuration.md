@@ -37,6 +37,7 @@ Keep credentials in the environment or a secret store, not in the file.
 | `[payments]` | Razorpay, for paid public exams. |
 | `[ai]` | AI generation in the studio. |
 | `[certificates]` | A command that renders certificates to PDF for email. |
+| `[mcp]` | The `/mcp` endpoint for AI agents ([AI Agents](/features/mcp)). |
 
 Everything below `[uploads]` is optional and off until configured.
 

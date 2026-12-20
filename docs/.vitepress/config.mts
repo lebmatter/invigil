@@ -56,6 +56,7 @@ export default defineConfig({
           { text: 'Analytics & Leaderboards', link: '/features/analytics' },
           { text: 'Users & Roles', link: '/features/users-roles' },
           { text: 'Teams & Partners', link: '/features/teams-partners' },
+          { text: 'AI Agents (MCP)', link: '/features/mcp' },
         ],
       },
       {
