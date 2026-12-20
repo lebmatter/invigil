@@ -311,7 +311,7 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (IssueResult, error)
 			return res, err
 		}
 		r, err := c.q.InsertCertificate.Exec(id, exam.ID, s.ID, p.ID, p.CandidateID, p.CandidateName, today, expiry,
-			exam.CertificateTemplateID, params)
+			exam.CertificateTemplateID, params, c.now())
 		if err != nil {
 			return res, err
 		}

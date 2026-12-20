@@ -110,6 +110,11 @@ func (c *Core) SubmissionDetail(u *models.User, id string) (*SubmissionDetail, e
 	if !c.staffOfSubmission(u, sub) {
 		return nil, Forbidden("")
 	}
+	return c.submissionDetail(sub)
+}
+
+// submissionDetail is SubmissionDetail once the caller is checked.
+func (c *Core) submissionDetail(sub *models.Submission) (*SubmissionDetail, error) {
 	s, err := c.getSchedule(sub.ScheduleID)
 	if err != nil {
 		return nil, err
@@ -150,6 +155,11 @@ func (c *Core) GrantExtraTime(u *models.User, id string, minutes int) (*models.S
 	if !c.staffOfSubmission(u, sub) {
 		return nil, Forbidden("")
 	}
+	return c.grantExtraTime(sub, minutes)
+}
+
+// grantExtraTime is GrantExtraTime once the caller is checked.
+func (c *Core) grantExtraTime(sub *models.Submission, minutes int) (*models.Submission, error) {
 	res, err := c.q.SetSubmissionExtraTime.Exec(sub.ID, minutes)
 	if err != nil {
 		return nil, err
@@ -161,7 +171,7 @@ func (c *Core) GrantExtraTime(u *models.User, id string, minutes int) (*models.S
 	ev := map[string]string{"exam_submission": sub.ID, "status": sub.Status}
 	c.notify(&sub.CandidateID, EventSubmissionStatus, ev)
 	c.notify(sub.AssignedProctorID, EventSubmissionStatus, ev)
-	return c.getSubmission(id)
+	return c.getSubmission(sub.ID)
 }
 
 // --- schedule-wide operations ----------------------------------------------

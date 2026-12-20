@@ -285,6 +285,8 @@ type Queries struct {
 	GetIdempotent         *sqlx.Stmt `query:"get-idempotent"`
 	PutIdempotent         *sqlx.Stmt `query:"put-idempotent"`
 	PruneIdempotent       *sqlx.Stmt `query:"prune-idempotent"`
+	QueryTeamResults      *sqlx.Stmt `query:"query-team-results"`
+	QueryTeamCertificates *sqlx.Stmt `query:"query-team-certificates"`
 	GetAPITokenByHash     *sqlx.Stmt `query:"get-api-token-by-hash"`
 	GetAPIToken           *sqlx.Stmt `query:"get-api-token"`
 	QueryAPITokens        *sqlx.Stmt `query:"query-api-tokens"`

@@ -352,6 +352,8 @@ CREATE INDEX IF NOT EXISTS idx_submissions_candidate ON submissions (candidate_i
 CREATE INDEX IF NOT EXISTS idx_submissions_exam ON submissions (exam_id);
 CREATE INDEX IF NOT EXISTS idx_submissions_proctor ON submissions (assigned_proctor_id);
 CREATE INDEX IF NOT EXISTS idx_submissions_evaluator ON submissions (assigned_evaluator_id);
+-- The REST API's results feed pages by (updated_at, id).
+CREATE INDEX IF NOT EXISTS idx_submissions_updated ON submissions (updated_at, id);
 -- One active submission per candidate per schedule. A terminated or submitted
 -- attempt does not block a new registration.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_submissions_active ON submissions (candidate_id, schedule_id)
@@ -433,6 +435,7 @@ CREATE TABLE IF NOT EXISTS certificates (
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_certificates_candidate ON certificates (candidate_id);
+CREATE INDEX IF NOT EXISTS idx_certificates_created ON certificates (created_at, id);
 
 CREATE TABLE IF NOT EXISTS certificate_verifications (
     id                BIGSERIAL PRIMARY KEY,

@@ -1141,9 +1141,10 @@ WHERE sub.schedule_id = $1 AND sub.status = 'Submitted' AND sub.result_status = 
 ORDER BY sub.id;
 
 -- name: insert-certificate
+-- $11 now.
 INSERT INTO certificates (id, exam_id, schedule_id, submission_id, candidate_id, candidate_name, issue_date,
-                          expiry_date, certificate_template_id, saved_params)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                          expiry_date, certificate_template_id, saved_params, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (submission_id) DO NOTHING;
 
 -- name: get-certificate
@@ -1590,3 +1591,40 @@ ON CONFLICT (token_id, key) DO NOTHING;
 
 -- name: prune-idempotent
 DELETE FROM api_idempotency WHERE created_at < $1;
+
+-- ---------------------------------------------------------------------------
+-- REST API feeds: a team's results and certificates, oldest change first,
+-- paged by (time, id).
+
+-- name: query-team-results
+-- $1 team, $2 exam ('' = any), $3 schedule ('' = any), $4 and $5 the last (updated_at, id) seen,
+-- $6 settled (rows changed after it wait for a later call), $7 limit.
+SELECT sub.id, sub.schedule_id, sub.exam_id, e.title AS exam_title, u.email AS candidate_email,
+       u.full_name AS candidate_name, sub.status, sub.result_status, sub.evaluation_status, sub.total_marks,
+       e.total_marks AS out_of, sub.exam_started_time, sub.exam_submitted_time, cert.id AS certificate, sub.updated_at
+FROM submissions sub
+JOIN exams e ON e.id = sub.exam_id
+JOIN users u ON u.id = sub.candidate_id
+LEFT JOIN certificates cert ON cert.submission_id = sub.id
+WHERE e.team_id = $1
+  AND sub.status IN ('Submitted', 'Terminated', 'Not Attempted')
+  AND ($2::TEXT = '' OR sub.exam_id = $2)
+  AND ($3::TEXT = '' OR sub.schedule_id = $3)
+  AND (sub.updated_at, sub.id) > ($4::TIMESTAMPTZ, $5::TEXT)
+  AND sub.updated_at <= $6
+ORDER BY sub.updated_at, sub.id
+LIMIT $7;
+
+-- name: query-team-certificates
+-- $1 team, $2 exam ('' = any), $3 and $4 the last (created_at, id) seen, $5 settled, $6 limit.
+SELECT cert.id, cert.exam_id, e.title AS exam_title, cert.schedule_id, cert.submission_id, u.email AS candidate_email,
+       cert.candidate_name, cert.issue_date::TEXT AS issue_date, cert.expiry_date::TEXT AS expiry_date, cert.created_at
+FROM certificates cert
+JOIN exams e ON e.id = cert.exam_id
+JOIN users u ON u.id = cert.candidate_id
+WHERE e.team_id = $1
+  AND ($2::TEXT = '' OR cert.exam_id = $2)
+  AND (cert.created_at, cert.id) > ($3::TIMESTAMPTZ, $4::TEXT)
+  AND cert.created_at <= $5
+ORDER BY cert.created_at, cert.id
+LIMIT $6;
