@@ -151,6 +151,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Overview: exam authoring as the website's large feature cards; no Admin section, the sidebar's admin links carry site-wide counters instead (exams, upcoming schedules, awaiting evaluation, partners, teams, active users), read only when the sidebar renders for an admin
 - [x] No answer is saved but left unscored at exam end: `close` locks the submission row (`lock-submission`, `FOR UPDATE`) from the scoring read to the close in one transaction, and `save-answer` only updates while the submission is Started, waiting on that lock (`FOR SHARE`); a save that loses is refused. Test `TestAnswerDuringCloseIsCountedOrRefused` saves an answer between the scoring read and the close
 - [x] Database session limits: `[db] statement_timeout` (default 15s) and `idle_in_transaction_timeout` (default 1m), `0` for off, sent as startup parameters on the site's pool (`config.AppDSN`); `--install` and `--upgrade` connect without them. Tests: config defaults, explicit 0, env override, validation; a live connection cancels a slow statement (57014)
+- [x] `[db] max_idle` defaults to `max_open` (was 10) and is capped at it, so bursts at exam start and end do not close connections the next burst has to open and re-prepare. Test `TestMaxIdleFollowsMaxOpen`
 
 ## Safe Exam Browser
 

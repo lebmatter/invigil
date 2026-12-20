@@ -31,7 +31,9 @@ database = "invigil"
 # disable, require, verify-ca or verify-full. Use verify-full for a remote database.
 ssl_mode = "disable"
 max_open = 25
-max_idle = 10
+# Unused connections kept open; defaults to max_open, so a burst of load does
+# not close connections the next burst has to open again.
+# max_idle = 25
 # Any one statement of the running site taking longer is cancelled, so slow
 # queries cannot hold every pooled connection; a session idle inside a
 # transaction this long is ended. "0" turns either off. --install and

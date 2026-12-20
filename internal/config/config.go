@@ -163,8 +163,10 @@ func (c *Config) defaults() {
 	if c.DB.MaxOpen == 0 {
 		c.DB.MaxOpen = 25
 	}
-	if c.DB.MaxIdle == 0 {
-		c.DB.MaxIdle = 10
+	// Idle connections are kept up to the pool's size, so a burst does not
+	// close connections that the next one has to open and prepare again.
+	if c.DB.MaxIdle == 0 || c.DB.MaxIdle > c.DB.MaxOpen {
+		c.DB.MaxIdle = c.DB.MaxOpen
 	}
 	if c.Session.TTL <= 0 {
 		c.Session.TTL = 24 * time.Hour

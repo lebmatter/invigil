@@ -59,7 +59,7 @@ database = "d"
 	if got := c.PDFCommand(); len(got) != 3 || got[0] != "weasyprint" || got[2] != "-" {
 		t.Fatalf("pdf command: %q", got)
 	}
-	if c.DB.Port != 5432 || c.DB.SSLMode != "disable" || c.DB.MaxOpen != 25 {
+	if c.DB.Port != 5432 || c.DB.SSLMode != "disable" || c.DB.MaxOpen != 25 || c.DB.MaxIdle != 25 {
 		t.Fatalf("defaults not applied: %+v", c.DB)
 	}
 	dsn := c.DSN()
@@ -263,5 +263,25 @@ idle_in_transaction_timeout = "2m30s"
 	}
 	if !strings.Contains(c.AppDSN(), "statement_timeout=5000") {
 		t.Fatalf("env override: %s", c.AppDSN())
+	}
+}
+
+func TestMaxIdleFollowsMaxOpen(t *testing.T) {
+	for _, tc := range []struct {
+		body          string
+		maxOpen, idle int
+	}{
+		{"", 25, 25},
+		{"max_open = 40\n", 40, 40},
+		{"max_open = 40\nmax_idle = 5\n", 40, 5},
+		{"max_open = 10\nmax_idle = 30\n", 10, 10},
+	} {
+		c, err := Load(write(t, "[db]\nuser = \"u\"\ndatabase = \"d\"\n"+tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.DB.MaxOpen != tc.maxOpen || c.DB.MaxIdle != tc.idle {
+			t.Fatalf("%q: max_open %d max_idle %d, want %d %d", tc.body, c.DB.MaxOpen, c.DB.MaxIdle, tc.maxOpen, tc.idle)
+		}
 	}
 }
