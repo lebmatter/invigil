@@ -188,6 +188,7 @@ type Queries struct {
 
 	// Submissions: taking the exam.
 	GetSubmission             *sqlx.Stmt `query:"get-submission"`
+	GetVideoTiles             *sqlx.Stmt `query:"get-video-tiles"`
 	GetSubmissionTeam         *sqlx.Stmt `query:"get-submission-team"`
 	QueryCandidateSubmissions *sqlx.Stmt `query:"query-candidate-submissions"`
 	QueryDueSubmissionIDs     *sqlx.Stmt `query:"query-due-submission-ids"`

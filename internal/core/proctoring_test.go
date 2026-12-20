@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -166,7 +167,7 @@ func TestVideosBatchAndGazeData(t *testing.T) {
 
 	// p1 asks for everyone: their own two (a has chunks, c none yet) come
 	// back; p2's candidate and unknown ids are silently left out.
-	got := c.VideosBatch(ctx, w.p1, []string{w.aID, w.bID, w.ccID, "nope", w.aID})
+	got := c.VideosBatch(ctx, w.p1, []string{w.aID, w.bID, w.ccID, "nope", w.aID}, nil)
 	if len(got) != 2 || len(got[w.aID]["videos"]) != 2 || len(got[w.ccID]["videos"]) != 0 {
 		t.Fatalf("batch for p1: %+v", got)
 	}
@@ -174,20 +175,20 @@ func TestVideosBatchAndGazeData(t *testing.T) {
 		t.Fatal("a proctor listed another proctor's candidate")
 	}
 	// Staff see all; a candidate sees none, not even their own.
-	if got := c.VideosBatch(ctx, boss(t, c), []string{w.aID, w.bID}); len(got) != 2 {
+	if got := c.VideosBatch(ctx, boss(t, c), []string{w.aID, w.bID}, nil); len(got) != 2 {
 		t.Fatalf("batch for staff: %+v", got)
 	}
-	if got := c.VideosBatch(ctx, w.a, []string{w.aID, w.bID}); len(got) != 0 {
+	if got := c.VideosBatch(ctx, w.a, []string{w.aID, w.bID}, nil); len(got) != 0 {
 		t.Fatalf("batch for a candidate: %+v", got)
 	}
-	if got := c.VideosBatch(ctx, nil, []string{w.aID}); len(got) != 0 {
+	if got := c.VideosBatch(ctx, nil, []string{w.aID}, nil); len(got) != 0 {
 		t.Fatalf("batch for nobody: %+v", got)
 	}
 	// Storage down (once the short-lived cached listing is gone): the
 	// tiles stay, empty.
 	clock.Advance(time.Minute)
 	bucket.Fail = true
-	got = c.VideosBatch(ctx, w.p2, []string{w.bID})
+	got = c.VideosBatch(ctx, w.p2, []string{w.bID}, nil)
 	bucket.Fail = false
 	if v, ok := got[w.bID]; !ok || len(v["videos"]) != 0 {
 		t.Fatalf("batch with storage down: %+v", got)
@@ -342,5 +343,90 @@ func TestReassign(t *testing.T) {
 	}
 	if p := sub(t, c, w.bID).AssignedProctor; *p != "p2@example.com" {
 		t.Fatalf("proctor changed by a refused call: %s", *p)
+	}
+}
+
+// chunkName is the name of webcam chunk i of a test recording, 10 s apart.
+func chunkName(i int) string {
+	return fmt.Sprintf("%d-%08x", int64(1700000000000)+int64(i)*10000, i)
+}
+
+// With since, a batch signs only the chunks the page does not have yet
+// (plus a short overlap for late uploads), not the whole recording.
+func TestVideosBatchSendsOnlyNewChunks(t *testing.T) {
+	w := newWatched(t)
+	c := w.c
+	ctx := context.Background()
+	clock.Advance(61 * time.Minute)
+	_, err := c.StartExam(w.a, w.aID)
+	noErr(t, err)
+	for i := range 60 { // ten minutes of recording
+		bucket.Add(w.aID+"/"+chunkName(i)+".webm", 10)
+	}
+	bucket.Add(w.aID+"/screenshots/1700000000000-ffffffff.jpg", 10)
+
+	// The first load has no since: everything.
+	got := c.VideosBatch(ctx, w.p1, []string{w.aID}, nil)
+	if n := len(got[w.aID]["videos"]); n != 60 {
+		t.Fatalf("full listing: %d chunks, want 60", n)
+	}
+
+	bucket.Add(w.aID+"/"+chunkName(60)+".webm", 10)
+	bucket.Add(w.aID+"/"+chunkName(61)+".webm", 10)
+	_, before, _ := bucket.Counts()
+	got = c.VideosBatch(ctx, w.p1, []string{w.aID}, map[string]string{w.aID: chunkName(59)})
+	_, after, _ := bucket.Counts()
+	v := got[w.aID]["videos"]
+	for _, want := range []string{chunkName(60), chunkName(61)} {
+		if _, ok := v[want]; !ok {
+			t.Fatalf("new chunk %s missing: %v", want, v)
+		}
+	}
+	window := int(core.VideoSinceOverlap()/(10*time.Second)) + 3
+	if len(v) > window {
+		t.Fatalf("since listing returned %d chunks, want at most %d", len(v), window)
+	}
+	if _, old := v[chunkName(0)]; old {
+		t.Fatal("since listing re-sent the first chunk")
+	}
+	if signed := after - before; signed != len(v) {
+		t.Fatalf("signed %d URLs for %d chunks", signed, len(v))
+	}
+
+	// A chunk named before the newest one but uploaded late is picked up.
+	late := fmt.Sprintf("%d-%s", int64(1700000000000)+585000, "1a7e1a7e")
+	bucket.Add(w.aID+"/"+late+".webm", 10)
+	got = c.VideosBatch(ctx, w.p1, []string{w.aID}, map[string]string{w.aID: chunkName(61)})
+	if _, ok := got[w.aID]["videos"][late]; !ok {
+		t.Fatalf("late upload missed: %v", got[w.aID]["videos"])
+	}
+
+	// A since that cannot be read means a full listing.
+	got = c.VideosBatch(ctx, w.p1, []string{w.aID}, map[string]string{w.aID: "garbage"})
+	if n := len(got[w.aID]["videos"]); n != 63 {
+		t.Fatalf("listing with a bad since: %d chunks, want 63", n)
+	}
+	// since does not open a submission the caller may not watch.
+	got = c.VideosBatch(ctx, w.p1, []string{w.bID}, map[string]string{w.bID: chunkName(1)})
+	if len(got) != 0 {
+		t.Fatalf("since leaked another proctor's candidate: %+v", got)
+	}
+}
+
+// The bucket listings of one batch run side by side, but no more than
+// videoListers at once.
+func TestVideosBatchListsInParallel(t *testing.T) {
+	w := newWatched(t)
+	c := w.c
+	defer core.SetVideoListers(2)()
+	bucket.ListDelay = 30 * time.Millisecond
+	defer func() { bucket.ListDelay = 0 }()
+
+	got := c.VideosBatch(context.Background(), boss(t, c), []string{w.aID, w.bID, w.ccID}, nil)
+	if len(got) != 3 {
+		t.Fatalf("batch: %+v", got)
+	}
+	if lists, _, peak := bucket.Counts(); lists != 3 || peak != 2 {
+		t.Fatalf("%d listings, %d at once; want 3, 2 at once", lists, peak)
 	}
 }

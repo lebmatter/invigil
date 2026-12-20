@@ -11,6 +11,14 @@ function proctorApp() {
   const videoEls = {};   // submission -> its card's <video>, registered by x-init
   const players = {};    // submission -> VideoPlayer on that element
   const videoStore = {}; // submission -> chunk URLs, oldest first
+  const videoChunks = {}; // submission -> { chunk name: signed URL }
+  const videoFullAt = {}; // submission -> when its chunks were last all re-signed
+  // Signed URLs last 15 minutes; re-sign every chunk of a tile before then.
+  const VIDEO_FULL_EVERY = 10 * 60 * 1000;
+  // No new chunk for this long (chunks are 10 s) marks a candidate offline.
+  const VIDEO_OFFLINE_AFTER = 30 * 1000;
+  // chunkTime reads the unix ms a chunk name ("<ms>-<suffix>") starts with.
+  const chunkTime = (name) => parseInt(name, 10) || 0;
   let modalPlayer = null;
   let chatTimer = null;
   let gazeData = null;
@@ -105,23 +113,41 @@ function proctorApp() {
       }
     },
 
+    // Asks only for chunks newer than the newest each tile has (since),
+    // except on a tile's first load and every VIDEO_FULL_EVERY, when every
+    // chunk comes back with a fresh URL.
     async loadVideoBatch(names) {
+      const now = Date.now();
+      const since = {};
+      for (const name of names) {
+        const have = Object.keys(videoChunks[name] || {});
+        if (have.length && now - (videoFullAt[name] || 0) < VIDEO_FULL_EVERY) {
+          since[name] = have.reduce((a, b) => (chunkTime(b) > chunkTime(a) ? b : a));
+        }
+      }
       const data = await this.apiCall({
         method: "proctor.proctor_video_list_batch",
-        args: { exam_submissions: JSON.stringify(names) }
+        args: { exam_submissions: JSON.stringify(names), since: JSON.stringify(since) }
       });
 
-      if (data.message && data.message.results) {
-        for (const [name, result] of Object.entries(data.message.results)) {
-          if (result.videos) {
-            this.processVideoData(name, result.videos);
+      const msg = data.message;
+      if (msg && msg.results) {
+        for (const [name, result] of Object.entries(msg.results)) {
+          if (!result.videos) continue;
+          if (since[name]) {
+            videoChunks[name] = Object.assign(videoChunks[name] || {}, result.videos);
+          } else {
+            videoChunks[name] = result.videos;
+            videoFullAt[name] = now;
           }
+          this.processVideoData(name, videoChunks[name], msg.now);
         }
       }
     },
 
     // Process video data
-    processVideoData(examSubmission, videos) {
+    // serverNow is the server's clock (unix ms), which names the chunks.
+    processVideoData(examSubmission, videos, serverNow) {
       try {
         if (!videos || typeof videos !== 'object') {
           console.log('No videos data available for', examSubmission);
@@ -129,8 +155,8 @@ function proctorApp() {
         }
 
         // Convert API response to an array of objects
-        let videoList = Object.entries(videos).map(([unixtimestamp, videourl]) => {
-          return { unixtimestamp: parseInt(unixtimestamp, 10), videourl };
+        let videoList = Object.entries(videos).map(([name, videourl]) => {
+          return { unixtimestamp: chunkTime(name), videourl };
         });
 
         // Sort them by timestamp
@@ -151,15 +177,15 @@ function proctorApp() {
 
         console.log(`Processed ${videoList.length} videos for ${examSubmission}`);
 
-        // Check if candidate is offline based on latest video timestamp
-        const currentTime = Math.floor(Date.now() / 1000); // Current Unix timestamp
+        // Offline when the newest chunk is older than VIDEO_OFFLINE_AFTER,
+        // both times in ms on the server's clock (the browser's may be off).
+        const currentTime = serverNow || Date.now();
         const wasOffline = this.offlineStatus[examSubmission] || false;
         let isOffline = false;
 
         if (videoList.length > 0) {
           const latestVideoTimestamp = videoList[videoList.length - 1].unixtimestamp;
-          const timeDifference = currentTime - latestVideoTimestamp;
-          isOffline = timeDifference > 15; // Offline if last video is older than 15 seconds
+          isOffline = currentTime - latestVideoTimestamp > VIDEO_OFFLINE_AFTER;
         } else {
           isOffline = true; // No videos means offline
         }
@@ -169,7 +195,7 @@ function proctorApp() {
 
         if (isOffline) {
           if (player) player.pause();
-          console.log(`${examSubmission} is offline - last video older than 15 seconds`);
+          console.log(`${examSubmission} is offline - no new video for ${VIDEO_OFFLINE_AFTER / 1000} seconds`);
         } else if (chunks.length > 0) {
           if (wasOffline) {
             // Was previously offline and now online: play the latest video

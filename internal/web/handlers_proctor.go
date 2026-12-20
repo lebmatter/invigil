@@ -114,7 +114,17 @@ func (a *App) prVideosBatch(c echo.Context) error {
 			return err
 		}
 	}
-	return ok(c, map[string]any{"results": a.core.VideosBatch(c.Request().Context(), auth.User(c), ids)})
+	// since: per submission, the newest chunk the page already has.
+	var since map[string]string
+	if in.has("since") {
+		if err := in.decode("since", &since); err != nil {
+			return err
+		}
+	}
+	// now: the server's clock, which names the chunks, for the page's
+	// offline check.
+	return ok(c, map[string]any{"results": a.core.VideosBatch(c.Request().Context(), auth.User(c), ids, since),
+		"now": a.core.Now().UnixMilli()})
 }
 
 func (a *App) prGazeData(c echo.Context, u *models.User, _ args, id string) error {

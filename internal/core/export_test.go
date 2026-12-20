@@ -46,3 +46,13 @@ func SetHashWait(d time.Duration) (restore func()) {
 // OnPasswordCompare sets a function told the bcrypt cost of every
 // password compare.
 func (c *Core) OnPasswordCompare(f func(cost int)) { c.onPasswordCompare = f }
+
+// VideoSinceOverlap exposes videoSinceOverlap.
+func VideoSinceOverlap() time.Duration { return videoSinceOverlap }
+
+// SetVideoListers changes how many bucket listings a batch runs at once.
+func SetVideoListers(n int) (restore func()) {
+	old := videoListers
+	videoListers = n
+	return func() { videoListers = old }
+}

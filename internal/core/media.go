@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"path"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/lebmatter/invigil/models"
@@ -151,46 +150,24 @@ func (c *Core) watchable(u *models.User, id string) (*models.Submission, error) 
 	return sub, nil
 }
 
-// Videos returns signed playback URLs for a submission's webcam chunks,
-// keyed by "<unix ms>-<suffix>", which the player sorts on. It is empty
-// when the exam records no video or no bucket is configured.
+// Videos returns signed playback URLs for all of a submission's webcam
+// chunks, keyed by "<unix ms>-<suffix>", which the player sorts on. It is
+// empty when the exam records no video or no bucket is configured. The
+// live board uses VideosBatch.
 func (c *Core) Videos(ctx context.Context, u *models.User, id string) (map[string]string, error) {
 	sub, err := c.watchable(u, id)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]string{}
 	exam, err := c.getExam(sub.ExamID)
 	if err != nil {
 		return nil, err
 	}
-	if !exam.EnableVideoProctoring || c.mediaStore() == nil {
-		return out, nil
+	store := c.mediaStore()
+	if !exam.EnableVideoProctoring || store == nil {
+		return map[string]string{}, nil
 	}
-	// The proctor page polls this for every tile; reuse the signed URLs
-	// for a few seconds instead of re-listing the bucket each time.
-	cacheKey := "videos:" + sub.ID
-	if v, ok := c.cache.Get(cacheKey); ok {
-		return v.(map[string]string), nil
-	}
-	objs, err := c.mediaStore().List(ctx, sub.ID+"/")
-	if err != nil {
-		return nil, err
-	}
-	for _, o := range objs {
-		// Chunks sit directly under the submission; screenshots are deeper.
-		name := strings.TrimPrefix(o.Key, sub.ID+"/")
-		if strings.Contains(name, "/") || path.Ext(name) != ".webm" {
-			continue
-		}
-		url, err := c.mediaStore().PresignGet(ctx, o.Key, playbackURLTTL)
-		if err != nil {
-			return nil, err
-		}
-		out[strings.TrimSuffix(name, ".webm")] = url
-	}
-	c.cache.Set(cacheKey, out, 15*time.Second)
-	return out, nil
+	return listVideos(ctx, store, sub.ID, -1)
 }
 
 // Screenshot is one captured screen image of a submission.

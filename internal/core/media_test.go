@@ -174,19 +174,13 @@ func TestRecordingsListing(t *testing.T) {
 			t.Fatalf("screenshots: %+v", shots)
 		}
 	}
-	// The proctor page polls; the bucket is not listed again within seconds.
-	lists := bucket.Lists
-	_, err = c.Videos(ctx, proctor, id)
-	noErr(t, err)
-	if bucket.Lists != lists {
-		t.Fatal("video list was not cached")
-	}
+	// Nothing is cached (the live board's polling goes through
+	// VideosBatch): a new chunk shows at once.
 	bucket.Add(id+"/1700000004000-99999999.webm", 10)
-	clock.Advance(16 * time.Second)
 	vids, err := c.Videos(ctx, proctor, id)
 	noErr(t, err)
 	if len(vids) != 3 {
-		t.Fatalf("cache did not expire: %v", vids)
+		t.Fatalf("new chunk not listed: %v", vids)
 	}
 
 	// An exam that records no video lists none, without asking the bucket.

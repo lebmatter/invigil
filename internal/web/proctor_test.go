@@ -82,6 +82,22 @@ func TestProctorPage(t *testing.T) {
 	if len(res) != 2 || len(res[s.sub].(map[string]any)["videos"].(map[string]any)) != 1 {
 		t.Fatalf("video batch: %v", res)
 	}
+	// With since (the newest chunk the page has, per tile, also as a JSON
+	// string), only newer chunks come back.
+	s.bucket.Add(s.sub+"/1700000600000-bbbbbbbb.webm", 10)
+	res = obj(t, must(t, proctor.pr("proctor_video_list_batch", map[string]any{
+		"exam_submissions": jsonStr([]string{s.sub}),
+		"since":            jsonStr(map[string]string{s.sub: "1700000500000-cccccccc"})})))["results"].(map[string]any)
+	if v := res[s.sub].(map[string]any)["videos"].(map[string]any); len(v) != 1 || v["1700000600000-bbbbbbbb"] == nil {
+		t.Fatalf("video batch since: %v", res)
+	}
+	// The server's clock comes along for the page's offline check.
+	if now := obj(t, must(t, proctor.pr("proctor_video_list_batch", map[string]any{})))["now"]; now != float64(clock.Now().UnixMilli()) {
+		t.Fatalf("now = %v, want %d", now, clock.Now().UnixMilli())
+	}
+	if r := proctor.pr("proctor_video_list_batch", map[string]any{"exam_submissions": jsonStr([]string{s.sub}), "since": "[1,2]"}); r.code != 400 {
+		t.Fatalf("since that is not an object: %d", r.code)
+	}
 	if res := obj(t, must(t, proctor.pr("proctor_video_list_batch", map[string]any{})))["results"].(map[string]any); len(res) != 0 {
 		t.Fatalf("empty batch: %v", res)
 	}

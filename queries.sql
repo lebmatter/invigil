@@ -710,6 +710,13 @@ SELECT sub.*, u.email AS candidate, u.full_name AS candidate_name,
 FROM submissions sub JOIN users u ON u.id = sub.candidate_id
 WHERE sub.id = $1;
 
+-- name: get-video-tiles
+-- The proctor board's tiles in one go: each submission with whether its
+-- exam records webcam video.
+SELECT sub.*, e.enable_video_proctoring AS video_on
+FROM submissions sub JOIN exams e ON e.id = sub.exam_id
+WHERE sub.id = ANY($1::text[]);
+
 -- name: get-submission-team
 -- The team that owns a submission's exam (NULL = none).
 SELECT e.team_id FROM submissions sub JOIN exams e ON e.id = sub.exam_id WHERE sub.id = $1;

@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lib/pq"
@@ -185,34 +188,140 @@ func plural(n int, noun string) string {
 }
 
 // VideosBatch returns the webcam recordings of several submissions at
-// once, for the proctor board. Submissions the caller may not watch, and
-// ones whose listing fails, are left out rather than failing the rest.
-func (c *Core) VideosBatch(ctx context.Context, u *models.User, ids []string) map[string]map[string]map[string]string {
+// once, for the proctor board: per submission, signed playback URLs keyed
+// by chunk name ("<unix ms>-<suffix>", which the player sorts on).
+// Submissions the caller may not watch, and unknown ids, are left out; a
+// tile whose bucket cannot be read comes back empty.
+//
+// since maps a submission to the newest chunk the page already has. Then
+// only chunks newer than that, less videoSinceOverlap, are signed, so a
+// poll costs a few signatures per tile however long the exam has run.
+// Without it (or when it cannot be read) every chunk is signed, with fresh
+// URLs; the page does that on first load and before its URLs expire.
+func (c *Core) VideosBatch(ctx context.Context, u *models.User, ids []string, since map[string]string) map[string]map[string]map[string]string {
 	out := map[string]map[string]map[string]string{}
-	seen := 0
+	uniq, seen := []string{}, map[string]bool{}
 	for _, id := range ids {
-		if _, dup := out[id]; dup {
+		if seen[id] {
 			continue
 		}
+		seen[id] = true
 		// The board shows a few dozen tiles at most.
-		if seen++; seen > maxVideoBatch {
+		if uniq = append(uniq, id); len(uniq) == maxVideoBatch {
 			break
 		}
-		videos, err := c.Videos(ctx, u, id)
-		if err != nil {
-			// A storage failure shows as "no recordings yet" on that
-			// tile; a submission the caller may not watch is not listed.
-			if code := ErrCode(err); code != 403 && code != 404 {
-				out[id] = map[string]map[string]string{"videos": {}}
-			}
+	}
+	if u == nil || len(uniq) == 0 {
+		return out
+	}
+	var tiles []videoTile
+	if err := c.q.GetVideoTiles.Select(&tiles, pq.Array(uniq)); err != nil {
+		return out
+	}
+
+	store := c.mediaStore()
+	type job struct {
+		id     string
+		cutoff int64
+		videos map[string]string
+	}
+	var jobs []*job
+	for i := range tiles {
+		t := &tiles[i]
+		if rel := c.relation(u, &t.Submission); rel != asProctor && rel != asStaff {
 			continue
 		}
-		out[id] = map[string]map[string]string{"videos": videos}
+		if !t.VideoOn || store == nil {
+			out[t.ID] = map[string]map[string]string{"videos": {}}
+			continue
+		}
+		jobs = append(jobs, &job{id: t.ID, cutoff: sinceCutoff(since[t.ID])})
+	}
+
+	slots := make(chan struct{}, max(1, videoListers))
+	var wg sync.WaitGroup
+	for _, j := range jobs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			v, err := listVideos(ctx, store, j.id, j.cutoff)
+			if err != nil {
+				// Shows as "no recordings yet" on that tile.
+				v = map[string]string{}
+			}
+			j.videos = v
+		}()
+	}
+	wg.Wait()
+	for _, j := range jobs {
+		out[j.id] = map[string]map[string]string{"videos": j.videos}
 	}
 	return out
 }
 
+// videoTile is a submission on the proctor board, with whether its exam
+// records webcam video.
+type videoTile struct {
+	models.Submission
+	VideoOn bool `db:"video_on"`
+}
+
+// sinceCutoff turns the page's newest chunk name into the earliest chunk
+// time (unix ms) to sign, or -1 for every chunk.
+func sinceCutoff(name string) int64 {
+	ms, ok := chunkTime(name)
+	if !ok {
+		return -1
+	}
+	return ms - videoSinceOverlap.Milliseconds()
+}
+
+// chunkTime reads the unix ms a chunk name starts with.
+func chunkTime(name string) (int64, bool) {
+	head, _, _ := strings.Cut(name, "-")
+	ms, err := strconv.ParseInt(head, 10, 64)
+	return ms, err == nil && ms > 0
+}
+
+// listVideos signs the webcam chunks of a submission from cutoff (unix ms;
+// -1 for all) on. Chunks sit directly under the submission; screenshots
+// are deeper.
+func listVideos(ctx context.Context, store MediaStore, id string, cutoff int64) (map[string]string, error) {
+	objs, err := store.List(ctx, id+"/")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, o := range objs {
+		name := strings.TrimPrefix(o.Key, id+"/")
+		if strings.Contains(name, "/") || path.Ext(name) != ".webm" {
+			continue
+		}
+		name = strings.TrimSuffix(name, ".webm")
+		if ms, ok := chunkTime(name); ok && ms < cutoff {
+			continue
+		}
+		url, err := store.PresignGet(ctx, o.Key, playbackURLTTL)
+		if err != nil {
+			return nil, err
+		}
+		out[name] = url
+	}
+	return out, nil
+}
+
 const maxVideoBatch = 100
+
+var (
+	// videoSinceOverlap is how far before the page's newest chunk a listing
+	// with since reaches back. A chunk is named when its upload URL is
+	// made and may land up to uploadURLTTL later, after newer ones.
+	videoSinceOverlap = uploadURLTTL + 10*time.Second
+	// videoListers is how many bucket listings one batch runs at once.
+	videoListers = 8
+)
 
 // GazeData is a submission's attention record, for the proctor's charts.
 type GazeData struct {
