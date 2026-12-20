@@ -29,6 +29,8 @@ x-invigil-env: &invigil-env
   INVIGIL_DB__DATABASE: invigil
   INVIGIL_DB__SSL_MODE: disable
   INVIGIL_AI__API_KEY: ${INVIGIL_AI__API_KEY:-}
+  # The /mcp endpoint for AI agents; on for development.
+  INVIGIL_MCP__ENABLED: ${INVIGIL_MCP__ENABLED:-true}
   TZ: ${TZ:-UTC}
 
 services:
