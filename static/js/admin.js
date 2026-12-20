@@ -66,6 +66,16 @@ function adminApp() {
     return v ? frappe.datetime.str_to_user(v) : "";
   }
 
+  // tokenKind names a token's kind.
+  function tokenKind(r) {
+    return r.kind === "team" ? "Team (API)" : "Personal (MCP)";
+  }
+
+  // channelName names a channel of the audit log.
+  function channelName(ch) {
+    return { mcp: "MCP", api: "REST API", web: "Browser" }[ch] || ch;
+  }
+
   // tokenStatus says whether an API token still works.
   function tokenStatus(r) {
     if (!r) return "";
@@ -537,7 +547,9 @@ function adminApp() {
         open: function (r) { app.openToken(r); },
         columns: [
           { key: "label", label: "Token", sort: false, value: function (r) { return r.label; }, sub: function (r) { return "\u2026" + r.hint; } },
-          { key: "user", label: "User", sort: false, value: function (r) { return r.user; } },
+          { key: "kind", label: "Kind", type: "badge", sort: false, value: tokenKind,
+            variant: function (r) { return r.kind === "team" ? "info" : "secondary"; } },
+          { key: "user", label: "User", sort: false, value: function (r) { return r.user || "\u2014"; } },
           { key: "team", label: "Team", sort: false, value: function (r) { return r.team_id; } },
           { key: "permissions", label: "Permissions", type: "badges", sort: false, value: function (r) { return r.permissions || []; } },
           { key: "status", label: "Status", type: "badge", sort: false, value: tokenStatus,
@@ -547,6 +559,8 @@ function adminApp() {
         ],
         filters: [
           { key: "all", label: "Which tokens", all: "Active only", options: [{ value: "1", label: "Include revoked and expired" }] },
+          { key: "kind", label: "Kind", all: "Every kind",
+            options: [{ value: "personal", label: "Personal (MCP)" }, { value: "team", label: "Team (API)" }] },
         ],
       }),
 
@@ -558,6 +572,7 @@ function adminApp() {
           { key: "at", label: "When", sort: false, value: function (r) { return when(r.at); } },
           { key: "user", label: "User", sort: false, value: function (r) { return r.user || "\u2014"; } },
           { key: "token", label: "Token", sort: false, value: function (r) { return r.token_label || (r.channel === "web" ? "(browser)" : "\u2014"); } },
+          { key: "channel", label: "Channel", sort: false, value: function (r) { return channelName(r.channel); } },
           { key: "action", label: "Action", cls: "mono", sort: false, value: function (r) { return r.action; } },
           { key: "target", label: "On", cls: "mono", sort: false, value: function (r) { return r.target || "\u2014"; } },
           { key: "outcome", label: "Outcome", type: "badge", sort: false, value: function (r) { return r.outcome; },
@@ -567,6 +582,8 @@ function adminApp() {
         filters: [
           { key: "outcome", label: "Outcome", all: "Any outcome",
             options: [{ value: "ok", label: "OK" }, { value: "denied", label: "Denied" }, { value: "error", label: "Error" }] },
+          { key: "channel", label: "Channel", all: "Every channel",
+            options: [{ value: "mcp", label: "MCP" }, { value: "api", label: "REST API" }, { value: "web", label: "Browser" }] },
         ],
       }),
 
@@ -660,6 +677,12 @@ function adminApp() {
     ],
     channels: null,
     grants: {},
+    // teamToken is the team token being made; apiGrants are the teams with
+    // API access; tokenMade is the token just made, shown once.
+    teamToken: null,
+    apiGrants: [],
+    tokenMade: null,
+    copied: "",
     teamForm: newTeamForm(),
     teamManagers: [],
     teamManagerEmail: "",
@@ -1424,13 +1447,81 @@ function adminApp() {
       });
     },
 
+    openTeamToken: function () {
+      var self = this;
+      self.teamToken = { label: "", team: "", permissions: [], ttl_days: 90 };
+      call("get_team_grants").then(function (r) {
+        self.channels = r.channels;
+        self.apiGrants = (r.grants || []).filter(function (g) {
+          return g.channel === "api" && g.enabled && (g.permissions || []).length > 0;
+        });
+        if (self.apiGrants.length === 1) self.pickTokenTeam(self.apiGrants[0].team_id);
+      });
+      self.$refs.adminTeamTokenModal.showModal();
+    },
+
+    tokenGrant: function () {
+      var team = this.teamToken && this.teamToken.team;
+      return this.apiGrants.find(function (g) { return g.team_id === team; }) || null;
+    },
+
+    // tokenAllowed lists what the chosen team's API grant offers, reads
+    // implied by its writes included.
+    tokenAllowed: function () {
+      var g = this.tokenGrant();
+      if (!g || !this.channels) return [];
+      var set = {};
+      g.permissions.forEach(function (p) {
+        set[p] = true;
+        if (/:write$/.test(p)) set[p.replace(/:write$/, ":read")] = true;
+      });
+      return this.channels.api.permissions.filter(function (p) { return set[p.name]; });
+    },
+
+    tokenTTLs: function () {
+      var g = this.tokenGrant();
+      var all = this.channels ? this.channels.api.ttl_days : [];
+      return all.filter(function (d) { return !g || d <= g.max_ttl_days; });
+    },
+
+    pickTokenTeam: function (team) {
+      this.teamToken.team = team;
+      var g = this.tokenGrant();
+      this.teamToken.permissions = this.tokenAllowed().map(function (p) { return p.name; });
+      if (g && this.teamToken.ttl_days > g.max_ttl_days) this.teamToken.ttl_days = g.max_ttl_days;
+    },
+
+    createTeamToken: function () {
+      var self = this;
+      self.run(call("create_team_token", self.teamToken)).then(function (r) {
+        self.$refs.adminTeamTokenModal.close();
+        self.copied = "";
+        self.tokenMade = r;
+        self.$refs.adminTokenMadeModal.showModal();
+        self.tables.tokens.reload();
+        self.tables.audit.reload();
+      });
+    },
+
+    // curlExample is a first call with the token just made.
+    curlExample: function () {
+      if (!this.tokenMade) return "";
+      return "curl -H \"Authorization: Bearer " + this.tokenMade.token + "\" " + this.tokenMade.api_url + "/me";
+    },
+
+    copyText: function (what, text) {
+      var self = this;
+      navigator.clipboard.writeText(text).then(function () { self.copied = what; });
+    },
+
     openToken: function (r) {
       var self = this;
       self.showInfo({
         title: "API token \u201c" + r.label + "\u201d",
         fields: [
           { label: "Status", value: tokenStatus(r), badge: true },
-          { label: "User", value: r.user },
+          { label: "Kind", value: tokenKind(r) },
+          { label: r.kind === "team" ? "Made by" : "User", value: (r.kind === "team" ? r.created_by : r.user) || "\u2014" },
           { label: "Team", value: r.team_id },
           { label: "Permissions", value: (r.permissions || []).join(", "), mono: true },
           { label: "Ends in", value: "\u2026" + r.hint, mono: true },
@@ -1445,8 +1536,9 @@ function adminApp() {
 
     revokeToken: function (r) {
       var self = this;
+      var whose = r.kind === "team" ? "the team " + r.team_id : r.user;
       frappe.confirm("Revoke the token <strong>" + frappe.utils.escape_html(r.label) + "</strong> of " +
-        frappe.utils.escape_html(r.user) + "? Agents using it stop working at once.", function () {
+        frappe.utils.escape_html(whose) + "? Whatever uses it stops working at once.", function () {
         self.run(call("revoke_token", { id: r.id })).then(function () {
           self.$refs.adminInfoModal.close();
           alertOK("Token revoked");
