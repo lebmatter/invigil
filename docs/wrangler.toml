@@ -1,7 +1,8 @@
 # Cloudflare Worker serving the built docs site as static assets: make deploy-docs.
-# Attach the docs domain to it in the Cloudflare dashboard.
+# Wrangler attaches docs.invigil.app to it as a custom domain (DNS record and certificate included).
 name = "invigil-docs"
 compatibility_date = "2026-10-01"
+routes = [{ pattern = "docs.invigil.app", custom_domain = true }]
 
 [assets]
 directory = "./.vitepress/dist"

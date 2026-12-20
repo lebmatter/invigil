@@ -66,3 +66,8 @@ docs:
 .PHONY: docs-dev
 docs-dev:
 	cd docs && npm ci && npm run dev
+
+# Builds the docs and deploys them to docs.invigil.app (Cloudflare Workers, needs wrangler login).
+.PHONY: deploy-docs
+deploy-docs: docs
+	cd docs && npx --yes wrangler@4 deploy
