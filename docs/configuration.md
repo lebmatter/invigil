@@ -28,7 +28,7 @@ Keep credentials in the environment or a secret store, not in the file.
 | Section | What it sets |
 |---|---|
 | `[app]` | Listen address, public `root_url`, site name, trusted proxies. |
-| `[db]` | PostgreSQL host, user, database, `ssl_mode`, pool sizes. |
+| `[db]` | PostgreSQL host, user, database, `ssl_mode`, pool sizes, session limits. |
 | `[session]` | How long a login lasts; HTTPS-only cookies. |
 | `[smtp]` | Outgoing email. Without it, mail is written to the log. |
 | `[uploads]` | Where studio images go: `filesystem` or `s3`. |
@@ -60,6 +60,22 @@ secure_cookies = true                    # whenever root_url is https
 ```
 
 Set `INVIGIL_DB__PASSWORD` in the environment.
+
+## Database session limits
+
+The running site cancels any one statement that takes longer than
+`statement_timeout`, so a few slow reports or exports cannot hold every pooled
+connection while an exam is on. A connection left idle inside a transaction
+for `idle_in_transaction_timeout` is closed by PostgreSQL.
+
+```toml
+[db]
+statement_timeout = "15s"              # the default; "0" turns it off
+idle_in_transaction_timeout = "1m"     # the default; "0" turns it off
+```
+
+`--install` and `--upgrade` connect without these limits, so a long migration
+is not cut short.
 
 ## Settings in the admin area
 

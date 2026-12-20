@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +44,13 @@ type Config struct {
 		SSLMode  string `koanf:"ssl_mode"`
 		MaxOpen  int    `koanf:"max_open"`
 		MaxIdle  int    `koanf:"max_idle"`
+		// StatementTimeout cancels any one statement of the running site
+		// that takes longer, so slow queries cannot hold every pooled
+		// connection. IdleInTxTimeout ends a session left idle inside a
+		// transaction. 0 turns either off; neither applies to --install
+		// and --upgrade.
+		StatementTimeout time.Duration `koanf:"statement_timeout"`
+		IdleInTxTimeout  time.Duration `koanf:"idle_in_transaction_timeout"`
 	} `koanf:"db"`
 
 	Session struct {
@@ -118,7 +126,10 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("reading environment: %w", err)
 	}
 
+	// Set before reading so that an explicit 0 (off) is kept.
 	var c Config
+	c.DB.StatementTimeout = 15 * time.Second
+	c.DB.IdleInTxTimeout = time.Minute
 	if err := k.Unmarshal("", &c); err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
@@ -198,6 +209,14 @@ func (c *Config) validate() error {
 	if err := c.Storage.Validate(); err != nil {
 		return err
 	}
+	for name, d := range map[string]time.Duration{
+		"db.statement_timeout":           c.DB.StatementTimeout,
+		"db.idle_in_transaction_timeout": c.DB.IdleInTxTimeout,
+	} {
+		if d < 0 || d > 0 && d < time.Millisecond {
+			return fmt.Errorf("%s must be 0 (off) or at least 1ms, got %s", name, d)
+		}
+	}
 	switch c.DB.SSLMode {
 	case "disable", "require", "verify-ca", "verify-full":
 	default:
@@ -264,6 +283,25 @@ func (c *Config) DSN() string {
 	}
 	q := u.Query()
 	q.Set("sslmode", c.DB.SSLMode)
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// AppDSN is DSN with the running site's session limits
+// (db.statement_timeout, db.idle_in_transaction_timeout) as startup
+// parameters, so every pooled connection carries them.
+func (c *Config) AppDSN() string {
+	u, err := url.Parse(c.DSN())
+	if err != nil {
+		return c.DSN()
+	}
+	q := u.Query()
+	if d := c.DB.StatementTimeout; d > 0 {
+		q.Set("statement_timeout", strconv.FormatInt(d.Milliseconds(), 10))
+	}
+	if d := c.DB.IdleInTxTimeout; d > 0 {
+		q.Set("idle_in_transaction_session_timeout", strconv.FormatInt(d.Milliseconds(), 10))
+	}
 	u.RawQuery = q.Encode()
 	return u.String()
 }

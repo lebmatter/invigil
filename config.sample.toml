@@ -32,6 +32,12 @@ database = "invigil"
 ssl_mode = "disable"
 max_open = 25
 max_idle = 10
+# Any one statement of the running site taking longer is cancelled, so slow
+# queries cannot hold every pooled connection; a session idle inside a
+# transaction this long is ended. "0" turns either off. --install and
+# --upgrade run without them.
+statement_timeout = "15s"
+idle_in_transaction_timeout = "1m"
 
 [session]
 # How long a login lasts.

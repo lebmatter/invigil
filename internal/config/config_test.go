@@ -135,6 +135,14 @@ root_url = "https://x.test"
 [db]
 user = "u"
 database = "d"`,
+		"negative statement timeout": `[db]
+user = "u"
+database = "d"
+statement_timeout = "-1s"`,
+		"sub-millisecond idle timeout": `[db]
+user = "u"
+database = "d"
+idle_in_transaction_timeout = "10us"`,
 		"malformed toml": `[app`,
 		"pdf command that is not installed": `[db]
 user = "u"
@@ -211,5 +219,49 @@ region = "auto"`))
 	t.Setenv("INVIGIL_DB__DATABASE", "d")
 	if _, err := Load(filepath.Join(t.TempDir(), "absent.toml")); err != nil {
 		t.Fatalf("missing file with env config: %v", err)
+	}
+}
+
+func TestSessionTimeouts(t *testing.T) {
+	base := `[db]
+user = "u"
+database = "d"
+`
+	c, err := Load(write(t, base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DB.StatementTimeout != 15*time.Second || c.DB.IdleInTxTimeout != time.Minute {
+		t.Fatalf("timeout defaults: %+v", c.DB)
+	}
+	app := c.AppDSN()
+	if !strings.Contains(app, "statement_timeout=15000") || !strings.Contains(app, "idle_in_transaction_session_timeout=60000") ||
+		!strings.Contains(app, "sslmode=disable") {
+		t.Fatalf("app DSN lacks the limits: %s", app)
+	}
+	// Migrations connect without them.
+	if strings.Contains(c.DSN(), "timeout") {
+		t.Fatalf("plain DSN carries a timeout: %s", c.DSN())
+	}
+
+	c, err = Load(write(t, base+`statement_timeout = "0"
+idle_in_transaction_timeout = "2m30s"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app = c.AppDSN()
+	if c.DB.StatementTimeout != 0 || strings.Contains(app, "statement_timeout=") ||
+		!strings.Contains(app, "idle_in_transaction_session_timeout=150000") {
+		t.Fatalf("explicit 0 not kept as off: %+v %s", c.DB, app)
+	}
+
+	t.Setenv("INVIGIL_DB__STATEMENT_TIMEOUT", "5s")
+	c, err = Load(write(t, base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(c.AppDSN(), "statement_timeout=5000") {
+		t.Fatalf("env override: %s", c.AppDSN())
 	}
 }

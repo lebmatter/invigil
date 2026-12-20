@@ -72,14 +72,30 @@ func main() {
 		lo.Fatalf("config: %v", err)
 	}
 
-	db, err := store.Connect(cfg.DSN(), cfg.DB.MaxOpen, cfg.DB.MaxIdle)
+	// Migrations may run longer than the site's statement timeout, so
+	// --install and --upgrade get a connection of their own without it.
+	if *install || *upgrade {
+		mdb, err := store.Connect(cfg.DSN(), 2, 2)
+		if err != nil {
+			lo.Fatal(err)
+		}
+		err = prepareDB(mdb, fs, *install, *upgrade, lo)
+		mdb.Close()
+		if err != nil {
+			lo.Fatal(err)
+		}
+	}
+
+	db, err := store.Connect(cfg.AppDSN(), cfg.DB.MaxOpen, cfg.DB.MaxIdle)
 	if err != nil {
 		lo.Fatal(err)
 	}
 	defer db.Close()
 
-	if err := prepareDB(db, fs, *install, *upgrade, lo); err != nil {
-		lo.Fatal(err)
+	if !*install && !*upgrade {
+		if err := prepareDB(db, fs, false, false, lo); err != nil {
+			lo.Fatal(err)
+		}
 	}
 
 	q, err := store.LoadQueries(db, fs)
