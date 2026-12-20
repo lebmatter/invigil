@@ -35,6 +35,13 @@ type Core struct {
 
 	// passwordSlots bounds the bcrypt work running at once.
 	passwordSlots chan struct{}
+	// dummy is the hash compared against for an unknown email (dummyHash).
+	dummy     []byte
+	dummyOnce sync.Once
+
+	// onPasswordCompare, when set (tests only), is told the bcrypt cost of
+	// every password compare.
+	onPasswordCompare func(cost int)
 
 	// afterScore, when set (tests only), runs in close between reading a
 	// paper's answers and closing it.
@@ -97,7 +104,7 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 	if opt.PasswordChecks <= 0 {
 		opt.PasswordChecks = defaultPasswordChecks()
 	}
-	return &Core{
+	c := &Core{
 		db:    db,
 		q:     q,
 		now:   opt.Now,
@@ -110,6 +117,9 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 
 		passwordSlots: make(chan struct{}, opt.PasswordChecks),
 	}
+	// Made now, so the first unknown-email login is not the slow one.
+	go c.dummyHash()
+	return c
 }
 
 // Now returns the current time from the configured clock.

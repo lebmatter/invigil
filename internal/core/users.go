@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/lib/pq"
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/lebmatter/invigil/models"
 )
@@ -327,31 +326,25 @@ func (c *Core) SetPassword(id int64, password string) error {
 // password and a disabled account.
 var errBadLogin = Errorf(401, "Invalid email or password")
 
-// dummyHash is compared against when the account does not exist, so the
-// response time does not reveal which emails are registered.
-var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("invigil-dummy-password"), bcrypt.MinCost)
-
-// Authenticate checks an email and password and records the login.
+// Authenticate checks an email and password and records the login. Every
+// attempt runs exactly one bcrypt compare at the site's cost, against the
+// dummy hash when there is no usable hash, so the response time does not
+// tell which emails have accounts.
 func (c *Core) Authenticate(email, password string) (*models.User, error) {
 	u, err := c.GetUserByEmail(email)
+	if err != nil && ErrCode(err) != 404 {
+		return nil, err
+	}
+	usable := err == nil && u.PasswordHash != "" && len(password) <= maxPasswordLen
+	hash := c.dummyHash()
+	if usable {
+		hash = []byte(u.PasswordHash)
+	}
+	ok, err := c.passwordMatches(hash, password)
 	if err != nil {
-		if ErrCode(err) == 404 {
-			if _, err := c.passwordMatches(dummyHash, password); err != nil {
-				return nil, err
-			}
-			return nil, errBadLogin
-		}
 		return nil, err
 	}
-	if u.PasswordHash == "" || len(password) > maxPasswordLen {
-		return nil, errBadLogin
-	}
-	if ok, err := c.passwordMatches([]byte(u.PasswordHash), password); err != nil {
-		return nil, err
-	} else if !ok {
-		return nil, errBadLogin
-	}
-	if !u.Enabled {
+	if !usable || !ok || !u.Enabled {
 		return nil, errBadLogin
 	}
 	if err := c.RecordLogin(u.ID); err != nil {

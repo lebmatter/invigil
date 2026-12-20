@@ -44,6 +44,10 @@ func (c *Core) withPasswordSlot(f func()) error {
 
 // passwordMatches reports whether password matches hash.
 func (c *Core) passwordMatches(hash []byte, password string) (bool, error) {
+	if c.onPasswordCompare != nil {
+		cost, _ := bcrypt.Cost(hash)
+		c.onPasswordCompare(cost)
+	}
 	var ok bool
 	err := c.withPasswordSlot(func() {
 		ok = bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
@@ -51,12 +55,27 @@ func (c *Core) passwordMatches(hash []byte, password string) (bool, error) {
 	return ok, err
 }
 
+// dummyHash is what Authenticate compares against when there is no real
+// hash to check, made once at the site's bcrypt cost so that the compare
+// takes as long as a real one.
+func (c *Core) dummyHash() []byte {
+	c.dummyOnce.Do(func() {
+		c.dummy, _ = bcrypt.GenerateFromPassword([]byte(NewToken()), c.bcryptCost())
+	})
+	return c.dummy
+}
+
+// bcryptCost is the cost new hashes are made at.
+func (c *Core) bcryptCost() int {
+	if c.opt.BcryptCost == 0 {
+		return bcrypt.DefaultCost
+	}
+	return c.opt.BcryptCost
+}
+
 // hashPassword returns the bcrypt hash of password at the configured cost.
 func (c *Core) hashPassword(password string) ([]byte, error) {
-	cost := c.opt.BcryptCost
-	if cost == 0 {
-		cost = bcrypt.DefaultCost
-	}
+	cost := c.bcryptCost()
 	var hash []byte
 	var herr error
 	if err := c.withPasswordSlot(func() {

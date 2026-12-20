@@ -42,3 +42,7 @@ func SetHashWait(d time.Duration) (restore func()) {
 	hashWait = d
 	return func() { hashWait = old }
 }
+
+// OnPasswordCompare sets a function told the bcrypt cost of every
+// password compare.
+func (c *Core) OnPasswordCompare(f func(cost int)) { c.onPasswordCompare = f }

@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -115,5 +116,49 @@ func TestPasswordSlotsDefault(t *testing.T) {
 	noErr(t, c.SetPassword(u.ID, "correct-horse"))
 	if _, err := c.Authenticate("a@example.com", "correct-horse"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Every failed login costs the same: one compare at the site's bcrypt cost,
+// whether the email is unknown, the account has no password, the password
+// is over-long, wrong, or the account is disabled. Otherwise the response
+// time tells which emails have accounts.
+func TestLoginTimingDoesNotRevealAccounts(t *testing.T) {
+	const cost = bcrypt.MinCost + 2
+	setup(t)
+	c := core.New(tdb.DB, tdb.Queries, core.Opt{Now: clock.Now, BcryptCost: cost})
+	u := mkUser(t, c, "a@example.com")
+	noErr(t, c.SetPassword(u.ID, "correct-horse"))
+	mkUser(t, c, "sso@example.com") // no password
+	off := mkUser(t, c, "off@example.com")
+	noErr(t, c.SetPassword(off.ID, "correct-horse"))
+	_, err := tdb.DB.Exec(`UPDATE users SET enabled = FALSE WHERE id = $1`, off.ID)
+	noErr(t, err)
+
+	var costs []int
+	c.OnPasswordCompare(func(n int) { costs = append(costs, n) })
+	long := strings.Repeat("x", 100)
+	for _, tc := range []struct {
+		name, email, password string
+		ok                    bool
+	}{
+		{"unknown email", "nobody@example.com", "correct-horse", false},
+		{"unknown email, over-long password", "nobody@example.com", long, false},
+		{"account without a password", "sso@example.com", "correct-horse", false},
+		{"over-long password", "a@example.com", long, false},
+		{"wrong password", "a@example.com", "wrong-horse", false},
+		{"disabled account", "off@example.com", "correct-horse", false},
+		{"right password", "a@example.com", "correct-horse", true},
+	} {
+		costs = nil
+		_, err := c.Authenticate(tc.email, tc.password)
+		if tc.ok {
+			noErr(t, err)
+		} else {
+			wantMsg(t, err, 401, "Invalid email or password")
+		}
+		if len(costs) != 1 || costs[0] != cost {
+			t.Errorf("%s: compares at costs %v, want exactly one at %d", tc.name, costs, cost)
+		}
 	}
 }
