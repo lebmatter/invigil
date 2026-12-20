@@ -54,6 +54,15 @@ type Config struct {
 	UploadsProvider string
 	// SMTPSender is the reloadable transport used by the mailer worker.
 	SMTPSender *mailer.Switch
+	// MCP configures the /mcp endpoint.
+	MCP MCPConfig
+}
+
+// MCPConfig configures the /mcp endpoint for AI agents.
+type MCPConfig struct {
+	Enabled       bool
+	MaxBodySize   int64
+	RatePerMinute int
 }
 
 // App wires the HTTP handlers to the domain layer.
@@ -153,6 +162,7 @@ func (a *App) routes(g *echo.Group) {
 	g.POST("/api/auth/set_password", a.apiSetPassword)
 	g.POST("/api/auth/update_profile", a.apiUpdateProfile, login)
 	g.POST("/api/auth/change_password", a.apiChangePassword, login)
+	a.tokenRoutes(g)
 
 	a.studioRoutes(g)
 	a.submissionRoutes(g)

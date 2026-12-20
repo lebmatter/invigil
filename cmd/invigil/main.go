@@ -192,6 +192,11 @@ func main() {
 		Payments:        cfg.Payments,
 		UploadsProvider: cfg.Uploads.Provider,
 		SMTPSender:      senderSwitch,
+		MCP: web.MCPConfig{
+			Enabled:       cfg.MCP.Enabled,
+			MaxBodySize:   cfg.MCP.MaxBodySize,
+			RatePerMinute: cfg.MCP.RatePerMinute,
+		},
 	}, lo)
 	if err != nil {
 		lo.Fatalf("templates: %v", err)

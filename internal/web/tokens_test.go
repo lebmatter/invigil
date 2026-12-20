@@ -1,0 +1,141 @@
+package web_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/lebmatter/invigil/internal/web"
+)
+
+func (b *browser) au(fn string, body any) resp { return b.post("/api/auth/"+fn, body) }
+
+// tokenEnv is an admin env with team Risk managed by risk@example.com and
+// granted questions:write and exams:read.
+func tokenEnv(t *testing.T) (*adminEnv, *browser) {
+	t.Helper()
+	e := newAdminEnv(t)
+	must(t, e.admin.ad("save_team", map[string]any{"team_name": "Risk"}))
+	e.user("risk@example.com", pw)
+	must(t, e.admin.ad("add_team_manager", map[string]any{"team": "Risk", "email": "risk@example.com"}))
+	return e, e.login("risk@example.com", pw)
+}
+
+func TestTokensOnProfile(t *testing.T) {
+	e, risk := tokenEnv(t)
+
+	// No grant yet: the profile has no token section for the manager.
+	if r := risk.get("/profile"); r.code != 200 || strings.Contains(r.body, "apiTokensPage") {
+		t.Fatalf("profile before grant: %d", r.code)
+	}
+	if r := e.cand.get("/profile"); strings.Contains(r.body, "apiTokensPage") {
+		t.Fatal("candidate sees tokens")
+	}
+
+	// The admin grants the team.
+	for name, body := range map[string]map[string]any{
+		"unknown permission": {"team": "Risk", "enabled": true, "permissions": []string{"users:delete"}},
+		"nothing granted":    {"team": "Risk", "enabled": true},
+		"bad ttl":            {"team": "Risk", "enabled": true, "permissions": []string{"exams:read"}, "max_ttl_days": 365},
+		"unknown team":       {"team": "Ghost", "enabled": true, "permissions": []string{"exams:read"}},
+	} {
+		if r := e.admin.ad("set_mcp_grant", body); r.code < 400 || r.code >= 500 {
+			t.Errorf("set_mcp_grant with %s: %d %s", name, r.code, r.body)
+		}
+	}
+	g := obj(t, must(t, e.admin.ad("set_mcp_grant", map[string]any{
+		"team": "Risk", "enabled": true, "permissions": []string{"questions:write", "exams:read"}, "max_ttl_days": 30,
+	})))
+	if g["enabled"] != true || len(arr(t, g["permissions"])) != 2 {
+		t.Fatalf("grant: %v", g)
+	}
+	all := obj(t, must(t, e.admin.ad("get_mcp_grants", map[string]any{})))
+	if all["enabled"] != true || len(arr(t, all["grants"])) != 1 || len(arr(t, all["permissions"])) < 10 {
+		t.Fatalf("grants: %v", all)
+	}
+	wantPage(t, "profile with tokens", risk.get("/profile"), "apiTokensPage", "/static/js/tokens.js")
+
+	opts := obj(t, must(t, risk.au("get_token_options", map[string]any{})))
+	if opts["mcp_url"] != "http://invigil.test/mcp" || len(arr(t, opts["grants"])) != 1 {
+		t.Fatalf("options: %v", opts)
+	}
+
+	// Making a token: refused beyond the grant, then made and shown once.
+	if r := risk.au("create_token", map[string]any{"label": "x", "team": "Risk", "permissions": []string{"exams:write"}, "ttl_days": 30}); r.code != 403 {
+		t.Fatalf("beyond grant: %d %s", r.code, r.body)
+	}
+	if r := risk.au("create_token", map[string]any{"label": "x", "team": "Risk", "permissions": []string{"exams:read"}, "ttl_days": 90}); r.code != 400 {
+		t.Fatalf("too long: %d %s", r.code, r.body)
+	}
+	made := obj(t, must(t, risk.au("create_token", map[string]any{
+		"label": "Claude", "team": "Risk", "permissions": []string{"questions:read", "exams:read"}, "ttl_days": 30,
+	})))
+	raw, _ := made["token"].(string)
+	rec := obj(t, made["record"])
+	if !strings.HasPrefix(raw, "inv_pat_") || rec["hint"] != raw[len(raw)-4:] || rec["team_id"] != "Risk" {
+		t.Fatalf("made: %v", made)
+	}
+	if strings.Contains(risk.au("get_tokens", map[string]any{}).body, raw) {
+		t.Fatal("the token is listed in full")
+	}
+	list := arr(t, must(t, risk.au("get_tokens", map[string]any{})))
+	if len(list) != 1 {
+		t.Fatalf("tokens: %v", list)
+	}
+	id := obj(t, list[0])["id"].(string)
+
+	// Others cannot see or revoke it; the admin sees and may revoke it.
+	if n := len(arr(t, must(t, e.mgr.au("get_tokens", map[string]any{})))); n != 0 {
+		t.Fatalf("another manager sees %d tokens", n)
+	}
+	if r := e.mgr.au("revoke_token", map[string]any{"id": id}); r.code != 404 {
+		t.Fatalf("another manager revokes: %d", r.code)
+	}
+	if r := e.mgr.au("create_token", map[string]any{"label": "x", "team": "Risk", "permissions": []string{"exams:read"}, "ttl_days": 7}); r.code != 403 {
+		t.Fatalf("non-member makes a token: %d", r.code)
+	}
+	ad := obj(t, must(t, e.admin.ad("get_tokens", map[string]any{})))
+	if ad["total"] != float64(1) {
+		t.Fatalf("admin tokens: %v", ad)
+	}
+	must(t, risk.au("revoke_token", map[string]any{"id": id}))
+	if n := len(arr(t, must(t, risk.au("get_tokens", map[string]any{})))); n != 0 {
+		t.Fatalf("revoked still listed: %d", n)
+	}
+	ad = obj(t, must(t, e.admin.ad("get_tokens", map[string]any{"all": true})))
+	if ad["total"] != float64(1) {
+		t.Fatalf("admin all tokens: %v", ad)
+	}
+
+	// Token changes are in the audit log.
+	log := obj(t, must(t, e.admin.ad("get_audit_log", map[string]any{})))
+	var actions []string
+	for _, x := range arr(t, log["entries"]) {
+		actions = append(actions, obj(t, x)["action"].(string))
+	}
+	if strings.Join(actions, ",") != "revoke_token,create_token,set_mcp_grant" {
+		t.Fatalf("audit: %v", actions)
+	}
+
+	// Tokens are session calls: the CSRF check applies.
+	body := map[string]any{"label": "x", "team": "Risk", "permissions": []string{"exams:read"}, "ttl_days": 7}
+	if r := risk.postWith("/api/auth/create_token", body, ""); r.code == 200 {
+		t.Fatal("made without CSRF")
+	}
+	if r := risk.postWith("/api/auth/create_token", body, "forged-token-value-0000000000000"); r.code != 403 {
+		t.Fatalf("forged CSRF: %d", r.code)
+	}
+}
+
+func TestTokensWhenMCPOff(t *testing.T) {
+	old := mcpConfig
+	mcpConfig = web.MCPConfig{}
+	t.Cleanup(func() { mcpConfig = old })
+	e, risk := tokenEnv(t)
+	must(t, e.admin.ad("set_mcp_grant", map[string]any{"team": "Risk", "enabled": true, "permissions": []string{"exams:read"}}))
+	if r := risk.get("/profile"); strings.Contains(r.body, "apiTokensPage") {
+		t.Fatal("token section shown with MCP off")
+	}
+	if r := risk.au("create_token", map[string]any{"label": "x", "team": "Risk", "permissions": []string{"exams:read"}, "ttl_days": 7}); r.code != 403 {
+		t.Fatalf("made with MCP off: %d", r.code)
+	}
+}

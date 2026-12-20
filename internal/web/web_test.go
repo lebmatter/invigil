@@ -58,6 +58,9 @@ type env struct {
 	aiCalls int
 }
 
+// mcpConfig is the MCP setting of the next env; MCP is on in tests.
+var mcpConfig = web.MCPConfig{Enabled: true, MaxBodySize: 1 << 20, RatePerMinute: 120}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	if tdb == nil {
@@ -90,7 +93,7 @@ func newEnv(t *testing.T) *env {
 	}
 	logs := &bytes.Buffer{}
 	app, err := web.New(co, au, tdb.FS, web.Config{SiteName: "Invigil", RootURL: "http://invigil.test", AI: aiClient,
-		Hub: e.hub, EventPing: 20 * time.Millisecond, Configured: map[string]bool{"ai": true, "smtp": false}}, log.New(logs, "", 0))
+		Hub: e.hub, EventPing: 20 * time.Millisecond, Configured: map[string]bool{"ai": true, "smtp": false}, MCP: mcpConfig}, log.New(logs, "", 0))
 	if err != nil {
 		t.Fatal(err)
 	}

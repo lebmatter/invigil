@@ -119,3 +119,15 @@ provider_name = "SSO"
 # Create a candidate account the first time someone signs in. When false,
 # only users that already exist can sign in with SSO.
 auto_create = false
+
+[mcp]
+# The Model Context Protocol endpoint (/mcp) for AI agents such as Claude.
+# Agents connect with a personal API token, made on the profile page by an
+# admin or a manager of a team that an admin has given MCP access (Admin >
+# Teams). A token works inside its team only, with the permissions chosen
+# for it, and every call is recorded in Admin > Tokens.
+enabled = false
+# Largest request accepted, in bytes.
+max_body_size = 1048576
+# Calls one token may make in a minute.
+rate_per_minute = 120

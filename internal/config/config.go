@@ -75,6 +75,16 @@ type Config struct {
 
 	// Payments is the Razorpay gateway for paid public exams.
 	Payments payments.Config `koanf:"payments"`
+
+	// MCP is the Model Context Protocol endpoint for AI agents, reached
+	// with personal API tokens.
+	MCP struct {
+		Enabled bool `koanf:"enabled"`
+		// MaxBodySize caps a request to /mcp, in bytes.
+		MaxBodySize int64 `koanf:"max_body_size"`
+		// RatePerMinute caps the calls one token makes in a minute.
+		RatePerMinute int `koanf:"rate_per_minute"`
+	} `koanf:"mcp"`
 }
 
 const envPrefix = "INVIGIL_"
@@ -137,6 +147,12 @@ func (c *Config) defaults() {
 	}
 	if c.Session.TTL <= 0 {
 		c.Session.TTL = 24 * time.Hour
+	}
+	if c.MCP.MaxBodySize <= 0 {
+		c.MCP.MaxBodySize = 1 << 20
+	}
+	if c.MCP.RatePerMinute <= 0 {
+		c.MCP.RatePerMinute = 120
 	}
 	if c.Uploads.Provider == "" {
 		c.Uploads.Provider = "filesystem"

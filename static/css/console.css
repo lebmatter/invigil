@@ -690,6 +690,9 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 .profile-card-body input { width: 100%; margin: 0; }
 .profile-card-body small { color: var(--muted-foreground); }
 .profile-fields { grid-template-columns: 1fr 1fr; }
+.token-item { align-items: flex-start; }
+.token-hint { font-size: var(--text-8); color: var(--muted-foreground); }
+.token-perms { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }
 .profile-facts > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--space-3); }
 .profile-facts dt { color: var(--muted-foreground); font-size: var(--text-7); }
 .profile-facts dd { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; font-size: var(--text-7); overflow-wrap: anywhere; }

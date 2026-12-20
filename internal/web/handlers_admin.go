@@ -36,6 +36,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_team_managers", a.adTeamManagers)
 	o.POST("/add_team_manager", a.adAddTeamManager)
 	o.POST("/remove_team_manager", a.adRemoveTeamManager)
+	a.adminTokenRoutes(o)
 	a.adminOpsRoutes(o, g, admin)
 
 	o.POST("/get_exams", a.adExams)

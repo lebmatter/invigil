@@ -61,8 +61,10 @@ func (a *App) pageSetPassword(c echo.Context) error {
 }
 
 func (a *App) pageProfile(c echo.Context) error {
+	u := auth.User(c)
 	return a.render(c, http.StatusOK, "profile", map[string]any{
-		"HasPassword": auth.User(c).PasswordHash != "",
+		"HasPassword": u.PasswordHash != "",
+		"ShowTokens":  a.showTokens(u),
 	})
 }
 

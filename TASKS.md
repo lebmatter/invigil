@@ -166,7 +166,7 @@ Plan: `/home/mattra/.claude/plans/check-how-flowctl-implemented-luminous-crescen
 
 - [x] Schema (`mcp_team_grants`, `api_tokens`, `audit_log`), permission catalogue (`core.Permissions`; a write implies its read), grants, tokens (`inv_pat_`, SHA-256 only, 10 live per user, revoked on a new password) and `AuthenticateToken` (live token, enabled user still in charge of the team, enabled grant, token ∩ grant), audit log
 - [x] Strict team Scope (`core.MCPScope`): only the bound team's rows, never content of no team nor another team's shared content; what it saves stays in the team. List queries match `COALESCE(team_id, '')` against the scope's teams, "" standing for no team
-- [ ] Profile: API tokens (create, shown once, list, revoke)
+- [x] Profile: API tokens (create, shown once with the Claude Code command and an `mcpServers` snippet, list, revoke), for admins and managers of a granted team while `[mcp] enabled`; `auth.get_token_options`, `get_tokens`, `create_token` (20 an hour), `revoke_token`; admin calls `get_mcp_grants`, `get_mcp_grant`, `set_mcp_grant`, `get_tokens`, `revoke_token`, `get_audit_log`; token and grant changes are audited (channel `web`). `[mcp]` config section
 - [ ] Admin: MCP access per team, all tokens, audit log
 - [ ] `/mcp` endpoint (official Go SDK, stateless Streamable HTTP), read tools
 - [ ] Write tools, PII masking without `pii:read`

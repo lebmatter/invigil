@@ -89,6 +89,123 @@
     </form>
   </section>
 
+  {{ if .Data.ShowTokens }}
+  <section class="profile-row" id="api-tokens" x-data="apiTokensPage()">
+    <div class="profile-row-text">
+      <h2>API tokens</h2>
+      <p>Connect an AI agent such as Claude over MCP. A token works inside one team only, with the permissions you choose, and expires. Every call it makes is recorded.</p>
+    </div>
+    <div class="tile profile-card">
+      <div class="profile-card-body">
+        <p class="muted small-text" x-show="!loaded">Loading…</p>
+        <p class="muted small-text" x-show="loaded && !enabled">MCP access is turned off on this site.</p>
+        <p class="muted small-text" x-show="loaded && tokens.length === 0">You have no tokens.</p>
+        <template x-for="t in tokens" :key="t.id">
+          <div class="item static flush token-item">
+            <div class="item-main">
+              <div class="item-title"><span x-text="t.label"></span> <code class="token-hint" x-text="'…' + t.hint"></code></div>
+              <div class="item-sub">
+                <span x-text="'Team ' + t.team_id"></span> ·
+                <span x-text="'expires ' + date(t.expires_at)"></span> ·
+                <span x-text="'last used ' + date(t.last_used_at)"></span>
+              </div>
+              <div class="token-perms">
+                <template x-for="p in t.permissions" :key="p">
+                  <span class="badge" :data-variant="p === 'pii:read' ? 'warning' : 'secondary'" :title="permLabel(p)" x-text="p"></span>
+                </template>
+              </div>
+            </div>
+            <button class="outline small" data-variant="danger" @click="revoke(t)" :disabled="busy">Revoke</button>
+          </div>
+        </template>
+      </div>
+      <div class="tile-foot">
+        <span class="grow muted small-text" x-show="enabled && grants.length === 0">None of your teams has MCP access. Ask an admin.</span>
+        <span class="grow" x-show="!enabled || grants.length > 0"></span>
+        <button class="small" @click="openCreate()" :disabled="!enabled || grants.length === 0">New token</button>
+      </div>
+    </div>
+
+    <dialog class="mid" x-ref="createDlg" aria-labelledby="token-create-title">
+      <form @submit.prevent="create()">
+        <div class="dlg-head">
+          <h3 id="token-create-title">New API token</h3>
+          <button type="button" class="ghost small icon" aria-label="Close" @click="$refs.createDlg.close()">&times;</button>
+        </div>
+        <div class="dlg-body">
+          <div data-field>
+            <label for="token-label" class="req">Name</label>
+            <input id="token-label" type="text" maxlength="100" required placeholder="Claude on my laptop" x-model="form.label">
+          </div>
+          <div data-field>
+            <label for="token-team" class="req">Team</label>
+            <select id="token-team" required :value="form.team" @change="pickTeam($event.target.value)">
+              <option value="" disabled>Choose a team</option>
+              <template x-for="g in grants" :key="g.team_id">
+                <option :value="g.team_id" x-text="g.team_id" :selected="g.team_id === form.team"></option>
+              </template>
+            </select>
+            <small>The token sees and changes this team's content only.</small>
+          </div>
+          <div data-field x-show="form.team">
+            <label>Permissions</label>
+            <div class="checks col">
+              <template x-for="p in allowed()" :key="p.name">
+                <label><input type="checkbox" :value="p.name" x-model="form.permissions">
+                  <code x-text="p.name"></code> <span class="muted small-text" x-text="p.label"></span></label>
+              </template>
+            </div>
+            <small>A write permission includes its read. Without <code>pii:read</code>, candidates' names and emails are hidden from the agent.</small>
+          </div>
+          <div data-field>
+            <label for="token-ttl">Expires after</label>
+            <select id="token-ttl" x-model.number="form.ttl_days">
+              <template x-for="d in ttlChoices()" :key="d">
+                <option :value="d" x-text="d + ' days'" :selected="d === form.ttl_days"></option>
+              </template>
+            </select>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <button type="button" class="outline push" @click="$refs.createDlg.close()">Cancel</button>
+          <button type="submit" :disabled="busy || !form.label.trim() || !form.team || form.permissions.length === 0">Create token</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="mid" x-ref="madeDlg" aria-labelledby="token-made-title" @close="made = null">
+      <div class="dlg-head">
+        <h3 id="token-made-title">Your new token</h3>
+      </div>
+      <template x-if="made">
+        <div class="dlg-body">
+          <p><strong>Copy it now.</strong> It is shown only this once; Invigil keeps only a fingerprint of it. Treat it like a password.</p>
+          <div data-field>
+            <label for="token-raw">Token</label>
+            <div class="line">
+              <input id="token-raw" type="text" readonly class="code" :value="made.token" @focus="$el.select()">
+              <button type="button" class="outline small" @click="copy('token', made.token)" x-text="copied === 'token' ? 'Copied' : 'Copy'"></button>
+            </div>
+          </div>
+          <div data-field>
+            <label for="token-claude">Claude Code</label>
+            <textarea id="token-claude" class="code" rows="3" readonly x-text="claudeCommand()"></textarea>
+            <button type="button" class="outline small mt-2" @click="copy('claude', claudeCommand())" x-text="copied === 'claude' ? 'Copied' : 'Copy command'"></button>
+          </div>
+          <div data-field>
+            <label for="token-json">Other MCP clients</label>
+            <textarea id="token-json" class="code" rows="9" readonly x-text="jsonConfig()"></textarea>
+            <button type="button" class="outline small mt-2" @click="copy('json', jsonConfig())" x-text="copied === 'json' ? 'Copied' : 'Copy configuration'"></button>
+          </div>
+        </div>
+      </template>
+      <div class="dlg-foot">
+        <button type="button" class="push" @click="closeMade()">Done</button>
+      </div>
+    </dialog>
+  </section>
+  {{ end }}
+
   <section class="profile-row">
     <div class="profile-row-text">
       <h2>Account</h2>
@@ -108,4 +225,8 @@
     </div>
   </section>
 </div>
+{{ end }}
+
+{{ define "scripts" }}
+{{ if .Data.ShowTokens }}<script type="text/javascript" src="/static/js/tokens.js"></script>{{ end }}
 {{ end }}
