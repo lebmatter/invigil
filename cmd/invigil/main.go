@@ -198,6 +198,11 @@ func main() {
 			RatePerMinute: cfg.MCP.RatePerMinute,
 			Version:       version,
 		},
+		API: web.APIConfig{
+			Enabled:       cfg.API.Enabled,
+			MaxBodySize:   cfg.API.MaxBodySize,
+			RatePerMinute: cfg.API.RatePerMinute,
+		},
 	}, lo)
 	if err != nil {
 		lo.Fatalf("templates: %v", err)

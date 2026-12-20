@@ -13,7 +13,7 @@ import (
 func grantTeam(t *testing.T, c *core.Core, name string, perms ...string) *models.User {
 	t.Helper()
 	m := mkTeam(t, c, name)
-	_, err := c.SetMCPGrant(0, name, core.GrantInput{Permissions: perms, Enabled: true, MaxTTLDays: 30})
+	_, err := c.SetTeamGrant(0, name, core.ChannelMCP, core.GrantInput{Permissions: perms, Enabled: true, MaxTTLDays: 30})
 	noErr(t, err)
 	return m
 }
@@ -30,25 +30,25 @@ func TestMCPGrants(t *testing.T) {
 	mkTeam(t, c, "Risk")
 
 	// No grant yet: a disabled, empty one.
-	g, err := c.GetMCPGrant("Risk")
+	g, err := c.GetTeamGrant("Risk", core.ChannelMCP)
 	noErr(t, err)
 	if g.Enabled || len(g.Permissions) != 0 || g.MaxTTLDays != 30 {
 		t.Fatalf("default grant: %+v", g)
 	}
-	_, err = c.GetMCPGrant("nope")
+	_, err = c.GetTeamGrant("nope", core.ChannelMCP)
 	wantCode(t, err, 404)
 
-	_, err = c.SetMCPGrant(0, "Risk", core.GrantInput{Permissions: []string{"questions:delete"}, Enabled: true})
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{"questions:delete"}, Enabled: true})
 	wantCode(t, err, 400)
-	_, err = c.SetMCPGrant(0, "Risk", core.GrantInput{Enabled: true})
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Enabled: true})
 	wantCode(t, err, 400)
-	_, err = c.SetMCPGrant(0, "Risk", core.GrantInput{Permissions: []string{core.PermExamsRead}, Enabled: true, MaxTTLDays: 365})
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermExamsRead}, Enabled: true, MaxTTLDays: 365})
 	wantCode(t, err, 400)
-	_, err = c.SetMCPGrant(0, "nope", core.GrantInput{Permissions: []string{core.PermExamsRead}, Enabled: true})
+	_, err = c.SetTeamGrant(0, "nope", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermExamsRead}, Enabled: true})
 	wantCode(t, err, 404)
 
 	// Deduplicated and in catalogue order.
-	g, err = c.SetMCPGrant(0, "Risk", core.GrantInput{
+	g, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{
 		Permissions: []string{core.PermPIIRead, core.PermQuestionsWrite, core.PermPIIRead}, Enabled: true, MaxTTLDays: 7,
 	})
 	noErr(t, err)
@@ -56,9 +56,9 @@ func TestMCPGrants(t *testing.T) {
 		t.Fatalf("grant: %+v", g)
 	}
 	// Turned off with nothing chosen is fine.
-	_, err = c.SetMCPGrant(0, "Risk", core.GrantInput{})
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{})
 	noErr(t, err)
-	list, err := c.QueryMCPGrants()
+	list, err := c.QueryTeamGrants(core.ChannelMCP)
 	noErr(t, err)
 	if len(list) != 1 || list[0].Enabled {
 		t.Fatalf("grants: %+v", list)
@@ -111,7 +111,7 @@ func TestCreateToken(t *testing.T) {
 	if !strings.HasPrefix(raw, core.TokenPrefix) || len(raw) != len(core.TokenPrefix)+43 {
 		t.Fatalf("token %q", raw)
 	}
-	if tok.Hint != raw[len(raw)-4:] || tok.TeamID != "Risk" || tok.UserID != m.ID ||
+	if tok.Hint != raw[len(raw)-4:] || tok.TeamID != "Risk" || tok.UserID == nil || *tok.UserID != m.ID ||
 		strings.Join(tok.Permissions, ",") != "questions:read,exams:read" ||
 		!tok.ExpiresAt.Equal(clock.Now().Add(30*24*time.Hour)) {
 		t.Fatalf("token: %+v", tok)
@@ -121,7 +121,7 @@ func TestCreateToken(t *testing.T) {
 	mkToken(t, c, admin, "Ops", core.PermExamsRead)
 
 	// A disabled grant makes no tokens.
-	_, err = c.SetMCPGrant(0, "Risk", core.GrantInput{Permissions: []string{core.PermExamsRead}})
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermExamsRead}})
 	noErr(t, err)
 	_, _, err = c.CreateToken(m, in(func(v *core.TokenInput) { v.Permissions = []string{core.PermExamsRead} }))
 	wantCode(t, err, 403)
@@ -168,7 +168,7 @@ func TestAuthenticateToken(t *testing.T) {
 	m := grantTeam(t, c, "Risk", core.PermQuestionsWrite, core.PermExamsRead, core.PermEvaluationsRead)
 	raw := mkToken(t, c, m, "Risk", core.PermQuestionsWrite, core.PermExamsRead)
 
-	cl, err := c.AuthenticateToken(raw, "10.0.0.1")
+	cl, err := c.AuthenticateToken(raw, core.ChannelMCP, "10.0.0.1")
 	noErr(t, err)
 	if cl.User.ID != m.ID || cl.Team() != "Risk" || !cl.Can(core.PermQuestionsRead) || !cl.Can(core.PermQuestionsWrite) ||
 		!cl.Can(core.PermExamsRead) || cl.Can(core.PermExamsWrite) || cl.Can(core.PermEvaluationsRead) {
@@ -181,50 +181,50 @@ func TestAuthenticateToken(t *testing.T) {
 	}
 
 	for _, bad := range []string{"", "nope", core.TokenPrefix + "x", raw + "x", strings.Repeat("x", 200)} {
-		_, err := c.AuthenticateToken(bad, "")
+		_, err := c.AuthenticateToken(bad, core.ChannelMCP, "")
 		wantCode(t, err, 401)
 	}
 
 	// Narrowing the grant narrows the token at its next call.
-	_, err = c.SetMCPGrant(0, "Risk", core.GrantInput{Permissions: []string{core.PermQuestionsRead, core.PermExamsRead}, Enabled: true, MaxTTLDays: 30})
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermQuestionsRead, core.PermExamsRead}, Enabled: true, MaxTTLDays: 30})
 	noErr(t, err)
-	cl, err = c.AuthenticateToken(raw, "")
+	cl, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	noErr(t, err)
 	if cl.Can(core.PermQuestionsWrite) || !cl.Can(core.PermQuestionsRead) {
 		t.Fatalf("narrowed: %+v", cl.Perms)
 	}
 	// Nothing left in common: refused.
-	_, err = c.SetMCPGrant(0, "Risk", core.GrantInput{Permissions: []string{core.PermPIIRead}, Enabled: true, MaxTTLDays: 30})
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermPIIRead}, Enabled: true, MaxTTLDays: 30})
 	noErr(t, err)
-	_, err = c.AuthenticateToken(raw, "")
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	wantCode(t, err, 403)
 	// A disabled grant refuses.
-	_, err = c.SetMCPGrant(0, "Risk", core.GrantInput{Permissions: []string{core.PermExamsRead}, MaxTTLDays: 30})
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermExamsRead}, MaxTTLDays: 30})
 	noErr(t, err)
-	_, err = c.AuthenticateToken(raw, "")
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	wantCode(t, err, 403)
-	_, err = c.SetMCPGrant(0, "Risk", core.GrantInput{Permissions: []string{core.PermExamsRead}, Enabled: true, MaxTTLDays: 30})
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermExamsRead}, Enabled: true, MaxTTLDays: 30})
 	noErr(t, err)
-	_, err = c.AuthenticateToken(raw, "")
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	noErr(t, err)
 
 	// A manager taken off the team is refused.
 	noErr(t, c.RemoveTeamManager("Risk", m.ID))
-	_, err = c.AuthenticateToken(raw, "")
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	wantCode(t, err, 403)
 	noErr(t, c.AddTeamManager("Risk", m.ID))
-	_, err = c.AuthenticateToken(raw, "")
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	noErr(t, err)
 
 	// A disabled user is refused.
 	noErr(t, c.SetUserEnabled(m.ID, false))
-	_, err = c.AuthenticateToken(raw, "")
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	wantCode(t, err, 401)
 	noErr(t, c.SetUserEnabled(m.ID, true))
 
 	// Expiry.
 	clock.Advance(30*24*time.Hour + time.Second)
-	_, err = c.AuthenticateToken(raw, "")
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	wantCode(t, err, 401)
 }
 
@@ -243,13 +243,13 @@ func TestRevokeToken(t *testing.T) {
 	wantCode(t, c.RevokeToken(m, "nope"), 404)
 	noErr(t, c.RevokeToken(admin, id))
 	noErr(t, c.RevokeToken(m, id)) // already revoked: nothing to do
-	_, err = c.AuthenticateToken(raw, "")
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	wantCode(t, err, 401)
 
 	// A new password revokes every token.
 	raw = mkToken(t, c, m, "Risk", core.PermExamsRead)
 	noErr(t, c.SetPassword(m.ID, "a-new-password-1"))
-	_, err = c.AuthenticateToken(raw, "")
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
 	wantCode(t, err, 401)
 }
 
@@ -292,4 +292,133 @@ func TestPermissionCatalogue(t *testing.T) {
 	if core.ValidPermission("questions:delete") {
 		t.Fatal("delete is never a permission")
 	}
+}
+
+func TestChannels(t *testing.T) {
+	c := setup(t)
+	mkTeam(t, c, "Risk")
+	// Each channel has its own catalogue, lifetimes and grant.
+	if in(core.PermissionNames(core.ChannelAPI), core.PermEvaluationsRead) || !in(core.PermissionNames(core.ChannelAPI), core.PermCandidatesCreate) {
+		t.Fatal("api catalogue")
+	}
+	if in(core.PermissionNames(core.ChannelMCP), core.PermCandidatesCreate) || !in(core.PermissionNames(core.ChannelMCP), core.PermEvaluationsRead) {
+		t.Fatal("mcp catalogue")
+	}
+	_, err := c.SetTeamGrant(0, "Risk", "ftp", core.GrantInput{})
+	wantCode(t, err, 400)
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelAPI, core.GrantInput{Permissions: []string{core.PermEvaluationsRead}, Enabled: true})
+	wantCode(t, err, 400)
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermCandidatesCreate}, Enabled: true})
+	wantCode(t, err, 400)
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermExamsRead}, Enabled: true, MaxTTLDays: 365})
+	wantCode(t, err, 400)
+	g, err := c.SetTeamGrant(0, "Risk", core.ChannelAPI, core.GrantInput{Permissions: []string{core.PermExamsRead}, Enabled: true, MaxTTLDays: 365})
+	noErr(t, err)
+	if g.Channel != core.ChannelAPI || g.MaxTTLDays != 365 {
+		t.Fatalf("api grant: %+v", g)
+	}
+	// The API grant is not an MCP grant.
+	mg, err := c.GetTeamGrant("Risk", core.ChannelMCP)
+	noErr(t, err)
+	if mg.Enabled || mg.MaxTTLDays != 30 {
+		t.Fatalf("mcp grant: %+v", mg)
+	}
+	ag, err := c.GetTeamGrant("Ops", core.ChannelAPI)
+	wantCode(t, err, 404)
+	_ = ag
+	all, err := c.QueryTeamGrants("")
+	noErr(t, err)
+	if len(all) != 1 {
+		t.Fatalf("grants: %d", len(all))
+	}
+}
+
+func TestTeamTokens(t *testing.T) {
+	c := setup(t)
+	m := mkTeam(t, c, "Risk")
+	mkTeam(t, c, "Ops")
+	admin := mkUser(t, c, "admin@example.com", models.RoleAdmin)
+	_, err := c.SetTeamGrant(0, "Risk", core.ChannelAPI, core.GrantInput{
+		Permissions: []string{core.PermResultsRead, core.PermUsersWrite, core.PermCandidatesCreate}, Enabled: true, MaxTTLDays: 180})
+	noErr(t, err)
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermExamsRead}, Enabled: true})
+	noErr(t, err)
+
+	in := core.TokenInput{Label: "Moodle", Team: "Risk", Permissions: []string{core.PermResultsRead, core.PermUsersWrite}, TTLDays: 180}
+	// Only an admin makes a team token; never for a team without API access,
+	// beyond the grant, or longer than it allows.
+	_, _, err = c.CreateTeamToken(m, in)
+	wantCode(t, err, 403)
+	_, _, err = c.CreateTeamToken(admin, core.TokenInput{Label: "x", Team: "Ops", Permissions: []string{core.PermResultsRead}, TTLDays: 30})
+	wantCode(t, err, 403)
+	_, _, err = c.CreateTeamToken(admin, core.TokenInput{Label: "x", Team: "Risk", Permissions: []string{core.PermExamsRead}, TTLDays: 30})
+	wantCode(t, err, 403)
+	_, _, err = c.CreateTeamToken(admin, core.TokenInput{Label: "x", Team: "Risk", Permissions: []string{core.PermResultsRead}, TTLDays: 365})
+	wantCode(t, err, 400)
+	_, _, err = c.CreateTeamToken(admin, core.TokenInput{Label: "x", Team: "Risk", Permissions: []string{core.PermResultsRead}, TTLDays: 7})
+	wantCode(t, err, 400)
+
+	raw, tok, err := c.CreateTeamToken(admin, in)
+	noErr(t, err)
+	if !strings.HasPrefix(raw, core.TeamTokenPrefix) || tok.Kind != core.TokenTeam || tok.Channel != core.ChannelAPI ||
+		tok.UserID != nil || tok.CreatedByEmail != admin.Email {
+		t.Fatalf("team token: %+v", tok)
+	}
+
+	// It works on the API only; a personal token works on MCP only.
+	_, err = c.AuthenticateToken(raw, core.ChannelMCP, "")
+	wantCode(t, err, 401)
+	cl, err := c.AuthenticateToken(raw, core.ChannelAPI, "10.0.0.2")
+	noErr(t, err)
+	if cl.User != nil || cl.UserID() != 0 || cl.Team() != "Risk" || !cl.Can(core.PermUsersRead) || cl.Can(core.PermCandidatesCreate) {
+		t.Fatalf("caller: %+v", cl)
+	}
+	if s := cl.Scope(); !s.Strict || s.UserID != 0 || len(s.Teams) != 1 || s.Teams[0] != "Risk" {
+		t.Fatalf("scope: %+v", s)
+	}
+	personal := mkToken(t, c, m, "Risk", core.PermExamsRead)
+	_, err = c.AuthenticateToken(personal, core.ChannelAPI, "")
+	wantCode(t, err, 401)
+
+	// No person behind it: the manager's password or account do not matter.
+	noErr(t, c.SetPassword(m.ID, "a-new-password-1"))
+	_, err = c.AuthenticateToken(raw, core.ChannelAPI, "")
+	noErr(t, err)
+
+	// Narrowing the API grant narrows the token; turning it off stops it.
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelAPI, core.GrantInput{Permissions: []string{core.PermResultsRead}, Enabled: true, MaxTTLDays: 180})
+	noErr(t, err)
+	cl, err = c.AuthenticateToken(raw, core.ChannelAPI, "")
+	noErr(t, err)
+	if cl.Can(core.PermUsersRead) || !cl.Can(core.PermResultsRead) {
+		t.Fatalf("narrowed: %v", cl.Perms)
+	}
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelAPI, core.GrantInput{Permissions: []string{core.PermResultsRead}, MaxTTLDays: 180})
+	noErr(t, err)
+	_, err = c.AuthenticateToken(raw, core.ChannelAPI, "")
+	wantCode(t, err, 403)
+
+	// Listing by kind, and revoking: only an admin.
+	list, _, err := c.QueryTokens(core.TokenFilter{Kind: core.TokenTeam})
+	noErr(t, err)
+	if len(list) != 1 || list[0].ID != tok.ID {
+		t.Fatalf("team tokens: %+v", list)
+	}
+	_, _, err = c.QueryTokens(core.TokenFilter{Kind: "robot"})
+	wantCode(t, err, 400)
+	wantCode(t, c.RevokeToken(m, tok.ID), 404)
+	noErr(t, c.RevokeToken(admin, tok.ID))
+	_, err = c.SetTeamGrant(0, "Risk", core.ChannelAPI, core.GrantInput{Permissions: []string{core.PermResultsRead}, Enabled: true, MaxTTLDays: 180})
+	noErr(t, err)
+	_, err = c.AuthenticateToken(raw, core.ChannelAPI, "")
+	wantCode(t, err, 401)
+}
+
+func in(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }

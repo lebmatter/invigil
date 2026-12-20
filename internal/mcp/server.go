@@ -7,7 +7,7 @@
 //
 // Every request carries a personal API token (Authorization: Bearer
 // inv_pat_...). core.AuthenticateToken checks it afresh each time and says
-// what its caller may do; a tool runs in core.MCPScope, the token's one
+// what its caller may do; a tool runs in core.TeamScope, the token's one
 // team. Every tool call is recorded in the audit log.
 package mcp
 
@@ -146,7 +146,7 @@ func (s *Server) Serve(w http.ResponseWriter, r *http.Request, ip string) {
 		httpError(w, http.StatusUnauthorized, "An API token is required (Authorization: Bearer inv_pat_...)")
 		return
 	}
-	caller, err := s.core.AuthenticateToken(strings.TrimSpace(raw), ip)
+	caller, err := s.core.AuthenticateToken(strings.TrimSpace(raw), core.ChannelMCP, ip)
 	if err != nil {
 		code := core.ErrCode(err)
 		if code >= 500 {
@@ -281,7 +281,7 @@ func (s *Server) callTool(cl *core.Caller, ip string, params json.RawMessage) (a
 	t := s.byName[p.Name]
 	audit := func(outcome, target string) {
 		err := s.core.Audit(core.AuditInput{
-			UserID: cl.User.ID, TokenID: cl.Token.ID, Team: cl.Team(), Channel: auditChannel,
+			UserID: cl.UserID(), TokenID: cl.Token.ID, Team: cl.Team(), Channel: auditChannel,
 			Action: p.Name, Target: target, Outcome: outcome, IP: ip,
 		})
 		if err != nil {
@@ -296,7 +296,7 @@ func (s *Server) callTool(cl *core.Caller, ip string, params json.RawMessage) (a
 		audit(models.AuditDenied, "")
 		return toolError(fmt.Sprintf("This token does not hold %s, which %s needs", t.Perm, t.Name)), nil
 	}
-	x := &Ctx{core: s.core, caller: cl, scope: core.MCPScope(cl.User, cl.Team())}
+	x := &Ctx{core: s.core, caller: cl, scope: cl.Scope()}
 	out, target, err := t.run(x, p.Arguments)
 	if err != nil {
 		var ae argError

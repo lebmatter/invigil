@@ -16,7 +16,7 @@ import (
 //     questions or results are readable, never writable, when that team
 //     shares them.
 //   - A partner user sees only their partner's rows.
-//   - An API token works in a strict scope (MCPScope): its one team only,
+//   - An API token works in a strict scope (TeamScope): its one team only,
 //     not even content of no team, and no other team's shared content.
 type Scope struct {
 	UserID int64
@@ -66,12 +66,14 @@ func ScopeFor(u *models.User) (Scope, error) {
 	return Scope{}, Forbidden("")
 }
 
-// MCPScope is the scope of an API token bound to team: a strict manager
-// scope of that team alone, whatever the user's own roles. Its caller must
-// already be checked to be in charge of the team (Core.AuthenticateToken).
-func MCPScope(u *models.User, team string) Scope {
+// TeamScope is the scope of an API token bound to team: a strict manager
+// scope of that team alone, whatever its user's own roles. userID is the
+// owner of a personal token (0 for a team token), recorded as the creator
+// of what it makes. The token must already be checked
+// (Core.AuthenticateToken).
+func TeamScope(team string, userID int64) Scope {
 	t := []string{team}
-	return Scope{UserID: u.ID, Manager: true, Strict: true, Teams: t, QuestionTeams: t, ResultTeams: t}
+	return Scope{UserID: userID, Manager: true, Strict: true, Teams: t, QuestionTeams: t, ResultTeams: t}
 }
 
 // Staff reports whether the caller is an admin or a manager.

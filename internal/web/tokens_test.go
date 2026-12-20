@@ -40,18 +40,20 @@ func TestTokensOnProfile(t *testing.T) {
 		"bad ttl":            {"team": "Risk", "enabled": true, "permissions": []string{"exams:read"}, "max_ttl_days": 365},
 		"unknown team":       {"team": "Ghost", "enabled": true, "permissions": []string{"exams:read"}},
 	} {
-		if r := e.admin.ad("set_mcp_grant", body); r.code < 400 || r.code >= 500 {
-			t.Errorf("set_mcp_grant with %s: %d %s", name, r.code, r.body)
+		body["channel"] = "mcp"
+		if r := e.admin.ad("set_team_grant", body); r.code < 400 || r.code >= 500 {
+			t.Errorf("set_team_grant with %s: %d %s", name, r.code, r.body)
 		}
 	}
-	g := obj(t, must(t, e.admin.ad("set_mcp_grant", map[string]any{
+	g := obj(t, must(t, e.admin.ad("set_team_grant", map[string]any{"channel": "mcp", 
 		"team": "Risk", "enabled": true, "permissions": []string{"questions:write", "exams:read"}, "max_ttl_days": 30,
 	})))
 	if g["enabled"] != true || len(arr(t, g["permissions"])) != 2 {
 		t.Fatalf("grant: %v", g)
 	}
-	all := obj(t, must(t, e.admin.ad("get_mcp_grants", map[string]any{})))
-	if all["enabled"] != true || len(arr(t, all["grants"])) != 1 || len(arr(t, all["permissions"])) < 10 {
+	all := obj(t, must(t, e.admin.ad("get_team_grants", map[string]any{})))
+	mcpOpts := obj(t, obj(t, all["channels"])["mcp"])
+	if mcpOpts["enabled"] != true || len(arr(t, all["grants"])) != 1 || len(arr(t, mcpOpts["permissions"])) < 10 {
 		t.Fatalf("grants: %v", all)
 	}
 	wantPage(t, "profile with tokens", risk.get("/profile"), "apiTokensPage", "/static/js/tokens.js")
@@ -140,7 +142,7 @@ func TestTokensWhenMCPOff(t *testing.T) {
 	mcpConfig = web.MCPConfig{}
 	t.Cleanup(func() { mcpConfig = old })
 	e, risk := tokenEnv(t)
-	must(t, e.admin.ad("set_mcp_grant", map[string]any{"team": "Risk", "enabled": true, "permissions": []string{"exams:read"}}))
+	must(t, e.admin.ad("set_team_grant", map[string]any{"channel": "mcp", "team": "Risk", "enabled": true, "permissions": []string{"exams:read"}}))
 	if r := risk.get("/profile"); strings.Contains(r.body, "apiTokensPage") {
 		t.Fatal("token section shown with MCP off")
 	}
@@ -162,7 +164,7 @@ func mcpCall(b *browser, token, body string) resp {
 
 func TestMCPEndpoint(t *testing.T) {
 	e, risk := tokenEnv(t)
-	must(t, e.admin.ad("set_mcp_grant", map[string]any{"team": "Risk", "enabled": true, "permissions": []string{"questions:read"}}))
+	must(t, e.admin.ad("set_team_grant", map[string]any{"channel": "mcp", "team": "Risk", "enabled": true, "permissions": []string{"questions:read"}}))
 	made := obj(t, must(t, risk.au("create_token", map[string]any{
 		"label": "Claude", "team": "Risk", "permissions": []string{"questions:read"}, "ttl_days": 7,
 	})))
@@ -196,5 +198,56 @@ func TestMCPEndpointOff(t *testing.T) {
 	e := newEnv(t)
 	if r := mcpCall(e.browser(), "inv_pat_x", `{"jsonrpc":"2.0","id":1,"method":"ping"}`); r.code != 404 || !strings.Contains(r.body, "turned off") {
 		t.Fatalf("MCP off: %d %s", r.code, r.body)
+	}
+}
+
+func TestTeamTokensByAdmin(t *testing.T) {
+	e, risk := tokenEnv(t)
+	all := obj(t, must(t, e.admin.ad("get_team_grants", map[string]any{})))
+	api := obj(t, obj(t, all["channels"])["api"])
+	if api["enabled"] != true || len(arr(t, api["ttl_days"])) != 4 {
+		t.Fatalf("api options: %v", api)
+	}
+	if r := e.admin.ad("set_team_grant", map[string]any{"channel": "smtp", "team": "Risk", "enabled": true, "permissions": []string{"exams:read"}}); r.code != 400 {
+		t.Fatalf("unknown channel: %d", r.code)
+	}
+	body := map[string]any{"label": "Moodle", "team": "Risk", "permissions": []string{"results:read"}, "ttl_days": 365}
+	if r := e.admin.ad("create_team_token", body); r.code != 403 {
+		t.Fatalf("without API access: %d %s", r.code, r.body)
+	}
+	must(t, e.admin.ad("set_team_grant", map[string]any{"channel": "api", "team": "Risk", "enabled": true,
+		"permissions": []string{"results:read", "users:write"}, "max_ttl_days": 365}))
+	g := obj(t, must(t, e.admin.ad("get_team_grant", map[string]any{"team": "Risk", "channel": "api"})))
+	if g["enabled"] != true || g["max_ttl_days"] != float64(365) {
+		t.Fatalf("api grant: %v", g)
+	}
+	made := obj(t, must(t, e.admin.ad("create_team_token", body)))
+	rec := obj(t, made["record"])
+	if !strings.HasPrefix(made["token"].(string), "inv_tok_") || made["api_url"] != "http://invigil.test/api/v1" ||
+		rec["kind"] != "team" || rec["user_id"] != nil {
+		t.Fatalf("made: %v", made)
+	}
+	// A manager cannot reach the admin call.
+	if r := risk.ad("create_team_token", body); r.code != 403 {
+		t.Fatalf("manager made a team token: %d", r.code)
+	}
+	list := obj(t, must(t, e.admin.ad("get_tokens", map[string]any{"kind": "team"})))
+	if len(arr(t, list["tokens"])) != 1 {
+		t.Fatalf("team tokens: %v", list)
+	}
+	log := obj(t, must(t, e.admin.ad("get_audit_log", map[string]any{"channel": "web", "search": "create_team_token"})))
+	if len(arr(t, log["entries"])) != 1 {
+		t.Fatalf("audit: %v", log)
+	}
+}
+
+func TestTeamTokensWhenAPIOff(t *testing.T) {
+	old := apiConfig
+	apiConfig = web.APIConfig{}
+	t.Cleanup(func() { apiConfig = old })
+	e, _ := tokenEnv(t)
+	must(t, e.admin.ad("set_team_grant", map[string]any{"channel": "api", "team": "Risk", "enabled": true, "permissions": []string{"results:read"}, "max_ttl_days": 30}))
+	if r := e.admin.ad("create_team_token", map[string]any{"label": "x", "team": "Risk", "permissions": []string{"results:read"}, "ttl_days": 30}); r.code != 403 {
+		t.Fatalf("made with the API off: %d", r.code)
 	}
 }

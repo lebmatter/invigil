@@ -649,23 +649,32 @@ CREATE TABLE IF NOT EXISTS studio_drafts (
 -- ---------------------------------------------------------------------------
 -- MCP access: team grants, personal API tokens, audit log
 -- ---------------------------------------------------------------------------
--- What the managers of a team may let their API tokens do. permissions are
--- names from core.Permissions; a token never holds more than its team's
--- grant, checked again on every call.
-CREATE TABLE IF NOT EXISTS mcp_team_grants (
-    team_id      TEXT PRIMARY KEY REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+-- What a team's API tokens may do, per channel: 'mcp' for the personal
+-- tokens of its managers, used by AI agents; 'api' for the team's own
+-- integration tokens, used by the REST API. permissions are names from
+-- core.Permissions; a token never holds more than its team's grant for its
+-- channel, checked again on every call.
+CREATE TABLE IF NOT EXISTS team_grants (
+    team_id      TEXT NOT NULL REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    channel      TEXT NOT NULL CHECK (channel IN ('mcp', 'api')),
     permissions  TEXT[] NOT NULL DEFAULT '{}',
     enabled      BOOLEAN NOT NULL DEFAULT TRUE,
-    max_ttl_days INT NOT NULL DEFAULT 30 CHECK (max_ttl_days IN (7, 30, 90)),
+    max_ttl_days INT NOT NULL DEFAULT 30 CHECK (max_ttl_days IN (7, 30, 90, 180, 365)),
     updated_by   BIGINT REFERENCES users(id) ON DELETE SET NULL,
-    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (team_id, channel)
 );
 
--- Personal API tokens, each bound to one team. Only the SHA-256 of the token
--- is stored; a revoked token stays, so the audit log keeps its label.
+-- API tokens, each bound to one team. A personal token (channel 'mcp')
+-- belongs to a user; a team token (channel 'api') belongs to the team and
+-- has no user. Only the SHA-256 of the token is stored; a revoked token
+-- stays, so the audit log keeps its label.
 CREATE TABLE IF NOT EXISTS api_tokens (
     id           TEXT PRIMARY KEY,
-    user_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL DEFAULT 'personal' CHECK (kind IN ('personal', 'team')),
+    channel      TEXT NOT NULL DEFAULT 'mcp' CHECK (channel IN ('mcp', 'api')),
+    user_id      BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    created_by   BIGINT REFERENCES users(id) ON DELETE SET NULL,
     team_id      TEXT NOT NULL REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
     label        TEXT NOT NULL CHECK (LENGTH(label) BETWEEN 1 AND 100),
     token_hash   TEXT NOT NULL UNIQUE,
@@ -676,7 +685,9 @@ CREATE TABLE IF NOT EXISTS api_tokens (
     last_used_at TIMESTAMPTZ,
     last_used_ip TEXT NOT NULL DEFAULT '',
     revoked_at   TIMESTAMPTZ,
-    revoked_by   BIGINT REFERENCES users(id) ON DELETE SET NULL
+    revoked_by   BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT api_tokens_kind CHECK ((kind = 'personal' AND user_id IS NOT NULL AND channel = 'mcp')
+                                   OR (kind = 'team' AND user_id IS NULL AND channel = 'api'))
 );
 CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id);
 
@@ -693,6 +704,19 @@ CREATE TABLE IF NOT EXISTS audit_log (
     target   TEXT NOT NULL DEFAULT '',
     outcome  TEXT NOT NULL CHECK (outcome IN ('ok', 'denied', 'error')),
     ip       TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_audit_log_channel ON audit_log (channel, at DESC);
+
+-- The answers of REST calls sent with an Idempotency-Key, kept a day, so a
+-- retried call is answered as the first one was and not done twice.
+CREATE TABLE IF NOT EXISTS api_idempotency (
+    token_id   TEXT NOT NULL REFERENCES api_tokens(id) ON DELETE CASCADE,
+    key        TEXT NOT NULL,
+    request    TEXT NOT NULL,
+    status     INT NOT NULL,
+    body       BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (token_id, key)
 );
 CREATE INDEX IF NOT EXISTS idx_audit_log_at ON audit_log (at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_log_token ON audit_log (token_id, at DESC);

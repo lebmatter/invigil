@@ -171,4 +171,15 @@ Plan: `/home/mattra/.claude/plans/check-how-flowctl-implemented-luminous-crescen
 - [x] `/mcp` endpoint (`internal/mcp`): stateless Streamable HTTP on the standard library (no SDK dependency): one JSON-RPC message per POST, `initialize`, `ping`, `tools/list` (only the tools the token may call now), `tools/call`; bearer token only (outside the session and CSRF group), Origin checked, body capped, rate limited per token, protocol versions 2025-06-18, 2025-03-26, 2024-11-05; every tool call audited (ok, denied, error), arguments not kept. 404 "turned off" while `[mcp] enabled` is false
 - [x] Tools (31), each with a strict argument struct that is both its JSON Schema and its checks (unknown arguments refused at every depth, lengths, ranges, enums, patterns): questions (list, get, breakdown, create category, create up to 50, update, reading time), exams (list, get, questions, save with a safe subset of settings, duplicate), schedules (list, get, ongoing, examiners, save), candidates (list, register existing candidate-only accounts), submissions (list, get, extra time up to 60 min, reassign), results (per schedule, summary, questions, incidents), evaluations (pending, answers, marks, finish). Nothing deletes, terminates, grants roles or touches batches (batches belong to no team). Candidates shown as a per-token pseudonym without `pii:read`
 - [x] Docs (`docs/features/mcp.md`, linked from the sidebar, configuration and teams pages) and end-to-end spec `e2e/cypress/e2e/15-mcp.cy.js` (grant in the team dialog, token made on the profile and shown once, used at `/mcp` until revoked, admin token list and audit log); the e2e runner turns MCP on
-- [ ] Try it from a real Claude Code / Claude Desktop against a running server (only the protocol shape is tested here)
+- [x] Try it from a real Claude Code against a running server (connected 2026-12-20)
+
+## REST API for integrations
+
+Plan: `~/.claude/plans/invigil-rest-api-for-integrations.md`. Team tokens (made by admins, no person behind them) for ERPs and LMSes, with the MCP rules: one team, the grant caps every token, checked on every call, no deletes, `pii:read`, audited, rate limited.
+
+- [x] Grants per channel (`team_grants`, mcp and api; migration 1 moves the MCP grants), team tokens (`inv_tok_`, REST only, at most 20 live per team, 30 to 365 days), personal tokens MCP only; API catalogue (no evaluations, adds `candidates:create`); `[api]` config; admin calls for both channels and `create_team_token`; team dialog has MCP and API access
+- [ ] Shared operations package (`internal/ops`) used by `/mcp` and the REST API
+- [ ] Team-scoped core: results and certificates since a time with cursor paging, roster sync that creates candidate-only accounts
+- [ ] `/api/v1` (`internal/rest`): routes, error envelope, cursor paging, `Idempotency-Key`, rate-limit headers, audit, `/api/v1/openapi.json`
+- [ ] Admin > API tokens: make a team token (shown once with a curl example), kind and channel filters
+- [ ] Docs (`docs/features/api.md` with roster sync and gradebook recipes) and end-to-end spec

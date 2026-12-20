@@ -649,10 +649,17 @@ function adminApp() {
 
     // exam teams
     team: null,
-    // mcp is the permission catalogue and whether MCP is on, loaded once;
-    // mcpGrant is the open team's grant, as edited.
-    mcp: null,
-    mcpGrant: null,
+    // channels holds, per channel (mcp, api), its permission catalogue,
+    // lifetimes and whether it is on, loaded once; grants holds the open
+    // team's grant of each channel, as edited.
+    grantChannels: [
+      { id: "mcp", name: "MCP", title: "MCP access",
+        about: "Lets this team's managers make personal tokens for AI agents such as Claude. A token works inside this team only, never with content of no team or another team's, and holds at most what is ticked here. Deleting is never possible through a token." },
+      { id: "api", name: "The REST API", title: "API access",
+        about: "Lets admins make team tokens for integrations such as an ERP or an LMS (Admin > API tokens). A team token belongs to the team, not to a person, works inside this team only and holds at most what is ticked here. Deleting is never possible through a token." },
+    ],
+    channels: null,
+    grants: {},
     teamForm: newTeamForm(),
     teamManagers: [],
     teamManagerEmail: "",
@@ -1335,8 +1342,8 @@ function adminApp() {
         results_visibility: t.results_visibility || "team",
         results_teams: (t.results_teams || []).slice(),
       };
-      self.mcpGrant = null;
-      if (t.name) self.loadMCPGrant(t.name);
+      self.grants = {};
+      if (t.name) self.loadGrants(t.name);
       self.run(call("get_team_managers", { team: t.name })).then(function (list) {
         self.teamManagers = list;
       });
@@ -1381,24 +1388,39 @@ function adminApp() {
 
     // ---- MCP access and API tokens -----------------------------------------
 
-    loadMCPGrant: function (team) {
+    // loadChannels fetches the per-channel catalogue once.
+    loadChannels: function () {
       var self = this;
-      var cat = self.mcp ? Promise.resolve(self.mcp) : call("get_mcp_grants");
-      Promise.all([cat, call("get_mcp_grant", { team: team })]).then(function (r) {
-        self.mcp = { enabled: r[0].enabled, permissions: r[0].permissions, ttl_days: r[0].ttl_days };
-        if (!self.team || self.team.name !== team) return;
-        self.mcpGrant = {
-          enabled: r[1].enabled, permissions: (r[1].permissions || []).slice(), max_ttl_days: r[1].max_ttl_days || 30,
-        };
+      if (self.channels) return Promise.resolve(self.channels);
+      return call("get_team_grants").then(function (r) {
+        self.channels = r.channels;
+        return r.channels;
       });
     },
 
-    saveMCPGrant: function () {
+    loadGrants: function (team) {
       var self = this;
-      var args = Object.assign({ team: self.team.name }, self.mcpGrant);
-      self.run(call("set_mcp_grant", args)).then(function (g) {
-        self.mcpGrant = { enabled: g.enabled, permissions: (g.permissions || []).slice(), max_ttl_days: g.max_ttl_days };
-        alertOK(g.enabled ? "MCP access saved" : "MCP access turned off");
+      Promise.all([
+        self.loadChannels(),
+        call("get_team_grant", { team: team, channel: "mcp" }),
+        call("get_team_grant", { team: team, channel: "api" }),
+      ]).then(function (r) {
+        if (!self.team || self.team.name !== team) return;
+        var g = {};
+        [r[1], r[2]].forEach(function (x) {
+          g[x.channel] = { enabled: x.enabled, permissions: (x.permissions || []).slice(), max_ttl_days: x.max_ttl_days };
+        });
+        self.grants = g;
+      });
+    },
+
+    saveGrant: function (ch) {
+      var self = this;
+      var name = ch === "api" ? "API access" : "MCP access";
+      var args = Object.assign({ team: self.team.name, channel: ch }, self.grants[ch]);
+      self.run(call("set_team_grant", args)).then(function (g) {
+        self.grants[ch] = { enabled: g.enabled, permissions: (g.permissions || []).slice(), max_ttl_days: g.max_ttl_days };
+        alertOK(g.enabled ? name + " saved" : name + " turned off");
       });
     },
 

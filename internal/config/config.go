@@ -85,6 +85,16 @@ type Config struct {
 		// RatePerMinute caps the calls one token makes in a minute.
 		RatePerMinute int `koanf:"rate_per_minute"`
 	} `koanf:"mcp"`
+
+	// API is the REST API (/api/v1) for integrations such as an ERP or
+	// an LMS, reached with team tokens made by an admin.
+	API struct {
+		Enabled bool `koanf:"enabled"`
+		// MaxBodySize caps a request to /api/v1, in bytes.
+		MaxBodySize int64 `koanf:"max_body_size"`
+		// RatePerMinute caps the calls one token makes in a minute.
+		RatePerMinute int `koanf:"rate_per_minute"`
+	} `koanf:"api"`
 }
 
 const envPrefix = "INVIGIL_"
@@ -153,6 +163,12 @@ func (c *Config) defaults() {
 	}
 	if c.MCP.RatePerMinute <= 0 {
 		c.MCP.RatePerMinute = 120
+	}
+	if c.API.MaxBodySize <= 0 {
+		c.API.MaxBodySize = 4 << 20
+	}
+	if c.API.RatePerMinute <= 0 {
+		c.API.RatePerMinute = 300
 	}
 	if c.Uploads.Provider == "" {
 		c.Uploads.Provider = "filesystem"

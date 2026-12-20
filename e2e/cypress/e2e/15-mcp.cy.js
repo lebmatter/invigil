@@ -34,14 +34,15 @@ describe("MCP access", () => {
     cy.visit("/admin/teams");
     cy.get('input[aria-label="Search teams"]').type(team);
     cy.get('[data-table="teams"]').contains("tbody tr", team).click();
-    modal().contains("h4", "MCP access");
-    modal().contains("label", "MCP access for this team").find("input").check();
-    modal().contains("label", "questions:read").find("input").check();
-    modal().contains("label", "exams:read").find("input").check();
-    modal().find("#team-mcp-ttl").select("7 days");
-    modal().contains("button", "Save MCP access").click();
+    const mcp = () => modal().find('[data-grant="mcp"]');
+    mcp().contains("h4", "MCP access");
+    mcp().contains("label", "MCP access for this team").find("input").check();
+    mcp().contains("label", "questions:read").find("input").check();
+    mcp().contains("label", "exams:read").find("input").check();
+    mcp().find("#team-mcp-ttl").select("7 days");
+    mcp().contains("button", "Save MCP access").click();
     cy.toast("MCP access saved");
-    cy.sql("SELECT permissions, enabled, max_ttl_days FROM mcp_team_grants WHERE team_id = $1", [team])
+    cy.sql("SELECT permissions, enabled, max_ttl_days FROM team_grants WHERE team_id = $1 AND channel = 'mcp'", [team])
       .its("0")
       .should((g) => {
         expect(g.enabled).to.eq(true);
@@ -52,7 +53,7 @@ describe("MCP access", () => {
 
   it("lets a manager make a token, used by an agent until revoked", () => {
     cy.loginAdmin();
-    cy.api("admin.set_mcp_grant", { team, enabled: true, permissions: ["questions:read", "exams:read"], max_ttl_days: 7 });
+    cy.api("admin.set_team_grant", { team, channel: "mcp", enabled: true, permissions: ["questions:read", "exams:read"], max_ttl_days: 7 });
     cy.login(who);
     cy.visit("/profile");
     cy.contains("#api-tokens h2", "API tokens");

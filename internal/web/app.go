@@ -57,6 +57,15 @@ type Config struct {
 	SMTPSender *mailer.Switch
 	// MCP configures the /mcp endpoint.
 	MCP MCPConfig
+	// API configures the REST API at /api/v1.
+	API APIConfig
+}
+
+// APIConfig configures the REST API for integrations.
+type APIConfig struct {
+	Enabled       bool
+	MaxBodySize   int64
+	RatePerMinute int
 }
 
 // MCPConfig configures the /mcp endpoint for AI agents.

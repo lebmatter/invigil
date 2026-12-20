@@ -530,7 +530,7 @@ func TestStrictTeamScope(t *testing.T) {
 
 	// The token scope, for the manager and for an admin alike.
 	for _, u := range []*models.User{am, mkUser(t, c, "admin@example.com", models.RoleAdmin)} {
-		s := core.MCPScope(u, "A")
+		s := core.TeamScope("A", u.ID)
 		got := strings.Join(cats(s), ",")
 		if !strings.Contains(got, "A cat") || strings.Contains(got, "B cat") || strings.Contains(got, "Common") {
 			t.Fatalf("strict scope sees categories %v", got)

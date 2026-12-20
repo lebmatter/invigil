@@ -100,7 +100,7 @@ func newEnv(t *testing.T, rate int) *env {
 func (e *env) token(perms ...string) string {
 	e.t.Helper()
 	all := append([]string{}, perms...)
-	_, err := e.core.SetMCPGrant(0, "A", core.GrantInput{Permissions: core.PermissionNames(), Enabled: true, MaxTTLDays: 90})
+	_, err := e.core.SetTeamGrant(0, "A", core.ChannelMCP, core.GrantInput{Permissions: core.PermissionNames(core.ChannelMCP), Enabled: true, MaxTTLDays: 90})
 	noErr(e.t, err)
 	raw, _, err := e.core.CreateToken(e.mgr, core.TokenInput{Label: "test", Team: "A", Permissions: all, TTLDays: 30})
 	noErr(e.t, err)
@@ -202,7 +202,7 @@ func TestToolDefinitions(t *testing.T) {
 		}
 		seen[tl.Perm] = true
 	}
-	for _, p := range core.Permissions {
+	for _, p := range core.ChannelPermissions(core.ChannelMCP) {
 		if !seen[p.Name] && p.Name != core.PermPIIRead {
 			t.Errorf("no tool needs %s", p.Name)
 		}
@@ -359,7 +359,7 @@ func TestToolCallsAreScopedAndAudited(t *testing.T) {
 	}
 
 	// Narrowing the grant takes the tool away at once.
-	_, err = e.core.SetMCPGrant(0, "A", core.GrantInput{Permissions: []string{core.PermQuestionsRead, core.PermExamsRead}, Enabled: true, MaxTTLDays: 30})
+	_, err = e.core.SetTeamGrant(0, "A", core.ChannelMCP, core.GrantInput{Permissions: []string{core.PermQuestionsRead, core.PermExamsRead}, Enabled: true, MaxTTLDays: 30})
 	noErr(t, err)
 	e.fails(tok, "create_category", map[string]any{"category": "Late"}, "does not hold questions:write")
 	// Revoking the token ends it.
@@ -418,7 +418,7 @@ func mustUser(t *testing.T, e *env, email string) *models.User {
 // Every tool once, inside team A.
 func TestEveryTool(t *testing.T) {
 	e := newEnv(t, 0)
-	tok := e.token(core.PermissionNames()...)
+	tok := e.token(core.PermissionNames(core.ChannelMCP)...)
 
 	// Questions.
 	qs := e.ok(tok, "list_questions", map[string]any{"category": "A cat"})

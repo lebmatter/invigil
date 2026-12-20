@@ -37,7 +37,59 @@ type Migration struct {
 
 // Migrations are the migrations of this release, in order. Add new ones at
 // the end, with the next ID.
-var Migrations = []Migration{}
+var Migrations = []Migration{
+	{ID: 1, Name: "team grants per channel; team API tokens", Up: teamGrantsPerChannel},
+}
+
+// teamGrantsPerChannel moves the MCP grants of mcp_team_grants to
+// team_grants (channel 'mcp'), and lets api_tokens hold team tokens, which
+// have no user. A database from before MCP access has neither table, and
+// schema.sql makes them.
+func teamGrantsPerChannel(tx *sqlx.Tx) error {
+	var grants, tokens bool
+	if err := tx.QueryRowx(`SELECT to_regclass('mcp_team_grants') IS NOT NULL, to_regclass('api_tokens') IS NOT NULL`).Scan(&grants, &tokens); err != nil {
+		return err
+	}
+	if grants {
+		for _, q := range []string{
+			`CREATE TABLE IF NOT EXISTS team_grants (
+				team_id      TEXT NOT NULL REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+				channel      TEXT NOT NULL CHECK (channel IN ('mcp', 'api')),
+				permissions  TEXT[] NOT NULL DEFAULT '{}',
+				enabled      BOOLEAN NOT NULL DEFAULT TRUE,
+				max_ttl_days INT NOT NULL DEFAULT 30 CHECK (max_ttl_days IN (7, 30, 90, 180, 365)),
+				updated_by   BIGINT REFERENCES users(id) ON DELETE SET NULL,
+				updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (team_id, channel))`,
+			`INSERT INTO team_grants (team_id, channel, permissions, enabled, max_ttl_days, updated_by, updated_at)
+			 SELECT team_id, 'mcp', permissions, enabled, max_ttl_days, updated_by, updated_at FROM mcp_team_grants
+			 ON CONFLICT DO NOTHING`,
+			`DROP TABLE mcp_team_grants`,
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return err
+			}
+		}
+	}
+	if tokens {
+		for _, q := range []string{
+			`ALTER TABLE api_tokens ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'personal' CHECK (kind IN ('personal', 'team'))`,
+			`ALTER TABLE api_tokens ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'mcp' CHECK (channel IN ('mcp', 'api'))`,
+			`ALTER TABLE api_tokens ADD COLUMN IF NOT EXISTS created_by BIGINT REFERENCES users(id) ON DELETE SET NULL`,
+			`ALTER TABLE api_tokens ALTER COLUMN user_id DROP NOT NULL`,
+			`UPDATE api_tokens SET created_by = user_id WHERE created_by IS NULL`,
+			`ALTER TABLE api_tokens DROP CONSTRAINT IF EXISTS api_tokens_kind`,
+			`ALTER TABLE api_tokens ADD CONSTRAINT api_tokens_kind CHECK (
+				(kind = 'personal' AND user_id IS NOT NULL AND channel = 'mcp')
+				OR (kind = 'team' AND user_id IS NULL AND channel = 'api'))`,
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 // migrationLock is the advisory lock held while upgrading, so that two
 // upgrades started at once do not run the same migration.

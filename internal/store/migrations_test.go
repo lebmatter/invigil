@@ -214,3 +214,71 @@ func TestUpgradeFromBeforeMigrations(t *testing.T) {
 		t.Fatalf("applied: %v", ids)
 	}
 }
+
+// Migration 1 moves the MCP grants of a database from before channels to
+// team_grants, and keeps its tokens as personal MCP tokens.
+func TestTeamGrantsPerChannel(t *testing.T) {
+	db := emptyDB(t)
+	if _, err := store.Install(db.DB, db.FS, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	// Back to the shape of the release before.
+	for _, q := range []string{
+		`DELETE FROM schema_migrations`,
+		`DROP TABLE team_grants`,
+		`CREATE TABLE mcp_team_grants (
+			team_id TEXT PRIMARY KEY REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			permissions TEXT[] NOT NULL DEFAULT '{}', enabled BOOLEAN NOT NULL DEFAULT TRUE,
+			max_ttl_days INT NOT NULL DEFAULT 30 CHECK (max_ttl_days IN (7, 30, 90)),
+			updated_by BIGINT REFERENCES users(id) ON DELETE SET NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+		`DELETE FROM api_tokens`,
+		`ALTER TABLE api_tokens DROP CONSTRAINT api_tokens_kind`,
+		`ALTER TABLE api_tokens DROP COLUMN kind, DROP COLUMN channel, DROP COLUMN created_by`,
+		`ALTER TABLE api_tokens ALTER COLUMN user_id SET NOT NULL`,
+		`INSERT INTO exam_teams (id) VALUES ('Risk')`,
+		`INSERT INTO users (id, email) VALUES (7, 'm@example.com')`,
+		`INSERT INTO mcp_team_grants (team_id, permissions, enabled, max_ttl_days) VALUES ('Risk', '{exams:read}', TRUE, 90)`,
+		`INSERT INTO api_tokens (id, user_id, team_id, label, token_hash, hint, permissions, expires_at)
+		 VALUES ('t1', 7, 'Risk', 'agent', 'h', 'abcd', '{exams:read}', NOW() + INTERVAL '1 day')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+
+	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
+	if err != nil || len(done) != len(store.Migrations) {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	var g struct {
+		Channel string `db:"channel"`
+		Perms   string `db:"permissions"`
+		TTL     int    `db:"max_ttl_days"`
+	}
+	if err := db.Get(&g, `SELECT channel, permissions::TEXT AS permissions, max_ttl_days FROM team_grants WHERE team_id = 'Risk'`); err != nil ||
+		g.Channel != "mcp" || g.Perms != "{exams:read}" || g.TTL != 90 {
+		t.Fatalf("grant: %+v %v", g, err)
+	}
+	var gone bool
+	if err := db.Get(&gone, `SELECT to_regclass('mcp_team_grants') IS NULL`); err != nil || !gone {
+		t.Fatalf("old table stays: %v", err)
+	}
+	var tok struct {
+		Kind    string `db:"kind"`
+		Channel string `db:"channel"`
+		By      int64  `db:"created_by"`
+	}
+	if err := db.Get(&tok, `SELECT kind, channel, created_by FROM api_tokens WHERE id = 't1'`); err != nil ||
+		tok.Kind != "personal" || tok.Channel != "mcp" || tok.By != 7 {
+		t.Fatalf("token: %+v %v", tok, err)
+	}
+	// A team token without a user is allowed now; a personal one is not.
+	if _, err := db.Exec(`INSERT INTO api_tokens (id, kind, channel, team_id, label, token_hash, hint, expires_at)
+		VALUES ('t2', 'team', 'api', 'Risk', 'lms', 'h2', 'efgh', NOW())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO api_tokens (id, team_id, label, token_hash, hint, expires_at)
+		VALUES ('t3', 'Risk', 'x', 'h3', 'ijkl', NOW())`); err == nil {
+		t.Fatal("a personal token without a user")
+	}
+}

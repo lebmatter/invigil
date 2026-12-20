@@ -10,7 +10,7 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-// API tokens and MCP access.
+// API tokens: MCP access and the REST API.
 //
 // A user manages their own tokens from the profile page; an admin sets each
 // team's grant and sees every token and the audit log. All of these are
@@ -29,9 +29,10 @@ func (a *App) tokenRoutes(g *echo.Group) {
 }
 
 func (a *App) adminTokenRoutes(o *echo.Group) {
-	o.POST("/get_mcp_grants", a.adMCPGrants)
-	o.POST("/get_mcp_grant", a.adMCPGrant)
-	o.POST("/set_mcp_grant", a.adSetMCPGrant)
+	o.POST("/get_team_grants", a.adTeamGrants)
+	o.POST("/get_team_grant", a.adTeamGrant)
+	o.POST("/set_team_grant", a.adSetTeamGrant)
+	o.POST("/create_team_token", a.adCreateTeamToken)
 	o.POST("/get_tokens", a.adTokens)
 	o.POST("/revoke_token", a.adRevokeToken)
 	o.POST("/get_audit_log", a.adAuditLog)
@@ -60,13 +61,13 @@ func (a *App) apiTokenOptions(c echo.Context) error {
 		return err
 	}
 	if !a.cfg.MCP.Enabled {
-		grants = []models.MCPGrant{}
+		grants = []models.TeamGrant{}
 	}
 	return ok(c, map[string]any{
 		"enabled":     a.cfg.MCP.Enabled,
 		"mcp_url":     a.mcpURL(),
-		"permissions": core.Permissions,
-		"ttl_days":    core.TokenTTLDays,
+		"permissions": core.ChannelPermissions(core.ChannelMCP),
+		"ttl_days":    core.TokenTTLDays(core.ChannelMCP),
 		"grants":      grants,
 	})
 }
@@ -139,28 +140,44 @@ func (a *App) auditWeb(c echo.Context, team, action, target string) {
 
 // --- admin --------------------------------------------------------------------
 
-func (a *App) adMCPGrants(c echo.Context) error {
-	grants, err := a.core.QueryMCPGrants()
+// channelOptions is what the admin page offers for each channel.
+func (a *App) channelOptions() map[string]any {
+	opts := map[string]any{}
+	for _, ch := range []string{core.ChannelMCP, core.ChannelAPI} {
+		opts[ch] = map[string]any{
+			"enabled":     a.channelEnabled(ch),
+			"permissions": core.ChannelPermissions(ch),
+			"ttl_days":    core.TokenTTLDays(ch),
+		}
+	}
+	return opts
+}
+
+// channelEnabled reports whether a channel is turned on in the config.
+func (a *App) channelEnabled(ch string) bool {
+	if ch == core.ChannelAPI {
+		return a.cfg.API.Enabled
+	}
+	return a.cfg.MCP.Enabled
+}
+
+func (a *App) adTeamGrants(c echo.Context) error {
+	grants, err := a.core.QueryTeamGrants("")
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]any{
-		"enabled":     a.cfg.MCP.Enabled,
-		"permissions": core.Permissions,
-		"ttl_days":    core.TokenTTLDays,
-		"grants":      grants,
-	})
+	return ok(c, map[string]any{"channels": a.channelOptions(), "grants": grants})
 }
 
-func (a *App) adMCPGrant(c echo.Context) error {
+func (a *App) adTeamGrant(c echo.Context) error {
 	in, err := readArgs(c)
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.GetMCPGrant(in.str("team")))
+	return reply(c)(a.core.GetTeamGrant(in.str("team"), in.str("channel")))
 }
 
-func (a *App) adSetMCPGrant(c echo.Context) error {
+func (a *App) adSetTeamGrant(c echo.Context) error {
 	in, err := readArgs(c)
 	if err != nil {
 		return err
@@ -175,15 +192,48 @@ func (a *App) adSetMCPGrant(c echo.Context) error {
 			return err
 		}
 	}
-	team := in.str("team")
-	g, err := a.core.SetMCPGrant(auth.User(c).ID, team, core.GrantInput{
+	team, ch := in.str("team"), in.str("channel")
+	g, err := a.core.SetTeamGrant(auth.User(c).ID, team, ch, core.GrantInput{
 		Permissions: perms, Enabled: in.flag("enabled"), MaxTTLDays: ttl,
 	})
 	if err != nil {
 		return err
 	}
-	a.auditWeb(c, team, "set_mcp_grant", team)
+	a.auditWeb(c, team, "set_"+ch+"_grant", team)
 	return ok(c, g)
+}
+
+// adCreateTeamToken makes a team's integration token for the REST API.
+func (a *App) adCreateTeamToken(c echo.Context) error {
+	if !a.cfg.API.Enabled {
+		return core.Forbidden("The REST API is turned off on this site")
+	}
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	u := auth.User(c)
+	if !a.core.Limiter().Allow("mktoken:"+u.Email, 20, time.Hour) {
+		return core.TooMany()
+	}
+	ttl, err := in.int("ttl_days", 0)
+	if err != nil {
+		return err
+	}
+	var perms []string
+	if in.has("permissions") {
+		if err := in.decode("permissions", &perms); err != nil {
+			return err
+		}
+	}
+	raw, tok, err := a.core.CreateTeamToken(u, core.TokenInput{
+		Label: in.str("label"), Team: in.str("team"), Permissions: perms, TTLDays: ttl,
+	})
+	if err != nil {
+		return err
+	}
+	a.auditWeb(c, tok.TeamID, "create_team_token", tok.ID)
+	return ok(c, map[string]any{"token": raw, "record": tok, "api_url": a.cfg.RootURL + "/api/v1"})
 }
 
 func (a *App) adTokens(c echo.Context) error {
@@ -195,7 +245,7 @@ func (a *App) adTokens(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.core.QueryTokens(core.TokenFilter{All: in.flag("all"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size})
+	list, total, err := a.core.QueryTokens(core.TokenFilter{All: in.flag("all"), Kind: in.str("kind"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size})
 	if err != nil {
 		return err
 	}
@@ -216,7 +266,7 @@ func (a *App) adAuditLog(c echo.Context) error {
 		return err
 	}
 	list, total, err := a.core.QueryAudit(core.AuditFilter{
-		TokenID: in.str("token_id"), Outcome: in.str("outcome"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size,
+		TokenID: in.str("token_id"), Outcome: in.str("outcome"), Channel: in.str("channel"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size,
 	})
 	if err != nil {
 		return err

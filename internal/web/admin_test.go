@@ -31,7 +31,7 @@ var adminCalls = []string{"get_exams", "get_exam_options", "get_users", "create_
 	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
 	"get_teams", "save_team", "delete_team", "get_team_managers", "add_team_manager", "remove_team_manager",
-	"get_mcp_grants", "get_mcp_grant", "set_mcp_grant", "get_tokens", "revoke_token", "get_audit_log"}
+	"get_team_grants", "get_team_grant", "set_team_grant", "create_team_token", "get_tokens", "revoke_token", "get_audit_log"}
 
 func TestAdminAccess(t *testing.T) {
 	e := newAdminEnv(t)

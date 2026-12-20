@@ -1490,47 +1490,59 @@ WHERE s.id = $1 AND s.candidate_id = $2;
 -- MCP access
 -- ---------------------------------------------------------------------------
 
--- name: get-mcp-grant
-SELECT team_id, permissions, enabled, max_ttl_days, updated_at FROM mcp_team_grants WHERE team_id = $1;
+-- name: get-team-grant
+-- $1 team, $2 channel.
+SELECT team_id, channel, permissions, enabled, max_ttl_days, updated_at FROM team_grants WHERE team_id = $1 AND channel = $2;
 
--- name: query-mcp-grants
-SELECT team_id, permissions, enabled, max_ttl_days, updated_at FROM mcp_team_grants ORDER BY team_id;
+-- name: query-team-grants
+-- $1 channel ('' = both).
+SELECT team_id, channel, permissions, enabled, max_ttl_days, updated_at FROM team_grants
+WHERE $1::TEXT = '' OR channel = $1 ORDER BY team_id, channel;
 
--- name: upsert-mcp-grant
--- $1 team, $2 permissions, $3 enabled, $4 max ttl days, $5 by, $6 now.
-INSERT INTO mcp_team_grants (team_id, permissions, enabled, max_ttl_days, updated_by, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (team_id) DO UPDATE SET permissions = $2, enabled = $3, max_ttl_days = $4, updated_by = $5, updated_at = $6
-RETURNING team_id, permissions, enabled, max_ttl_days, updated_at;
+-- name: upsert-team-grant
+-- $1 team, $2 channel, $3 permissions, $4 enabled, $5 max ttl days, $6 by, $7 now.
+INSERT INTO team_grants (team_id, channel, permissions, enabled, max_ttl_days, updated_by, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (team_id, channel) DO UPDATE SET permissions = $3, enabled = $4, max_ttl_days = $5, updated_by = $6, updated_at = $7
+RETURNING team_id, channel, permissions, enabled, max_ttl_days, updated_at;
 
 -- name: insert-api-token
--- $1 id, $2 user, $3 team, $4 label, $5 hash, $6 hint, $7 permissions, $8 expires, $9 now.
-INSERT INTO api_tokens (id, user_id, team_id, label, token_hash, hint, permissions, expires_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+-- $1 id, $2 kind, $3 channel, $4 user (NULL for a team token), $5 made by, $6 team, $7 label, $8 hash,
+-- $9 hint, $10 permissions, $11 expires, $12 now.
+INSERT INTO api_tokens (id, kind, channel, user_id, created_by, team_id, label, token_hash, hint, permissions, expires_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- name: count-active-api-tokens
 -- $1 user, $2 now.
 SELECT COUNT(*) FROM api_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2;
 
+-- name: count-active-team-tokens
+-- $1 team, $2 now.
+SELECT COUNT(*) FROM api_tokens WHERE team_id = $1 AND kind = 'team' AND revoked_at IS NULL AND expires_at > $2;
+
 -- name: get-api-token-by-hash
-SELECT t.id, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
-       t.last_used_at, t.last_used_ip, t.revoked_at, u.email AS user_email
-FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = $1;
+SELECT t.id, t.kind, t.channel, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
+       t.last_used_at, t.last_used_ip, t.revoked_at, COALESCE(u.email, '') AS user_email, COALESCE(m.email, '') AS created_by_email
+FROM api_tokens t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN users m ON m.id = t.created_by
+WHERE t.token_hash = $1;
 
 -- name: get-api-token
-SELECT t.id, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
-       t.last_used_at, t.last_used_ip, t.revoked_at, u.email AS user_email
-FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = $1;
+SELECT t.id, t.kind, t.channel, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
+       t.last_used_at, t.last_used_ip, t.revoked_at, COALESCE(u.email, '') AS user_email, COALESCE(m.email, '') AS created_by_email
+FROM api_tokens t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN users m ON m.id = t.created_by
+WHERE t.id = $1;
 
 -- name: query-api-tokens
 -- $1 user (0 = everyone), $2 include revoked and expired, $3 now, $4 offset, $5 limit,
--- $6 search text (label, user email or team).
-SELECT t.id, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
-       t.last_used_at, t.last_used_ip, t.revoked_at, u.email AS user_email, COUNT(*) OVER () AS total
-FROM api_tokens t JOIN users u ON u.id = t.user_id
+-- $6 search text (label, user email or team), $7 kind ('' = both).
+SELECT t.id, t.kind, t.channel, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
+       t.last_used_at, t.last_used_ip, t.revoked_at, COALESCE(u.email, '') AS user_email, COALESCE(m.email, '') AS created_by_email,
+       COUNT(*) OVER () AS total
+FROM api_tokens t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN users m ON m.id = t.created_by
 WHERE ($1::BIGINT = 0 OR t.user_id = $1)
   AND ($2::BOOLEAN OR (t.revoked_at IS NULL AND t.expires_at > $3))
   AND ($6::TEXT = '' OR t.label ILIKE '%' || $6 || '%' OR u.email ILIKE '%' || $6 || '%' OR t.team_id ILIKE '%' || $6 || '%')
+  AND ($7::TEXT = '' OR t.kind = $7)
 ORDER BY t.created_at DESC, t.id
 OFFSET $4 LIMIT $5;
 
@@ -1553,7 +1565,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: query-audit
 -- $1 user (0 = everyone), $2 token ('' = any), $3 outcome ('' = any), $4 offset, $5 limit,
--- $6 search text (user email, token label, action or target).
+-- $6 search text (user email, token label, action or target), $7 channel ('' = any).
 SELECT a.id, a.at, a.user_id, COALESCE(u.email, '') AS user_email, COALESCE(a.token_id, '') AS token_id,
        COALESCE(t.label, '') AS token_label, a.team_id, a.channel, a.action, a.target, a.outcome, a.ip,
        COUNT(*) OVER () AS total
@@ -1563,5 +1575,18 @@ LEFT JOIN api_tokens t ON t.id = a.token_id
 WHERE ($1::BIGINT = 0 OR a.user_id = $1) AND ($2::TEXT = '' OR a.token_id = $2) AND ($3::TEXT = '' OR a.outcome = $3)
   AND ($6::TEXT = '' OR u.email ILIKE '%' || $6 || '%' OR t.label ILIKE '%' || $6 || '%'
        OR a.action ILIKE '%' || $6 || '%' OR a.target ILIKE '%' || $6 || '%')
+  AND ($7::TEXT = '' OR a.channel = $7)
 ORDER BY a.at DESC, a.id DESC
 OFFSET $4 LIMIT $5;
+
+-- name: get-idempotent
+-- $1 token, $2 key, $3 since (older answers are gone).
+SELECT request, status, body FROM api_idempotency WHERE token_id = $1 AND key = $2 AND created_at > $3;
+
+-- name: put-idempotent
+-- $1 token, $2 key, $3 request, $4 status, $5 body, $6 now. The first answer stays.
+INSERT INTO api_idempotency (token_id, key, request, status, body, created_at) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (token_id, key) DO NOTHING;
+
+-- name: prune-idempotent
+DELETE FROM api_idempotency WHERE created_at < $1;
