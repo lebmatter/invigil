@@ -778,10 +778,26 @@ func TestExamModesAndTypes(t *testing.T) {
 	in := examIn("Training", row("Mix", 2, 1))
 	in.ExamMode = sp("Training")
 	in.EnableVideoProctoring, in.EnableScreenRecording, in.EnableChat, in.EnableCalculator = fb(true), fb(true), fb(true), fb(true)
+	in.RequireSEB = fb(true)
 	e, err := c.SaveExam(staff, "", in)
 	noErr(t, err)
-	if e.EnableVideoProctoring || e.EnableScreenRecording || e.EnableChat || e.EnableCalculator {
+	if e.EnableVideoProctoring || e.EnableScreenRecording || e.EnableChat || e.EnableCalculator || e.RequireSEB {
 		t.Fatalf("training exam kept proctoring tools: %+v", e)
+	}
+
+	// Safe Exam Browser blocks screen capture: requiring it turns screen
+	// recording off and keeps the webcam.
+	in = examIn("Locked down", row("Mix", 2, 1))
+	in.EnableVideoProctoring, in.EnableScreenRecording, in.RequireSEB = fb(true), fb(true), fb(true)
+	e, err = c.SaveExam(staff, "", in)
+	noErr(t, err)
+	if !e.RequireSEB || e.EnableScreenRecording || !e.EnableVideoProctoring {
+		t.Fatalf("SEB exam: require_seb %v, screen %v, video %v", e.RequireSEB, e.EnableScreenRecording, e.EnableVideoProctoring)
+	}
+	dup, err := c.DuplicateExam(staff, e.ID)
+	noErr(t, err)
+	if !dup.RequireSEB {
+		t.Fatal("a copy of an SEB exam must require SEB too")
 	}
 
 	// Choices picks only choice questions; User Input only subjective ones.

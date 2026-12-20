@@ -103,6 +103,7 @@ function examStudioApp() {
       price: 0,
       enable_video_proctoring: false,
       enable_screen_recording: false,
+      require_seb: false,
       enable_chat: false,
       enable_calculator: false,
       max_warning_count: 3,
@@ -1079,6 +1080,7 @@ function examStudioApp() {
         price: 0,
         enable_video_proctoring: false,
         enable_screen_recording: false,
+        require_seb: false,
         enable_chat: false,
         enable_calculator: false,
         max_warning_count: 3,
@@ -1122,6 +1124,7 @@ function examStudioApp() {
           this.examForm.price = detail.price || 0;
           this.examForm.enable_video_proctoring = detail.enable_video_proctoring || false;
           this.examForm.enable_screen_recording = detail.enable_screen_recording || false;
+          this.examForm.require_seb = detail.require_seb || false;
           this.examForm.enable_chat = detail.enable_chat || false;
           this.examForm.enable_calculator = detail.enable_calculator || false;
           this.examForm.max_warning_count = detail.max_warning_count !== undefined ? detail.max_warning_count : 3;
@@ -1188,6 +1191,7 @@ function examStudioApp() {
           price: exam.price || 0,
           enable_video_proctoring: exam.enable_video_proctoring || false,
           enable_screen_recording: exam.enable_screen_recording || false,
+          require_seb: exam.require_seb || false,
           enable_chat: exam.enable_chat || false,
           enable_calculator: exam.enable_calculator || false,
           max_warning_count: exam.max_warning_count !== undefined ? exam.max_warning_count : 3,
@@ -1215,6 +1219,7 @@ function examStudioApp() {
           price: 0,
           enable_video_proctoring: false,
           enable_screen_recording: false,
+          require_seb: false,
           enable_chat: false,
           enable_calculator: false,
           max_warning_count: 3,
@@ -1266,7 +1271,8 @@ function examStudioApp() {
           enable_payment: this.examForm.enable_payment,
           price: this.examForm.price,
           enable_video_proctoring: this.examForm.enable_video_proctoring,
-          enable_screen_recording: this.examForm.enable_screen_recording,
+          enable_screen_recording: this.examForm.require_seb ? false : this.examForm.enable_screen_recording,
+          require_seb: this.examForm.require_seb,
           enable_chat: this.examForm.enable_chat,
           enable_calculator: this.examForm.enable_calculator,
           max_warning_count: this.examForm.max_warning_count,

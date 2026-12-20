@@ -98,6 +98,14 @@ func TestListExams(t *testing.T) {
 	is(titles(core.ExamFilter{Team: "nobody"}))
 	is(titles(core.ExamFilter{Visibility: "public"}), "Alpha")
 	is(titles(core.ExamFilter{Visibility: "private", Sort: core.Sort{By: "title"}}), "Beta", "Partnered")
+	seb := core.FlexBool(true)
+	_, err = c.SaveExam(staff, b.ID, core.ExamInput{RequireSEB: &seb})
+	noErr(t, err)
+	is(titles(core.ExamFilter{Browser: "seb"}), "Beta")
+	is(titles(core.ExamFilter{Browser: "any", Sort: core.Sort{By: "title"}}), "Alpha", "Partnered")
+	if list, _, _ := c.ListExams(staff, core.ExamFilter{Browser: "seb"}); !list[0].RequireSEB {
+		t.Fatal("the row must say the exam requires SEB")
+	}
 	is(titles(core.ExamFilter{QuestionType: models.TypeUserInput}))
 
 	list, total, err := c.ListExams(staff, core.ExamFilter{Sort: core.Sort{By: "title"}, Offset: 1, Limit: 1})
@@ -107,6 +115,8 @@ func TestListExams(t *testing.T) {
 	}
 
 	_, _, err = c.ListExams(staff, core.ExamFilter{QuestionType: "Essay"})
+	wantCode(t, err, 400)
+	_, _, err = c.ListExams(staff, core.ExamFilter{Browser: "chrome"})
 	wantCode(t, err, 400)
 	_, _, err = c.ListExams(staff, core.ExamFilter{Visibility: "hidden"})
 	wantCode(t, err, 400)

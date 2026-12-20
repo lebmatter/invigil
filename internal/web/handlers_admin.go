@@ -147,7 +147,7 @@ func (a *App) adExams(c echo.Context) error {
 	}
 	list, total, err := a.core.ListExams(sc, core.ExamFilter{
 		Search: in.str("search"), QuestionType: in.str("question_type"), Team: in.str("team"),
-		Partner: in.str("partner"), Visibility: in.str("visibility"),
+		Partner: in.str("partner"), Visibility: in.str("visibility"), Browser: in.str("browser"),
 		Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
 	})
 	if err != nil {

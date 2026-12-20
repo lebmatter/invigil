@@ -404,7 +404,7 @@ INSERT INTO exams (
     evaluation_required, evaluation_ends_in_days, question_type,
     total_questions, total_marks, randomize_questions, pass_percentage,
     show_result, show_result_after_date, duration,
-    enable_calculator, disable_copy_paste, enable_video_proctoring, enable_screen_recording,
+    enable_calculator, disable_copy_paste, enable_video_proctoring, enable_screen_recording, require_seb,
     max_warning_count, certificate_template_id, partner_id, partner_manages_questions,
     enable_chat, leaderboard, leaderboard_rows, created_by, team_id, demo_key
 ) VALUES (
@@ -413,7 +413,7 @@ INSERT INTO exams (
     :evaluation_required, :evaluation_ends_in_days, :question_type,
     :total_questions, :total_marks, :randomize_questions, :pass_percentage,
     :show_result, :show_result_after_date, :duration,
-    :enable_calculator, :disable_copy_paste, :enable_video_proctoring, :enable_screen_recording,
+    :enable_calculator, :disable_copy_paste, :enable_video_proctoring, :enable_screen_recording, :require_seb,
     :max_warning_count, :certificate_template_id, :partner_id, :partner_manages_questions,
     :enable_chat, :leaderboard, :leaderboard_rows, :created_by, :team_id, :demo_key
 );
@@ -428,7 +428,7 @@ UPDATE exams SET
     randomize_questions = :randomize_questions, pass_percentage = :pass_percentage,
     show_result = :show_result, show_result_after_date = :show_result_after_date, duration = :duration,
     enable_calculator = :enable_calculator, disable_copy_paste = :disable_copy_paste,
-    enable_video_proctoring = :enable_video_proctoring, enable_screen_recording = :enable_screen_recording,
+    enable_video_proctoring = :enable_video_proctoring, enable_screen_recording = :enable_screen_recording, require_seb = :require_seb,
     max_warning_count = :max_warning_count, certificate_template_id = :certificate_template_id,
     partner_id = :partner_id, partner_manages_questions = :partner_manages_questions, team_id = :team_id,
     enable_chat = :enable_chat, leaderboard = :leaderboard, leaderboard_rows = :leaderboard_rows,
@@ -461,9 +461,10 @@ LIMIT $3;
 -- $1 search (title or id), $2 question type ('' = any), $3 team ('' = any,
 -- '-' = exams of no team), $4 partner ('' = any, '-' = exams of no partner),
 -- $5 'public' or 'private' ('' = both), $6 offset, $7 limit,
--- $8 sort column ('' = most recently edited first), $9 'asc' or 'desc'.
+-- $8 sort column ('' = most recently edited first), $9 'asc' or 'desc',
+-- $10 'seb' or 'any' (browser; '' = both).
 SELECT e.id, e.title, e.exam_mode, e.question_type, e.total_questions, e.total_marks, e.duration,
-       e.pass_percentage, e.is_public, e.team_id, e.partner_id, e.updated_at,
+       e.pass_percentage, e.is_public, e.require_seb, e.team_id, e.partner_id, e.updated_at,
        (SELECT COUNT(*) FROM schedules s WHERE s.exam_id = e.id) AS schedule_count,
        COUNT(*) OVER () AS total
 FROM exams e
@@ -472,6 +473,7 @@ WHERE ($1 = '' OR e.title ILIKE '%' || $1 || '%' OR e.id ILIKE '%' || $1 || '%')
   AND ($3 = '' OR ($3 = '-' AND e.team_id IS NULL) OR e.team_id = $3)
   AND ($4 = '' OR ($4 = '-' AND e.partner_id IS NULL) OR e.partner_id = $4)
   AND ($5 = '' OR e.is_public = ($5 = 'public'))
+  AND ($10 = '' OR e.require_seb = ($10 = 'seb'))
 ORDER BY
   CASE WHEN $9 = 'asc' THEN CASE $8 WHEN 'title' THEN LOWER(e.title) WHEN 'type' THEN e.question_type WHEN 'team' THEN LOWER(COALESCE(e.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(e.partner_id, '')) END END ASC,
   CASE WHEN $9 = 'desc' THEN CASE $8 WHEN 'title' THEN LOWER(e.title) WHEN 'type' THEN e.question_type WHEN 'team' THEN LOWER(COALESCE(e.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(e.partner_id, '')) END END DESC,

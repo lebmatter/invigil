@@ -39,6 +39,7 @@ type ExamInput struct {
 	DisableCopyPaste      *FlexBool  `json:"disable_copy_paste"`
 	EnableVideoProctoring *FlexBool  `json:"enable_video_proctoring"`
 	EnableScreenRecording *FlexBool  `json:"enable_screen_recording"`
+	RequireSEB            *FlexBool  `json:"require_seb"`
 	MaxWarningCount       *FlexInt   `json:"max_warning_count"`
 	CertificateTemplate   *string    `json:"certificate_template"`
 	Partner               *string    `json:"partner"`
@@ -142,6 +143,7 @@ func (in *ExamInput) apply(e *models.Exam) error {
 	setBool(&e.DisableCopyPaste, in.DisableCopyPaste)
 	setBool(&e.EnableVideoProctoring, in.EnableVideoProctoring)
 	setBool(&e.EnableScreenRecording, in.EnableScreenRecording)
+	setBool(&e.RequireSEB, in.RequireSEB)
 	setInt(&e.MaxWarningCount, in.MaxWarningCount)
 	if in.CertificateTemplate != nil {
 		e.CertificateTemplateID = optStr(in.CertificateTemplate)
@@ -213,6 +215,12 @@ func validateExam(e *models.Exam) error {
 	if e.ExamMode == "Training" {
 		e.EnableVideoProctoring, e.EnableScreenRecording = false, false
 		e.EnableCalculator, e.EnableChat = false, false
+		e.RequireSEB = false
+	}
+	// Safe Exam Browser blocks screen capture, and its kiosk mode already
+	// keeps other windows away.
+	if e.RequireSEB {
+		e.EnableScreenRecording = false
 	}
 	e.EvaluationRequired = e.QuestionType != models.TypeChoices
 	return nil
@@ -541,6 +549,7 @@ type ExamRow struct {
 	Duration       int       `db:"duration" json:"duration"`
 	PassPercentage float64   `db:"pass_percentage" json:"pass_percentage"`
 	IsPublic       bool      `db:"is_public" json:"is_public"`
+	RequireSEB     bool      `db:"require_seb" json:"require_seb"`
 	TeamID         *string   `db:"team_id" json:"team"`
 	PartnerID      *string   `db:"partner_id" json:"partner"`
 	UpdatedAt      time.Time `db:"updated_at" json:"updated_at"`
@@ -557,9 +566,11 @@ type ExamFilter struct {
 	Team         string
 	Partner      string
 	Visibility   string
-	Sort         Sort
-	Offset       int
-	Limit        int
+	// Browser is "seb" (exams that require Safe Exam Browser) or "any".
+	Browser string
+	Sort    Sort
+	Offset  int
+	Limit   int
 }
 
 // ListExams is the admin page's exam list: every exam of the site, a page
@@ -574,13 +585,16 @@ func (c *Core) ListExams(sc Scope, f ExamFilter) ([]ExamRow, int, error) {
 	if !oneOf(f.Visibility, "", "public", "private") {
 		return nil, 0, Invalid("Unknown visibility: %s", f.Visibility)
 	}
+	if !oneOf(f.Browser, "", "seb", "any") {
+		return nil, 0, Invalid("Unknown browser: %s", f.Browser)
+	}
 	if f.Limit <= 0 || f.Limit > 200 {
 		f.Limit = 50
 	}
 	by, dir := f.Sort.args("title", "type", "team", "partner", "questions", "marks", "duration", "schedules", "public", "updated")
 	out := []ExamRow{}
 	err := c.q.QueryAdminExams.Select(&out, strings.TrimSpace(f.Search), f.QuestionType, strings.TrimSpace(f.Team),
-		strings.TrimSpace(f.Partner), f.Visibility, max(f.Offset, 0), f.Limit, by, dir)
+		strings.TrimSpace(f.Partner), f.Visibility, max(f.Offset, 0), f.Limit, by, dir, f.Browser)
 	if err != nil {
 		return nil, 0, err
 	}

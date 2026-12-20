@@ -24,7 +24,8 @@
 <!-- Create or edit an exam -->
 <dialog aria-labelledby="adminExamModal-title" id="adminExamModal" x-ref="adminExamModal" class="wide">
   <div class="dlg-head">
-    <h3 id="adminExamModal-title" x-text="examForm.name ? 'Edit exam' : 'New exam'"></h3>
+    <h3 id="adminExamModal-title"><span x-text="examForm.name ? 'Edit exam' : 'New exam'"></span>
+      <span class="badge" data-variant="info" x-show="examForm.name && examForm.require_seb" title="Candidates must take this exam in Safe Exam Browser">SEB</span></h3>
     {{ template "dlg-close" }}
   </div>
   <div class="dlg-tabs">
@@ -131,10 +132,12 @@
       <div x-show="examForm.exam_mode === 'Exam'">
         <div class="checks col mb-4">
           <label><input type="checkbox" x-model="examForm.enable_video_proctoring"> Video proctoring</label>
-          <label><input type="checkbox" x-model="examForm.enable_screen_recording"> Screen recording</label>
+          <label><input type="checkbox" x-model="examForm.enable_screen_recording" :disabled="examForm.require_seb"> Screen recording</label>
           <label><input type="checkbox" x-model="examForm.enable_chat"> Chat with the proctor</label>
           <label><input type="checkbox" x-model="examForm.enable_calculator"> Calculator</label>
+          <label><input type="checkbox" x-model="examForm.require_seb" @change="if (examForm.require_seb) examForm.enable_screen_recording = false"> Require Safe Exam Browser</label>
         </div>
+        <p class="muted mb-4" x-show="examForm.require_seb">Candidates take the exam in Safe Exam Browser, which locks the computer to the exam. It runs on Windows, macOS and iPad only, and screen recording is turned off.</p>
         <div data-field>
           <label for="ax-warnings">Warnings before the exam is terminated</label>
           <input id="ax-warnings" class="narrow" type="number" x-model.number="examForm.max_warning_count" min="1">

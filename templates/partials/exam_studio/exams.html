@@ -18,6 +18,7 @@
       <p x-show="!selectedExam">Select an exam to view its schedules and candidates.</p>
       <p x-show="selectedExam" class="selection-path" aria-live="polite">
         <span x-text="selectedExam?.title"></span>
+        <span class="badge" data-variant="info" x-show="selectedExam?.require_seb" title="Candidates must take this exam in Safe Exam Browser">SEB</span>
         <span aria-hidden="true"> / </span>
         <span x-text="selectedSchedule?.name || 'Select a schedule'"></span>
       </p>
@@ -65,6 +66,7 @@
               <span class="item-title" x-text="exam.title"></span>
               <span class="item-meta">
                 <span class="badge" data-variant="secondary" x-text="exam.exam_mode" x-show="exam.exam_mode && exam.exam_mode.toLowerCase() !== 'exam'"></span>
+                <span class="badge" data-variant="info" x-show="exam.require_seb" title="Candidates must take this exam in Safe Exam Browser">SEB</span>
                 <span x-text="exam.question_type" x-show="exam.question_type"></span>
                 <span x-text="exam.duration + ' min'"></span>
                 <span x-show="exam.certificate_template">Certificate</span>
@@ -282,10 +284,12 @@
       <div x-show="examForm.exam_mode === 'Exam'">
         <div class="checks col mb-4">
           <label><input type="checkbox" x-model="examForm.enable_video_proctoring"> Video proctoring</label>
-          <label><input type="checkbox" x-model="examForm.enable_screen_recording"> Screen recording</label>
+          <label><input type="checkbox" x-model="examForm.enable_screen_recording" :disabled="examForm.require_seb"> Screen recording</label>
           <label><input type="checkbox" x-model="examForm.enable_chat"> Chat with the proctor</label>
           <label><input type="checkbox" x-model="examForm.enable_calculator"> Calculator</label>
+          <label><input type="checkbox" x-model="examForm.require_seb" @change="if (examForm.require_seb) examForm.enable_screen_recording = false"> Require Safe Exam Browser</label>
         </div>
+        <p class="muted mb-4" x-show="examForm.require_seb">Candidates take the exam in Safe Exam Browser, which locks the computer to the exam. It runs on Windows, macOS and iPad only, and screen recording is turned off.</p>
         <div data-field>
           <label for="exam-warnings">Warnings before the exam is terminated</label>
           <input id="exam-warnings" class="narrow" type="number" x-model.number="examForm.max_warning_count" min="1">

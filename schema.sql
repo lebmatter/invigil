@@ -225,6 +225,8 @@ CREATE TABLE IF NOT EXISTS exams (
     disable_copy_paste        BOOLEAN NOT NULL DEFAULT TRUE,
     enable_video_proctoring   BOOLEAN NOT NULL DEFAULT FALSE,
     enable_screen_recording   BOOLEAN NOT NULL DEFAULT FALSE,
+    -- Candidates must take the exam in Safe Exam Browser.
+    require_seb               BOOLEAN NOT NULL DEFAULT FALSE,
     max_warning_count         INT NOT NULL DEFAULT 3,
     certificate_template_id   TEXT REFERENCES certificate_templates(id) ON DELETE SET NULL ON UPDATE CASCADE,
     partner_id                TEXT REFERENCES partners(id) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -246,6 +248,7 @@ ALTER TABLE exams ADD COLUMN IF NOT EXISTS demo_key TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_exams_demo_key ON exams (demo_key) WHERE demo_key IS NOT NULL;
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS team_id TEXT REFERENCES exam_teams(id) ON DELETE RESTRICT ON UPDATE CASCADE;
 CREATE INDEX IF NOT EXISTS idx_exams_team ON exams (team_id);
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS require_seb BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- "select_questions": how many questions of which mark to draw from a category.
 CREATE TABLE IF NOT EXISTS exam_category_settings (

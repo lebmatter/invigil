@@ -105,7 +105,7 @@ func examToInput(src *models.Exam) ExamInput {
 		RandomizeQuestions: b(src.RandomizeQuestions), PassPercentage: f(src.PassPercentage),
 		ShowResult: &src.ShowResult, Duration: n(src.Duration), EnableCalculator: b(src.EnableCalculator),
 		DisableCopyPaste: b(src.DisableCopyPaste), EnableVideoProctoring: b(src.EnableVideoProctoring),
-		EnableScreenRecording: b(src.EnableScreenRecording), MaxWarningCount: n(src.MaxWarningCount),
+		EnableScreenRecording: b(src.EnableScreenRecording), RequireSEB: b(src.RequireSEB), MaxWarningCount: n(src.MaxWarningCount),
 		CertificateTemplate: src.CertificateTemplateID, Partner: src.PartnerID, Team: src.TeamID,
 		PartnerManagesQuestions: b(src.PartnerManagesQuestions), EnableChat: b(src.EnableChat),
 		Leaderboard: &src.Leaderboard, LeaderboardRows: n(src.LeaderboardRows), SelectQuestions: &rows,
