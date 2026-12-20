@@ -202,6 +202,7 @@ func main() {
 			Enabled:       cfg.API.Enabled,
 			MaxBodySize:   cfg.API.MaxBodySize,
 			RatePerMinute: cfg.API.RatePerMinute,
+			Version:       version,
 		},
 	}, lo)
 	if err != nil {

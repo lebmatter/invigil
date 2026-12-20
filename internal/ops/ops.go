@@ -115,8 +115,12 @@ func All() []*Op {
 	out = append(out, submissionTools()...)
 	out = append(out, resultTools()...)
 	out = append(out, evaluationTools()...)
+	out = append(out, apiOps()...)
 	names, routes := map[string]bool{}, map[string]bool{}
 	for _, o := range out {
+		if r, ok := restRoutes[o.Name]; ok {
+			o.rest(r[0], r[1])
+		}
 		if !core.ValidPermission(o.Perm) {
 			panic("ops: " + o.Name + " needs unknown permission " + o.Perm)
 		}
@@ -130,6 +134,11 @@ func All() []*Op {
 				panic("ops: route " + r + " is defined twice")
 			}
 			routes[r] = true
+		}
+	}
+	for name := range restRoutes {
+		if !names[name] {
+			panic("ops: route for unknown operation " + name)
 		}
 	}
 	return out

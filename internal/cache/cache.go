@@ -116,6 +116,25 @@ func (l *Limiter) Allow(key string, max int, period time.Duration) bool {
 	return true
 }
 
+// Take is Allow that also says how many events are left in the window and
+// when it ends, for rate-limit headers.
+func (l *Limiter) Take(key string, max int, period time.Duration) (ok bool, left int, reset time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	w, found := l.windows[key]
+	if !found || now.Sub(w.start) >= period {
+		w = &window{start: now}
+		l.windows[key] = w
+	}
+	reset = period - now.Sub(w.start)
+	if w.count >= max {
+		return false, 0, reset
+	}
+	w.count++
+	return true, max - w.count, reset
+}
+
 // Full reports whether key has used up max events in the current period,
 // without counting one. It lets a caller count only some outcomes (failed
 // attempts) with Allow and still refuse everything once the limit is hit.

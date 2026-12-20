@@ -221,10 +221,7 @@ func submissionTools() []*Op {
 		tool("get_submission", "Get an attempt", core.PermSubmissionsRead, read,
 			"One attempt: times, marks, result, warnings and attention score. Recordings and photos are not available here.",
 			func(x *Ctx, in *submissionArgs) (any, error) {
-				if err := x.ownSubmission(in.Submission); err != nil {
-					return nil, err
-				}
-				d, err := x.core.SubmissionDetail(x.caller.User, in.Submission)
+				d, err := x.core.SubmissionDetailIn(x.scope, in.Submission)
 				if err != nil {
 					return nil, err
 				}
@@ -236,10 +233,7 @@ func submissionTools() []*Op {
 		tool("grant_extra_time", "Grant extra time", core.PermSubmissionsWrite, idempotent,
 			"Sets the extra minutes (up to 60) of an attempt that is registered or under way.",
 			func(x *Ctx, in *extraTimeArgs) (any, error) {
-				if err := x.ownSubmission(in.Submission); err != nil {
-					return nil, err
-				}
-				s, err := x.core.GrantExtraTime(x.caller.User, in.Submission, in.Minutes)
+				s, err := x.core.GrantExtraTimeIn(x.scope, in.Submission, in.Minutes)
 				if err != nil {
 					return nil, err
 				}

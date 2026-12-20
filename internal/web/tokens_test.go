@@ -45,7 +45,7 @@ func TestTokensOnProfile(t *testing.T) {
 			t.Errorf("set_team_grant with %s: %d %s", name, r.code, r.body)
 		}
 	}
-	g := obj(t, must(t, e.admin.ad("set_team_grant", map[string]any{"channel": "mcp", 
+	g := obj(t, must(t, e.admin.ad("set_team_grant", map[string]any{"channel": "mcp",
 		"team": "Risk", "enabled": true, "permissions": []string{"questions:write", "exams:read"}, "max_ttl_days": 30,
 	})))
 	if g["enabled"] != true || len(arr(t, g["permissions"])) != 2 {
@@ -249,5 +249,49 @@ func TestTeamTokensWhenAPIOff(t *testing.T) {
 	must(t, e.admin.ad("set_team_grant", map[string]any{"channel": "api", "team": "Risk", "enabled": true, "permissions": []string{"results:read"}, "max_ttl_days": 30}))
 	if r := e.admin.ad("create_team_token", map[string]any{"label": "x", "team": "Risk", "permissions": []string{"results:read"}, "ttl_days": 30}); r.code != 403 {
 		t.Fatalf("made with the API off: %d", r.code)
+	}
+}
+
+// restCall sends a REST request with a bearer token and no CSRF token, as
+// an integration does.
+func restCall(b *browser, method, path, token string) resp {
+	req, _ := http.NewRequest(method, b.e.srv.URL+path, nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	return b.do(req)
+}
+
+func TestRESTEndpoint(t *testing.T) {
+	e, _ := tokenEnv(t)
+	must(t, e.admin.ad("set_team_grant", map[string]any{"channel": "api", "team": "Risk", "enabled": true, "permissions": []string{"exams:read"}, "max_ttl_days": 30}))
+	made := obj(t, must(t, e.admin.ad("create_team_token", map[string]any{"label": "ERP", "team": "Risk", "permissions": []string{"exams:read"}, "ttl_days": 30})))
+	tok := made["token"].(string)
+
+	if r := restCall(e.admin, "GET", "/api/v1/me", tok); r.code != 200 || !strings.Contains(r.body, `"team":"Risk"`) {
+		t.Fatalf("me: %d %s", r.code, r.body)
+	}
+	if r := restCall(e.admin, "GET", "/api/v1/exams", tok); r.code != 200 {
+		t.Fatalf("exams: %d %s", r.code, r.body)
+	}
+	// The admin's session alone gets nowhere.
+	if r := restCall(e.admin, "GET", "/api/v1/exams", ""); r.code != 401 {
+		t.Fatalf("session only: %d", r.code)
+	}
+	// Revoked: refused at once.
+	id := obj(t, made["record"])["id"].(string)
+	must(t, e.admin.ad("revoke_token", map[string]any{"id": id}))
+	if r := restCall(e.admin, "GET", "/api/v1/me", tok); r.code != 401 {
+		t.Fatalf("revoked: %d", r.code)
+	}
+}
+
+func TestRESTEndpointOff(t *testing.T) {
+	old := apiConfig
+	apiConfig = web.APIConfig{}
+	t.Cleanup(func() { apiConfig = old })
+	e, _ := tokenEnv(t)
+	if r := restCall(e.admin, "GET", "/api/v1/me", "inv_tok_x"); r.code != 404 || !strings.Contains(r.body, "turned off") {
+		t.Fatalf("off: %d %s", r.code, r.body)
 	}
 }

@@ -31,6 +31,8 @@ x-invigil-env: &invigil-env
   INVIGIL_AI__API_KEY: ${INVIGIL_AI__API_KEY:-}
   # The /mcp endpoint for AI agents; on for development.
   INVIGIL_MCP__ENABLED: ${INVIGIL_MCP__ENABLED:-true}
+  # The REST API (/api/v1) for integrations; on for development.
+  INVIGIL_API__ENABLED: ${INVIGIL_API__ENABLED:-true}
   TZ: ${TZ:-UTC}
 
 services:

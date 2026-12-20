@@ -22,6 +22,7 @@ import (
 	"github.com/lebmatter/invigil/internal/media"
 	"github.com/lebmatter/invigil/internal/payments"
 	"github.com/lebmatter/invigil/internal/realtime"
+	"github.com/lebmatter/invigil/internal/rest"
 	"github.com/lebmatter/invigil/models"
 )
 
@@ -66,6 +67,8 @@ type APIConfig struct {
 	Enabled       bool
 	MaxBodySize   int64
 	RatePerMinute int
+	// Version is shown in the OpenAPI document.
+	Version string
 }
 
 // MCPConfig configures the /mcp endpoint for AI agents.
@@ -150,6 +153,26 @@ func (a *App) Echo() *echo.Echo {
 		e.Any("/mcp", func(c echo.Context) error {
 			return c.JSON(http.StatusNotFound, map[string]any{"error": "MCP is turned off on this site"})
 		})
+	}
+
+	// The REST API, like MCP, takes team tokens only.
+	if a.cfg.API.Enabled {
+		srv := rest.New(a.core, rest.Options{
+			RootURL: a.cfg.RootURL, MaxBodySize: a.cfg.API.MaxBodySize, RatePerMinute: a.cfg.API.RatePerMinute,
+			Version: a.cfg.API.Version, Log: a.lo,
+		})
+		serve := func(c echo.Context) error {
+			srv.Serve(c.Response(), c.Request(), c.RealIP())
+			return nil
+		}
+		e.Any(rest.Prefix, serve)
+		e.Any(rest.Prefix+"/*", serve)
+	} else {
+		off := func(c echo.Context) error {
+			return c.JSON(http.StatusNotFound, map[string]any{"error": map[string]any{"code": "not_found", "message": "The REST API is turned off on this site"}})
+		}
+		e.Any(rest.Prefix, off)
+		e.Any(rest.Prefix+"/*", off)
 	}
 
 	g := e.Group("")

@@ -1,7 +1,10 @@
 package core
 
 import (
+	"database/sql"
 	"encoding/base64"
+	"errors"
+	mrand "math/rand/v2"
 	"strconv"
 	"strings"
 	"time"
@@ -302,4 +305,46 @@ func (c *Core) SyncCandidates(sc Scope, schedule string, rows []RosterRow, creat
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// --- idempotency -------------------------------------------------------------
+
+// IdempotencyTTL is how long the answer to a REST call sent with an
+// Idempotency-Key is kept.
+const IdempotencyTTL = 24 * time.Hour
+
+// IdempotentAnswer is the kept answer to a call.
+type IdempotentAnswer struct {
+	// Request tells calls apart: a key sent again with another request is
+	// refused, not answered with the first one's answer.
+	Request string `db:"request"`
+	Status  int    `db:"status"`
+	Body    []byte `db:"body"`
+}
+
+// GetIdempotent returns the kept answer to a token's call with key, or nil.
+func (c *Core) GetIdempotent(token, key string) (*IdempotentAnswer, error) {
+	var a IdempotentAnswer
+	err := c.q.GetIdempotent.Get(&a, token, key, c.now().Add(-IdempotencyTTL))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+// PutIdempotent keeps the answer to a token's call with key; the first
+// answer kept stays. Now and then it drops answers past their day.
+func (c *Core) PutIdempotent(token, key string, a IdempotentAnswer) error {
+	now := c.now()
+	if _, err := c.q.PutIdempotent.Exec(token, key, a.Request, a.Status, a.Body, now); err != nil {
+		return err
+	}
+	if mrand.IntN(64) == 0 {
+		_, err := c.q.PruneIdempotent.Exec(now.Add(-IdempotencyTTL))
+		return err
+	}
+	return nil
 }

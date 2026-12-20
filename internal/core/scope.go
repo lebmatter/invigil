@@ -89,7 +89,7 @@ func (s Scope) filter() string {
 
 // teamFilter returns the team arguments of a list query: whether to
 // narrow the rows at all, and the teams to keep, where "" stands for no
-// team (the queries match COALESCE(team_id, '')). kind "" keeps the teams
+// team (the queries match team_id with NULL read as ""). kind "" keeps the teams
 // the caller manages; kindQuestions or kindResults adds the teams that
 // share that with them. A strict scope leaves "no team" out.
 func (s Scope) teamFilter(kind string) (bool, pq.StringArray) {

@@ -121,3 +121,22 @@ func TestLimiterPrune(t *testing.T) {
 		t.Fatal("nil limiter")
 	}
 }
+
+func TestLimiterTake(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	l := NewLimiter(func() time.Time { return now })
+	for i := 2; i >= 0; i-- {
+		ok, left, reset := l.Take("k", 3, time.Minute)
+		if !ok || left != i || reset != time.Minute {
+			t.Fatalf("take: %v %d %v", ok, left, reset)
+		}
+	}
+	now = now.Add(20 * time.Second)
+	if ok, left, reset := l.Take("k", 3, time.Minute); ok || left != 0 || reset != 40*time.Second {
+		t.Fatalf("over: %v %d %v", ok, left, reset)
+	}
+	now = now.Add(40 * time.Second)
+	if ok, left, _ := l.Take("k", 3, time.Minute); !ok || left != 2 {
+		t.Fatalf("next window: %v %d", ok, left)
+	}
+}
