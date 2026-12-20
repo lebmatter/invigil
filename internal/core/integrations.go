@@ -226,7 +226,9 @@ type RosterOutcome struct {
 // existing account is registered if it is an enabled candidate-only
 // account, and never changed. An unknown email gets a candidate account
 // when create is set (within the site's allowed email domains), and is
-// refused otherwise. Staff and disabled accounts are refused with the same
+// refused otherwise. A new account is emailed a link to set its password,
+// as a batch upload's are: candidates always sign in to Invigil
+// themselves, and the API never signs anyone in. Staff and disabled accounts are refused with the same
 // reason, so a token cannot tell them apart. Every row stands alone and
 // registering twice changes nothing, so a call that fails part way can be
 // sent again.
@@ -273,8 +275,11 @@ func (c *Core) SyncCandidates(sc Scope, schedule string, rows []RosterRow, creat
 			u, err = c.CreateUser(NewUser{Email: email, FirstName: r.FirstName, LastName: r.LastName, Roles: []string{models.RoleCandidate}})
 			if ErrCode(err) == 409 { // made meanwhile
 				u, err = c.GetUserByEmail(email)
-			} else {
-				made = err == nil
+			} else if err == nil {
+				made = true
+				if err := c.SendPasswordLink(u, c.siteName(), true); err != nil {
+					return out, err
+				}
 			}
 			if err != nil {
 				if ErrCode(err) == 400 {

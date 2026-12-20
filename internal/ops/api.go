@@ -187,7 +187,7 @@ func apiOps() []*Op {
 		tool("sync_candidates", "Register a roster", core.PermUsersWrite, idempotent,
 			"Registers up to 500 people for a schedule by email. An existing account is registered if it is "+
 				"an enabled candidate-only account, and never changed. With create_accounts (and candidates:create), "+
-				"an unknown email gets a candidate account. Each row says registered, created, already or refused. "+
+				"an unknown email gets a candidate account and is emailed a link to set its password. Each row says registered, created, already or refused. "+
 				"Sending the same roster again changes nothing.",
 			func(x *Ctx, in *syncCandidatesArgs) (any, error) {
 				if in.CreateAccounts && !x.caller.Can(core.PermCandidatesCreate) {

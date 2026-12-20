@@ -143,9 +143,10 @@ curl -X POST https://exams.example.com/api/v1/schedules/Term%201%20final/candida
 ```
 
 - **registered**: the person had an account and is now registered.
-- **created**: a candidate account was made and registered. This needs
-  `create_accounts` and the `candidates:create` permission, and the email's
-  domain must be allowed (**Admin > Settings**).
+- **created**: a candidate account was made and registered, and emailed a
+  link to set its password (valid for 7 days). This needs `create_accounts`
+  and the `candidates:create` permission, and the email's domain must be
+  allowed (**Admin > Settings**).
 - **already**: the person was registered before.
 - **refused**: not registered. The `reason` says why: an unknown email
   without `create_accounts`, an email given twice, a domain not allowed, or
@@ -153,8 +154,9 @@ curl -X POST https://exams.example.com/api/v1/schedules/Term%201%20final/candida
   refused alike, so the API cannot tell them apart.
 
 An existing account is never changed: its name stays as it is. Up to 500
-people per call. Candidates then sign in to Invigil (with a password or
-single sign-on) and find the exam, or follow the schedule's `invite_url`.
+people per call. Candidates then sign in to Invigil themselves, with their
+password or single sign-on, and find the exam there or through the
+schedule's `invite_url`. Put that link in the LMS course.
 
 ## Recipe: pull results into a gradebook
 
@@ -201,6 +203,8 @@ the certificate.
   settings.
 - Batches. They belong to no team, so register candidates by email.
 - Recordings, screenshots and gaze data.
-- Signing candidates in from the LMS. Candidates sign in to Invigil
-  themselves.
+- Signing candidates in. The API never issues links that sign someone in:
+  a token that could would let whoever holds it sit exams as any candidate.
+  Candidates sign in to Invigil themselves. New accounts get their
+  set-password link by email, to their own inbox.
 - Webhooks. Poll the feeds instead.

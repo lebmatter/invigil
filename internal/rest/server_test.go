@@ -63,6 +63,7 @@ func newEnv(t *testing.T, rate int) *env {
 	clock.Set(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
 	co := core.New(tdb.DB, tdb.Queries, core.Opt{RootURL: "http://invigil.test", Now: clock.Now, BcryptCost: bcrypt.MinCost})
 	e := &env{t: t, core: co, srv: rest.New(co, rest.Options{RootURL: "http://invigil.test", RatePerMinute: rate, MaxBodySize: 64 << 10, Version: "test"})}
+	noErr(t, co.InstallDefaultEmailTemplates())
 	var err error
 	e.admin, err = co.CreateUser(core.NewUser{Email: "admin@example.com", Roles: []string{models.RoleAdmin}})
 	noErr(t, err)

@@ -89,6 +89,8 @@ describe("REST API", () => {
           expect(res.status).to.eq(200);
           expect(res.body.data.counts).to.deep.eq({ created: 1, registered: 0, already: 0, refused: 1 });
         });
+        // The new learner signs in themselves: a set-password link by email.
+        cy.mailLink(learner, /\/set-password\?token=/).should("contain", "/set-password?token=");
         api(token, "POST", "/schedules/" + encodeURIComponent(sitting) + "/candidates", roster)
           .its("body.data.counts.already")
           .should("eq", 1);

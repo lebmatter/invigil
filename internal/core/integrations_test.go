@@ -147,6 +147,7 @@ func TestTeamSubmissionCalls(t *testing.T) {
 
 func TestSyncCandidates(t *testing.T) {
 	c := setup(t)
+	noErr(t, c.InstallDefaultEmailTemplates())
 	mkTeam(t, c, "Risk")
 	mkTeam(t, c, "Ops")
 	sc := core.TeamScope("Risk", 0)
@@ -193,8 +194,15 @@ func TestSyncCandidates(t *testing.T) {
 	}
 	nu, err := c.GetUserByEmail("new@example.com")
 	noErr(t, err)
-	if !nu.OnlyCandidate() || nu.FullName != "Nia New" {
+	if !nu.OnlyCandidate() || nu.FullName != "Nia New" || nu.PasswordHash != "" {
 		t.Fatalf("new account: %+v", nu)
+	}
+	// The new account, and only it, is emailed a link to set its password.
+	var mails []models.OutboxMail
+	_, _, err = c.ProcessOutbox(50, func(m models.OutboxMail) error { mails = append(mails, m); return nil })
+	noErr(t, err)
+	if len(mails) != 1 || mails[0].Recipient != "new@example.com" || !strings.Contains(mails[0].Body, "/set-password?token=") {
+		t.Fatalf("invites: %+v", mails)
 	}
 	old, err := c.GetUserByEmail("old@example.com")
 	noErr(t, err)
