@@ -5,6 +5,7 @@
     {{ if .RoleLabel }}<span class="badge outline">{{ .RoleLabel }}</span>{{ end }}
     {{ if eq .ScheduleType "Flexible" }}<span class="badge outline">Flexible</span>{{ end }}
     {{ if .Certificate }}<span class="badge outline">Certificate</span>{{ end }}
+    {{ if .RequireSEB }}<span class="badge" data-variant="info" title="Taken in Safe Exam Browser">Safe Exam Browser</span>{{ end }}
   </div>
   <div class="tile-body">
     <h3>{{ .Title }}</h3>

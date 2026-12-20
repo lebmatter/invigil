@@ -231,6 +231,8 @@ type DashCard struct {
 	Duration         string
 	FlexibleNote     string
 	Certificate      bool
+	// RequireSEB: the exam is taken in Safe Exam Browser.
+	RequireSEB bool
 
 	// A card has an action (a link), or a status, or neither.
 	ActionLink     string
@@ -339,6 +341,7 @@ func (c *Core) CandidateDashboard(u *models.User, pastPage int) (*Dashboard, err
 			Description: shortText(exam.Description, 160), StartTime: s.StartDateTime.Time,
 			StartDisplay: s.StartDateTime.Local().Format(displayTime), ScheduleType: s.ScheduleType,
 			Duration: fmt.Sprintf("%d min", s.Duration), Certificate: exam.EnableCertification,
+			RequireSEB: exam.RequireSEB,
 		}
 		if card.BadgeLabel == "" {
 			card.BadgeLabel = "Exam"
@@ -354,6 +357,10 @@ func (c *Core) CandidateDashboard(u *models.User, pastPage int) (*Dashboard, err
 		card.ActionLink, card.ActionText = "/exam", "Start Exam"
 		if sub.Status == models.SubStarted {
 			card.ActionText = "Continue Exam"
+		}
+		if exam.RequireSEB {
+			// The exam page offers to open it in SEB.
+			card.ActionText += " in Safe Exam Browser"
 		}
 		if s.ScheduleType == models.ScheduleFixed {
 			d.LiveFixed = true

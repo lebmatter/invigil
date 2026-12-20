@@ -77,6 +77,9 @@ func TestSEBExamPage(t *testing.T) {
 	s := sebSitting(t)
 	me := map[string]any{"exam_submission": s.sub}
 
+	// My exams says where the exam is taken.
+	wantPage(t, "my exams", s.cand.get("/my-exams"), "Start Exam in Safe Exam Browser", `title="Taken in Safe Exam Browser"`)
+
 	// In an ordinary browser: the offer to open SEB, and none of the exam.
 	r := s.cand.get("/exam")
 	wantPage(t, "seb offer", r, "Start exam in Safe Exam Browser", "seb.js", "Open in Safe Exam Browser",
