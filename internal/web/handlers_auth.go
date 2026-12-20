@@ -100,6 +100,10 @@ func (a *App) apiLogin(c echo.Context) error {
 	}
 
 	u, err := a.core.Authenticate(email, in.Password)
+	if core.IsPasswordBusy(err) {
+		// Turned away for load: not a guess, so not counted.
+		return err
+	}
 	if err != nil {
 		lim.Allow(ipKey, 50, window)
 		lim.Allow(acctKey, 10, window)

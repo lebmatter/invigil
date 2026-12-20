@@ -1,6 +1,9 @@
 package core
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Unexported rules made visible to the package's tests.
 var (
@@ -16,3 +19,26 @@ func (c *Core) DeleteRecordings(ctx context.Context, submission string) error {
 // SetAfterScore sets a function that close runs between reading a paper's
 // answers and closing it.
 func (c *Core) SetAfterScore(f func(submission string)) { c.afterScore = f }
+
+// HoldPasswordSlots takes every password slot until release is called.
+func (c *Core) HoldPasswordSlots() (release func()) {
+	n := cap(c.passwordSlots)
+	for range n {
+		c.passwordSlots <- struct{}{}
+	}
+	return func() {
+		for range n {
+			<-c.passwordSlots
+		}
+	}
+}
+
+// PasswordSlotsInUse reports how many password slots are taken now.
+func (c *Core) PasswordSlotsInUse() int { return len(c.passwordSlots) }
+
+// SetHashWait changes how long a password check waits for a slot.
+func SetHashWait(d time.Duration) (restore func()) {
+	old := hashWait
+	hashWait = d
+	return func() { hashWait = old }
+}

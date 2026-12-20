@@ -312,11 +312,7 @@ func (c *Core) SetPassword(id int64, password string) error {
 	if len(password) > maxPasswordLen {
 		return Invalid("Password must be at most %d characters", maxPasswordLen)
 	}
-	cost := c.opt.BcryptCost
-	if cost == 0 {
-		cost = bcrypt.DefaultCost
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), cost)
+	hash, err := c.hashPassword(password)
 	if err != nil {
 		return err
 	}
@@ -340,13 +336,19 @@ func (c *Core) Authenticate(email, password string) (*models.User, error) {
 	u, err := c.GetUserByEmail(email)
 	if err != nil {
 		if ErrCode(err) == 404 {
-			bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+			if _, err := c.passwordMatches(dummyHash, password); err != nil {
+				return nil, err
+			}
 			return nil, errBadLogin
 		}
 		return nil, err
 	}
-	if u.PasswordHash == "" || len(password) > maxPasswordLen ||
-		bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
+	if u.PasswordHash == "" || len(password) > maxPasswordLen {
+		return nil, errBadLogin
+	}
+	if ok, err := c.passwordMatches([]byte(u.PasswordHash), password); err != nil {
+		return nil, err
+	} else if !ok {
 		return nil, errBadLogin
 	}
 	if !u.Enabled {
@@ -367,8 +369,12 @@ func (c *Core) ChangePassword(id int64, current, next string) error {
 		return err
 	}
 	if u.PasswordHash != "" {
-		if len(current) > maxPasswordLen ||
-			bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(current)) != nil {
+		if len(current) > maxPasswordLen {
+			return Invalid("Current password is incorrect")
+		}
+		if ok, err := c.passwordMatches([]byte(u.PasswordHash), current); err != nil {
+			return err
+		} else if !ok {
 			return Invalid("Current password is incorrect")
 		}
 	}

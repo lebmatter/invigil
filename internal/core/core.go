@@ -33,6 +33,9 @@ type Core struct {
 	mailWake   chan struct{}
 	importWake chan struct{}
 
+	// passwordSlots bounds the bcrypt work running at once.
+	passwordSlots chan struct{}
+
 	// afterScore, when set (tests only), runs in close between reading a
 	// paper's answers and closing it.
 	afterScore func(submission string)
@@ -64,6 +67,10 @@ type Opt struct {
 	// on standard input and writes it as a PDF to standard output. Empty
 	// means certificates are emailed as a link only.
 	PDFCommand []string
+	// PasswordChecks is how many password hashes or checks may run at
+	// once; others wait, up to 10 s, then get a 503. Defaults to half the
+	// CPUs, at least 1.
+	PasswordChecks int
 }
 
 // Notifier delivers a realtime event to one user.
@@ -87,6 +94,9 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 	if opt.Now == nil {
 		opt.Now = time.Now
 	}
+	if opt.PasswordChecks <= 0 {
+		opt.PasswordChecks = defaultPasswordChecks()
+	}
 	return &Core{
 		db:    db,
 		q:     q,
@@ -97,6 +107,8 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 
 		mailWake:   make(chan struct{}, 1),
 		importWake: make(chan struct{}, 1),
+
+		passwordSlots: make(chan struct{}, opt.PasswordChecks),
 	}
 }
 
