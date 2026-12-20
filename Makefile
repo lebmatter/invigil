@@ -57,7 +57,8 @@ cover:
 		awk -v p=$$pct 'BEGIN { exit (p < 80) ? 1 : 0 }' || { echo "coverage below 80% for internal/$$p"; exit 1; }; \
 	done
 
-# Builds the VitePress docs site in docs/ into docs/.vitepress/dist.
+# Builds the VitePress docs site in docs/ into docs/.vitepress/dist. The
+# website repository (invigil-web) publishes it: make deploy-docs there.
 .PHONY: docs
 docs:
 	cd docs && npm ci && npm run build
@@ -66,8 +67,3 @@ docs:
 .PHONY: docs-dev
 docs-dev:
 	cd docs && npm ci && npm run dev
-
-# Builds the docs and deploys them to docs.invigil.app (Cloudflare Workers, needs wrangler login).
-.PHONY: deploy-docs
-deploy-docs: docs
-	cd docs && npx --yes wrangler@4 deploy
