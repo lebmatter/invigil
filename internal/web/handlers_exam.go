@@ -39,6 +39,8 @@ type resultPage struct {
 	// Share is what the share buttons work from; it reaches the page as
 	// JSON inside a script element.
 	Share map[string]any
+	// SEBQuit offers to quit Safe Exam Browser, when SEB opened the session.
+	SEBQuit bool
 }
 
 var dashboardActions = []alertAction{
@@ -273,10 +275,10 @@ func (a *App) pageExam(c echo.Context) error {
 		return a.render(c, http.StatusOK, "exam", examPage{Alert: &pageAlert{
 			Title: "Exam Auto-Submitted",
 			Text:  "Your exam time has expired and your exam has been automatically submitted.",
-			Actions: []alertAction{
+			Actions: a.withSEBQuit(c, []alertAction{
 				{Label: "View Result", Icon: "file-text", Href: "/exam/" + url.PathEscape(sub.ID), Primary: true},
 				{Label: "My exams", Icon: "list", Href: "/my-exams#completed"},
-			},
+			}),
 		}})
 	}
 
@@ -289,16 +291,45 @@ func (a *App) pageExam(c echo.Context) error {
 		return a.render(c, http.StatusOK, "exam", examPage{Alert: &pageAlert{
 			Title:   "No exams scheduled.",
 			Text:    "You do not have any live or upcoming exams.",
-			Actions: dashboardActions,
+			Actions: a.withSEBQuit(c, dashboardActions),
 		}})
 	case !exam.IsLive:
 		return a.render(c, http.StatusOK, "exam", examPage{Alert: &pageAlert{
 			Title:   "You have an upcoming exam.",
 			Text:    exam.Title + " starts at " + exam.StartTime.Local().Format("02 Jan 2006, 3:04 PM"),
-			Actions: dashboardActions,
+			Actions: a.withSEBQuit(c, dashboardActions),
 		}})
 	}
+	if exam.RequireSEB {
+		// Outside Safe Exam Browser the page offers to open the exam there
+		// and draws none of the exam.
+		if exam.InSEB = a.inSEB(c, u, exam.ExamSubmission); !exam.InSEB {
+			return a.render(c, http.StatusOK, "exam_seb", sebPage{
+				Exam: exam, Verify: a.auth.SessionString(c, sessSEBLaunch) != "",
+				Start: exam.StartTime.Local().Format("02 Jan 2006, 3:04 PM"),
+			})
+		}
+	}
 	return a.render(c, http.StatusOK, "exam", examPage{Exam: exam})
+}
+
+// sebPage is the exam page of an SEB exam outside SEB: how to open it there.
+type sebPage struct {
+	Exam  *core.LiveExam
+	Start string
+	// Verify is set inside SEB (the session came from a launch) when SEB
+	// sent no header: the page proves itself with SEB's JavaScript API.
+	Verify bool
+}
+
+// withSEBQuit adds a way out of Safe Exam Browser to a page's actions when
+// the session is one SEB opened.
+func (a *App) withSEBQuit(c echo.Context, actions []alertAction) []alertAction {
+	if a.auth.SessionString(c, sessSEBLaunch) == "" {
+		return actions
+	}
+	out := append([]alertAction{}, actions...)
+	return append(out, alertAction{Label: "Quit Safe Exam Browser", Icon: "log-out", Href: core.SEBQuitPath})
 }
 
 // practiceInstructions is shown on the practice page in place of an
@@ -364,7 +395,7 @@ func (a *App) pageExamResult(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	p := resultPage{ResultView: v}
+	p := resultPage{ResultView: v, SEBQuit: a.auth.SessionString(c, sessSEBLaunch) != ""}
 	if v.Type == core.ResultScorecard {
 		name := v.Submission.CandidateName
 		if name == "" {

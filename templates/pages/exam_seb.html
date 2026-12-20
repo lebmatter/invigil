@@ -1,0 +1,102 @@
+{{ define "layout" }}public{{ end }}
+{{ define "title" }}{{ .Data.Exam.Title }} - {{ .SiteName }}{{ end }}
+{{ define "app" }}exam-seb{{ end }}
+
+{{- /* The exam page of an exam that is sat in Safe Exam Browser, outside SEB:
+       what SEB is, where to get it, and the link that opens the exam in it.
+       Inside SEB, where SEB sent no header, it first proves itself with SEB's
+       JavaScript API (static/js/seb.js). */ -}}
+{{ define "content" }}
+{{ $e := .Data.Exam }}
+<div class="view seb-page" x-data="sebPage({{ printf "%q" $e.ExamSubmission }}, {{ .Data.Verify }})">
+  <div class="open-head">
+    <h1>{{ $e.Title }}</h1>
+    <p>{{ if eq $e.SubmissionStatus "Started" }}Your exam is under way.{{ else }}Opened {{ .Data.Start }}.{{ end }}
+      This exam is taken in Safe Exam Browser.</p>
+  </div>
+
+  <div class="seb-card" x-show="verifying" x-cloak aria-live="polite">
+    <p>Checking Safe Exam Browser…</p>
+  </div>
+
+  <div class="seb-card" x-show="!verifying && inSEB" x-cloak role="alert">
+    <h2>Safe Exam Browser could not be verified</h2>
+    <p>This window was opened by Safe Exam Browser, but its settings could not be confirmed. Quit Safe Exam Browser and open the exam again from your usual browser.</p>
+    <p><a class="button" href="/seb/quit">Quit Safe Exam Browser</a></p>
+  </div>
+
+  <div class="seb-card" x-show="!verifying && !inSEB">
+    <span class="seb-icon">{{ template "icon" "key" }}</span>
+    <div>
+      <h2>{{ if eq $e.SubmissionStatus "Started" }}Continue{{ else }}Start{{ end }} the exam in Safe Exam Browser</h2>
+      <p>Safe Exam Browser is a free exam browser. While the exam runs it locks your computer to the exam: no other apps, tabs or websites.</p>
+      <button type="button" id="seb-start" @click="openDialog()">
+        {{ template "icon" "key" }} {{ if eq $e.SubmissionStatus "Started" }}Continue{{ else }}Start{{ end }} exam in Safe Exam Browser
+      </button>
+    </div>
+  </div>
+
+  <dialog class="mid" x-ref="dlg" aria-labelledby="seb-dlg-title">
+    <div class="dlg-head">
+      <h3 id="seb-dlg-title">Open the exam in Safe Exam Browser</h3>
+      <button type="button" class="ghost small icon" aria-label="Close" @click="$refs.dlg.close()">&times;</button>
+    </div>
+    <div class="dlg-body">
+      <p>Safe Exam Browser (SEB) is a free, open-source exam browser from ETH Zürich. While your exam runs, it locks your computer to the exam: other apps, tabs and websites are blocked until you finish. Your camera works in it as usual.</p>
+
+      <template x-if="os.supported">
+        <div>
+          <ol class="seb-steps">
+            <li>
+              <strong x-text="'Install Safe Exam Browser for ' + os.name + '.'"></strong>
+              <a :href="os.href" target="_blank" rel="noopener" class="button outline small" id="seb-download"><span x-text="os.label"></span></a>
+              <span class="muted" x-text="os.note"></span>
+              Skip this step if it is already installed.
+            </li>
+            <li><strong>Come back to this page</strong> once it is installed.</li>
+            <li><strong>Click Open in Safe Exam Browser.</strong> Your browser may ask whether to open Safe Exam Browser: allow it. Safe Exam Browser starts and signs you in to this exam.</li>
+          </ol>
+        </div>
+      </template>
+      <template x-if="!os.supported">
+        <p role="alert" class="seb-unsupported"><strong x-text="'Safe Exam Browser does not run on ' + os.name + '.'"></strong>
+          Take this exam on a Windows computer, a Mac, or an iPad, and open this page there.</p>
+      </template>
+
+      <p x-show="hint" x-cloak class="seb-hint" role="status">Nothing happened? Make sure Safe Exam Browser is installed, then click Open again. The link works for 5 minutes and only once; each click makes a new one.</p>
+
+      <details class="seb-other">
+        <summary>Downloads for other devices</summary>
+        <ul>
+          <template x-for="o in others" :key="o.key">
+            <li><a :href="o.href" target="_blank" rel="noopener" x-text="o.label"></a> <span class="muted" x-text="o.note"></span></li>
+          </template>
+        </ul>
+      </details>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="outline" @click="$refs.dlg.close()">Cancel</button>
+      <button type="button" id="seb-open" :disabled="!os.supported || launching" @click="launch()">Open in Safe Exam Browser</button>
+    </div>
+  </dialog>
+</div>
+{{ end }}
+
+{{ define "head" }}
+<style>
+  .seb-page { max-width: 46rem; }
+  .seb-card { display: flex; gap: var(--space-4, 1rem); align-items: flex-start; padding: var(--space-6, 1.5rem); border: 1px solid var(--border, #e5e7eb); border-radius: var(--radius-large, 12px); background: var(--card, #fff); margin-bottom: var(--space-4, 1rem); }
+  .seb-card h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
+  .seb-card p { margin: 0 0 1rem; }
+  .seb-icon .icon { width: 2rem; height: 2rem; }
+  .seb-steps { padding-left: 1.25rem; display: grid; gap: .75rem; margin: 1rem 0; }
+  .seb-steps .button { margin: .35rem .5rem .35rem 0; }
+  .seb-hint, .seb-unsupported { padding: .75rem 1rem; border-radius: 8px; background: var(--muted, #f4f4f5); }
+  .seb-other { margin-top: 1rem; }
+  .seb-other ul { margin: .5rem 0 0; padding-left: 1.25rem; }
+</style>
+{{ end }}
+
+{{ define "scripts" }}
+<script type="text/javascript" src="/static/js/seb.js"></script>
+{{ end }}

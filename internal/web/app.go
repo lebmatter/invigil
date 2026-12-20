@@ -157,6 +157,7 @@ func (a *App) routes(g *echo.Group) {
 	a.studioRoutes(g)
 	a.submissionRoutes(g)
 	a.examRoutes(g)
+	a.sebRoutes(g)
 	a.proctorRoutes(g)
 	a.evaluateRoutes(g)
 	a.adminRoutes(g)

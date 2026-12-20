@@ -29,7 +29,11 @@ func (a *App) onSubmission(h subHandler) echo.HandlerFunc {
 		if id == "" {
 			return core.Invalid("Missing exam_submission")
 		}
-		return h(c, auth.User(c), in, id)
+		u := auth.User(c)
+		if err := a.requireSEB(c, u, id); err != nil {
+			return err
+		}
+		return h(c, u, in, id)
 	}
 }
 
@@ -193,6 +197,9 @@ func (a *App) subTracking(c echo.Context) error {
 	}
 	if info.ExamSubmission == "" {
 		return core.Invalid("Missing exam_submission")
+	}
+	if err := a.requireSEB(c, auth.User(c), info.ExamSubmission); err != nil {
+		return err
 	}
 	if err := a.core.PostTracking(auth.User(c), info); err != nil {
 		return err

@@ -115,12 +115,43 @@ func (a *Auth) Prune() error { return a.store.Prune() }
 // Login starts a fresh session for the user. Any existing session is
 // destroyed first, so a session id issued before login is never reused.
 func (a *Auth) Login(c echo.Context, userID int64) error {
+	return a.LoginWith(c, userID, nil)
+}
+
+// LoginWith is Login with more values stored in the new session.
+func (a *Auth) LoginWith(c echo.Context, userID int64, vals map[string]any) error {
 	a.destroy(c)
 	sess, err := a.mgr.NewSession(c, c)
 	if err != nil {
 		return err
 	}
-	return sess.Set(sessUserID, userID)
+	all := map[string]any{sessUserID: userID}
+	for k, v := range vals {
+		all[k] = v
+	}
+	return sess.SetMulti(all)
+}
+
+// SessionString returns a string value of the current session, or "".
+func (a *Auth) SessionString(c echo.Context, key string) string {
+	sess, err := a.mgr.Acquire(nil, c, c)
+	if err != nil {
+		return ""
+	}
+	v, err := sess.String(sess.Get(key))
+	if err != nil {
+		return ""
+	}
+	return v
+}
+
+// SetSession stores a value in the current session.
+func (a *Auth) SetSession(c echo.Context, key string, v any) error {
+	sess, err := a.mgr.Acquire(nil, c, c)
+	if err != nil {
+		return err
+	}
+	return sess.Set(key, v)
 }
 
 // EndSessions signs the user out everywhere by deleting every session that

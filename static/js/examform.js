@@ -458,7 +458,8 @@ function examCore() {
                 this.updateTimer();
                 if (exam.exam_mode !== "Training") {
                     this.activateDetector();
-                    this.activateFullscreenEnforcement();
+                    // Safe Exam Browser is a fullscreen kiosk already.
+                    if (!exam.in_seb) this.activateFullscreenEnforcement();
                 }
                 if (exam.enable_screen_recording && !screenCaptureActive) {
                     this.startScreenCapture();
@@ -1466,7 +1467,7 @@ function examCore() {
                 return; // Don't start exam if permissions not granted
             }
 
-            if (exam.exam_mode !== "Training") {
+            if (exam.exam_mode !== "Training" && !exam.in_seb) {
                 this.enterFullscreen();
             }
             if (exam.enable_screen_recording) {

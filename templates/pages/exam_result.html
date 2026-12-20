@@ -26,6 +26,11 @@
         <a href="/open-exams" class="alert-button alert-button-secondary">
           <i data-feather="globe"></i> Open exams
         </a>
+        {{ if $r.SEBQuit }}
+        <a href="/seb/quit" class="alert-button alert-button-secondary">
+          <i data-feather="log-out"></i> Quit Safe Exam Browser
+        </a>
+        {{ end }}
       </div>
     </div>
   </div>
@@ -117,6 +122,11 @@
       <a href="/open-exams" class="alert-button alert-button-secondary">
         <i data-feather="globe"></i> Open exams
       </a>
+      {{ if $r.SEBQuit }}
+      <a href="/seb/quit" class="alert-button alert-button-secondary">
+        <i data-feather="log-out"></i> Quit Safe Exam Browser
+      </a>
+      {{ end }}
     </div>
   </div>
   {{ end }}

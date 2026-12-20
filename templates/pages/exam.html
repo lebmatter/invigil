@@ -474,7 +474,8 @@
             This exam requires the following permissions. You will be prompted to grant them on the next screen.
           </p>
           <ul id="preExamPermissionList" style="list-style:none;padding:0;margin:0 0 0.75rem 0;">
-            {{ if ne $exam.ExamMode "Training" }}
+            {{- /* Safe Exam Browser is fullscreen already. */}}
+            {{ if and (ne $exam.ExamMode "Training") (not $exam.InSEB) }}
             <li style="display:flex;align-items:center;gap:10px;padding:0.6rem 0;border-bottom:1px solid rgba(0,0,0,0.05);">
               <span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;background:#e7f1ff;flex-shrink:0;">
                 <i data-feather="maximize" style="width:16px;height:16px;color:#0d6efd;"></i>

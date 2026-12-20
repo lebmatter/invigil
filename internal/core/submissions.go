@@ -775,11 +775,15 @@ type LiveExam struct {
 	EnableVideoProctoring bool       `json:"enable_video_proctoring"`
 	EnableScreenRecording bool       `json:"enable_screen_recording"`
 	EnableChat            bool       `json:"enable_chat"`
-	DisableCopyPaste      bool       `json:"disable_copy_paste"`
-	ExamMode              string     `json:"exam_mode"`
-	ScheduleStatus        string     `json:"schedule_status"`
-	ScheduleType          string     `json:"schedule_type"`
-	CurrentQs             int        `json:"current_qs"`
+	// RequireSEB: the exam is sat in Safe Exam Browser. InSEB is set by the
+	// web layer when this page is open in SEB, verified.
+	RequireSEB       bool   `json:"require_seb"`
+	InSEB            bool   `json:"in_seb"`
+	DisableCopyPaste bool   `json:"disable_copy_paste"`
+	ExamMode         string `json:"exam_mode"`
+	ScheduleStatus   string `json:"schedule_status"`
+	ScheduleType     string `json:"schedule_type"`
+	CurrentQs        int    `json:"current_qs"`
 	// Practice marks the practice page's paper, which has no submission:
 	// the page keeps the whole run in the browser.
 	Practice bool `json:"practice,omitempty"`
@@ -855,7 +859,7 @@ func (c *Core) LiveExam(u *models.User) (*LiveExam, error) {
 		SubmissionStatus: pick.sub.Status, Duration: pick.s.Duration, IsLive: live,
 		EnableCalculator: exam.EnableCalculator, EnableVideoProctoring: exam.EnableVideoProctoring,
 		EnableScreenRecording: exam.EnableScreenRecording, EnableChat: exam.EnableChat,
-		DisableCopyPaste: exam.DisableCopyPaste, ExamMode: exam.ExamMode,
+		DisableCopyPaste: exam.DisableCopyPaste, ExamMode: exam.ExamMode, RequireSEB: exam.RequireSEB,
 		ScheduleStatus: pick.s.StatusAt(now, pick.sub.AdditionalTimeGiven), ScheduleType: pick.s.ScheduleType,
 		CurrentQs: 1,
 	}
