@@ -320,7 +320,11 @@ func (c *Core) SetPassword(id int64, password string) error {
 	if err != nil {
 		return err
 	}
-	return execOne(c.q.SetUserPassword, "User", id, string(hash))
+	if err := execOne(c.q.SetUserPassword, "User", id, string(hash)); err != nil {
+		return err
+	}
+	// A new password ends every API token, as it ends every session.
+	return c.RevokeUserTokens(id, 0)
 }
 
 // errBadLogin is deliberately the same for an unknown email, a wrong

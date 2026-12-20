@@ -275,6 +275,21 @@ type Queries struct {
 	PruneSEBLaunches      *sqlx.Stmt `query:"prune-seb-launches"`
 	SubmissionRequiresSEB *sqlx.Stmt `query:"submission-requires-seb"`
 
+	// MCP access.
+	GetMCPGrant          *sqlx.Stmt `query:"get-mcp-grant"`
+	QueryMCPGrants       *sqlx.Stmt `query:"query-mcp-grants"`
+	UpsertMCPGrant       *sqlx.Stmt `query:"upsert-mcp-grant"`
+	InsertAPIToken       *sqlx.Stmt `query:"insert-api-token"`
+	CountActiveAPITokens *sqlx.Stmt `query:"count-active-api-tokens"`
+	GetAPITokenByHash    *sqlx.Stmt `query:"get-api-token-by-hash"`
+	GetAPIToken          *sqlx.Stmt `query:"get-api-token"`
+	QueryAPITokens       *sqlx.Stmt `query:"query-api-tokens"`
+	RevokeAPIToken       *sqlx.Stmt `query:"revoke-api-token"`
+	RevokeUserAPITokens  *sqlx.Stmt `query:"revoke-user-api-tokens"`
+	TouchAPIToken        *sqlx.Stmt `query:"touch-api-token"`
+	InsertAudit          *sqlx.Stmt `query:"insert-audit"`
+	QueryAudit           *sqlx.Stmt `query:"query-audit"`
+
 	// names of every query found in queries.sql.
 	names map[string]struct{}
 }

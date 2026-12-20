@@ -645,3 +645,54 @@ CREATE TABLE IF NOT EXISTS studio_drafts (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, kind)
 );
+
+-- ---------------------------------------------------------------------------
+-- MCP access: team grants, personal API tokens, audit log
+-- ---------------------------------------------------------------------------
+-- What the managers of a team may let their API tokens do. permissions are
+-- names from core.Permissions; a token never holds more than its team's
+-- grant, checked again on every call.
+CREATE TABLE IF NOT EXISTS mcp_team_grants (
+    team_id      TEXT PRIMARY KEY REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    permissions  TEXT[] NOT NULL DEFAULT '{}',
+    enabled      BOOLEAN NOT NULL DEFAULT TRUE,
+    max_ttl_days INT NOT NULL DEFAULT 30 CHECK (max_ttl_days IN (7, 30, 90)),
+    updated_by   BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Personal API tokens, each bound to one team. Only the SHA-256 of the token
+-- is stored; a revoked token stays, so the audit log keeps its label.
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id           TEXT PRIMARY KEY,
+    user_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    team_id      TEXT NOT NULL REFERENCES exam_teams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    label        TEXT NOT NULL CHECK (LENGTH(label) BETWEEN 1 AND 100),
+    token_hash   TEXT NOT NULL UNIQUE,
+    hint         TEXT NOT NULL DEFAULT '',
+    permissions  TEXT[] NOT NULL DEFAULT '{}',
+    expires_at   TIMESTAMPTZ NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_used_at TIMESTAMPTZ,
+    last_used_ip TEXT NOT NULL DEFAULT '',
+    revoked_at   TIMESTAMPTZ,
+    revoked_by   BIGINT REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id);
+
+-- Who did what through a token. Arguments are not kept, so no candidate data
+-- lands here.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id       BIGSERIAL PRIMARY KEY,
+    at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    user_id  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    token_id TEXT REFERENCES api_tokens(id) ON DELETE SET NULL,
+    team_id  TEXT NOT NULL DEFAULT '',
+    channel  TEXT NOT NULL,
+    action   TEXT NOT NULL,
+    target   TEXT NOT NULL DEFAULT '',
+    outcome  TEXT NOT NULL CHECK (outcome IN ('ok', 'denied', 'error')),
+    ip       TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_audit_log_at ON audit_log (at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_log_token ON audit_log (token_id, at DESC);

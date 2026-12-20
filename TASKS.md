@@ -159,3 +159,15 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] My exams card: "Start Exam in Safe Exam Browser" (or Continue) and a Safe Exam Browser badge
 - [x] End-to-end spec `e2e/cypress/e2e/49-seb.cy.js`: the setting and its badges in the studio and admin, the dialog's download per device (stubbed user agent), the exam opening in "SEB" (its JavaScript API stubbed) and not without it
 - [ ] Try it in a real Safe Exam Browser (Windows, macOS, iPad) against an HTTPS address: that SEB takes the unencrypted XML config from the sebs:// link, the Config Key it reports matches ours (SEB's verbose log prints its "JSON for Config Key"; keep one as a test fixture), the camera works, and the quit link closes it
+
+## MCP access
+
+Plan: `/home/mattra/.claude/plans/check-how-flowctl-implemented-luminous-crescent.md`. Admins grant MCP permissions to an exam team; its managers (and admins) make personal API tokens for that team, holding some of the grant, lasting 7, 30 or 90 days; every call is checked again and narrowed to the team.
+
+- [x] Schema (`mcp_team_grants`, `api_tokens`, `audit_log`), permission catalogue (`core.Permissions`; a write implies its read), grants, tokens (`inv_pat_`, SHA-256 only, 10 live per user, revoked on a new password) and `AuthenticateToken` (live token, enabled user still in charge of the team, enabled grant, token ∩ grant), audit log
+- [ ] Strict team Scope (`core.MCPScope`): only the bound team's rows, never content of no team
+- [ ] Profile: API tokens (create, shown once, list, revoke)
+- [ ] Admin: MCP access per team, all tokens, audit log
+- [ ] `/mcp` endpoint (official Go SDK, stateless Streamable HTTP), read tools
+- [ ] Write tools, PII masking without `pii:read`
+- [ ] Docs and end-to-end spec

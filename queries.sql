@@ -1485,3 +1485,78 @@ DELETE FROM seb_launches WHERE expires_at < $1::TIMESTAMPTZ - INTERVAL '1 day';
 -- Whether the candidate $2 must sit submission $1 in Safe Exam Browser.
 SELECT e.require_seb FROM submissions s JOIN exams e ON e.id = s.exam_id
 WHERE s.id = $1 AND s.candidate_id = $2;
+
+-- ---------------------------------------------------------------------------
+-- MCP access
+-- ---------------------------------------------------------------------------
+
+-- name: get-mcp-grant
+SELECT team_id, permissions, enabled, max_ttl_days, updated_at FROM mcp_team_grants WHERE team_id = $1;
+
+-- name: query-mcp-grants
+SELECT team_id, permissions, enabled, max_ttl_days, updated_at FROM mcp_team_grants ORDER BY team_id;
+
+-- name: upsert-mcp-grant
+-- $1 team, $2 permissions, $3 enabled, $4 max ttl days, $5 by, $6 now.
+INSERT INTO mcp_team_grants (team_id, permissions, enabled, max_ttl_days, updated_by, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (team_id) DO UPDATE SET permissions = $2, enabled = $3, max_ttl_days = $4, updated_by = $5, updated_at = $6
+RETURNING team_id, permissions, enabled, max_ttl_days, updated_at;
+
+-- name: insert-api-token
+-- $1 id, $2 user, $3 team, $4 label, $5 hash, $6 hint, $7 permissions, $8 expires, $9 now.
+INSERT INTO api_tokens (id, user_id, team_id, label, token_hash, hint, permissions, expires_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: count-active-api-tokens
+-- $1 user, $2 now.
+SELECT COUNT(*) FROM api_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2;
+
+-- name: get-api-token-by-hash
+SELECT t.id, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
+       t.last_used_at, t.last_used_ip, t.revoked_at, u.email AS user_email
+FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = $1;
+
+-- name: get-api-token
+SELECT t.id, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
+       t.last_used_at, t.last_used_ip, t.revoked_at, u.email AS user_email
+FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = $1;
+
+-- name: query-api-tokens
+-- $1 user (0 = everyone), $2 include revoked and expired, $3 now, $4 offset, $5 limit.
+SELECT t.id, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
+       t.last_used_at, t.last_used_ip, t.revoked_at, u.email AS user_email, COUNT(*) OVER () AS total
+FROM api_tokens t JOIN users u ON u.id = t.user_id
+WHERE ($1::BIGINT = 0 OR t.user_id = $1)
+  AND ($2::BOOLEAN OR (t.revoked_at IS NULL AND t.expires_at > $3))
+ORDER BY t.created_at DESC, t.id
+OFFSET $4 LIMIT $5;
+
+-- name: revoke-api-token
+-- $1 id, $2 by, $3 now. Only an active token.
+UPDATE api_tokens SET revoked_at = $3, revoked_by = $2 WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: revoke-user-api-tokens
+-- $1 user, $2 by (NULL = the system), $3 now.
+UPDATE api_tokens SET revoked_at = $3, revoked_by = $2 WHERE user_id = $1 AND revoked_at IS NULL;
+
+-- name: touch-api-token
+-- $1 id, $2 ip, $3 now. At most once a minute.
+UPDATE api_tokens SET last_used_at = $3, last_used_ip = $2
+WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < $3::TIMESTAMPTZ - INTERVAL '1 minute');
+
+-- name: insert-audit
+INSERT INTO audit_log (at, user_id, token_id, team_id, channel, action, target, outcome, ip)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: query-audit
+-- $1 user (0 = everyone), $2 token ('' = any), $3 outcome ('' = any), $4 offset, $5 limit.
+SELECT a.id, a.at, a.user_id, COALESCE(u.email, '') AS user_email, COALESCE(a.token_id, '') AS token_id,
+       COALESCE(t.label, '') AS token_label, a.team_id, a.channel, a.action, a.target, a.outcome, a.ip,
+       COUNT(*) OVER () AS total
+FROM audit_log a
+LEFT JOIN users u ON u.id = a.user_id
+LEFT JOIN api_tokens t ON t.id = a.token_id
+WHERE ($1::BIGINT = 0 OR a.user_id = $1) AND ($2::TEXT = '' OR a.token_id = $2) AND ($3::TEXT = '' OR a.outcome = $3)
+ORDER BY a.at DESC, a.id DESC
+OFFSET $4 LIMIT $5;
