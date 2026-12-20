@@ -18,6 +18,9 @@ cmd/invigil/      the binary: flags, wiring, --install, --upgrade
 internal/core/    all the rules (no HTTP): exams, submissions, scoring, quizzes
 internal/web/     routes, handlers, page rendering
 internal/auth/    passwords, sessions, OIDC, role checks
+internal/ops/     operations API tokens may call: argument structs, permissions, routes
+internal/mcp/     /mcp, the MCP server for AI agents (personal tokens)
+internal/rest/    /api/v1, the REST API for integrations (team tokens)
 internal/...      store, media, mailer, jobs, realtime, cache, ai, payments
 models/           data types
 schema.sql        tables

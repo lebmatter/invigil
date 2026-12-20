@@ -40,7 +40,9 @@ ravi@example.com,Ravi,Nair,proctor evaluator
 - The import runs in the background; rows that failed are listed with a reason.
 
 To create candidates straight into a group, import them into a
-[batch](/exams/schedules#batches) instead.
+[batch](/exams/schedules#batches) instead. An LMS or an ERP can register its
+roster for a schedule through the [REST API](/features/api#recipe-sync-a-course-roster);
+the candidate accounts it makes are emailed a set-password link the same way.
 
 ## Passwords
 
@@ -48,6 +50,8 @@ To create candidates straight into a group, import them into a
 - `/forgot-password` mails a reset link, valid for 1 hour.
 - **Send password link** on a user sends a fresh one.
 - Unticking **Account enabled** blocks a user from signing in.
+- A new password revokes the user's personal API tokens
+  ([AI Agents](/features/mcp)).
 
 ## Restricting who can join
 

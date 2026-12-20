@@ -41,6 +41,9 @@ The exam then shows in each candidate's **My exams**. You can also send people a
 link: the schedule's menu has **Copy invite link**, and whoever opens it, logs
 in and accepts is registered.
 
+An LMS or an ERP can register a course's roster for a schedule through the
+[REST API](/features/api#recipe-sync-a-course-roster).
+
 ## Batches
 
 A batch is a named group of candidates, managed in **Studio > Batches**.

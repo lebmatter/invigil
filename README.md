@@ -41,6 +41,8 @@
 - **Public and paid exams**: open registration, sign-up, Razorpay checkout.
 - **Analytics**: per-question statistics, trends across schedules, proctoring incidents, leaderboards.
 - **Teams and partners**: keep content inside a department or an outside organisation.
+- **AI agents (MCP)**: Claude and other agents work inside one team with personal tokens, every call audited.
+- **REST API**: roster sync, schedules, results and certificates for an ERP or an LMS, with team tokens.
 - **Single sign-on**: any OpenID Connect provider, next to password login.
 
 Templates, CSS, JavaScript and SQL are packed into the binary. An Invigil site

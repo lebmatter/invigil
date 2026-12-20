@@ -41,6 +41,8 @@ It is one Go binary and a PostgreSQL database.
 - [Analytics & Leaderboards](/features/analytics): per-question statistics, trends and rankings
 - [Users & Roles](/features/users-roles): accounts, CSV import, single sign-on
 - [Teams & Partners](/features/teams-partners): keep content inside a department or an outside organisation
+- [AI Agents (MCP)](/features/mcp): let Claude and other agents work in a team, with personal tokens
+- [REST API (ERP & LMS)](/features/api): roster sync, schedules and gradebook results, with team tokens
 
 ## Try it
 
