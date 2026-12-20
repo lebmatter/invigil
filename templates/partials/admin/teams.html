@@ -68,6 +68,33 @@
             </div>
           </template>
         </div>
+
+        <div x-show="team.name">
+          <h4 class="mt-6">MCP access</h4>
+          <p class="muted small-text">Lets this team's managers make API tokens for AI agents such as Claude. A token works inside this team only, never with content of no team or another team's, and holds at most what is ticked here. Deleting is never possible through a token.</p>
+          <p class="muted small-text" x-show="mcp && !mcp.enabled"><strong>MCP is turned off on this site</strong> (<code>[mcp] enabled</code> in the configuration); what is set here takes effect when it is turned on.</p>
+          <template x-if="mcpGrant && mcp">
+            <div>
+              <label class="mb-2"><input type="checkbox" role="switch" x-model="mcpGrant.enabled"> MCP access for this team</label>
+              <div class="checks col mt-2" :class="{ muted: !mcpGrant.enabled }">
+                <template x-for="p in mcp.permissions" :key="p.name">
+                  <label><input type="checkbox" :value="p.name" x-model="mcpGrant.permissions" :disabled="!mcpGrant.enabled">
+                    <code x-text="p.name"></code> <span class="muted small-text" x-text="p.label"></span></label>
+                </template>
+              </div>
+              <small data-hint>A write permission includes its read.</small>
+              <div data-field class="mt-2">
+                <label for="team-mcp-ttl">Tokens last at most</label>
+                <select id="team-mcp-ttl" x-model.number="mcpGrant.max_ttl_days" :disabled="!mcpGrant.enabled">
+                  <template x-for="d in mcp.ttl_days" :key="d">
+                    <option :value="d" x-text="d + ' days'" :selected="d === mcpGrant.max_ttl_days"></option>
+                  </template>
+                </select>
+              </div>
+              <button class="outline small" @click="saveMCPGrant()" :disabled="busy || (mcpGrant.enabled && mcpGrant.permissions.length === 0)">Save MCP access</button>
+            </div>
+          </template>
+        </div>
       </div>
       <div class="dlg-foot">
         <button class="outline" data-variant="danger" x-show="team.name" @click="deleteTeam()" :disabled="busy">Delete</button>

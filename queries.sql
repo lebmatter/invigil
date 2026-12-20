@@ -1523,12 +1523,14 @@ SELECT t.id, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at,
 FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = $1;
 
 -- name: query-api-tokens
--- $1 user (0 = everyone), $2 include revoked and expired, $3 now, $4 offset, $5 limit.
+-- $1 user (0 = everyone), $2 include revoked and expired, $3 now, $4 offset, $5 limit,
+-- $6 search text (label, user email or team).
 SELECT t.id, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
        t.last_used_at, t.last_used_ip, t.revoked_at, u.email AS user_email, COUNT(*) OVER () AS total
 FROM api_tokens t JOIN users u ON u.id = t.user_id
 WHERE ($1::BIGINT = 0 OR t.user_id = $1)
   AND ($2::BOOLEAN OR (t.revoked_at IS NULL AND t.expires_at > $3))
+  AND ($6::TEXT = '' OR t.label ILIKE '%' || $6 || '%' OR u.email ILIKE '%' || $6 || '%' OR t.team_id ILIKE '%' || $6 || '%')
 ORDER BY t.created_at DESC, t.id
 OFFSET $4 LIMIT $5;
 
@@ -1550,7 +1552,8 @@ INSERT INTO audit_log (at, user_id, token_id, team_id, channel, action, target, 
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: query-audit
--- $1 user (0 = everyone), $2 token ('' = any), $3 outcome ('' = any), $4 offset, $5 limit.
+-- $1 user (0 = everyone), $2 token ('' = any), $3 outcome ('' = any), $4 offset, $5 limit,
+-- $6 search text (user email, token label, action or target).
 SELECT a.id, a.at, a.user_id, COALESCE(u.email, '') AS user_email, COALESCE(a.token_id, '') AS token_id,
        COALESCE(t.label, '') AS token_label, a.team_id, a.channel, a.action, a.target, a.outcome, a.ip,
        COUNT(*) OVER () AS total
@@ -1558,5 +1561,7 @@ FROM audit_log a
 LEFT JOIN users u ON u.id = a.user_id
 LEFT JOIN api_tokens t ON t.id = a.token_id
 WHERE ($1::BIGINT = 0 OR a.user_id = $1) AND ($2::TEXT = '' OR a.token_id = $2) AND ($3::TEXT = '' OR a.outcome = $3)
+  AND ($6::TEXT = '' OR u.email ILIKE '%' || $6 || '%' OR t.label ILIKE '%' || $6 || '%'
+       OR a.action ILIKE '%' || $6 || '%' OR a.target ILIKE '%' || $6 || '%')
 ORDER BY a.at DESC, a.id DESC
 OFFSET $4 LIMIT $5;

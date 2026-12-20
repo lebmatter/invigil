@@ -331,7 +331,9 @@ type TokenFilter struct {
 	// UserID is the owner; 0 lists everyone's.
 	UserID int64
 	// All includes revoked and expired tokens.
-	All           bool
+	All bool
+	// Search matches the label, the user's email or the team.
+	Search        string
 	Offset, Limit int
 }
 
@@ -344,7 +346,7 @@ func (c *Core) QueryTokens(f TokenFilter) ([]models.APIToken, int, error) {
 		f.Offset = 0
 	}
 	out := []models.APIToken{}
-	if err := c.q.QueryAPITokens.Select(&out, f.UserID, f.All, c.now(), f.Offset, f.Limit); err != nil {
+	if err := c.q.QueryAPITokens.Select(&out, f.UserID, f.All, c.now(), f.Offset, f.Limit, strings.TrimSpace(f.Search)); err != nil {
 		return nil, 0, err
 	}
 	total := 0
@@ -491,9 +493,12 @@ func (c *Core) Audit(in AuditInput) error {
 
 // AuditFilter narrows the audit log.
 type AuditFilter struct {
-	UserID        int64
-	TokenID       string
-	Outcome       string
+	UserID  int64
+	TokenID string
+	Outcome string
+	// Search matches the user's email, the token's label, the action or
+	// what it was on.
+	Search        string
 	Offset, Limit int
 }
 
@@ -506,7 +511,7 @@ func (c *Core) QueryAudit(f AuditFilter) ([]models.AuditEntry, int, error) {
 		f.Offset = 0
 	}
 	out := []models.AuditEntry{}
-	if err := c.q.QueryAudit.Select(&out, f.UserID, f.TokenID, f.Outcome, f.Offset, f.Limit); err != nil {
+	if err := c.q.QueryAudit.Select(&out, f.UserID, f.TokenID, f.Outcome, f.Offset, f.Limit, strings.TrimSpace(f.Search)); err != nil {
 		return nil, 0, err
 	}
 	total := 0

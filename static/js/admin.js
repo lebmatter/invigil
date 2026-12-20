@@ -66,6 +66,14 @@ function adminApp() {
     return v ? frappe.datetime.str_to_user(v) : "";
   }
 
+  // tokenStatus says whether an API token still works.
+  function tokenStatus(r) {
+    if (!r) return "";
+    if (r.revoked_at) return "Revoked";
+    if (new Date(r.expires_at) <= new Date()) return "Expired";
+    return "Active";
+  }
+
   function day(v) {
     return v ? String(v).slice(0, 10) : "";
   }
@@ -523,6 +531,45 @@ function adminApp() {
         ],
       }),
 
+      tokens: dataTable({
+        noun: "tokens", hint: "Token name, user or team", empty: "No API tokens.", rows: "tokens", id: "id",
+        fetch: function (args) { return call("get_tokens", args); },
+        open: function (r) { app.openToken(r); },
+        columns: [
+          { key: "label", label: "Token", sort: false, value: function (r) { return r.label; }, sub: function (r) { return "\u2026" + r.hint; } },
+          { key: "user", label: "User", sort: false, value: function (r) { return r.user; } },
+          { key: "team", label: "Team", sort: false, value: function (r) { return r.team_id; } },
+          { key: "permissions", label: "Permissions", type: "badges", sort: false, value: function (r) { return r.permissions || []; } },
+          { key: "status", label: "Status", type: "badge", sort: false, value: tokenStatus,
+            variant: function (r) { return tokenStatus(r) === "Active" ? "success" : "secondary"; } },
+          { key: "expires", label: "Expires", sort: false, value: function (r) { return day(r.expires_at); } },
+          { key: "used", label: "Last used", sort: false, value: function (r) { return when(r.last_used_at) || "never"; } },
+        ],
+        filters: [
+          { key: "all", label: "Which tokens", all: "Active only", options: [{ value: "1", label: "Include revoked and expired" }] },
+        ],
+      }),
+
+      audit: dataTable({
+        noun: "entries", hint: "User, token, action or what it was on", empty: "Nothing recorded yet.", rows: "entries", id: "id",
+        fetch: function (args) { return call("get_audit_log", args); },
+        open: function (r) { app.openAudit(r); },
+        columns: [
+          { key: "at", label: "When", sort: false, value: function (r) { return when(r.at); } },
+          { key: "user", label: "User", sort: false, value: function (r) { return r.user || "\u2014"; } },
+          { key: "token", label: "Token", sort: false, value: function (r) { return r.token_label || (r.channel === "web" ? "(browser)" : "\u2014"); } },
+          { key: "action", label: "Action", cls: "mono", sort: false, value: function (r) { return r.action; } },
+          { key: "target", label: "On", cls: "mono", sort: false, value: function (r) { return r.target || "\u2014"; } },
+          { key: "outcome", label: "Outcome", type: "badge", sort: false, value: function (r) { return r.outcome; },
+            variant: function (r) { return r.outcome === "ok" ? "success" : r.outcome === "denied" ? "warning" : "danger"; } },
+          { key: "ip", label: "IP", cls: "mono", extra: true, sort: false, value: function (r) { return r.ip || "\u2014"; } },
+        ],
+        filters: [
+          { key: "outcome", label: "Outcome", all: "Any outcome",
+            options: [{ value: "ok", label: "OK" }, { value: "denied", label: "Denied" }, { value: "error", label: "Error" }] },
+        ],
+      }),
+
       teams: dataTable({
         noun: "teams", hint: "Search by name or description", empty: "No teams found.",
         list: function () { return call("get_teams"); },
@@ -602,6 +649,10 @@ function adminApp() {
 
     // exam teams
     team: null,
+    // mcp is the permission catalogue and whether MCP is on, loaded once;
+    // mcpGrant is the open team's grant, as edited.
+    mcp: null,
+    mcpGrant: null,
     teamForm: newTeamForm(),
     teamManagers: [],
     teamManagerEmail: "",
@@ -764,6 +815,10 @@ function adminApp() {
       if (tab === "payments") t.payments.load(1);
       if (tab === "partners") t.partners.load(1);
       if (tab === "teams") t.teams.load(1);
+      if (tab === "tokens") {
+        t.tokens.load(1);
+        t.audit.load(1);
+      }
       if (tab === "users") t.users.load(1);
       if (tab === "settings") this.loadSettings();
       if (tab === "email") t.email.load(1);
@@ -1280,6 +1335,8 @@ function adminApp() {
         results_visibility: t.results_visibility || "team",
         results_teams: (t.results_teams || []).slice(),
       };
+      self.mcpGrant = null;
+      if (t.name) self.loadMCPGrant(t.name);
       self.run(call("get_team_managers", { team: t.name })).then(function (list) {
         self.teamManagers = list;
       });
@@ -1319,6 +1376,78 @@ function adminApp() {
       self.run(call("remove_team_manager", { team: self.team.name, user: m.id })).then(function () {
         self.selectTeam(self.team);
         self.tables.teams.reload();
+      });
+    },
+
+    // ---- MCP access and API tokens -----------------------------------------
+
+    loadMCPGrant: function (team) {
+      var self = this;
+      var cat = self.mcp ? Promise.resolve(self.mcp) : call("get_mcp_grants");
+      Promise.all([cat, call("get_mcp_grant", { team: team })]).then(function (r) {
+        self.mcp = { enabled: r[0].enabled, permissions: r[0].permissions, ttl_days: r[0].ttl_days };
+        if (!self.team || self.team.name !== team) return;
+        self.mcpGrant = {
+          enabled: r[1].enabled, permissions: (r[1].permissions || []).slice(), max_ttl_days: r[1].max_ttl_days || 30,
+        };
+      });
+    },
+
+    saveMCPGrant: function () {
+      var self = this;
+      var args = Object.assign({ team: self.team.name }, self.mcpGrant);
+      self.run(call("set_mcp_grant", args)).then(function (g) {
+        self.mcpGrant = { enabled: g.enabled, permissions: (g.permissions || []).slice(), max_ttl_days: g.max_ttl_days };
+        alertOK(g.enabled ? "MCP access saved" : "MCP access turned off");
+      });
+    },
+
+    openToken: function (r) {
+      var self = this;
+      self.showInfo({
+        title: "API token \u201c" + r.label + "\u201d",
+        fields: [
+          { label: "Status", value: tokenStatus(r), badge: true },
+          { label: "User", value: r.user },
+          { label: "Team", value: r.team_id },
+          { label: "Permissions", value: (r.permissions || []).join(", "), mono: true },
+          { label: "Ends in", value: "\u2026" + r.hint, mono: true },
+          { label: "Made", value: when(r.created_at) },
+          { label: "Expires", value: when(r.expires_at) },
+          { label: "Last used", value: r.last_used_at ? when(r.last_used_at) + (r.last_used_ip ? " from " + r.last_used_ip : "") : "never" },
+          { label: "Revoked", value: r.revoked_at ? when(r.revoked_at) : "\u2014" },
+        ],
+        actions: tokenStatus(r) === "Active" ? [{ label: "Revoke", run: function () { self.revokeToken(r); } }] : [],
+      });
+    },
+
+    revokeToken: function (r) {
+      var self = this;
+      frappe.confirm("Revoke the token <strong>" + frappe.utils.escape_html(r.label) + "</strong> of " +
+        frappe.utils.escape_html(r.user) + "? Agents using it stop working at once.", function () {
+        self.run(call("revoke_token", { id: r.id })).then(function () {
+          self.$refs.adminInfoModal.close();
+          alertOK("Token revoked");
+          self.tables.tokens.reload();
+          self.tables.audit.reload();
+        });
+      });
+    },
+
+    openAudit: function (r) {
+      this.showInfo({
+        title: "Audit entry",
+        fields: [
+          { label: "When", value: when(r.at) },
+          { label: "Outcome", value: r.outcome, badge: true },
+          { label: "User", value: r.user || "\u2014" },
+          { label: "Token", value: r.token_label || "\u2014" },
+          { label: "Team", value: r.team_id || "\u2014" },
+          { label: "Channel", value: r.channel },
+          { label: "Action", value: r.action, mono: true },
+          { label: "On", value: r.target || "\u2014", mono: true },
+          { label: "IP", value: r.ip || "\u2014", mono: true },
+        ],
       });
     },
 

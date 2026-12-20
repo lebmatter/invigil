@@ -195,7 +195,7 @@ func (a *App) adTokens(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.core.QueryTokens(core.TokenFilter{All: in.flag("all"), Offset: p.offset(), Limit: p.Size})
+	list, total, err := a.core.QueryTokens(core.TokenFilter{All: in.flag("all"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size})
 	if err != nil {
 		return err
 	}
@@ -216,7 +216,7 @@ func (a *App) adAuditLog(c echo.Context) error {
 		return err
 	}
 	list, total, err := a.core.QueryAudit(core.AuditFilter{
-		TokenID: in.str("token_id"), Outcome: in.str("outcome"), Offset: p.offset(), Limit: p.Size,
+		TokenID: in.str("token_id"), Outcome: in.str("outcome"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size,
 	})
 	if err != nil {
 		return err

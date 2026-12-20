@@ -1,0 +1,18 @@
+<!-- API tokens: every token made for MCP access, and the audit log of their use. -->
+<section class="view" x-show="tab === 'tokens'" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>API tokens <span class="count" x-text="tables.tokens.total" x-show="tables.tokens.total > 0"></span></h1>
+      <p>Tokens let AI agents work through MCP, each inside one team with the permissions chosen for it. Users make and revoke their own on their profile page; a team's MCP access is set on the team (Teams). Revoking here stops a token at once.</p>
+    </div>
+  </div>
+  {{ template "datatable" "tokens" }}
+
+  <div class="page-head mt-6">
+    <div>
+      <h2>Audit log</h2>
+      <p>Every call made with a token, whether it was allowed, and every token made, revoked or granted in the browser. What was sent is not kept.</p>
+    </div>
+  </div>
+  {{ template "datatable" "audit" }}
+</section>

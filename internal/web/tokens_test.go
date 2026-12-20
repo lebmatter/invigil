@@ -97,6 +97,10 @@ func TestTokensOnProfile(t *testing.T) {
 	if ad["total"] != float64(1) {
 		t.Fatalf("admin tokens: %v", ad)
 	}
+	if n := obj(t, must(t, e.admin.ad("get_tokens", map[string]any{"search": "nobody"})))["total"]; n != float64(0) {
+		t.Fatalf("search: %v", n)
+	}
+	wantPage(t, "tokens tab", e.admin.get("/admin/tokens"), `tab: "tokens"`, `data-table="tokens"`, `data-table="audit"`, `href="/admin/tokens"`)
 	must(t, risk.au("revoke_token", map[string]any{"id": id}))
 	if n := len(arr(t, must(t, risk.au("get_tokens", map[string]any{})))); n != 0 {
 		t.Fatalf("revoked still listed: %d", n)
@@ -114,6 +118,9 @@ func TestTokensOnProfile(t *testing.T) {
 	}
 	if strings.Join(actions, ",") != "revoke_token,create_token,set_mcp_grant" {
 		t.Fatalf("audit: %v", actions)
+	}
+	if n := obj(t, must(t, e.admin.ad("get_audit_log", map[string]any{"search": "create_"})))["total"]; n != float64(1) {
+		t.Fatalf("audit search: %v", n)
 	}
 
 	// Tokens are session calls: the CSRF check applies.
