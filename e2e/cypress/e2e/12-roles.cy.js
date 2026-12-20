@@ -12,18 +12,19 @@ const users = {
 };
 const partnerName = `${tag} Partner`;
 
-// What each page answers: 200, or a redirect to the dashboard for a page
-// the role has no part in. A candidate's dashboard is My exams.
+// What each page answers: 200, or a redirect to /dashboard for a page the
+// role has no part in, which sends a candidate on to My exams and everyone
+// else to the studio's overview.
 const OK = 200;
 const HOME = "/dashboard";
 const pages = {
   //                      candidate     proctor evaluator partner manager admin
-  "/dashboard":           ["/my-exams", OK,     OK,       OK,     OK,     OK],
+  "/dashboard":           ["/my-exams", "/studio", "/studio", "/studio", "/studio", "/studio"],
   "/my-exams":            [OK,          OK,     OK,       OK,     OK,     OK],
   "/profile":             [OK,          OK,     OK,       OK,     OK,     OK],
   "/open-exams":          [OK,          OK,     OK,       OK,     OK,     OK],
   "/exam":                [OK,          OK,     OK,       OK,     OK,     OK],
-  "/studio":              [HOME,        HOME,   HOME,     OK,     OK,     OK],
+  "/studio":              [HOME,        OK,     OK,       OK,     OK,     OK],
   "/studio/questions":    [HOME,        HOME,   HOME,     OK,     OK,     OK],
   "/calendar":            [HOME,        HOME,   HOME,     OK,     OK,     OK],
   "/proctor":             [HOME,    OK,     HOME,     HOME,   OK,     OK],
@@ -91,7 +92,7 @@ describe("roles", () => {
         });
       });
 
-      it("sees its own sidebar and dashboard", () => {
+      it("sees its own sidebar and overview", () => {
         if (role === "candidate") {
           // A candidate has no sidebar: Open exams and My exams are in the header.
           cy.visit("/dashboard");
@@ -105,27 +106,34 @@ describe("roles", () => {
           return;
         }
         cy.visit("/dashboard");
+        cy.location("pathname").should("eq", "/studio");
         cy.get(".user-email").should("have.text", users[role]);
-        const studio = ["partner", "manager", "admin"].includes(role);
-        // The studio is one link; its sections are tabs on its own page.
-        cy.get("aside a[data-studio]").should("have.length", studio ? 1 : 0);
+        const runs = ["partner", "manager", "admin"].includes(role);
+        // Studio is everyone's home; its sections are tabs on its own page,
+        // and those who only proctor or evaluate have the Overview alone.
+        cy.get("aside a[data-studio]").should("have.length", 1).and("have.attr", "aria-current", "page");
+        cy.get("aside").contains("a", "My exams");
+        cy.get("aside").contains("a", "Calendar").should(runs ? "exist" : "not.exist");
+        cy.get(".studio-tabs a").should("have.length", runs ? 5 : 1);
         cy.get('aside a[data-nav="studio"]').should("not.exist");
         cy.get("aside").contains("h6", "Admin").should(role === "admin" ? "exist" : "not.exist");
         cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 10 : 0);
 
         const subheading = {
-          proctor: "Your proctoring and evaluation work.",
-          evaluator: "Your proctoring and evaluation work.",
-          partner: "What is running for your partner.",
-          manager: "What is running in your exams.",
-          admin: "What is running across the site.",
+          proctor: "Your assigned candidates",
+          evaluator: "Your assigned candidates",
+          partner: `For ${partnerName}`,
+          manager: "Exams that belong to no team",
+          admin: "Across the site",
         }[role];
-        cy.contains(subheading);
+        cy.contains(".page-head p", subheading);
 
-        // Counts of what is running are for those who run exams.
-        const runs = ["partner", "manager", "admin"].includes(role);
-        cy.contains("Exams in progress").should(runs ? "exist" : "not.exist");
-        cy.contains("Active users").should(role === "admin" ? "exist" : "not.exist");
+        // A section for each role held; activity for everyone.
+        cy.get("#admin").should(role === "admin" ? "exist" : "not.exist");
+        cy.get("#authoring").should(runs ? "exist" : "not.exist");
+        cy.get("#proctoring").should(role === "proctor" ? "exist" : "not.exist");
+        cy.get("#evaluation").should(role === "evaluator" ? "exist" : "not.exist");
+        cy.get("#activity").should("exist");
       });
     });
   });
@@ -144,9 +152,12 @@ describe("roles", () => {
     cy.loginAdmin();
     cy.ensureUser({ email: both, roles: ["proctor", "evaluator", "candidate"] });
     cy.login(both);
-    ["/proctor", "/evaluate", "/dashboard"].forEach((path) => {
+    ["/proctor", "/evaluate", "/studio"].forEach((path) => {
       cy.request({ url: path, followRedirect: false }).its("status").should("eq", 200);
     });
+    cy.visit("/studio");
+    cy.get("#proctoring").should("exist");
+    cy.get("#evaluation").should("exist");
     cy.request({ url: "/admin", followRedirect: false }).its("status").should("eq", 302);
   });
 

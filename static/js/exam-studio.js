@@ -142,6 +142,11 @@ function examStudioApp() {
       this.restoreState();
       this.loadOngoingSchedules();
       this.show(this.section, true);
+      // The overview's "New exam" card: /studio/exams?new=1 opens the dialog.
+      if (new URLSearchParams(location.search).get("new") === "1" && this.section === "exams") {
+        history.replaceState(null, "", "/studio/exams");
+        this.$nextTick(() => this.openExamModal("create"));
+      }
     },
 
     // show opens one of the studio's sections (the tabs under its title).

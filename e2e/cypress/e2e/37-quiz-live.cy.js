@@ -129,7 +129,7 @@ describe("hosted quiz", () => {
 
             // "Close" goes back to the studio.
             cy.contains("button", "Close").click();
-            cy.location("pathname").should("eq", "/studio");
+            cy.location("pathname").should("eq", "/studio/quiz");
           });
         });
       });

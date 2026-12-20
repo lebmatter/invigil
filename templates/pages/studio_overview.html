@@ -1,0 +1,178 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}overview{{ end }}
+{{ define "title" }}Studio - {{ .SiteName }}{{ end }}
+
+{{ define "content" }}
+{{ $d := .Data }}
+<div class="view overview" x-data="studioOverview()">
+  <div class="page-head">
+    <div>
+      <h1>Studio</h1>
+      <p>{{ $d.ScopeLabel }}</p>
+    </div>
+  </div>
+  {{ template "studio-tabs" . }}
+
+  {{/* What is running now: only when something is. */}}
+  {{ if $d.Live }}
+  <section class="ov-section" id="live">
+    <div class="ov-head">
+      <div>
+        <h2>Live now <span class="live-pill"><i></i>{{ len $d.Live }} running</span></h2>
+        {{ if $d.Assigned }}<p>Counts are of the candidates assigned to you.</p>{{ end }}
+      </div>
+    </div>
+    <div class="live-grid">
+      {{ range $d.Live }}
+      <article class="live-card">
+        <div class="live-card-top">
+          <span class="badge" data-variant="secondary">{{ or .Badge "Exam" }}</span>
+          {{ if eq .ScheduleType "Flexible" }}<span class="badge outline">Flexible</span>{{ end }}
+          <span class="live-ends">ends {{ .Ends }} · {{ .Left }}</span>
+        </div>
+        <h3>{{ .ExamTitle }}</h3>
+        <div class="live-figs">
+          <div><strong class="num">{{ .Sitting }}</strong><small>Sitting</small></div>
+          <div><strong class="num">{{ .Submitted }}</strong><small>Submitted</small></div>
+          <div><strong class="num">{{ .NotStarted }}</strong><small>Not started</small></div>
+          <div><strong class="num{{ if .Terminated }} danger{{ end }}">{{ .Terminated }}</strong><small>Terminated</small></div>
+        </div>
+        <div class="live-track" role="img" aria-label="{{ .Submitted }} of {{ .Registered }} submitted, {{ .Sitting }} sitting, {{ .Terminated }} terminated">
+          <span class="seg-done" style="width:{{ printf "%.1f" .DonePct }}%"></span>
+          <span class="seg-sit" style="width:{{ printf "%.1f" .SitPct }}%"></span>
+          <span class="seg-term" style="width:{{ printf "%.1f" .TermPct }}%"></span>
+        </div>
+        <div class="live-legend">
+          <span>{{ .Submitted }} of {{ .Registered }} submitted</span>
+          <span class="live-warn{{ if .Warnings }} has{{ end }}">{{ template "icon" "bolt" }} {{ .Warnings }} warning{{ if ne .Warnings 1 }}s{{ end }}</span>
+        </div>
+        <div class="live-foot"><a href="{{ .Href }}">{{ .LinkText }} →</a></div>
+      </article>
+      {{ end }}
+    </div>
+  </section>
+  {{ end }}
+
+  {{ if $d.Admin }}
+  <section class="ov-section role-admin" id="admin">
+    <div class="ov-head">
+      <svg class="ov-art" viewBox="0 0 80 80" aria-hidden="true"><path d="M44 10 70 20v20c0 17-11 28-26 34C29 68 18 57 18 40V20Z" fill="#aaa8ff"/><path d="M38 8 62 17v19c0 15-10 26-24 31-14-5-24-16-24-31V17Z"/><path d="m29 37 7 7 12-14"/></svg>
+      <div><h2>Admin</h2><p>Site-wide records and settings.</p></div>
+    </div>
+    <div class="actions-grid">{{ range $d.Admin }}{{ template "action-card" . }}{{ end }}</div>
+  </section>
+  {{ end }}
+
+  {{ if $d.Proctoring }}
+  <section class="ov-section role-proctor" id="proctoring">
+    <div class="ov-head">
+      <svg class="ov-art" viewBox="0 0 80 80" aria-hidden="true"><rect x="8" y="20" width="50" height="40" rx="7" fill="#ff9986"/><rect x="13" y="16" width="50" height="40" rx="7"/><path d="m63 30 11-7v26l-11-7"/><circle cx="38" cy="36" r="9" fill="#ff9986"/><circle cx="38" cy="36" r="3.5"/></svg>
+      <div><h2>Proctoring</h2><p>Sessions you proctor now and in the next seven days.</p></div>
+    </div>
+    <div class="actions-grid">
+      {{ template "action-card" (dict "Title" "Open proctor view" "Text" "Watch your candidates live" "Icon" "calendar-clock" "Href" "/proctor" "Primary" "1") }}
+      {{ template "action-card" (dict "Title" "Proctor archive" "Text" "Recordings of finished sessions" "Icon" "route" "Href" "/proctor-archive") }}
+    </div>
+    {{ if $d.ProctorCards }}
+    <div class="tiles">{{ range $d.ProctorCards }}{{ template "/templates/partials/exam_card.html" . }}{{ end }}</div>
+    {{ else }}
+    <p class="open-empty">{{ template "icon" "calendar" }} <span>No sessions to proctor in the next seven days.</span></p>
+    {{ end }}
+  </section>
+  {{ end }}
+
+  {{ if $d.Evaluation }}
+  <section class="ov-section role-eval" id="evaluation">
+    <div class="ov-head">
+      <svg class="ov-art" viewBox="0 0 80 80" aria-hidden="true"><path d="M7 20q18-5 33 5 15-10 33-5v48q-18-5-33 3-15-8-33-3Z" fill="#82dabb"/><path d="M12 12q15-3 28 7 13-10 28-7v49q-15-3-28 6-13-9-28-6Z"/><path d="M40 19v47M19 26l13 3m-13 7 13 3m-13 7 9 2"/><path d="m47 38 5 5 10-12"/></svg>
+      <div><h2>Evaluation</h2><p>Papers waiting for your marks.</p></div>
+    </div>
+    <div class="actions-grid">
+      {{ template "action-card" (dict "Title" "Open evaluator" "Text" "Mark typed answers" "Icon" "check" "Href" "/evaluate" "Primary" "1" "Count" $d.EvalCount) }}
+    </div>
+    {{ if $d.EvalCards }}
+    <div class="tiles">{{ range $d.EvalCards }}{{ template "/templates/partials/exam_card.html" . }}{{ end }}</div>
+    {{ else }}
+    <p class="open-empty">{{ template "icon" "check" }} <span>No papers waiting for you.</span></p>
+    {{ end }}
+  </section>
+  {{ end }}
+
+  {{ if $d.Authoring }}
+  <section class="ov-section role-author" id="authoring">
+    <div class="ov-head">
+      <svg class="ov-art" viewBox="0 0 80 80" aria-hidden="true"><g transform="rotate(-10 40 40)"><rect x="16" y="12" width="46" height="60" rx="5" fill="#ffcf48"/><rect x="21" y="9" width="46" height="59" rx="4"/><rect x="32" y="5" width="23" height="11" rx="3" fill="#ffcf48"/><path d="m28 29 4 4 7-9m-11 18 4 4 7-9"/><path d="M45 30h14M45 43h14M45 56h9"/></g></svg>
+      <div><h2>Exam authoring</h2><p>Exams, questions and the people who sit them.</p></div>
+    </div>
+    <div class="actions-grid">{{ range $d.Author }}{{ template "action-card" . }}{{ end }}</div>
+  </section>
+  {{ end }}
+
+  {{/* Activity, last: the period is switched in the page. */}}
+  <section class="ov-section" id="activity">
+    <div class="ov-head">
+      <div><h2>Activity</h2><p>{{ if $d.Assigned }}The candidates assigned to you.{{ else }}What happened in your exams.{{ end }}</p></div>
+      <span class="grow"></span>
+      <select x-model="period" aria-label="Period" class="ov-period" id="activityPeriod">
+        <option value="24h">Last 24 hours</option>
+        <option value="7d">Last 7 days</option>
+        <option value="30d">Last 30 days</option>
+        <option value="all">All time</option>
+      </select>
+    </div>
+    <div class="ov-stats">
+      <div class="ov-stat"><span class="chip">{{ template "icon" "calendar-clock" }}</span><small>Exams held</small><strong class="num" data-stat="held" x-text="fmt(act().held)"></strong><span class="stat-note">schedules that started</span></div>
+      <div class="ov-stat"><span class="chip">{{ template "icon" "users" }}</span><small>Candidates</small><strong class="num" data-stat="candidates" x-text="fmt(act().candidates)"></strong><span class="stat-note">started an exam</span></div>
+      <div class="ov-stat"><span class="chip">{{ template "icon" "inbox" }}</span><small>Exams done</small><strong class="num" data-stat="done" x-text="fmt(act().done)"></strong><span class="stat-note">submitted or terminated</span></div>
+      <div class="ov-stat"><span class="chip">{{ template "icon" "certificate" }}</span><small>Pass rate</small><strong class="num" data-stat="pass" x-text="act().pass_rate < 0 ? '–' : act().pass_rate + '%'"></strong><span class="stat-note" x-text="fmt(act().evaluated) + ' with a result'"></span></div>
+      {{ if $d.PendingHref }}<a class="ov-stat ov-stat-sun" href="{{ $d.PendingHref }}">{{ else }}<div class="ov-stat ov-stat-sun">{{ end }}
+        <span class="chip">{{ template "icon" "check" }}</span><small>Awaiting evaluation</small><strong class="num" data-stat="pending">{{ $d.Pending }}</strong><span class="stat-note">right now</span>
+      {{ if $d.PendingHref }}</a>{{ else }}</div>{{ end }}
+    </div>
+    <div class="ov-chart">
+      <h3 x-text="act().title"></h3>
+      <div role="img" :aria-label="act().title + '. Most in one bar: ' + act().max">
+        <div class="bars">
+          <template x-for="(b, i) in act().bars" :key="period + i">
+            <div class="bar-slot" :class="b.v && b.v === act().max && 'max'" :title="b.v + ' started'">
+              <span class="bar-value num" x-text="b.v && b.v === act().max ? b.v : ''"></span>
+              <div class="bar" :style="'height:' + (b.v ? Math.max(2, b.v * 100 / act().max) : 0) + '%'"></div>
+            </div>
+          </template>
+        </div>
+        <div class="bar-axis">
+          <template x-for="(b, i) in act().bars" :key="'l' + period + i"><span x-text="b.l"></span></template>
+        </div>
+      </div>
+      <p class="muted small-text mt-2">Times are in UTC. Hover a bar for its count.</p>
+    </div>
+  </section>
+</div>
+{{ end }}
+
+{{/* One link card of a role section: Title, Text, Icon, Href, and
+     optionally Count and Primary. */}}
+{{ define "action-card" }}
+<a class="action-card{{ if .Primary }} primary{{ end }}" href="{{ .Href }}">
+  <span class="action-icon">{{ template "icon" .Icon }}</span>
+  <span class="action-text"><strong>{{ .Title }}</strong><small>{{ .Text }}</small></span>
+  {{ with .Count }}<span class="count">{{ . }}</span>{{ end }}
+</a>
+{{ end }}
+
+{{ define "scripts" }}
+<script>
+  window.overviewActivity = {{ json .Data.Activity }};
+  document.addEventListener("alpine:init", () => {
+    Alpine.data("studioOverview", () => ({
+      period: "7d",
+      act() {
+        return (window.overviewActivity || []).find((a) => a.key === this.period) || { bars: [], max: 0 };
+      },
+      fmt(n) {
+        return Number(n || 0).toLocaleString("en-IN");
+      },
+    }));
+  });
+</script>
+{{ end }}

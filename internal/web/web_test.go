@@ -272,8 +272,13 @@ func TestPagesRender(t *testing.T) {
 		home             string
 	}{
 		{"u@example.com", `href="/my-exams"`, `href="/admin"`, "/my-exams"},
-		{"m@example.com", `href="/studio`, `href="/admin`, "/dashboard"},
-		{"p@example.com", `href="/studio`, `href="/admin"`, "/dashboard"},
+		{"m@example.com", `href="/studio`, `href="/admin`, "/studio"},
+		// A partner user not yet linked to a partner has nothing in the
+		// studio (it says why) but can still sit exams.
+		{"p@example.com", `href="/studio`, `href="/admin"`, "/my-exams"},
+	}
+	if r := e.login("p@example.com", pw).get("/studio"); r.code != 403 || !strings.Contains(r.body, "not linked to any exam partner") {
+		t.Errorf("unlinked partner studio: %d", r.code)
 	}
 	for _, tc := range cases {
 		b := e.login(tc.email, pw)
@@ -306,7 +311,7 @@ func TestTemplateEscaping(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := e.login("x@example.com", pw)
-	for _, p := range []string{"/dashboard", "/profile"} {
+	for _, p := range []string{"/my-exams", "/profile"} {
 		r := b.get(p)
 		if strings.Contains(r.body, "<script>alert(1)</script>") {
 			t.Errorf("%s: user-supplied name rendered as HTML", p)

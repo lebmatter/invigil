@@ -152,7 +152,8 @@ export function pageStatus(url, status) {
 }
 
 // sentAway asserts that a page is not for whoever is signed in: pages
-// guarded by a role send everyone else to their dashboard.
+// guarded by a role send everyone else to /dashboard (which sends them on
+// to My exams or the studio).
 export function sentAway(url) {
   return cy.request({ url, failOnStatusCode: false, followRedirect: false }).then((res) => {
     expect(res.status, `${url} status`).to.eq(302);

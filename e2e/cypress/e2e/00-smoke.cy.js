@@ -12,7 +12,7 @@ describe("harness", () => {
   it("signs the admin in and reaches the control API", () => {
     cy.loginAdmin();
     cy.visit("/dashboard");
-    cy.location("pathname").should("eq", "/dashboard");
+    cy.location("pathname").should("eq", "/studio");
     cy.get("aside").contains("a", "Users");
 
     const who = email("smoke");

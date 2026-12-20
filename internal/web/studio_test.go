@@ -155,7 +155,7 @@ func TestStudioPage(t *testing.T) {
 		}
 	}
 
-	r := s.mgr.get("/studio")
+	r := s.mgr.get("/studio/exams")
 	if r.code != 200 {
 		t.Fatalf("manager: %d %s", r.code, r.body)
 	}
@@ -163,7 +163,7 @@ func TestStudioPage(t *testing.T) {
 		`x-data="examStudioApp()"`, `section === 'exams'`, `section === 'questions'`, `section === 'batches'`,
 		`/static/js/exam-studio.js`, `/static/css/console.css`, `/static/vendor/oat-1.1.0.min.css`, `window.examStudioData`,
 		`"aiConfigured":true`, `"currentPartner":""`, `"section":"exams"`, `Net Basics`, `Networking`, `Acme Security`,
-		`data-app="studio"`, `href="/studio/questions"`, `<a href="/dashboard" data-home `, `/static/vendor/tabler-icons-3.59.0.svg#clipboard-list`,
+		`data-app="studio"`, `href="/studio/questions"`, `<a href="/studio" data-home data-studio`, `/static/vendor/tabler-icons-3.59.0.svg#clipboard-list`,
 	} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("manager page is missing %q", want)
@@ -186,7 +186,7 @@ func TestStudioPage(t *testing.T) {
 	if strings.Contains(r.body, `href="/studio/calendar"`) || strings.Contains(r.body, `section === 'calendar'`) {
 		t.Error("the studio still has a calendar section")
 	}
-	wantPage(t, "sidebar", r, `href="/studio" data-studio`, `<a href="/calendar"`)
+	wantPage(t, "sidebar", r, `href="/studio" data-home data-studio`, `<a href="/calendar"`)
 	if r := s.mgr.get("/studio/calendar"); r.code != 302 || r.hdr.Get("Location") != "/calendar" {
 		t.Errorf("old calendar address: %d %s", r.code, r.hdr.Get("Location"))
 	}
@@ -200,10 +200,10 @@ func TestStudioPage(t *testing.T) {
 	if r := s.mgr.get("/studio/nope"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
 		t.Errorf("unknown section: %d %s", r.code, r.hdr.Get("Location"))
 	}
-	wantPage(t, "admin in the studio", s.adm().get("/studio"), `href="/admin/users"`, `href="/admin/partners"`, "See live dashboard")
+	wantPage(t, "admin in the studio", s.adm().get("/studio/exams"), `href="/admin/users"`, `href="/admin/partners"`, "See live dashboard")
 
 	// A partner sees only its own content and no AI or partner list.
-	r = s.acme.get("/studio")
+	r = s.acme.get("/studio/exams")
 	if r.code != 200 {
 		t.Fatalf("partner: %d", r.code)
 	}

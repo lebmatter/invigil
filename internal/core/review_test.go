@@ -27,11 +27,9 @@ func TestReviewIsForStaff(t *testing.T) {
 		wantCode(t, err, 403)
 		_, err = c.ExportAnswers(u, w.s.ID)
 		wantCode(t, err, 403)
-		// Someone who runs no exams has no operations block on the dashboard.
-		ops, err := c.DashboardOperations(u)
-		noErr(t, err)
-		if ops != nil {
-			t.Errorf("%s gets dashboard operations: %+v", name, ops)
+		// Someone who runs no exams sees no one else's on the overview.
+		if h, err := c.StudioOverview(u); err == nil && (h.Authoring || h.Admin || h.Users != 0) {
+			t.Errorf("%s gets the overview of those who run exams: %+v", name, h)
 		}
 		_, err = c.ScheduleBoard(u, w.s.ID)
 		if core.ErrCode(err) != 403 {
@@ -192,22 +190,17 @@ func TestTerminateSchedule(t *testing.T) {
 		t.Fatalf("second run ended %d", n)
 	}
 
-	// A manager sees the exams in their charge, but not the user count or
-	// the submissions list, which belong to admins.
-	o, err := c.DashboardOperations(mgr)
+	// A manager sees the exams in their charge, but not the user count,
+	// which belongs to admins.
+	o, err := c.StudioOverview(mgr)
 	noErr(t, err)
-	if o.Site || o.InProgress != 0 || o.UpcomingSchedules != 0 || o.Users != 0 || o.Recent != nil ||
-		len(o.Running) != 1 || o.Running[0].ID != w.s.ID || o.Running[0].Sitting != 0 || o.Running[0].Submitted != 1 {
-		t.Fatalf("operations: %+v", o)
+	if o.Admin || o.Upcoming != 0 || o.Users != 0 ||
+		len(o.Live) != 1 || o.Live[0].ID != w.s.ID || o.Live[0].Sitting != 0 || o.Live[0].Submitted != 1 || o.Live[0].Terminated != 3 {
+		t.Fatalf("overview: %+v", o)
 	}
-	// Fourteen days, oldest first, ending today; every started exam is counted.
-	started := 0
-	for _, d := range o.Daily {
-		started += d.Started
-	}
-	if len(o.Daily) != 14 || o.Daily[13].Day != clock.Now().UTC().Format("2006-01-02") || o.Daily[0].Day >= o.Daily[13].Day ||
-		started == 0 || o.Daily[13].Started != started {
-		t.Fatalf("daily: %+v", o.Daily)
+	// The month's bar of all time counts every started exam.
+	if all := period(t, o, "all"); all.Bars[11].Started == 0 || all.Done != 4 {
+		t.Fatalf("activity: %+v", all)
 	}
 
 	b, err := c.ScheduleBoard(mgr, w.s.ID)

@@ -715,3 +715,96 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
   .profile-fields { grid-template-columns: 1fr; }
   .profile-facts > div { grid-template-columns: 1fr; gap: var(--space-1); }
 }
+
+/* ---- New for the overview ----
+   The website's look, kept quiet: soft pastel tints, round cards, small
+   two-tone drawings, a gentle lift on hover. One tint per role. */
+.overview { --lav: #f0efff; --lav-ink: #aaa8ff; --sun: #fff6dc; --sun-ink: #ffcf48; --coral: #ffefeb; --coral-ink: #ff9986; --mint: #e5f8f1; --mint-ink: #65cfad;
+            --soft-shadow: 0 16px 50px -14px #36357838; --round: 18px; gap: var(--space-10); }
+.ov-section { display: flex; flex-direction: column; gap: var(--space-4); }
+.ov-head { display: flex; align-items: center; gap: var(--space-3); }
+.ov-head h2 { margin: 0; font-size: var(--text-4); letter-spacing: -0.03em; display: flex; align-items: center; gap: var(--space-2); }
+.ov-head p { margin: 2px 0 0; color: var(--muted-foreground); font-size: var(--text-7); }
+.ov-head .grow { flex: 1; }
+.ov-art { flex: none; width: 44px; height: 44px; stroke: var(--foreground); stroke-width: 2.8; fill: white; stroke-linejoin: round; stroke-linecap: round; }
+.ov-period { margin: 0; width: auto; border-radius: 9px; }
+
+/* Live now */
+.live-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: var(--mint); color: #12805c; font-size: var(--text-8); font-weight: 600; letter-spacing: 0; }
+.live-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--mint-ink); animation: live-pulse 1.6s infinite; }
+.live-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: var(--space-5); }
+.live-card { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); background: var(--card); border: 1px solid var(--border); border-radius: var(--round); box-shadow: var(--soft-shadow); }
+.live-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.live-ends { margin-inline-start: auto; color: var(--muted-foreground); font-size: var(--text-8); }
+.live-card h3 { margin: 0; font-size: var(--text-5); font-weight: 650; letter-spacing: -0.03em; }
+.live-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.live-figs div { display: flex; flex-direction: column; min-width: 0; padding: var(--space-2) 6px var(--space-2) 8px; border-radius: 10px; background: var(--faint); }
+.live-figs div:nth-child(1) { background: var(--lav); }
+.live-figs div:nth-child(2) { background: var(--mint); }
+.live-figs strong { font-size: var(--text-4); font-weight: 650; line-height: 1.15; letter-spacing: -0.03em; }
+.live-figs strong.danger { color: var(--danger); }
+.live-figs small { color: var(--muted-foreground); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-track { display: flex; height: 8px; border-radius: 999px; background: var(--muted); overflow: hidden; }
+.live-track > span { height: 100%; }
+.seg-done { background: var(--primary); }
+.seg-sit { background: var(--lav-ink); }
+.seg-term { background: var(--coral-ink); }
+.live-legend { display: flex; justify-content: space-between; align-items: center; color: var(--muted-foreground); font-size: var(--text-8); }
+.live-warn { display: inline-flex; align-items: center; gap: 4px; }
+.live-warn .icon { width: 0.9rem; height: 0.9rem; }
+.live-warn.has { padding: 2px 8px; border-radius: 999px; background: var(--sun); color: var(--foreground); font-weight: 600; }
+.live-foot { display: flex; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.live-foot a { margin-inline-start: auto; color: var(--primary); font-weight: 600; font-size: var(--text-7); text-decoration: none; }
+.live-foot a:hover { text-decoration: underline; }
+
+/* Activity */
+.ov-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-4); }
+.ov-stat { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--space-4) var(--space-5); background: var(--card); color: inherit; border: 1px solid var(--border); border-radius: var(--round); text-decoration: none; }
+.ov-stat small { color: var(--muted-foreground); font-size: var(--text-7); }
+.ov-stat strong { font-size: var(--text-2); font-weight: 700; letter-spacing: -0.045em; line-height: 1.15; }
+.ov-stat .stat-note { color: var(--muted-foreground); font-size: var(--text-8); }
+.ov-stat .chip { position: absolute; top: var(--space-4); right: var(--space-4); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--lav); color: var(--primary); }
+.ov-stat .chip .icon { width: 1rem; height: 1rem; }
+.ov-stat:nth-child(2) .chip { background: var(--mint); color: #12805c; }
+.ov-stat:nth-child(3) .chip { background: var(--coral); color: #c2412d; }
+.ov-stat:nth-child(4) .chip { background: var(--sun); color: #8a6100; }
+.ov-stat-sun { background: var(--sun); border-color: #1b1a3a0e; }
+.ov-stat-sun .chip { background: white; color: #8a6100; }
+a.ov-stat { transition: transform .2s, border-color .2s; }
+a.ov-stat:hover { transform: translateY(-3px); border-color: #1b1a3a45; }
+.ov-chart { padding: var(--space-5) var(--space-6) var(--space-4); background: var(--card); border: 1px solid var(--border); border-radius: var(--round); }
+.ov-chart h3 { margin: 0 0 var(--space-4); font-size: var(--text-6); font-weight: 600; letter-spacing: -0.02em; }
+.ov-chart .bars { height: 160px; gap: 6px; border-bottom: 0; background: repeating-linear-gradient(to top, var(--border) 0 1px, transparent 1px 40px); }
+.ov-chart .bar { max-width: 34px; border-radius: 8px 8px 3px 3px; background: linear-gradient(to top, var(--primary), #8b8bff); }
+.ov-chart .bar-slot.max .bar { background: linear-gradient(to top, #4545d8, var(--primary)); }
+.ov-chart .bar-slot:hover .bar { opacity: .85; }
+.ov-chart .bar-axis { gap: 6px; margin-top: var(--space-2); }
+
+/* Role sections: cards in that role's tint */
+.actions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-3); }
+.action-card { position: relative; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); background: var(--card); color: inherit; border: 1px solid var(--border); border-radius: 14px; text-decoration: none; transition: transform .2s, border-color .2s, box-shadow .2s; }
+.action-card:hover { transform: translateY(-3px); border-color: #1b1a3a45; box-shadow: var(--soft-shadow); }
+.action-card::after { content: "↗"; position: absolute; top: 8px; right: 12px; font-size: 15px; color: var(--muted-foreground); opacity: 0; transition: opacity .2s; }
+.action-card:hover::after { opacity: 1; }
+.action-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 11px; background: var(--tint); color: var(--foreground); }
+.action-icon .icon { width: 1.2rem; height: 1.2rem; }
+.action-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.action-text strong { font-weight: 650; font-size: var(--text-7); letter-spacing: -0.02em; }
+.action-text small { color: var(--muted-foreground); font-size: var(--text-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action-card .count { background: var(--tint); color: var(--foreground); font-weight: 600; }
+.action-card.primary { background: var(--tint); border-color: #1b1a3a0e; }
+.action-card.primary .action-icon { background: white; }
+.role-admin { --tint: var(--lav); }
+.role-author { --tint: var(--sun); }
+.role-proctor { --tint: var(--coral); }
+.role-eval { --tint: var(--mint); }
+.mt-tiles { margin-top: var(--space-1); }
+.ov-section .tile { border-radius: var(--round); }
+.ov-section > .open-empty { margin: 0; }
+@media (max-width: 1100px) { .ov-stats { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
+
+/* In the dark theme the pastels turn into quiet tints. */
+:root[style*="dark"] .overview { --lav: #2a2950; --sun: #3a3220; --coral: #3d2724; --mint: #1d3530; }
+:root[style*="dark"] .ov-art { fill: var(--card); }
+:root[style*="dark"] .action-card.primary .action-icon, :root[style*="dark"] .ov-stat-sun .chip { background: var(--card); }
+:root[style*="dark"] .live-pill { color: #4cc38a; }

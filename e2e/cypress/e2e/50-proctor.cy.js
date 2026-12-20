@@ -1,5 +1,5 @@
 // The proctor's pages: the live board at /proctor, the archive of a
-// completed schedule at /proctor-archive, and the proctor's dashboard cards.
+// completed schedule at /proctor-archive, and the proctor's overview cards.
 // No recordings bucket is configured in tests, so the pages are also
 // checked to cope without one.
 import { email } from "../support/commands";
@@ -64,10 +64,11 @@ describe("proctor: nothing to watch", () => {
       cy.contains(".proctor-empty-state", "No Exams to Proctor");
       cy.get(".proctor-tabs").should("not.exist");
 
-      // The dashboard has nothing for them either.
-      cy.visit("/dashboard");
-      cy.contains("Nothing assigned right now");
+      // The studio's overview has nothing for them either.
+      cy.visit("/studio");
+      cy.contains("#proctoring", "No sessions to proctor in the next seven days.");
       cy.get(".tile.kind-proctor").should("not.exist");
+      cy.get("#live").should("not.exist");
     });
   });
 
@@ -81,8 +82,8 @@ describe("proctor: nothing to watch", () => {
       cy.contains(".alert-message-box", "You have 1 proctoring session scheduled in the next 24 hours with 2 assigned candidates.");
       cy.get(".proctor-tabs").should("not.exist");
 
-      // The dashboard lists it as an upcoming card.
-      cy.visit("/dashboard");
+      // The overview lists it as an upcoming card.
+      cy.visit("/studio");
       cy.contains(".tile.kind-proctor", s.exam.title).within(() => {
         cy.contains(".badge", "Proctoring");
         cy.contains("2 candidates assigned.");
@@ -146,8 +147,13 @@ describe("proctor: live board", () => {
       // The other proctor's candidate is nowhere on the page.
       cy.get("body").should("not.contain", s.c.name);
 
-      // The dashboard card counts both of this proctor's candidates.
-      cy.visit("/dashboard");
+      // The overview's card counts both of this proctor's candidates, and
+      // the live section counts only theirs.
+      cy.visit("/studio");
+      cy.contains("#live .live-card", s.exam.title).within(() => {
+        cy.contains(".live-legend", "of 2 submitted");
+        cy.contains("a", "Open proctor view").should("have.attr", "href", "/proctor");
+      });
       cy.contains(".tile.kind-proctor", s.exam.title).within(() => {
         cy.contains("2 candidates to proctor.");
         cy.contains("a", "Open Proctor View").should("have.attr", "href", "/proctor");

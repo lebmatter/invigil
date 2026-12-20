@@ -8,9 +8,9 @@ A user can hold several roles. Without one, a user is a candidate.
 
 | Role | Reaches |
 |---|---|
-| candidate | Dashboard, their exams, results and certificates. |
-| proctor | `/proctor`, for the schedules they are assigned to. |
-| evaluator | `/evaluate`, for the papers they are assigned. |
+| candidate | My exams: their exams, results and certificates. |
+| proctor | `/proctor`, for the schedules they are assigned to, and the Studio overview of their candidates. |
+| evaluator | `/evaluate`, for the papers they are assigned, and the Studio overview of their papers. |
 | partner | The Studio and analytics, limited to their own partner's content. |
 | manager | The Studio and analytics, within their exam teams. |
 | admin | Everything, including `/admin`. |

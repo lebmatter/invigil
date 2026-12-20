@@ -67,7 +67,7 @@ func TestAdminAccess(t *testing.T) {
 	}
 	wantPage(t, "first section", e.admin.get("/admin"), `tab: "schedules"`)
 	// The overview is part of the dashboard now.
-	if r := e.admin.get("/admin/overview"); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+	if r := e.admin.get("/admin/overview"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
 		t.Errorf("/admin/overview: %d %q", r.code, r.hdr.Get("Location"))
 	}
 	if r := e.admin.ad("get_overview", map[string]any{}); r.code != 404 {

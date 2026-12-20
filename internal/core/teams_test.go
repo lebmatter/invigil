@@ -319,14 +319,14 @@ func TestTeamExamIsolationAndResultSharing(t *testing.T) {
 		if len(list) != 0 {
 			t.Fatalf("outsider lists %d schedules", len(list))
 		}
-		o, err := c.DashboardOperations(u)
+		o, err := c.StudioOverview(u)
 		noErr(t, err)
-		if o.Site || o.UpcomingSchedules != 0 || len(o.Running) != 0 {
-			t.Fatalf("outsider dashboard: %+v", o)
+		if o.Upcoming != 0 || len(o.Live) != 0 || o.Exams != 0 {
+			t.Fatalf("outsider overview: %+v", o)
 		}
-		for _, d := range o.Daily {
-			if d.Started != 0 {
-				t.Fatalf("outsider counts another team's exams: %+v", o.Daily)
+		for _, p := range o.Activity {
+			if p.Held+p.Candidates+p.Done+p.BarsMax != 0 {
+				t.Fatalf("outsider counts another team's exams: %+v", p)
 			}
 		}
 	}
@@ -342,14 +342,10 @@ func TestTeamExamIsolationAndResultSharing(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("own export: %v", rows)
 	}
-	o, err := c.DashboardOperations(aUser)
+	o, err := c.StudioOverview(aUser)
 	noErr(t, err)
-	started := 0
-	for _, d := range o.Daily {
-		started += d.Started
-	}
-	if started != 1 {
-		t.Fatalf("own dashboard counts %d started", started)
+	if all := period(t, o, "all"); all.Candidates != 1 || all.BarsMax != 1 {
+		t.Fatalf("own overview counts %+v", all)
 	}
 	if got := exams(staff); got[e.ID] != models.AccessManage {
 		t.Fatalf("admin sees %v", got)

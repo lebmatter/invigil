@@ -71,8 +71,9 @@ describe("evaluate: the list", () => {
       cy.contains(".alert-message-box", "no exam submissions assigned to you for evaluation");
       cy.get(".eval-sidebar").should("not.exist");
 
-      cy.visit("/dashboard");
+      cy.visit("/studio");
       cy.get(".tile.kind-evaluate").should("not.exist");
+      cy.contains("#evaluation", "No papers waiting for you.");
     });
   });
 
@@ -108,8 +109,9 @@ describe("evaluate: the list", () => {
         expect(JSON.stringify(m)).not.to.include(s.a.email).and.not.to.include(s.a.last);
       });
 
-      // The dashboard counts the paper.
-      cy.visit("/dashboard");
+      // The overview counts the paper.
+      cy.visit("/studio");
+      cy.contains("#evaluation .action-card", "Open evaluator").find(".count").should("have.text", "1");
       cy.contains(".tile.kind-evaluate", s.exam.title).within(() => {
         cy.contains(".badge", "Evaluation");
         cy.contains("1 submission pending evaluation.");

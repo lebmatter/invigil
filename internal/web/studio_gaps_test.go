@@ -14,7 +14,7 @@ func TestStudioDeskGapsClosed(t *testing.T) {
 	seed(t, s.mgr, "Networking", 3)
 	s.user("p1@example.com", "")
 
-	page := s.mgr.get("/studio").body
+	page := s.mgr.get("/studio/exams").body
 	for _, want := range []string{
 		"/static/js/exam-studio-extra.js",
 		`examModalTab === 'results'`, `x-model="examForm.show_result"`, `x-model="examForm.show_result_after_date"`,

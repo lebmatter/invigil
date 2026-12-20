@@ -1,0 +1,15 @@
+{{- /* The studio's tabs. Overview is a page of its own (/studio); the
+       other tabs are sections of one page that switch in place (navLink in
+       console.js), so unsaved work in another tab stays. Those who only
+       proctor or evaluate have the Overview alone. */ -}}
+{{ define "studio-tabs" }}
+<nav class="studio-tabs" aria-label="Studio sections">
+  <a href="/studio"{{ if eq .Path "/studio" }} aria-current="page"{{ end }}>{{ template "icon" "layout-dashboard" }} Overview</a>
+  {{ if or .IsManager .IsPartner }}
+  <a href="/studio/exams" data-nav="studio" data-section="exams" x-bind="navLink">{{ template "icon" "clipboard-list" }} Exams</a>
+  <a href="/studio/questions" data-nav="studio" data-section="questions" x-bind="navLink">{{ template "icon" "help-circle" }} Exam Questions</a>
+  <a href="/studio/quiz" data-nav="studio" data-section="quiz" x-bind="navLink">{{ template "icon" "bolt" }} Quick Quiz</a>
+  <a href="/studio/batches" data-nav="studio" data-section="batches" x-bind="navLink">{{ template "icon" "users-group" }} Batches</a>
+  {{ end }}
+</nav>
+{{ end }}

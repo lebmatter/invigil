@@ -92,159 +92,19 @@ func (a *App) apiVerifyPayment(c echo.Context) error {
 	return ok(c, map[string]any{"success": true, "message": "Payment verified and registration complete.", "submission_id": sub})
 }
 
-// dashboardPage is everyone's landing page. Which blocks it has depends on
-// the roles of the user: a block that is not theirs is left empty.
-type dashboardPage struct {
-	Subheading string
-
-	// Ops is nil unless the user runs exams (staff, or a partner user).
-	Ops     *core.Operations
-	Stats   []statTile
-	Running []runningRow
-	// Bars is the 14-day chart, staff only; BarsMax is its tallest day.
-	Bars    []dayBar
-	BarsMax int
-
-	// Work is what a proctor or evaluator has been assigned.
-	ShowWork bool
-	Work     []core.DashCard
-
-	// Dash is the user's own exams, shown when they have any, or when
-	// there is nothing else to show them.
-	ShowMine bool
-	Dash     *core.Dashboard
-	Tab      string
-
-	// Open exams are offered to people who sit exams, not to those who run them.
-	ShowOpen bool
-	Open     []core.OpenExam
-}
-
-// statTile is one number at the top of the dashboard. Href may be "".
-type statTile struct {
-	Label string
-	Value int
-	Href  string
-}
-
-// runningRow is a schedule open right now.
-type runningRow struct {
-	Name, Title, Ends, Href string
-	Sitting, Submitted      int
-}
-
-// dayBar is one day of the chart: its count and its height in percent.
-type dayBar struct {
-	Label   string
-	Started int
-	Height  int
-}
-
-// pageDashboard builds the dashboard out of the blocks the user's roles
-// call for; someone with several roles gets all of their blocks.
+// pageDashboard is where a login lands and where a page that is not for
+// the user sends them: there is no dashboard page any more. Someone who
+// only sits exams goes to My exams (an old ?tab= becomes its section);
+// everyone else to the studio's overview.
 func (a *App) pageDashboard(c echo.Context) error {
-	c.Response().Header().Set("Cache-Control", "no-store")
-	u := auth.User(c)
-	// Someone who only sits exams has My exams for a dashboard.
-	if u.OnlyCandidate() {
-		to := "/my-exams"
-		if tab := c.QueryParam("tab"); tab == "live" || tab == "upcoming" || tab == "completed" {
-			to += "#" + tab
-		}
-		return c.Redirect(http.StatusFound, to)
+	if !auth.User(c).OnlyCandidate() {
+		return c.Redirect(http.StatusFound, "/studio")
 	}
-	admin := u.HasRole(models.RoleAdmin)
-	p := dashboardPage{Subheading: "Your live and upcoming exams."}
-
-	ops, err := a.core.DashboardOperations(u)
-	if err != nil {
-		return err
+	to := "/my-exams"
+	if tab := c.QueryParam("tab"); tab == "live" || tab == "upcoming" || tab == "completed" {
+		to += "#" + tab
 	}
-	if ops != nil {
-		p.Ops = ops
-		p.Subheading = "What is running for your partner."
-		switch {
-		case ops.Site:
-			p.Subheading = "What is running across the site."
-		case u.IsStaff():
-			p.Subheading = "What is running in your exams."
-		}
-		pending := ""
-		if admin {
-			pending = "/admin/submissions"
-		}
-		p.Stats = []statTile{
-			{"Exams in progress", ops.InProgress, "#running"},
-			{"Awaiting evaluation", ops.PendingEvaluation, pending},
-			{"Upcoming schedules", ops.UpcomingSchedules, "/calendar"},
-		}
-		if admin {
-			p.Stats = append(p.Stats, statTile{"Active users", ops.Users, "/admin/users"})
-		}
-		// Admins open the live board; managers and partners the schedule page.
-		link := "/partner/schedule/"
-		if admin {
-			link = "/admin/schedules/"
-		}
-		for _, r := range ops.Running {
-			p.Running = append(p.Running, runningRow{
-				Name: r.ID, Title: r.ExamTitle, Ends: r.End().Local().Format("02 Jan, 15:04"),
-				Href: link + url.PathEscape(r.ID), Sitting: r.Sitting, Submitted: r.Submitted,
-			})
-		}
-		for _, d := range ops.Daily {
-			p.BarsMax = max(p.BarsMax, d.Started)
-		}
-		for i, d := range ops.Daily {
-			bar := dayBar{Started: d.Started}
-			if day, err := time.Parse("2006-01-02", d.Day); err == nil && i%2 == 1 {
-				bar.Label = day.Format("2 Jan")
-			}
-			if d.Started > 0 {
-				bar.Height = max(2, d.Started*100/p.BarsMax)
-			}
-			p.Bars = append(p.Bars, bar)
-		}
-	}
-
-	if u.HasRole(models.RoleProctor) {
-		live, upcoming, err := a.core.ProctorCards(u)
-		if err != nil {
-			return err
-		}
-		p.ShowWork = true
-		p.Work = append(live, upcoming...)
-	}
-	if u.HasRole(models.RoleEvaluator) {
-		cards, err := a.core.EvaluatorCards(u)
-		if err != nil {
-			return err
-		}
-		p.ShowWork = true
-		p.Work = append(p.Work, cards...)
-	}
-	if ops == nil && p.ShowWork {
-		p.Subheading = "Your proctoring and evaluation work."
-	}
-
-	page, _ := strconv.Atoi(c.QueryParam("completed_page"))
-	if p.Dash, err = a.core.CandidateDashboard(u, page); err != nil {
-		return err
-	}
-	has := len(p.Dash.Live)+len(p.Dash.Upcoming)+p.Dash.PastPage.Total > 0
-	p.ShowMine = has || (ops == nil && !p.ShowWork)
-	p.Tab = c.QueryParam("tab")
-	if p.Tab != "upcoming" && p.Tab != "completed" {
-		p.Tab = "live"
-	}
-
-	if ops == nil && !u.IsStaff() && !u.HasRole(models.RolePartner) {
-		p.ShowOpen = true
-		if p.Open, err = a.core.OpenExams(); err != nil {
-			return err
-		}
-	}
-	return a.render(c, http.StatusOK, "dashboard", p)
+	return c.Redirect(http.StatusFound, to)
 }
 
 type offerPage struct {

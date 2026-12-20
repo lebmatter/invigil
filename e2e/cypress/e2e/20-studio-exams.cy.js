@@ -744,7 +744,8 @@ describe("studio exams, as a manager", () => {
     openStudio("exams");
     cy.get("aside").contains("a", "Studio");
     cy.get("aside").contains("a", "Calendar");
-    cy.get(".studio-tabs a").should("have.length", 4);
+    // Overview, then the four sections.
+    cy.get(".studio-tabs a").should("have.length", 5);
     cy.get('aside a[data-nav="admin"]').should("not.exist");
 
     startExam(title);

@@ -56,7 +56,7 @@ describe("partner: studio", () => {
       tenant().then((theirs) => {
         cy.seedExam({ title: uid("House exam") }).then((house) => {
           cy.login(mine.member.email);
-          cy.visit("/studio");
+          cy.visit("/studio/exams");
           cy.contains("h2", "Exams").contains(".badge", mine.partner).should("be.visible");
           cy.contains("section.view .item", mine.exam.title).should("be.visible");
           cy.get("section.view").should("not.contain", theirs.exam.title).and("not.contain", house.title);

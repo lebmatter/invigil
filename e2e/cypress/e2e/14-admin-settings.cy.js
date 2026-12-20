@@ -259,7 +259,7 @@ describe("admin: partners", () => {
 
     // The member now works in the studio, inside this partner.
     cy.login(who);
-    cy.visit("/studio");
+    cy.visit("/studio/exams");
     cy.contains("h2", "Exams").contains(".badge", name);
 
     // One partner per person.
@@ -276,7 +276,7 @@ describe("admin: partners", () => {
     modal().contains("No members.").should("be.visible");
     roles().should("not.include", "partner");
     cy.login(who);
-    cy.request({ url: "/studio", followRedirect: false }).its("headers.location").should("eq", "/dashboard");
+    cy.request({ url: "/studio/exams", followRedirect: false }).its("headers.location").should("eq", "/dashboard");
   });
 
   it("marks a partner inactive, which takes it off the exam editor's list", () => {

@@ -117,7 +117,7 @@ describe("the API's guards", () => {
     cy.loginAdmin();
     cy.visit("/no-such-page", { failOnStatusCode: false });
     cy.contains("The page you are looking for does not exist");
-    cy.contains("a", "Go to dashboard").should("have.attr", "href", "/dashboard");
+    cy.contains("a", "Go to Studio").should("have.attr", "href", "/studio");
   });
 });
 

@@ -81,7 +81,7 @@ func (a *App) pageAdmin(c echo.Context) error {
 	}
 	// The overview moved to the dashboard.
 	if tab == "overview" {
-		return c.Redirect(http.StatusFound, "/dashboard")
+		return c.Redirect(http.StatusFound, "/studio")
 	}
 	if !adminSections[tab] || (item != "" && tab != "schedules" && tab != "submissions") {
 		return c.Redirect(http.StatusFound, "/admin")

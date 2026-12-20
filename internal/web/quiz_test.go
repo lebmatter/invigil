@@ -58,7 +58,7 @@ func TestQuizStudio(t *testing.T) {
 		}
 	}
 
-	r := s.mgr.get("/studio")
+	r := s.mgr.get("/studio/exams")
 	wantPage(t, "studio", r, `section === 'quiz'`, `x-data="quizStudioApp()"`, "/static/js/quiz-studio.js", `href="/studio/quiz"`)
 	wantPage(t, "partner studio", s.acme.get("/studio/quiz"), `section === 'quiz'`, `"section":"quiz"`)
 

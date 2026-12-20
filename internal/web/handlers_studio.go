@@ -42,7 +42,10 @@ func (a *App) studioRoutes(g *echo.Group) {
 	// The studio and calendar pages are for those who run exams; anyone
 	// else is sent to their dashboard (a candidate on to My exams).
 	runs := auth.RequireRoles(models.RoleAdmin, models.RoleManager, models.RolePartner)
-	g.GET("/studio", a.pageStudio, runs)
+	// The overview is for everyone who runs, proctors or marks exams; it
+	// shows each only what they may see.
+	g.GET("/studio", a.pageStudioOverview, auth.RequireRoles(models.RoleAdmin, models.RoleManager, models.RolePartner,
+		models.RoleProctor, models.RoleEvaluator))
 	g.GET("/studio/:section", a.pageStudio, runs)
 	g.GET("/calendar", a.pageCalendar, runs)
 	// The calendar was a studio section; old links still find it.
@@ -130,9 +133,6 @@ func (a *App) pageStudio(c echo.Context) error {
 		return err
 	}
 	section := c.Param("section")
-	if section == "" {
-		section = "exams"
-	}
 	if !studioSections[section] {
 		return c.Redirect(http.StatusFound, "/studio")
 	}

@@ -81,8 +81,8 @@ describe("admin: users", () => {
       cy.get("#password").type(PASSWORD);
       cy.get("#confirm").type(PASSWORD);
       cy.contains("button", "Save password").click();
-      // An evaluator keeps the dashboard.
-      cy.location("pathname").should("eq", "/dashboard");
+      // An evaluator lands on the studio's overview.
+      cy.location("pathname").should("eq", "/studio");
       cy.get(".user-email").should("have.text", who);
     });
 

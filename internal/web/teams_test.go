@@ -62,7 +62,7 @@ func TestExamTeams(t *testing.T) {
 		t.Fatalf("managers: %v", ms)
 	}
 	risk, ops := e.login("risk@example.com", pw), e.login("ops@example.com", pw)
-	r := risk.get("/studio")
+	r := risk.get("/studio/exams")
 	wantPage(t, "team manager's studio", r, `"teams":["Risk"]`, `"isAdmin":false`)
 
 	// What Risk creates is Risk's.
@@ -110,7 +110,7 @@ func TestExamTeams(t *testing.T) {
 	if got := names(t, must(t, e.admin.st("get_exams", map[string]any{}))); got[name] == nil {
 		t.Fatalf("admin lists %v", got)
 	}
-	wantPage(t, "admin's studio", e.admin.get("/studio"), `"teams":["Ops","Risk"]`, `"isAdmin":true`)
+	wantPage(t, "admin's studio", e.admin.get("/studio/exams"), `"teams":["Ops","Risk"]`, `"isAdmin":true`)
 
 	// Risk shares its results with Ops: Ops reads them, changes nothing.
 	must(t, e.admin.ad("save_team", map[string]any{"name": "Risk", "description": "Risk desk",

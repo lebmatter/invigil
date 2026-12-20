@@ -29,11 +29,26 @@ question, not a hard one. Fix it, then **Recompute results** in
 
 The Schedules tab needs at least two completed schedules with submissions.
 
-## The dashboard
+## Studio overview
 
-`/dashboard` shows staff what is running now, exams started over the last 14
-days and the latest submissions: the whole site for admins, their teams for
-managers, their own content for partners.
+`/studio` opens on the **Overview**, the home page of everyone who runs,
+proctors or marks exams. It has:
+
+- **Live now**, shown while a schedule is open: each running exam with how
+  many candidates are sitting, have submitted, have not started or were
+  terminated, and the warnings raised so far.
+- A section of shortcuts for each role the user holds: **Admin**,
+  **Proctoring** (their sessions now and in the next seven days),
+  **Evaluation** (papers waiting for them) and **Exam authoring**.
+- **Activity** for the last 24 hours, 7 days, 30 days or all time: exams
+  held, candidates who started, exams done, the pass rate and papers awaiting
+  evaluation, with a chart of exams started (by hour, day or month, in UTC).
+
+Every number is limited to what the user may see: the whole site for admins,
+their teams (and exams of no team) for managers, their own partner's exams
+for partner users. A proctor or evaluator who holds none of those roles sees
+only the candidates assigned to them. `/dashboard` remains as an address: it
+sends candidates to My exams and everyone else here.
 
 ## Leaderboards
 

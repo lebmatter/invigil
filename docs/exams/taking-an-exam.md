@@ -5,7 +5,7 @@ practice exam.
 
 ## Finding your exam
 
-Log in and open the **Dashboard**. *Your exams* has three tabs: **Live**,
+Log in and open **My exams**. It lists your exams under **Live**,
 **Upcoming** and **Completed**. An exam appears under Live when its schedule
 starts.
 

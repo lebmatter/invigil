@@ -1061,31 +1061,6 @@ WHERE sub.exam_id = $1 AND sub.status = 'Submitted'
 GROUP BY sub.schedule_id, s.start_date_time, s.badge
 ORDER BY s.start_date_time, sub.schedule_id;
 
--- name: get-dashboard-counts
--- $1 now, $2 partner scope ('' = all), $3 limit to teams $4 and to exams
--- of no team (managers). One row of counts for the dashboard
--- of the people who run exams.
-SELECT
-  (SELECT COUNT(*) FROM submissions sub JOIN exams e ON e.id = sub.exam_id
-    WHERE sub.status = 'Started' AND ($2 = '' OR e.partner_id = $2)
-      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS in_progress,
-  (SELECT COUNT(*) FROM submissions sub JOIN exams e ON e.id = sub.exam_id
-    WHERE sub.status = 'Submitted' AND sub.evaluation_status = 'Pending' AND ($2 = '' OR e.partner_id = $2)
-      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS pending_evaluation,
-  (SELECT COUNT(*) FROM schedules s JOIN exams e ON e.id = s.exam_id
-    WHERE s.start_date_time > $1 AND ($2 = '' OR e.partner_id = $2)
-      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS upcoming_schedules,
-  (SELECT COUNT(*) FROM users WHERE enabled) AS users;
-
--- name: query-exams-started-per-day
--- $1 first day (UTC), $2 limit to teams $3 and to exams of no team (managers).
--- Exams started on each day since, days with none left out.
-SELECT TO_CHAR((sub.exam_started_time AT TIME ZONE 'UTC')::DATE, 'YYYY-MM-DD') AS day, COUNT(*) AS started
-FROM submissions sub JOIN exams e ON e.id = sub.exam_id
-WHERE sub.exam_started_time >= $1
-  AND (NOT $2::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($3::TEXT[]))
-GROUP BY 1 ORDER BY 1;
-
 -- name: set-submission-extra-time
 -- Only an attempt that can still change takes extra time.
 UPDATE submissions SET additional_time_given = $2, updated_at = NOW()
@@ -1395,3 +1370,79 @@ JOIN quiz_submissions s ON s.id = a.submission_id
 WHERE s.quiz_id = $1 AND NOT s.archived AND s.status = 'Completed' AND a.selected_option > 0
 GROUP BY a.question_idx, a.selected_option
 ORDER BY a.question_idx, a.selected_option;
+
+-- ---------------------------------------------------------------------------
+-- Studio overview. Every query takes the caller's scope the same way:
+-- partner ('' = all), whether to narrow to teams (managers) and the teams
+-- (exams of no team are kept), and an assigned user (0 = anyone): a proctor
+-- or evaluator without a content scope sees only the submissions assigned
+-- to them.
+
+-- name: get-overview-counts
+-- $1 now, $2 partner, $3 narrow, $4 teams (own), $5 narrow questions, $6
+-- question teams, $7 narrow exams, $8 exam teams (with shared results).
+SELECT
+  (SELECT COUNT(*) FROM submissions sub JOIN exams e ON e.id = sub.exam_id
+    WHERE sub.status = 'Submitted' AND sub.evaluation_status = 'Pending' AND ($2 = '' OR e.partner_id = $2)
+      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS pending_evaluation,
+  (SELECT COUNT(*) FROM schedules s JOIN exams e ON e.id = s.exam_id
+    WHERE s.start_date_time > $1 AND ($2 = '' OR e.partner_id = $2)
+      AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))) AS upcoming_schedules,
+  (SELECT COUNT(*) FROM exams e WHERE ($2 = '' OR e.partner_id = $2)
+      AND (NOT $7::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($8::TEXT[]))) AS exams,
+  (SELECT COUNT(*) FROM questions q JOIN question_categories qc ON qc.id = q.category_id
+    WHERE ($2 = '' OR qc.partner_id = $2)
+      AND (NOT $5::BOOLEAN OR qc.team_id IS NULL OR qc.team_id = ANY($6::TEXT[]))) AS questions,
+  (SELECT COUNT(*) FROM users WHERE enabled) AS users;
+
+-- name: query-activity-stats
+-- $1 now, $2 partner, $3 narrow, $4 teams, $5 assigned user (0 = anyone).
+-- One row per period: schedules that started, distinct candidates who
+-- started, attempts finished, and how many of those passed and failed.
+WITH p(key, since, ord) AS (
+  VALUES ('24h', $1::TIMESTAMPTZ - INTERVAL '1 day', 1), ('7d', $1::TIMESTAMPTZ - INTERVAL '7 days', 2),
+         ('30d', $1::TIMESTAMPTZ - INTERVAL '30 days', 3), ('all', '-infinity'::TIMESTAMPTZ, 4)
+),
+sub AS (
+  SELECT sub.candidate_id, sub.status, sub.result_status, sub.exam_started_time,
+         COALESCE(sub.exam_submitted_time, sub.updated_at) AS finished
+  FROM submissions sub JOIN exams e ON e.id = sub.exam_id
+  WHERE ($2 = '' OR e.partner_id = $2)
+    AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))
+    AND ($5::BIGINT = 0 OR sub.assigned_proctor_id = $5 OR sub.assigned_evaluator_id = $5)
+),
+sch AS (
+  SELECT s.start_date_time FROM schedules s JOIN exams e ON e.id = s.exam_id
+  WHERE ($2 = '' OR e.partner_id = $2)
+    AND (NOT $3::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($4::TEXT[]))
+    AND ($5::BIGINT = 0 OR EXISTS (SELECT 1 FROM submissions x WHERE x.schedule_id = s.id
+                                     AND (x.assigned_proctor_id = $5 OR x.assigned_evaluator_id = $5)))
+)
+SELECT p.key,
+  (SELECT COUNT(*) FROM sch WHERE sch.start_date_time >= p.since AND sch.start_date_time <= $1) AS held,
+  (SELECT COUNT(DISTINCT candidate_id) FROM sub WHERE exam_started_time >= p.since AND exam_started_time <= $1) AS candidates,
+  (SELECT COUNT(*) FROM sub WHERE status IN ('Submitted', 'Terminated') AND finished >= p.since) AS done,
+  (SELECT COUNT(*) FROM sub WHERE status IN ('Submitted', 'Terminated') AND finished >= p.since AND result_status = 'Passed') AS passed,
+  (SELECT COUNT(*) FROM sub WHERE status IN ('Submitted', 'Terminated') AND finished >= p.since AND result_status = 'Failed') AS failed
+FROM p ORDER BY p.ord;
+
+-- name: query-activity-buckets
+-- $1 since, $2 unit (hour, day or month), $3 partner, $4 narrow, $5 teams,
+-- $6 assigned user (0 = anyone). Exams started per unit (UTC), empty units
+-- left out.
+SELECT DATE_TRUNC($2, sub.exam_started_time AT TIME ZONE 'UTC') AS at, COUNT(*) AS started
+FROM submissions sub JOIN exams e ON e.id = sub.exam_id
+WHERE sub.exam_started_time >= $1
+  AND ($3 = '' OR e.partner_id = $3)
+  AND (NOT $4::BOOLEAN OR e.team_id IS NULL OR e.team_id = ANY($5::TEXT[]))
+  AND ($6::BIGINT = 0 OR sub.assigned_proctor_id = $6 OR sub.assigned_evaluator_id = $6)
+GROUP BY 1 ORDER BY 1;
+
+-- name: query-live-counts
+-- $1 schedule, $2 assigned proctor (0 = everyone's). Submissions by status
+-- with their warnings.
+SELECT status, COUNT(*) AS count, COALESCE(SUM(warning_count), 0) AS warnings
+FROM submissions
+WHERE schedule_id = $1 AND status <> 'Registration Cancelled'
+  AND ($2::BIGINT = 0 OR assigned_proctor_id = $2)
+GROUP BY status;

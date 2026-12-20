@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lebmatter/invigil/models"
 )
 
 // publicExam creates an exam open to public registration (paid when price
@@ -242,43 +244,47 @@ func TestMyExamsPage(t *testing.T) {
 	wantPage(t, "no-show", r, "Not Attempted")
 	wantNot(t, "no-show", r, s.sub, `href="/exam/`+s.otherSub+`"`)
 
-	// Someone who runs exams keeps the dashboard, and can still open My exams.
-	if r := s.mgr.get("/dashboard"); r.code != 200 {
-		t.Errorf("manager dashboard: %d", r.code)
+	// Someone who runs exams lands on the studio, and can still open My exams.
+	if r := s.mgr.get("/dashboard"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
+		t.Errorf("manager dashboard: %d %s", r.code, r.hdr.Get("Location"))
 	}
 	wantPage(t, "manager", s.mgr.get("/my-exams"), "<h1>My exams</h1>", "No exams yet", `href="/studio">Studio</a>`)
 }
 
-// The dashboard is made of blocks, and each role gets its own.
-func TestDashboardByRole(t *testing.T) {
+// The studio's overview has a section per role the user holds, and every
+// number on it is cut to what the user may see.
+func TestStudioOverviewByRole(t *testing.T) {
 	s := newSitting(t)
-	s.publicExam("Open Finals", true, 0)
 	// Acme has an exam and a sitting of its own; Beta has nothing.
 	acmeSched := url.PathEscape(s.mkSchedule("Acme sitting", s.mkExam("Acme Quiz", "Networking", "Acme"), 1))
+	ev := s.login(s.user("ev@example.com", pw, models.RoleEvaluator).Email, pw)
+	both := s.login(s.user("both@example.com", pw, models.RoleProctor, models.RoleEvaluator).Email, pw)
 
 	const (
-		stats   = `class="stats"`
-		running = `id="running"`
-		chart   = "Exams started, last 14 days"
-		latest  = "Latest submissions"
-		users   = "Active users"
-		work    = `id="work"`
-		mine    = `id="dashboardTabs"`
-		open    = "Open exams</h2>"
+		admin   = `id="admin"`
+		author  = `id="authoring"`
+		proctor = `id="proctoring"`
+		eval    = `id="evaluation"`
+		live    = `id="live"`
+		act     = `id="activity"`
+		tabs    = `href="/studio/exams"`
 	)
-	all := []string{stats, running, chart, latest, users, work, mine, open}
+	all := []string{admin, author, proctor, eval, tabs}
 	cases := []struct {
-		name string
-		b    *browser
-		want []string
+		name  string
+		b     *browser
+		want  []string
+		scope string
 	}{
-		{"admin", s.adm(), []string{stats, running, chart, latest, users}},
-		{"manager", s.mgr, []string{stats, running, chart}},
-		{"partner", s.acme, []string{stats, running}},
-		{"proctor", s.proctor, []string{work, open}},
+		{"admin", s.adm(), []string{admin, author, tabs}, "Across the site"},
+		{"manager", s.mgr, []string{author, tabs}, "Exams that belong to no team"},
+		{"partner", s.acme, []string{author, tabs}, "For Acme"},
+		{"proctor", s.proctor, []string{proctor}, "Your assigned candidates"},
+		{"evaluator", ev, []string{eval}, "Your assigned candidates"},
+		{"proctor and evaluator", both, []string{proctor, eval}, "Your assigned candidates"},
 	}
 	for _, tc := range cases {
-		r := tc.b.get("/dashboard")
+		r := tc.b.get("/studio")
 		if r.code != 200 {
 			t.Fatalf("%s: %d", tc.name, r.code)
 		}
@@ -288,36 +294,77 @@ func TestDashboardByRole(t *testing.T) {
 		}
 		for _, block := range all {
 			if strings.Contains(r.body, block) != has[block] {
-				t.Errorf("%s: block %q shown = %v, want %v", tc.name, block, !has[block], has[block])
+				t.Errorf("%s: %q shown = %v, want %v", tc.name, block, !has[block], has[block])
 			}
 		}
-		// Everyone has the dashboard in the sidebar, and the logo leads to it.
-		wantPage(t, tc.name, r, `<a href="/dashboard" data-home`, `<a class="site-logo" href="/dashboard" aria-label`)
+		// Activity is for everyone; nothing is live yet. Studio is home.
+		wantPage(t, tc.name, r, act, "<p>"+tc.scope+"</p>", `data-app="overview"`, `<a href="/studio" aria-current="page">`,
+			`<a href="/studio" data-home data-studio`, `<a class="site-logo" href="/studio" aria-label`, `<a href="/my-exams">`)
+		wantNot(t, tc.name, r, live, `href="/dashboard"`)
+		if r.hdr.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: overview is cacheable", tc.name)
+		}
+	}
+	// Only staff make exams; only admins see the user count.
+	wantPage(t, "manager", s.mgr.get("/studio"), `href="/studio/exams?new=1"`)
+	wantNot(t, "partner", s.acme.get("/studio"), `href="/studio/exams?new=1"`, `href="/admin`, `href="/calendar"><`)
+	wantNot(t, "proctor", s.proctor.get("/studio"), `href="/admin`, `href="/calendar"`, "Acme Quiz")
+
+	// Who may not: guests log in, candidates go to My exams; proctors and
+	// evaluators stay on the overview.
+	if r := s.guest.get("/studio"); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
+		t.Errorf("guest: %d %s", r.code, r.hdr.Get("Location"))
+	}
+	if r := s.cand.get("/studio"); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+		t.Errorf("candidate: %d %s", r.code, r.hdr.Get("Location"))
+	}
+	for _, p := range []string{"/studio/exams", "/studio/questions", "/calendar"} {
+		for name, b := range map[string]*browser{"proctor": s.proctor, "evaluator": ev} {
+			if r := b.get(p); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+				t.Errorf("%s %s: %d %s", name, p, r.code, r.hdr.Get("Location"))
+			} else if r := b.get("/dashboard"); r.hdr.Get("Location") != "/studio" {
+				t.Errorf("%s dashboard: %s", name, r.hdr.Get("Location"))
+			}
+		}
 	}
 
-	// The numbers are scoped: staff count the whole site, a partner its own.
+	// The upcoming count on the calendar card is scoped.
 	upcoming := func(b *browser) string {
-		m := regexp.MustCompile(`<small>Upcoming schedules</small>\s*<strong class="num">(\d+)</strong>`).FindStringSubmatch(b.get("/dashboard").body)
+		m := regexp.MustCompile(`(?s)href="/calendar">\s*<span class="action-icon">.*?<small>[^<]*</small></span>\s*(?:<span class="count">(\d+)</span>)?\s*</a>`).FindStringSubmatch(b.get("/studio").body)
 		if m == nil {
-			t.Fatal("no upcoming schedules tile")
+			t.Fatal("no calendar card")
 		}
 		return m[1]
 	}
-	if a, m, p, o := upcoming(s.adm()), upcoming(s.mgr), upcoming(s.acme), upcoming(s.beta); a != "3" || m != "3" || p != "1" || o != "0" {
+	if a, m, p, o := upcoming(s.adm()), upcoming(s.mgr), upcoming(s.acme), upcoming(s.beta); a != "2" || m != "2" || p != "1" || o != "" {
 		t.Errorf("upcoming schedules: admin %s, manager %s, Acme %s, Beta %s", a, m, p, o)
 	}
 
-	// Running: an admin opens the live board, the others the schedule page.
+	// Live: an admin opens the live board, the others the schedule page, a
+	// proctor their proctor view, each seeing only their own.
 	clock.Advance(61 * time.Minute)
 	must(t, s.cand.sub("start_exam", map[string]any{"exam_submission": s.sub}))
-	r := s.adm().get("/dashboard")
-	wantPage(t, "admin running", r, `href="/admin/schedules/`+s.sched+`"`, `href="/admin/schedules/`+acmeSched+`"`, "1 sitting",
-		`href="/admin/submissions/`+s.sub+`"`, `<strong class="num">1</strong>`)
-	r = s.mgr.get("/dashboard")
-	wantPage(t, "manager running", r, `href="/partner/schedule/`+s.sched+`"`)
-	wantNot(t, "manager running", r, `href="/admin`)
-	r = s.acme.get("/dashboard")
-	wantPage(t, "partner running", r, `href="/partner/schedule/`+acmeSched+`"`, "Acme Quiz", "What is running for your partner.")
-	wantNot(t, "partner running", r, s.sched, "1 sitting", `href="/admin`)
-	wantPage(t, "other partner", s.beta.get("/dashboard"), "No exam is running.")
+	r := s.adm().get("/studio")
+	wantPage(t, "admin live", r, live, "2 running", `href="/admin/schedules/`+s.sched+`"`, `href="/admin/schedules/`+acmeSched+`"`,
+		"Finals", "Acme Quiz", "0 of 2 submitted", `<strong class="num">1</strong><small>Sitting</small>`)
+	r = s.mgr.get("/studio")
+	wantPage(t, "manager live", r, `href="/partner/schedule/`+s.sched+`"`)
+	wantNot(t, "manager live", r, `href="/admin`)
+	r = s.acme.get("/studio")
+	wantPage(t, "partner live", r, "1 running", `href="/partner/schedule/`+acmeSched+`"`, "Acme Quiz")
+	wantNot(t, "partner live", r, "/"+s.sched+`"`, "Finals", `href="/admin`)
+	wantNot(t, "other partner", s.beta.get("/studio"), live, "Acme Quiz", "Finals")
+	r = s.proctor.get("/studio")
+	wantPage(t, "proctor live", r, "1 running", `href="/proctor"`, "Finals", "Counts are of the candidates assigned to you.")
+	wantNot(t, "proctor live", r, "Acme Quiz", `href="/partner/`, `href="/admin/`)
+	wantNot(t, "evaluator live", ev.get("/studio"), live, "Finals")
+
+	// Activity reaches the page as JSON, all four periods; Beta's is empty.
+	act24 := regexp.MustCompile(`"key":"24h","held":(\d+),"candidates":(\d+)`)
+	for name, want := range map[*browser][2]string{s.adm(): {"2", "1"}, s.acme: {"1", "0"}, s.beta: {"0", "0"}, s.proctor: {"1", "1"}, ev: {"0", "0"}} {
+		m := act24.FindStringSubmatch(name.get("/studio").body)
+		if m == nil || m[1] != want[0] || m[2] != want[1] {
+			t.Errorf("24h activity: %v, want %v", m, want)
+		}
+	}
 }

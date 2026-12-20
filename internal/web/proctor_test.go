@@ -185,20 +185,20 @@ func TestProctorArchivePage(t *testing.T) {
 	must(t, proctor.pr("get_submission_gaze_data", me))
 }
 
-func TestDashboardProctorCards(t *testing.T) {
+func TestOverviewProctorCards(t *testing.T) {
 	s := newSitting(t)
 	proctor := s.login("proctor@example.com", pw)
 
-	// A proctor's sessions are in a block of their own, not among their exams.
-	r := proctor.get("/dashboard")
-	wantPage(t, "upcoming", r, "Your proctoring and evaluation work.", `id="work"`, "Proctoring", "2 candidates assigned.", "View Schedule", `href="/proctor"`)
+	// A proctor's sessions are in the overview's Proctoring section.
+	r := proctor.get("/studio")
+	wantPage(t, "upcoming", r, `id="proctoring"`, "Proctoring", "2 candidates assigned.", "View Schedule", `href="/proctor"`)
 
 	clock.Advance(61 * time.Minute)
-	r = proctor.get("/dashboard")
+	r = proctor.get("/studio")
 	wantPage(t, "live", r, "2 candidates to proctor.", "Open Proctor View", "kind-proctor")
 	// Proctoring is not an exam to be sent to.
 	wantNot(t, "live", r, "liveExamBanner")
 
 	// Candidates see no proctoring cards.
-	wantNot(t, "candidate", s.cand.get("/dashboard"), "Proctoring", "kind-proctor")
+	wantNot(t, "candidate", s.cand.get("/my-exams"), "Proctoring", "kind-proctor")
 }

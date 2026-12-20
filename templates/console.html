@@ -36,7 +36,7 @@
 {{- /* The header is the same on every layout: the logo at the left end, the
        account menu (or the way in) at the right end. */ -}}
 {{ define "header-brand" }}
-  <a class="site-logo" href="{{ if .IsCandidate }}/my-exams{{ else if .User }}/dashboard{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
+  <a class="site-logo" href="{{ if .IsCandidate }}/my-exams{{ else if .User }}/studio{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
     {{ template "logo" . }}
   </a>
 {{ end }}
@@ -101,15 +101,17 @@
 <aside data-sidebar x-data>
   <nav aria-label="Sections">
     <ul>
-      <li><a href="/dashboard" data-home :aria-current="$store.nav.app === 'dashboard' && 'page'">{{ template "icon" "layout-dashboard" }} Dashboard</a></li>
-      <li><a href="/open-exams">{{ template "icon" "world" }} Open exams</a></li>
-      {{/* The studio is one page with its sections as tabs; the calendar is
-           a page of its own. Candidates, proctors and evaluators have the
-           dashboard only. */}}
+      {{/* Studio is the home of everyone who runs, proctors or marks exams;
+           its Overview shows each only what they may see. The calendar is a
+           page of its own for those who author exams. */}}
+      {{ if not .IsCandidate }}
+      <li><a href="/studio" data-home data-studio :aria-current="['studio', 'overview'].includes($store.nav.app) && 'page'">{{ template "icon" "layout-dashboard" }} Studio</a></li>
+      {{ end }}
       {{ if or .IsManager .IsPartner }}
-      <li><a href="/studio" data-studio :aria-current="$store.nav.app === 'studio' && 'page'">{{ template "icon" "clipboard-list" }} Studio</a></li>
       <li><a href="/calendar" :aria-current="$store.nav.app === 'calendar' && 'page'">{{ template "icon" "calendar" }} Calendar</a></li>
       {{ end }}
+      <li><a href="/my-exams">{{ template "icon" "file-text" }} My exams</a></li>
+      <li><a href="/open-exams">{{ template "icon" "world" }} Open exams</a></li>
     </ul>
     {{ if .IsAdmin }}
     <h6>Admin</h6>
