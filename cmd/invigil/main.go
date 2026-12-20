@@ -248,6 +248,8 @@ func main() {
 	if err := srv.Shutdown(sctx); err != nil {
 		lo.Printf("shutdown: %v", err)
 	}
+	// Reset and sign-up mails are queued after the response.
+	app.Wait()
 }
 
 // initFS returns the assets stuffed into the binary, or the same paths from

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/knadh/stuffbin"
@@ -88,7 +89,40 @@ type App struct {
 	tpl  *renderer
 	cfg  Config
 	lo   *log.Logger
+
+	// bg tracks work done after the response (background), so shutdown
+	// can wait for it. bgGate, set by tests only, holds that work back.
+	bg     sync.WaitGroup
+	bgMu   sync.Mutex
+	bgGate chan struct{}
 }
+
+// background runs f after the handler has answered, so how long it takes
+// cannot be read from the response time. Errors and panics are logged.
+func (a *App) background(what string, f func() error) {
+	a.bgMu.Lock()
+	gate := a.bgGate
+	a.bgMu.Unlock()
+	a.bg.Add(1)
+	go func() {
+		defer a.bg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				a.lo.Printf("error: %s: panic: %v", what, r)
+			}
+		}()
+		if gate != nil {
+			<-gate
+		}
+		if err := f(); err != nil {
+			a.lo.Printf("error: %s: %v", what, err)
+		}
+	}()
+}
+
+// Wait blocks until the work handlers left running in the background is
+// done. Call it after the server has stopped taking requests.
+func (a *App) Wait() { a.bg.Wait() }
 
 // New builds the App and parses its templates.
 func New(co *core.Core, au *auth.Auth, fs stuffbin.FileSystem, cfg Config, lo *log.Logger) (*App, error) {

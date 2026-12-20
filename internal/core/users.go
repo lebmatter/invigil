@@ -104,6 +104,10 @@ func (c *Core) GetOrCreateUser(in NewUser) (*models.User, bool, error) {
 	return u, err == nil, err
 }
 
+// CheckEmailDomain refuses an email outside the allowed email domains, if
+// any are set.
+func (c *Core) CheckEmailDomain(email string) error { return c.checkEmailDomain(email) }
+
 func (c *Core) checkEmailDomain(email string) error {
 	s, err := c.GetSettings()
 	if err != nil {

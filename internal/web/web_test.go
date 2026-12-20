@@ -43,6 +43,7 @@ func TestMain(m *testing.M) {
 type env struct {
 	t    *testing.T
 	core *core.Core
+	app  *web.App
 	srv  *httptest.Server
 	logs *bytes.Buffer
 	// files is the in-memory upload store.
@@ -102,7 +103,8 @@ func newEnv(t *testing.T) *env {
 	}
 	srv := httptest.NewServer(app.Echo())
 	t.Cleanup(srv.Close)
-	e.core, e.srv, e.logs = co, srv, logs
+	e.core, e.srv, e.logs, e.app = co, srv, logs, app
+	t.Cleanup(app.Wait)
 	return e
 }
 
@@ -457,6 +459,7 @@ func TestForgotAndSetPassword(t *testing.T) {
 			t.Fatalf("forgot %s: %d %s", email, r.code, r.body)
 		}
 	}
+	e.app.Wait()
 
 	var mails []models.OutboxMail
 	if _, _, err := e.core.ProcessOutbox(10, func(m models.OutboxMail) error { mails = append(mails, m); return nil }); err != nil {
@@ -559,6 +562,7 @@ func TestSignup(t *testing.T) {
 			t.Fatalf("signup %s: %d %s", email, r.code, r.body)
 		}
 	}
+	e.app.Wait()
 	u, err := e.core.GetUserByEmail("new@example.com")
 	if err != nil {
 		t.Fatal(err)
@@ -705,5 +709,68 @@ func TestBadBodiesAndErrors(t *testing.T) {
 	}
 	if r := b.get("/login"); strings.Contains(r.body, "Login with") {
 		t.Fatal("login page offers SSO when it is disabled")
+	}
+}
+
+// Forgot-password and sign-up answer before doing anything that depends on
+// whether the account exists (making a token, an account, a mail), so the
+// response time cannot tell which emails are registered. Sign-up refuses an
+// email outside the allowed domains whether or not it has an account.
+func TestAccountWorkIsNotTimed(t *testing.T) {
+	e := newEnv(t)
+	e.user("u@example.com", pw)
+	if err := e.core.SaveSettings(models.Settings{AllowSignup: true, AllowedEmailDomains: []string{"example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	// An account from before the domain rule.
+	if _, err := tdb.DB.Exec(`UPDATE users SET email = 'old@elsewhere.org' WHERE email = 'u@example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	e.user("v@example.com", pw)
+	outbox := func() []models.OutboxMail {
+		var mails []models.OutboxMail
+		if _, _, err := e.core.ProcessOutbox(10, func(m models.OutboxMail) error { mails = append(mails, m); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return mails
+	}
+
+	release := e.app.HoldBackground()
+	b := e.browser()
+	if r := b.post("/api/auth/forgot_password", map[string]string{"email": "v@example.com"}); r.code != 200 || r.msg != "ok" {
+		t.Fatalf("forgot: %d %s", r.code, r.body)
+	}
+	for _, email := range []string{"v@example.com", "fresh@example.com"} {
+		in := map[string]string{"first_name": "X", "email": email}
+		if r := b.post("/api/auth/signup", in); r.code != 200 || r.msg != "ok" {
+			t.Fatalf("signup %s: %d %s", email, r.code, r.body)
+		}
+	}
+	if m := outbox(); len(m) != 0 {
+		t.Fatalf("mail queued before the response: %+v", m)
+	}
+	if _, err := e.core.GetUserByEmail("fresh@example.com"); err == nil {
+		t.Fatal("account made before the response")
+	}
+	release()
+	e.app.Wait()
+	if m := outbox(); len(m) != 3 {
+		t.Fatalf("%d mails after the background work, want 3", len(m))
+	}
+	if _, err := e.core.GetUserByEmail("fresh@example.com"); err != nil {
+		t.Fatalf("account not made: %v", err)
+	}
+
+	// Outside the allowed domains: the same refusal with or without an
+	// account, and nothing sent.
+	for _, email := range []string{"old@elsewhere.org", "nobody@elsewhere.org"} {
+		r := b.post("/api/auth/signup", map[string]string{"first_name": "X", "email": email})
+		if r.code != 400 || !strings.Contains(fmt.Sprint(r.msg), "not allowed") {
+			t.Errorf("signup %s: %d %v", email, r.code, r.msg)
+		}
+	}
+	e.app.Wait()
+	if m := outbox(); len(m) != 0 {
+		t.Fatalf("mail sent for a refused domain: %+v", m)
 	}
 }

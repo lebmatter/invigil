@@ -136,13 +136,22 @@ func (a *App) apiForgotPassword(c echo.Context) error {
 		return core.TooMany()
 	}
 
-	// The response is the same whether or not the account exists, so this
-	// endpoint cannot be used to find out which emails are registered.
-	if u, err := a.core.GetUserByEmail(email); err == nil && u.Enabled {
-		if err := a.core.SendPasswordLink(u, a.cfg.SiteName, false); err != nil {
-			a.lo.Printf("error: sending reset link: %v", err)
+	// The answer, and how long it takes, is the same whether or not the
+	// account exists: the lookup and the mail happen after the response, so
+	// this endpoint cannot be used to find out which emails are registered.
+	a.background("sending reset link", func() error {
+		u, err := a.core.GetUserByEmail(email)
+		if err != nil {
+			if core.ErrCode(err) == http.StatusNotFound {
+				return nil
+			}
+			return err
 		}
-	}
+		if !u.Enabled {
+			return nil
+		}
+		return a.core.SendPasswordLink(u, a.cfg.SiteName, false)
+	})
 	return ok(c, "ok")
 }
 
@@ -172,6 +181,11 @@ func (a *App) apiSignup(c echo.Context) error {
 	if err != nil {
 		return err
 	}
+	// Checked for every address, before anything looks the account up, so
+	// a refusal never depends on whether an account exists.
+	if err := a.core.CheckEmailDomain(email); err != nil {
+		return err
+	}
 
 	lim := a.core.Limiter()
 	if !lim.Allow("signup:ip:"+clientIP(c), 20, time.Hour) ||
@@ -179,28 +193,30 @@ func (a *App) apiSignup(c echo.Context) error {
 		return core.TooMany()
 	}
 
-	// The response is the same whether or not the address has an account,
-	// so this endpoint cannot be used to find out which emails are
-	// registered. Someone who already has one gets a reset link instead.
-	if u, err := a.core.GetUserByEmail(email); err == nil {
-		if u.Enabled {
-			if err := a.core.SendPasswordLink(u, a.cfg.SiteName, false); err != nil {
-				a.lo.Printf("error: sending reset link: %v", err)
+	// The answer, and how long it takes, is the same whether or not the
+	// address has an account: the lookup, the new account and the mail
+	// happen after the response. Someone who already has an account gets
+	// a reset link instead.
+	a.background("signing up", func() error {
+		u, err := a.core.GetUserByEmail(email)
+		switch {
+		case err == nil && !u.Enabled:
+			return nil
+		case err == nil:
+			return a.core.SendPasswordLink(u, a.cfg.SiteName, false)
+		case core.ErrCode(err) != http.StatusNotFound:
+			return err
+		}
+		u, err = a.core.CreateUser(core.NewUser{Email: email, FirstName: first, LastName: last, Roles: []string{models.RoleCandidate}})
+		if err != nil {
+			// Made by another request a moment ago: nothing more to do.
+			if core.ErrCode(err) == http.StatusConflict {
+				return nil
 			}
+			return err
 		}
-		return ok(c, "ok")
-	}
-	u, err := a.core.CreateUser(core.NewUser{Email: email, FirstName: first, LastName: last, Roles: []string{models.RoleCandidate}})
-	if err != nil {
-		// Made by another request a moment ago: nothing more to do.
-		if core.ErrCode(err) == http.StatusConflict {
-			return ok(c, "ok")
-		}
-		return err
-	}
-	if err := a.core.SendPasswordLink(u, a.cfg.SiteName, true); err != nil {
-		a.lo.Printf("error: sending sign-up link: %v", err)
-	}
+		return a.core.SendPasswordLink(u, a.cfg.SiteName, true)
+	})
 	return ok(c, "ok")
 }
 
