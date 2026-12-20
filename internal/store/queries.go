@@ -192,6 +192,7 @@ type Queries struct {
 	QueryCandidateSubmissions *sqlx.Stmt `query:"query-candidate-submissions"`
 	QueryDueSubmissionIDs     *sqlx.Stmt `query:"query-due-submission-ids"`
 	StartSubmission           *sqlx.Stmt `query:"start-submission"`
+	LockSubmission            *sqlx.Stmt `query:"lock-submission"`
 	CloseSubmission           *sqlx.Stmt `query:"close-submission"`
 	InsertAnswers             *sqlx.Stmt `query:"insert-answers"`
 	CountAnswers              *sqlx.Stmt `query:"count-answers"`

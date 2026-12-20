@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 
@@ -130,32 +131,54 @@ func (c *Core) ownSubmission(u *models.User, id string) (*models.Submission, *mo
 // paper. It reports false when the submission was already closed by someone
 // else (the candidate, the sweeper and a proctor can all race here).
 func (c *Core) close(sub *models.Submission, status string) (bool, error) {
-	score := Score{EvaluationStatus: models.EvalNA, ResultStatus: models.ResultNA}
 	var from []string
-	now := c.now()
-
 	switch status {
 	case models.SubSubmitted:
 		from = []string{models.SubStarted}
-		exam, err := c.getExam(sub.ExamID)
-		if err != nil {
-			return false, err
-		}
-		var answers []models.Answer
-		if err := c.q.QueryAnswers.Select(&answers, sub.ID); err != nil {
-			return false, err
-		}
-		score = ScoreAnswers(exam, answers)
 	case models.SubNotAttempted:
 		from = []string{models.SubRegistered}
-		score.ResultStatus = models.ResultFailed
 	case models.SubTerminated:
 		from = []string{models.SubRegistered, models.SubStarted}
 	default:
 		return false, fmt.Errorf("core: cannot close a submission as %q", status)
 	}
 
-	res, err := c.q.CloseSubmission.Exec(sub.ID, status, now, score.TotalMarks, score.EvaluationStatus,
+	// The row stays locked from the scoring read to the close, and
+	// save-answer waits on it, so no answer lands in between unscored.
+	tx, err := c.db.Beginx()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var cur string
+	if err := tx.Stmtx(c.q.LockSubmission).Get(&cur, sub.ID); err != nil {
+		return false, notFoundOr(err, "Exam submission")
+	}
+	if !slices.Contains(from, cur) {
+		return false, nil
+	}
+
+	score := Score{EvaluationStatus: models.EvalNA, ResultStatus: models.ResultNA}
+	switch status {
+	case models.SubSubmitted:
+		exam, err := c.getExam(sub.ExamID)
+		if err != nil {
+			return false, err
+		}
+		var answers []models.Answer
+		if err := tx.Stmtx(c.q.QueryAnswers).Select(&answers, sub.ID); err != nil {
+			return false, err
+		}
+		score = ScoreAnswers(exam, answers)
+		if c.afterScore != nil {
+			c.afterScore(sub.ID)
+		}
+	case models.SubNotAttempted:
+		score.ResultStatus = models.ResultFailed
+	}
+
+	now := c.now()
+	res, err := tx.Stmtx(c.q.CloseSubmission).Exec(sub.ID, status, now, score.TotalMarks, score.EvaluationStatus,
 		score.ResultStatus, pq.Array(from))
 	if err != nil {
 		return false, err
@@ -165,11 +188,17 @@ func (c *Core) close(sub *models.Submission, status string) (bool, error) {
 	}
 
 	// The attention score covers the whole sitting once it is over.
-	if sub.Status == models.SubStarted && sub.ExamStartedTime != nil {
-		att := AttentionScore(now.Sub(*sub.ExamStartedTime), sub.TotalAwayTime, sub.TotalDistractedTime, sub.FaceCountChanges)
-		if _, err := c.q.SetAttentionScore.Exec(sub.ID, att); err != nil {
-			return true, err
+	att, started := 0, cur == models.SubStarted && sub.ExamStartedTime != nil
+	if started {
+		att = AttentionScore(now.Sub(*sub.ExamStartedTime), sub.TotalAwayTime, sub.TotalDistractedTime, sub.FaceCountChanges)
+		if _, err := tx.Stmtx(c.q.SetAttentionScore).Exec(sub.ID, att); err != nil {
+			return false, err
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if started {
 		sub.AttentionScore = att
 	}
 
@@ -312,14 +341,8 @@ func (c *Core) writable(u *models.User, id string) (*models.Submission, *models.
 	if err != nil {
 		return nil, nil, err
 	}
-	switch sub.Status {
-	case models.SubStarted:
-	case models.SubSubmitted:
-		return nil, nil, Invalid("Exam submitted!")
-	case models.SubTerminated:
-		return nil, nil, Invalid("Exam is terminated.")
-	default:
-		return nil, nil, Invalid("Exam is not started yet.")
+	if err := notOpenErr(sub.Status); err != nil {
+		return nil, nil, err
 	}
 	end := submissionEnd(sub, s)
 	if done, err := c.expire(sub, s); err != nil {
@@ -328,6 +351,20 @@ func (c *Core) writable(u *models.User, id string) (*models.Submission, *models.
 		return nil, nil, Invalid("This exam has ended at %s", models.NewDateTime(end))
 	}
 	return sub, s, nil
+}
+
+// notOpenErr says why a paper in this status takes no answers, or nil
+// while it is under way.
+func notOpenErr(status string) error {
+	switch status {
+	case models.SubStarted:
+		return nil
+	case models.SubSubmitted:
+		return Invalid("Exam submitted!")
+	case models.SubTerminated:
+		return Invalid("Exam is terminated.")
+	}
+	return Invalid("Exam is not started yet.")
 }
 
 // QuestionView is a question as the candidate sees it: no correct answers,
@@ -477,8 +514,20 @@ func (c *Core) SubmitAnswer(u *models.User, id, question string, seq int, answer
 			return nil, Invalid("Answer is too long (limit %d characters)", maxAnswerLen)
 		}
 	}
-	if _, err := c.q.SaveAnswer.Exec(a.ID, answer, markedForLater, correct, status, mark); err != nil {
+	r, err := c.q.SaveAnswer.Exec(a.ID, answer, markedForLater, correct, status, mark)
+	if err != nil {
 		return nil, err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		// Closed since writable looked: it was being closed meanwhile.
+		now, err := c.getSubmission(sub.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err := notOpenErr(now.Status); err != nil {
+			return nil, err
+		}
+		return nil, Invalid("Exam submitted!")
 	}
 	return res, nil
 }

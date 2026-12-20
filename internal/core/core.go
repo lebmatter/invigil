@@ -32,6 +32,10 @@ type Core struct {
 	// new work, so they need not wait for their next timed pass.
 	mailWake   chan struct{}
 	importWake chan struct{}
+
+	// afterScore, when set (tests only), runs in close between reading a
+	// paper's answers and closing it.
+	afterScore func(submission string)
 }
 
 // Opt configures a Core.

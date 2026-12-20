@@ -742,6 +742,10 @@ LIMIT $2;
 UPDATE submissions SET status = 'Started', exam_started_time = $2, updated_at = $2
 WHERE id = $1 AND status = 'Registered';
 
+-- name: lock-submission
+-- Inside close's transaction: holds the row while the paper is scored.
+SELECT status FROM submissions WHERE id = $1 FOR UPDATE;
+
 -- name: close-submission
 -- $2 new status, $7 the statuses it may be closed from. Guarded so a
 -- submission is closed once, whoever gets there first.
@@ -782,9 +786,13 @@ ORDER BY u.email, sub.id, a.seq_no
 LIMIT $2 OFFSET $3;
 
 -- name: save-answer
+-- Only while the paper is open. The share lock waits for a close under way
+-- (lock-submission), so an answer is either in the scored total or refused.
 UPDATE answers
 SET answer = $2, marked_for_later = $3, is_correct = $4, evaluation_status = $5, mark = $6, updated_at = NOW()
-WHERE id = $1;
+WHERE id = $1 AND EXISTS (
+    SELECT 1 FROM submissions s WHERE s.id = answers.submission_id AND s.status = 'Started' FOR SHARE
+);
 
 -- name: last-attempted-seq
 SELECT COALESCE(MAX(seq_no), 0) FROM answers WHERE submission_id = $1 AND evaluation_status <> 'Not Attempted';

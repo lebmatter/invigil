@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1105,4 +1106,60 @@ func TestSubmissionAccess(t *testing.T) {
 	wantCode(t, err, 403)
 	_, err = c.Submission(u, "nope")
 	wantCode(t, err, 404)
+}
+
+// An answer saved while the paper is being closed is either counted in the
+// total or refused; it is never stored and left out of the marks.
+func TestAnswerDuringCloseIsCountedOrRefused(t *testing.T) {
+	c := setup(t)
+	e := paper(t, c, "Net", nil)
+	s := mkSchedule(t, c, "sched", e.ID, 1)
+	u, id := enrol(t, c, s.ID, "a@example.com")
+	clock.Advance(61 * time.Minute)
+	_, err := c.StartExam(u, id)
+	noErr(t, err)
+	q1, err := c.PaperQuestion(u, id, 1)
+	noErr(t, err)
+	q2, err := c.PaperQuestion(u, id, 2)
+	noErr(t, err)
+	_, err = c.SubmitAnswer(u, id, q1.Name, 1, "1", false)
+	noErr(t, err)
+
+	// Between the scoring read and the close, the candidate saves a right
+	// answer to the second question. A fixed close holds the save back
+	// until it is done, so wait only a moment for it.
+	var late error
+	done := make(chan struct{})
+	var once sync.Once
+	c.SetAfterScore(func(string) {
+		once.Do(func() {
+			go func() {
+				defer close(done)
+				_, late = c.SubmitAnswer(u, id, q2.Name, 2, "1", false)
+			}()
+			select {
+			case <-done:
+			case <-time.After(300 * time.Millisecond):
+			}
+		})
+	})
+	_, err = c.EndExam(u, id)
+	noErr(t, err)
+	<-done
+
+	got := sub(t, c, id)
+	if got.Status != models.SubSubmitted {
+		t.Fatalf("not submitted: %+v", got)
+	}
+	o, err := c.ExamOverview(boss(t, c), id)
+	noErr(t, err)
+	_, stored := o.Submitted[2]
+	switch {
+	case late == nil && got.TotalMarks != 2:
+		t.Fatalf("late answer saved but not counted: total %v", got.TotalMarks)
+	case late != nil && stored:
+		t.Fatalf("late answer refused (%v) but stored: %+v", late, o.Submitted[2])
+	case late != nil && got.TotalMarks != 1:
+		t.Fatalf("total after a refused answer: %v", got.TotalMarks)
+	}
 }
