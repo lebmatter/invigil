@@ -42,8 +42,10 @@ certificates, and images must be uploads of this site.
 
 ## PDF attachments
 
-By default the email carries a link. To attach the certificate as a PDF as
-well, name a renderer in the config:
+The email carries a link, and, when a PDF renderer is configured, the
+certificate as a PDF too. The container image includes WeasyPrint and turns
+this on by default. When running the binary yourself, name a renderer in the
+config:
 
 ```toml
 [certificates]
@@ -53,6 +55,13 @@ pdf_command = "weasyprint - -"
 The program reads HTML on standard input and writes the PDF to standard
 output, and must be installed where Invigil runs. Details in
 [Deployment](/deployment#certificates-as-pdf).
+
+The page it is given carries a `<base>` of the site's root URL, so uploads
+such as a partner's logo (`/uploads/...`) load. WeasyPrint is not a browser:
+it runs no scripts, draws flexbox and grid layouts only in part, and does not
+centre content vertically in table cells. Lay templates out with blocks,
+table cells and absolute positions, as the default template does, and check
+a template by having a certificate mailed before relying on it.
 
 ## Verification
 

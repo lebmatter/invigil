@@ -1,4 +1,5 @@
-# Builds the single Invigil binary and ships it alone in an empty image.
+# Builds the single Invigil binary and ships it in a slim Debian image with
+# WeasyPrint, which renders certificates as PDF files for their emails.
 #
 #   docker build --build-arg VERSION=$(git describe --tags --always) -t invigil .
 #
@@ -20,11 +21,16 @@ RUN make build VERSION="${VERSION}" \
     && mkdir -p /out/data/uploads \
     && cp invigil /out/invigil
 
-FROM scratch
-# Root certificates for outgoing TLS (SMTP, storage bucket, OIDC, payments)
-# and time zone data for TZ.
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
+FROM debian:trixie-slim
+# Root certificates for outgoing TLS (SMTP, storage bucket, OIDC, payments),
+# time zone data for TZ, and WeasyPrint with fonts for certificate PDFs
+# (Liberation stands in for Times New Roman, Arial and Courier New). The font
+# cache is built here, so the renderer writes nothing at run time.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates tzdata weasyprint fonts-liberation fonts-dejavu-core \
+    && fc-cache -f \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/invigil /invigil
 # Uploaded images live here when uploads.provider is "filesystem": mount a
 # volume on /data.
@@ -35,7 +41,10 @@ COPY --from=build --chown=65534:65534 /out/data /data
 # terminates TLS, not to the internet.
 USER 65534:65534
 ENV INVIGIL_APP__ADDRESS=0.0.0.0:9000 \
-    INVIGIL_UPLOADS__PATH=/data/uploads
+    INVIGIL_UPLOADS__PATH=/data/uploads \
+    INVIGIL_CERTIFICATES__PDF_COMMAND="weasyprint - -" \
+    HOME=/tmp \
+    XDG_CACHE_HOME=/tmp/.cache
 EXPOSE 9000
 VOLUME ["/data"]
 

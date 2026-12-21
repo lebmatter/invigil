@@ -59,7 +59,10 @@ func TestCertificatePDF(t *testing.T) {
 	noErr(t, err)
 	page, err := c.CertificatePage(x.passed, id)
 	noErr(t, err)
-	if !bytes.HasPrefix(pdf, []byte("%PDF-1.4\n")) || !bytes.Contains(pdf, []byte(page)) {
+	// The page gets a base URL, so that relative links such as a partner's
+	// logo resolve against the site.
+	want := strings.Replace(page, "<head>", `<head><base href="http://invigil.test/">`, 1)
+	if want == page || !bytes.HasPrefix(pdf, []byte("%PDF-1.4\n")) || !bytes.Contains(pdf, []byte(want)) {
 		t.Fatalf("the command was not given the certificate page: %.200s", pdf)
 	}
 	if bytes.Contains(pdf, []byte("INVIGIL_")) || bytes.Contains(pdf, []byte("not-for-the-renderer")) {

@@ -30,8 +30,9 @@ docker run --env-file invigil.env invigil --install --admin-email admin@example.
 docker run -d --env-file invigil.env -v invigil-data:/data -p 127.0.0.1:9000:9000 invigil
 ```
 
-The image holds only the binary, root certificates and time zone data, and
-runs as an unprivileged user. Configure it with `INVIGIL_*` variables; a
+The image is Debian slim with the binary, root certificates, time zone data
+and WeasyPrint (for [certificate PDFs](#certificates-as-pdf)), and runs as an
+unprivileged user. Configure it with `INVIGIL_*` variables; a
 config file mounted at `/etc/invigil/config.toml` is read if present. Pin
 the base images in the `Dockerfile` by digest for release builds.
 
@@ -387,9 +388,12 @@ also attach the certificate to that email as a PDF file, set
 `certificates.pdf_command` to a program that reads an HTML page on standard
 input and writes the PDF to standard output, for example `weasyprint - -`.
 
-- The program must be installed where Invigil runs. The container image
-  holds only the Invigil binary, so build your own image on top of one that
-  has the renderer, or run the binary on a host that does.
+- The container image includes WeasyPrint and sets
+  `INVIGIL_CERTIFICATES__PDF_COMMAND="weasyprint - -"`, so PDFs are attached
+  out of the box. The variable overrides a config file; set it to an empty
+  string to send links only.
+- When running the binary yourself, the program must be installed on the
+  host (e.g. `apt install weasyprint`); the setting is empty by default.
 - The command is split at spaces and started directly, not through a shell.
   It gets `PATH`, `HOME` and the locale and font variables, and none of the
   `INVIGIL_*` settings. A run is stopped after 60 seconds, and a file over

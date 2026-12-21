@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"os"
 	"os/exec"
 	"strings"
@@ -100,11 +101,27 @@ func (c *Core) CertificatePDF(ctx context.Context, id string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	html, err := c.certificateHTML(ct)
+	page, err := c.certificateHTML(ct)
 	if err != nil {
 		return nil, err
 	}
-	return c.htmlToPDF(ctx, html)
+	return c.htmlToPDF(ctx, withBaseURL(page, c.opt.RootURL))
+}
+
+// withBaseURL gives a page a <base> element, so that the renderer, which
+// reads the page from standard input, resolves links such as a partner's
+// logo ("/uploads/<name>") against the site. It goes at the start of <head>,
+// or of the page when there is none, so it comes before any link.
+func withBaseURL(page, root string) string {
+	if root == "" {
+		return page
+	}
+	tag := `<base href="` + html.EscapeString(root+"/") + `">`
+	if i := strings.Index(strings.ToLower(page), "<head>"); i >= 0 {
+		i += len("<head>")
+		return page[:i] + tag + page[i:]
+	}
+	return tag + page
 }
 
 // MailAttachments returns the files to send with a queued mail: the

@@ -122,7 +122,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 - [x] Coverage gate green (80% on `internal/core`, `internal/auth`)
 - [x] Load test retargeted: `loadtest/` rewritten as a Go tool (`seed`, `run`), tried locally with 40 candidates
-- [x] Dockerfile (scratch image, unprivileged user; built and started locally)
+- [x] Dockerfile (Debian slim image with WeasyPrint for certificate PDFs, on by default; unprivileged user; built and started locally); the default certificate template is laid out without flexbox so WeasyPrint draws it as browsers do, an unedited older copy is replaced on install/upgrade, and the PDF renderer gets the site as `<base>` for partner logos
 - [x] `docker-compose.yml` for development (app, one-shot install, PostgreSQL; started locally with podman)
 - [x] Deployment notes (`docs/deployment.md`) and overview (root `README.md`)
 - [x] Login limit counts failed attempts only; `X-Forwarded-For` believed only from `app.trusted_proxies`
