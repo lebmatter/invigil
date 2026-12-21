@@ -543,28 +543,48 @@ func (c *Core) AuditEntry(sc Scope, id int64) (*models.AuditRow, error) {
 	return &r, nil
 }
 
-// ExportAuditLog returns every row the filter matches, up to max, for a CSV
-// download; the download itself is recorded.
-func (c *Core) ExportAuditLog(sc Scope, f AuditLogFilter, max int) ([]models.AuditRow, error) {
-	out := []models.AuditRow{}
-	f.Limit = 200
-	for len(out) < max {
+// MaxAuditExport is the most rows one audit log download holds.
+const MaxAuditExport = 50000
+
+// ExportAuditLog returns the rows the filter matches, newest first and at
+// most MaxAuditExport, as CSV rows with a header, shown as QueryAuditLog
+// shows them. The download itself is recorded.
+func (c *Core) ExportAuditLog(sc Scope, f AuditLogFilter) ([][]string, error) {
+	out := [][]string{{"When", "Kind", "Channel", "Who", "Token", "Action", "Entity", "Entity id", "Label",
+		"About", "Team", "Partner", "Outcome", "Address", "Changes", "Details", "Request"}}
+	f.Limit, f.Cursor = 200, ""
+	n := 0
+	for n < MaxAuditExport {
 		p, err := c.QueryAuditLog(sc, f)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, p.Rows...)
+		for _, r := range p.Rows {
+			who := r.ActorEmail
+			if who == "" && r.TokenID == "" {
+				who = "system"
+			}
+			out = append(out, []string{r.At.UTC().Format(time.RFC3339), r.Kind, r.Channel, csvCell(who),
+				csvCell(r.TokenLabel), r.Action, r.Entity, csvCell(r.EntityID), csvCell(r.Target), csvCell(r.SubjectEmail),
+				csvCell(r.Team), csvCell(r.Partner), r.Outcome, r.IP, csvCell(jsonText(r.Changes)), csvCell(jsonText(r.Meta)),
+				r.RequestID})
+			n++
+		}
 		if p.Next == "" {
 			break
 		}
 		f.Cursor = p.Next
 	}
-	if len(out) > max {
-		out = out[:max]
-	}
 	c.record(change{kind: models.AuditAccess, entity: "audit_log", id: "audit_log", action: "export_audit_log",
-		target: "Audit log", meta: map[string]any{"rows": len(out)}})
+		target: "Audit log", meta: map[string]any{"rows": n}})
 	return out, nil
+}
+
+func jsonText(b json.RawMessage) string {
+	if len(b) == 0 || string(b) == "null" {
+		return ""
+	}
+	return string(b)
 }
 
 // PruneAuditLog deletes change rows older than changeDays and access and

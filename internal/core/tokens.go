@@ -447,7 +447,11 @@ func (c *Core) insertToken(kind, ch, prefix string, user *int64, by int64, team,
 		}
 		return "", nil, err
 	}
-	tr := c.track("token", "create_token", "")
+	action := "create_token"
+	if kind == TokenTeam {
+		action = "create_team_token"
+	}
+	tr := c.track("token", action, "")
 	tr.setID(id)
 	tr.done(nil)
 	t, err := c.getToken(id)

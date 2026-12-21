@@ -1,5 +1,5 @@
-<!-- API tokens: personal MCP tokens, team tokens for the REST API, and the
-     audit log of their use. -->
+<!-- API tokens: personal MCP tokens and team tokens for the REST API. What
+     they did is in the audit log (/audit). -->
 <section class="view" x-show="tab === 'tokens'" x-cloak>
   <div class="page-head">
     <div>
@@ -9,14 +9,7 @@
     <button @click="openTeamToken()">+ New team token</button>
   </div>
   {{ template "datatable" "tokens" }}
-
-  <div class="page-head mt-6">
-    <div>
-      <h2>Audit log</h2>
-      <p>Every call made with a token, whether it was allowed, and every token made, revoked or granted in the browser. What was sent is not kept.</p>
-    </div>
-  </div>
-  {{ template "datatable" "audit" }}
+  <p class="muted small-text mt-4">What each token did, and every token made, revoked or granted, is in the <a href="/audit?entity=token">audit log</a>; open a token to see its own entries.</p>
 </section>
 
 <!-- Make a team token for the REST API -->

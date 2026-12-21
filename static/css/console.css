@@ -901,3 +901,8 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: #1b1a3a45; }
 .nav-count.due { background: #fff6dc; color: #8a6100; }
 :root[style*="dark"] .nav-count.due { background: #3a3220; color: #ffcf48; }
 aside[data-sidebar] nav a[aria-current] .nav-count { background: var(--card); color: var(--primary); }
+
+/* ---- Audit log (/audit) ---- */
+.audit .panel-tools .audit-date { display: flex; align-items: center; gap: var(--space-2); flex: 0 1 12rem; font-size: var(--text-7); color: var(--muted-foreground); }
+.audit .panel-tools .audit-date input { flex: 1 1 auto; }
+.audit-value { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 28rem; }

@@ -33,7 +33,6 @@ func (a *App) adminTokenRoutes(o *echo.Group) {
 	o.POST("/create_team_token", a.adCreateTeamToken)
 	o.POST("/get_tokens", a.adTokens)
 	o.POST("/revoke_token", a.adRevokeToken)
-	o.POST("/get_audit_log", a.adAuditLog)
 }
 
 // mcpURL is the address agents connect to.
@@ -236,22 +235,4 @@ func (a *App) adTokens(c echo.Context) error {
 
 func (a *App) adRevokeToken(c echo.Context) error {
 	return a.revokeToken(c)
-}
-
-func (a *App) adAuditLog(c echo.Context) error {
-	in, err := readArgs(c)
-	if err != nil {
-		return err
-	}
-	p, err := readListPage(in)
-	if err != nil {
-		return err
-	}
-	list, total, err := a.co(c).QueryAudit(core.AuditFilter{
-		TokenID: in.str("token_id"), Outcome: in.str("outcome"), Channel: in.str("channel"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size,
-	})
-	if err != nil {
-		return err
-	}
-	return p.reply(c, "entries", list, total)
 }

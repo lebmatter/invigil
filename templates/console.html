@@ -110,6 +110,9 @@
       {{ if or .IsManager .IsPartner }}
       <li><a href="/calendar" :aria-current="$store.nav.app === 'calendar' && 'page'">{{ template "icon" "calendar" }} Calendar</a></li>
       {{ end }}
+      {{ if or .IsAdmin .IsManager .IsPartner }}
+      <li><a href="/audit" :aria-current="$store.nav.app === 'audit' && 'page'">{{ template "icon" "history" }} Audit log</a></li>
+      {{ end }}
       <li><a href="/my-exams">{{ template "icon" "file-text" }} My exams</a></li>
       <li><a href="/open-exams">{{ template "icon" "world" }} Open exams</a></li>
     </ul>

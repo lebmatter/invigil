@@ -73,11 +73,6 @@ function adminApp() {
     return r.kind === "team" ? "Team (API)" : "Personal (MCP)";
   }
 
-  // channelName names a channel of the audit log.
-  function channelName(ch) {
-    return { mcp: "MCP", api: "REST API", web: "Browser" }[ch] || ch;
-  }
-
   // tokenStatus says whether an API token still works.
   function tokenStatus(r) {
     if (!r) return "";
@@ -566,29 +561,6 @@ function adminApp() {
         ],
       }),
 
-      audit: dataTable({
-        noun: "entries", hint: "User, token, action or what it was on", empty: "Nothing recorded yet.", rows: "entries", id: "id",
-        fetch: function (args) { return call("get_audit_log", args); },
-        open: function (r) { app.openAudit(r); },
-        columns: [
-          { key: "at", label: "When", sort: false, value: function (r) { return when(r.at); } },
-          { key: "user", label: "User", sort: false, value: function (r) { return r.user || "\u2014"; } },
-          { key: "token", label: "Token", sort: false, value: function (r) { return r.token_label || (r.channel === "web" ? "(browser)" : "\u2014"); } },
-          { key: "channel", label: "Channel", sort: false, value: function (r) { return channelName(r.channel); } },
-          { key: "action", label: "Action", cls: "mono", sort: false, value: function (r) { return r.action; } },
-          { key: "target", label: "On", cls: "mono", sort: false, value: function (r) { return r.target || "\u2014"; } },
-          { key: "outcome", label: "Outcome", type: "badge", sort: false, value: function (r) { return r.outcome; },
-            variant: function (r) { return r.outcome === "ok" ? "success" : r.outcome === "denied" ? "warning" : "danger"; } },
-          { key: "ip", label: "IP", cls: "mono", extra: true, sort: false, value: function (r) { return r.ip || "\u2014"; } },
-        ],
-        filters: [
-          { key: "outcome", label: "Outcome", all: "Any outcome",
-            options: [{ value: "ok", label: "OK" }, { value: "denied", label: "Denied" }, { value: "error", label: "Error" }] },
-          { key: "channel", label: "Channel", all: "Every channel",
-            options: [{ value: "mcp", label: "MCP" }, { value: "api", label: "REST API" }, { value: "web", label: "Browser" }] },
-        ],
-      }),
-
       teams: dataTable({
         noun: "teams", hint: "Search by name or description", empty: "No teams found.",
         list: function () { return call("get_teams"); },
@@ -850,7 +822,6 @@ function adminApp() {
       if (tab === "teams") t.teams.load(1);
       if (tab === "tokens") {
         t.tokens.load(1);
-        t.audit.load(1);
       }
       if (tab === "users") t.users.load(1);
       if (tab === "settings") this.loadSettings();
@@ -1502,7 +1473,6 @@ function adminApp() {
         self.tokenMade = r;
         self.$refs.adminTokenMadeModal.showModal();
         self.tables.tokens.reload();
-        self.tables.audit.reload();
       });
     },
 
@@ -1533,7 +1503,8 @@ function adminApp() {
           { label: "Last used", value: r.last_used_at ? when(r.last_used_at) + (r.last_used_ip ? " from " + r.last_used_ip : "") : "never" },
           { label: "Revoked", value: r.revoked_at ? when(r.revoked_at) : "\u2014" },
         ],
-        actions: tokenStatus(r) === "Active" ? [{ label: "Revoke", run: function () { self.revokeToken(r); } }] : [],
+        actions: [{ label: "Audit log", href: "/audit?token=" + encodeURIComponent(r.id) }].concat(
+          tokenStatus(r) === "Active" ? [{ label: "Revoke", run: function () { self.revokeToken(r); } }] : []),
       });
     },
 
@@ -1546,25 +1517,7 @@ function adminApp() {
           self.$refs.adminInfoModal.close();
           alertOK("Token revoked");
           self.tables.tokens.reload();
-          self.tables.audit.reload();
         });
-      });
-    },
-
-    openAudit: function (r) {
-      this.showInfo({
-        title: "Audit entry",
-        fields: [
-          { label: "When", value: when(r.at) },
-          { label: "Outcome", value: r.outcome, badge: true },
-          { label: "User", value: r.user || "\u2014" },
-          { label: "Token", value: r.token_label || "\u2014" },
-          { label: "Team", value: r.team_id || "\u2014" },
-          { label: "Channel", value: r.channel },
-          { label: "Action", value: r.action, mono: true },
-          { label: "On", value: r.target || "\u2014", mono: true },
-          { label: "IP", value: r.ip || "\u2014", mono: true },
-        ],
       });
     },
 
