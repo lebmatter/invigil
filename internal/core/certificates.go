@@ -1,10 +1,9 @@
 package core
 
 import (
-	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
-	"html/template"
 	"strconv"
 	"strings"
 	"time"
@@ -13,12 +12,13 @@ import (
 	"github.com/lib/pq"
 )
 
-// Certificates are HTML pages rendered from a template the site's admins
-// write. A certificate keeps the values it was issued with, so a later
-// change to the exam does not rewrite one already handed out.
+// Certificates are drawn by Typst from a template the site's admins write
+// (certificate_render.go). A certificate keeps the values it was issued
+// with, so a later change to the exam does not rewrite one already handed
+// out.
 
-//go:embed certificate_default.html
-var defaultCertificateHTML string
+//go:embed certificate_default.typ
+var defaultCertificateSource string
 
 // DefaultCertificateTemplate is the id of the template installed with the site.
 const DefaultCertificateTemplate = "Default Certificate"
@@ -59,29 +59,15 @@ func (c *Core) sampleCertificate() CertificateData {
 	}
 }
 
-// renderCertificate fills a template. Values are escaped for where they
-// land; the template's own markup is the admin's and is used as written.
-func renderCertificate(html string, data CertificateData) (string, error) {
-	t, err := template.New("certificate").Option("missingkey=error").Parse(html)
-	if err != nil {
-		return "", err
-	}
-	var b bytes.Buffer
-	if err := t.Execute(&b, data); err != nil {
-		return "", err
-	}
-	return b.String(), nil
-}
-
 // num prints a mark without a trailing ".0".
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 // --- templates -------------------------------------------------------------
 
-// CertificateTemplate is an editable certificate layout.
+// CertificateTemplate is an editable certificate layout: Typst source.
 type CertificateTemplate struct {
 	ID        string    `db:"id" json:"name"`
-	HTML      string    `db:"html_template" json:"html_template"`
+	Source    string    `db:"source" json:"template"`
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
 	ExamCount int       `db:"exam_count" json:"exam_count"`
 }
@@ -89,19 +75,45 @@ type CertificateTemplate struct {
 // oldDefaultCertificates are the SHA-256 digests of earlier versions of
 // the stock template. A stored copy still equal to one is replaced.
 var oldDefaultCertificates = []string{
-	// Laid out with flexbox, which PDF renderers draw poorly.
+	// HTML templates, from before certificates were drawn with Typst.
 	"9568e04d45571e09ee6bd91fb888f5cbb459ca56c92203f20de8c463723c1d04",
+	"381a605021e937f2970739b6f4e8f9258c5cad4e9ead4aaa10a7b02556248efe",
 }
+
+// htmlTemplateNote heads a template that was HTML, from before certificates
+// were drawn with Typst, once it is turned into the stock Typst template.
+const htmlTemplateNote = "// This template was HTML, which certificates no longer use, so it was replaced\n" +
+	"// with the stock Typst template. The HTML is kept at the end, commented out,\n" +
+	"// to copy the wording and layout from; delete it when done.\n\n"
 
 // InstallDefaultCertificateTemplate adds the stock template if it is not
 // there, or brings an unedited earlier version up to date. An edited one is
-// left alone.
+// left alone, unless it is HTML: that becomes the stock template, with the
+// HTML kept below it as a comment.
 func (c *Core) InstallDefaultCertificateTemplate() error {
-	_, err := c.q.InsertCertTemplateIfMissing.Exec(DefaultCertificateTemplate, defaultCertificateHTML, pq.Array(oldDefaultCertificates))
-	return err
+	if _, err := c.q.InsertCertTemplateIfMissing.Exec(DefaultCertificateTemplate, defaultCertificateSource, pq.Array(oldDefaultCertificates)); err != nil {
+		return err
+	}
+	var html []CertificateTemplate
+	if err := c.q.QueryHTMLCertificateTemplates.Select(&html); err != nil {
+		return err
+	}
+	for _, t := range html {
+		var b strings.Builder
+		b.WriteString(htmlTemplateNote)
+		b.WriteString(defaultCertificateSource)
+		b.WriteString("\n// The old HTML template:\n")
+		for _, line := range strings.Split(strings.TrimRight(t.Source, "\n"), "\n") {
+			b.WriteString("// " + line + "\n")
+		}
+		if _, err := c.q.UpsertCertificateTemplate.Exec(t.ID, b.String()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// CertificateTemplates lists the templates with their HTML, for staff.
+// CertificateTemplates lists the templates with their source, for staff.
 func (c *Core) CertificateTemplates(u *models.User) ([]CertificateTemplate, error) {
 	if err := staffOnly(u); err != nil {
 		return nil, err
@@ -118,26 +130,10 @@ func adminOnly(u *models.User) error {
 	return nil
 }
 
-// PreviewCertificateTemplate renders template HTML with sample values.
-// Only admins write templates, so only they preview unsaved ones.
-func (c *Core) PreviewCertificateTemplate(u *models.User, html string) (string, error) {
-	if err := adminOnly(u); err != nil {
-		return "", err
-	}
-	if len(html) > maxCertificateTemplateLen {
-		return "", Invalid("The template is too long")
-	}
-	out, err := renderCertificate(html, c.sampleCertificate())
-	if err != nil {
-		return "", Invalid("Template error: %v", err)
-	}
-	return out, nil
-}
-
-// SaveCertificateTemplate creates or replaces a template. A template is a
-// whole HTML page shown to candidates, so writing one is for admins only.
-// It must render with sample values before it is stored.
-func (c *Core) SaveCertificateTemplate(u *models.User, id, html string) (*CertificateTemplate, error) {
+// SaveCertificateTemplate creates or replaces a template. Only admins
+// write templates. A template must compile with sample values before it is
+// stored.
+func (c *Core) SaveCertificateTemplate(ctx context.Context, u *models.User, id, source string) (*CertificateTemplate, error) {
 	if err := adminOnly(u); err != nil {
 		return nil, err
 	}
@@ -145,13 +141,17 @@ func (c *Core) SaveCertificateTemplate(u *models.User, id, html string) (*Certif
 	if id == "" || len(id) > 140 || strings.ContainsAny(id, "/\\<>\"'") {
 		return nil, Invalid("Give the template a plain name")
 	}
-	if strings.TrimSpace(html) == "" {
+	if strings.TrimSpace(source) == "" {
 		return nil, Invalid("The template is empty")
 	}
-	if _, err := c.PreviewCertificateTemplate(u, html); err != nil {
+	p, err := c.PreviewCertificateTemplate(ctx, u, source)
+	if err != nil {
 		return nil, err
 	}
-	if _, err := c.q.UpsertCertificateTemplate.Exec(id, html); err != nil {
+	if len(p.Errors) > 0 {
+		return nil, Invalid("The template has errors. %s", p.Errors[0])
+	}
+	if _, err := c.q.UpsertCertificateTemplate.Exec(id, source); err != nil {
 		return nil, err
 	}
 	var t CertificateTemplate
@@ -375,44 +375,22 @@ func (c *Core) QueryCertificates(u *models.User, search string, sort Sort, offse
 	return out, total, nil
 }
 
-// CertificatePage renders a certificate for its holder, staff, or a member
+// ViewCertificate returns a certificate to its holder, staff, or a member
 // of the partner the exam belongs to.
-func (c *Core) CertificatePage(u *models.User, id string) (string, error) {
+func (c *Core) ViewCertificate(u *models.User, id string) (*Certificate, error) {
 	if u == nil {
-		return "", Forbidden("")
+		return nil, Forbidden("")
 	}
 	ct, err := c.getCertificate(id)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	ownPartner := ct.PartnerID != nil && u.PartnerID != "" && u.PartnerID == *ct.PartnerID
 	if u.ID != ct.CandidateID && !seesResultsOf(u, ct.TeamID) && !ownPartner {
 		// Whether an id exists is not told to someone who may not see it.
-		return "", NotFound("Certificate")
+		return nil, NotFound("Certificate")
 	}
-	return c.certificateHTML(ct)
-}
-
-// certificateHTML renders a certificate from its template and the values it
-// was issued with.
-func (c *Core) certificateHTML(ct *Certificate) (string, error) {
-	var data CertificateData
-	if err := json.Unmarshal(ct.SavedParams, &data); err != nil {
-		return "", err
-	}
-	html := defaultCertificateHTML
-	if ct.TemplateID != nil {
-		var t CertificateTemplate
-		if err := c.q.GetCertificateTemplate.Get(&t, *ct.TemplateID); err == nil {
-			html = t.HTML
-		}
-	}
-	out, err := renderCertificate(html, data)
-	if err != nil {
-		// A template broken after issue must not take certificates down.
-		return renderCertificate(defaultCertificateHTML, data)
-	}
-	return out, nil
+	return ct, nil
 }
 
 // SubmissionCertificate returns the id of the certificate issued for a

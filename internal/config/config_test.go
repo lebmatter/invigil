@@ -53,12 +53,22 @@ database = "d"
 	if c.App.RootURL != "http://exams.test" {
 		t.Fatalf("trailing slash not trimmed: %q", c.App.RootURL)
 	}
-	if len(c.PDFCommand()) != 0 {
-		t.Fatalf("a pdf command by default: %v", c.PDFCommand())
+	// Typst is looked up on PATH by default; "" turns it off, and one that
+	// is not installed is reported, not fatal.
+	if c.Certificates.Typst != "typst" {
+		t.Fatalf("typst by default: %q", c.Certificates.Typst)
 	}
-	c.Certificates.PDFCommand = "  weasyprint  -   - "
-	if got := c.PDFCommand(); len(got) != 3 || got[0] != "weasyprint" || got[2] != "-" {
-		t.Fatalf("pdf command: %q", got)
+	c.Certificates.Typst = "sh"
+	if p, err := c.TypstPath(); err != nil || !strings.HasSuffix(p, "/sh") {
+		t.Fatalf("typst path: %q %v", p, err)
+	}
+	c.Certificates.Typst = "no-such-typst-here"
+	if p, err := c.TypstPath(); err == nil || p != "" {
+		t.Fatalf("a missing typst: %q %v", p, err)
+	}
+	c.Certificates.Typst = ""
+	if p, err := c.TypstPath(); err != nil || p != "" {
+		t.Fatalf("typst turned off: %q %v", p, err)
 	}
 	if r := c.Recordings; r.MaxUploads != 2000 || r.MaxPlaybacks != 256 || r.TransferTimeout != time.Minute {
 		t.Fatalf("recordings: %+v", r)
@@ -148,11 +158,11 @@ user = "u"
 database = "d"
 idle_in_transaction_timeout = "10us"`,
 		"malformed toml": `[app`,
-		"pdf command that is not installed": `[db]
+		"fonts folder that is not there": `[db]
 user = "u"
 database = "d"
 [certificates]
-pdf_command = "no-such-renderer-here - -"`,
+fonts = "/no/such/fonts/folder"`,
 		"unknown uploads provider": `[db]
 user = "u"
 database = "d"
@@ -311,5 +321,20 @@ func TestMaxIdleFollowsMaxOpen(t *testing.T) {
 		if c.DB.MaxOpen != tc.maxOpen || c.DB.MaxIdle != tc.idle {
 			t.Fatalf("%q: max_open %d max_idle %d, want %d %d", tc.body, c.DB.MaxOpen, c.DB.MaxIdle, tc.maxOpen, tc.idle)
 		}
+	}
+}
+
+// An explicit empty certificates.typst is kept, turning drawing off.
+func TestTypstOff(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "c.toml")
+	if err := os.WriteFile(p, []byte("[db]\nuser = \"u\"\ndatabase = \"d\"\n[certificates]\ntypst = \"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Certificates.Typst != "" {
+		t.Fatalf("typst: %q", c.Certificates.Typst)
 	}
 }

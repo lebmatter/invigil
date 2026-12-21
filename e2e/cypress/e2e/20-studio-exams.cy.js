@@ -68,7 +68,7 @@ describe("studio exams, as an admin", () => {
     const template = uid("Tpl");
     cy.api("admin.save_certificate_template", {
       name: template,
-      html_template: "<html><body><h1>{{ .StudentName }}</h1></body></html>",
+      template: '#let d = json("data.json")\n= #d.student_name',
     });
     const partner = uid("Partner");
     cy.api("admin.save_partner", { partner_name: partner });

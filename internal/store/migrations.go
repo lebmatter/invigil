@@ -39,6 +39,23 @@ type Migration struct {
 // the end, with the next ID.
 var Migrations = []Migration{
 	{ID: 1, Name: "team grants per channel; team API tokens", Up: teamGrantsPerChannel},
+	{ID: 2, Name: "certificate templates are Typst: html_template becomes source", Up: certificateTemplateSource},
+}
+
+// certificateTemplateSource renames certificate_templates.html_template to
+// source. The HTML in it is turned into Typst by --install and --upgrade,
+// which add the default templates (core.InstallDefaultCertificateTemplate).
+func certificateTemplateSource(tx *sqlx.Tx) error {
+	var old bool
+	if err := tx.QueryRowx(`SELECT EXISTS (SELECT 1 FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = 'certificate_templates' AND column_name = 'html_template')`).Scan(&old); err != nil {
+		return err
+	}
+	if !old {
+		return nil
+	}
+	_, err := tx.Exec(`ALTER TABLE certificate_templates RENAME COLUMN html_template TO source`)
+	return err
 }
 
 // teamGrantsPerChannel moves the MCP grants of mcp_team_grants to

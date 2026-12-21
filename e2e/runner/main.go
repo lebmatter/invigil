@@ -173,6 +173,13 @@ func run(lo *log.Logger, port int, spec, browser string, open, serve bool) (int,
 		// The REST API, for integrations with team tokens.
 		"INVIGIL_API__ENABLED=true",
 	}
+	// Certificates are drawn by the Typst that `make typst` puts in bin/,
+	// or else by a typst on PATH.
+	if typst, err := filepath.Abs(filepath.Join("bin", "typst")); err == nil {
+		if _, err := os.Stat(typst); err == nil {
+			env = append(env, "INVIGIL_CERTIFICATES__TYPST="+typst)
+		}
+	}
 	// The server keeps the machine's time zone, as the browser does: the
 	// studio shows and takes wall-clock times. An empty TZ would mean UTC.
 	if tz, ok := os.LookupEnv("TZ"); ok && tz != "" {

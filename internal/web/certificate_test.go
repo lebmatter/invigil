@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/testutil"
 	"github.com/lebmatter/invigil/models"
 )
 
@@ -71,30 +72,44 @@ func TestCertificateIssueAndView(t *testing.T) {
 		t.Fatalf("unknown schedule: %d", r.code)
 	}
 
-	// The certificate page: the holder and staff see it, locked down.
+	// The certificate page: the holder and staff see it, with its drawing
+	// and the PDF, both locked down.
 	path := "/certificate/" + id
-	if r := e.guest.get(path); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
-		t.Fatalf("guest: %d", r.code)
+	for _, p := range []string{path, path + "/image.svg", path + "/certificate.pdf"} {
+		if r := e.guest.get(p); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
+			t.Fatalf("guest opens %s: %d", p, r.code)
+		}
 	}
 	for name, b := range map[string]*browser{"holder": e.cand, "manager": e.mgr} {
-		r := b.get(path)
-		wantPage(t, name, r, "Certificate of Achievement", id, "Finals")
-		csp := r.hdr.Get("Content-Security-Policy")
-		for _, want := range []string{"default-src 'none'", "sandbox", "form-action 'none'"} {
-			if !strings.Contains(csp, want) {
-				t.Errorf("%s: certificate CSP lacks %q: %s", name, want, csp)
+		wantPage(t, name, b.get(path), id, "Finals", path+"/image.svg", path+"/certificate.pdf", "Download PDF")
+		if testutil.Typst() == "" {
+			continue
+		}
+		for p, typ := range map[string]string{path + "/image.svg": "image/svg+xml", path + "/certificate.pdf": "application/pdf"} {
+			r := b.get(p)
+			if r.code != 200 || r.hdr.Get("Content-Type") != typ {
+				t.Fatalf("%s: %s: %d %s", name, p, r.code, r.hdr.Get("Content-Type"))
+			}
+			csp := r.hdr.Get("Content-Security-Policy")
+			for _, want := range []string{"default-src 'none'", "sandbox"} {
+				if !strings.Contains(csp, want) {
+					t.Errorf("%s: %s CSP lacks %q: %s", name, p, want, csp)
+				}
+			}
+			if strings.Contains(csp, "script-src") || r.hdr.Get("X-Content-Type-Options") != "nosniff" ||
+				r.hdr.Get("Cache-Control") != "private, max-age=300" {
+				t.Errorf("%s: %s headers: %v", name, p, r.hdr)
 			}
 		}
-		if strings.Contains(csp, "script-src") || strings.Contains(csp, "allow-scripts") {
-			t.Errorf("%s: certificate page may run scripts: %s", name, csp)
-		}
-		if r.hdr.Get("Cache-Control") != "no-store" || r.hdr.Get("X-Content-Type-Options") != "nosniff" {
-			t.Errorf("%s: certificate headers: %v", name, r.hdr)
+		if cd := b.get(path + "/certificate.pdf").hdr.Get("Content-Disposition"); cd != `attachment; filename="certificate-`+id+`.pdf"` {
+			t.Errorf("%s: pdf disposition: %s", name, cd)
 		}
 	}
 	for name, b := range map[string]*browser{"another candidate": e.other, "partner": e.acme} {
-		if r := b.get(path); r.code != 404 {
-			t.Errorf("%s opens the certificate: %d", name, r.code)
+		for _, p := range []string{path, path + "/image.svg", path + "/certificate.pdf"} {
+			if r := b.get(p); r.code != 404 {
+				t.Errorf("%s opens %s: %d", name, p, r.code)
+			}
 		}
 	}
 	if r := e.cand.get("/certificate/CERT-NOPE"); r.code != 404 {
@@ -125,37 +140,36 @@ func TestCertificateTemplatesAPI(t *testing.T) {
 		t.Fatalf("templates: %v", tpls)
 	}
 	// Templates, like the rest of the admin API, are for admins only.
-	body := map[string]any{"name": "Mine", "html_template": `<h1>{{ .StudentName }}</h1><script>alert(1)</script>`}
+	body := map[string]any{"name": "Mine", "template": "#let d = json(\"data.json\")\n= #d.student_name\n"}
 	for _, fn := range []string{"get_certificate_templates", "save_certificate_template", "preview_certificate_template", "delete_certificate_template"} {
 		if r := e.mgr.ad(fn, body); r.code != 403 {
 			t.Errorf("manager calls admin.%s: %d", fn, r.code)
 		}
 	}
-	p := obj(t, must(t, e.admin.ad("preview_certificate_template", body)))
-	if !strings.Contains(p["html"].(string), "<h1>Asha Example</h1>") {
-		t.Fatalf("preview: %v", p)
-	}
-	if r := e.admin.ad("preview_certificate_template", map[string]any{"html_template": "{{ .Nope }}"}); r.code != 400 {
-		t.Fatalf("preview of a broken template: %d", r.code)
-	}
-	saved := obj(t, must(t, e.admin.ad("save_certificate_template", body)))
-	if saved["name"] != "Mine" {
-		t.Fatalf("saved: %v", saved)
+	if testutil.Typst() != "" {
+		p := obj(t, must(t, e.admin.ad("preview_certificate_template", body)))
+		if !strings.HasPrefix(p["image"].(string), "data:image/svg+xml;base64,") || len(arr(t, p["errors"])) != 0 {
+			t.Fatalf("preview: %v", p)
+		}
+		// A broken template is a preview with errors in it, not a failure.
+		p = obj(t, must(t, e.admin.ad("preview_certificate_template", map[string]any{"template": "#let d = json(\"data.json\")\n#d.nope"})))
+		errs := arr(t, p["errors"])
+		if p["image"] != "" || len(errs) != 1 || errs[0].(map[string]any)["line"] != float64(2) {
+			t.Fatalf("preview of a broken template: %v", p)
+		}
+		if r := e.admin.ad("save_certificate_template", map[string]any{"name": "Broken", "template": "#foo("}); r.code != 400 {
+			t.Fatalf("save of a broken template: %d", r.code)
+		}
+		saved := obj(t, must(t, e.admin.ad("save_certificate_template", body)))
+		if saved["name"] != "Mine" || saved["template"] != strings.TrimSpace(body["template"].(string)) {
+			t.Fatalf("saved: %v", saved)
+		}
 	}
 	if r := e.admin.ad("delete_certificate_template", map[string]any{"name": core.DefaultCertificateTemplate}); r.code != 409 {
 		t.Fatalf("deleting a template in use: %d", r.code)
 	}
-
-	// A template may carry a script tag; the page it makes cannot run it.
-	if _, err := tdb.DB.Exec(`UPDATE exams SET certificate_template_id = 'Mine'`); err != nil {
+	if _, err := tdb.DB.Exec(`UPDATE exams SET certificate_template_id = NULL`); err != nil {
 		t.Fatal(err)
-	}
-	id := e.issue(t)
-	r := e.cand.get("/certificate/" + id)
-	wantPage(t, "scripted certificate", r, "<script>alert(1)</script>")
-	if csp := r.hdr.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sandbox") ||
-		strings.Contains(csp, "script-src") {
-		t.Fatalf("a scripted certificate is not locked down: %s", csp)
 	}
 	must(t, e.admin.ad("delete_certificate_template", map[string]any{"name": core.DefaultCertificateTemplate}))
 

@@ -10,11 +10,10 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-// certificateCSP locks a certificate page down. Its HTML comes from a
-// template an admin wrote: it may style itself and show images from this
-// site, and nothing else. No script runs, and the page cannot reach the
-// rest of the site as the person viewing it.
-const certificateCSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; " +
+// drawingCSP locks down a certificate drawn by Typst (an SVG or a PDF),
+// should someone open it by itself: it may style itself and show the
+// images inside it, and nothing else. No script runs.
+const drawingCSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; " +
 	"base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox"
 
 func (a *App) certificateRoutes(g *echo.Group) {
@@ -22,6 +21,8 @@ func (a *App) certificateRoutes(g *echo.Group) {
 	admin := auth.RequireRoles(models.RoleAdmin)
 
 	g.GET("/certificate/:id", a.pageCertificate, login)
+	g.GET("/certificate/:id/image.svg", a.certificateImage, login)
+	g.GET("/certificate/:id/certificate.pdf", a.certificatePDF, login)
 	g.GET("/verify-certificate", a.pageVerifyCertificate)
 	g.POST("/api/certificate/verify_certificate", a.certVerify, login)
 
@@ -37,23 +38,54 @@ func (a *App) certificateRoutes(g *echo.Group) {
 	o.POST("/delete_certificate_template", a.adDeleteCertTemplate)
 }
 
-func certificateHeaders(c echo.Context) {
+// drawingHeaders go with a certificate drawn by Typst. It may be kept a
+// few minutes by the viewer's browser only: it changes when an admin edits
+// its template.
+func drawingHeaders(c echo.Context) {
 	h := c.Response().Header()
-	h.Set("Content-Security-Policy", certificateCSP)
+	h.Set("Content-Security-Policy", drawingCSP)
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Cache-Control", "no-store")
+	h.Set("Cache-Control", "private, max-age=300")
 	h.Set("Referrer-Policy", "no-referrer")
 }
 
-// pageCertificate shows a certificate as a printable page. "Save as PDF"
-// in the browser's print dialog gives the file.
+// pageCertificate shows a certificate: its drawing, with links to the PDF
+// and to print it.
 func (a *App) pageCertificate(c echo.Context) error {
-	html, err := a.core.CertificatePage(auth.User(c), c.Param("id"))
+	ct, err := a.core.ViewCertificate(auth.User(c), c.Param("id"))
 	if err != nil {
 		return err
 	}
-	certificateHeaders(c)
-	return c.HTML(http.StatusOK, html)
+	c.Response().Header().Set("Cache-Control", "no-store")
+	data := map[string]any{
+		"ID": ct.ID, "CandidateName": ct.CandidateName, "ExamTitle": ct.ExamTitle,
+		"IssueDate": ct.IssueDate.Format("02 Jan 2006"), "ExpiryDate": "", "Drawable": a.core.TypstEnabled(),
+	}
+	if ct.ExpiryDate != nil {
+		data["ExpiryDate"] = ct.ExpiryDate.Format("02 Jan 2006")
+	}
+	return a.render(c, http.StatusOK, "certificate", data)
+}
+
+// certificateImage is a certificate drawn as SVG, for the certificate page.
+func (a *App) certificateImage(c echo.Context) error {
+	svg, err := a.core.CertificateImage(c.Request().Context(), auth.User(c), c.Param("id"))
+	if err != nil {
+		return err
+	}
+	drawingHeaders(c)
+	return c.Blob(http.StatusOK, "image/svg+xml", svg)
+}
+
+// certificatePDF is a certificate as a PDF file to download.
+func (a *App) certificatePDF(c echo.Context) error {
+	pdf, err := a.core.CertificatePDF(c.Request().Context(), auth.User(c), c.Param("id"))
+	if err != nil {
+		return err
+	}
+	drawingHeaders(c)
+	c.Response().Header().Set("Content-Disposition", `attachment; filename="certificate-`+c.Param("id")+`.pdf"`)
+	return c.Blob(http.StatusOK, "application/pdf", pdf)
 }
 
 func (a *App) pageVerifyCertificate(c echo.Context) error {
@@ -92,26 +124,27 @@ func (a *App) adSaveCertTemplate(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	t, err := a.core.SaveCertificateTemplate(auth.User(c), in.str("name"), in.str("html_template"))
+	t, err := a.core.SaveCertificateTemplate(c.Request().Context(), auth.User(c), in.str("name"), in.str("template"))
 	if err != nil {
 		return err
 	}
 	return ok(c, t)
 }
 
-// adPreviewCertTemplate returns the rendered sample as JSON. The page shows
-// it in a sandboxed frame, so the template's markup never runs in the
-// admin page itself.
+// adPreviewCertTemplate compiles a template with sample values. The reply
+// has the first page as an SVG data URL, which the editor shows in an
+// <img> (where no script in it could run), or Typst's errors with their
+// lines and columns.
 func (a *App) adPreviewCertTemplate(c echo.Context) error {
 	in, err := readArgs(c)
 	if err != nil {
 		return err
 	}
-	html, err := a.core.PreviewCertificateTemplate(auth.User(c), in.str("html_template"))
+	p, err := a.core.PreviewCertificateTemplate(c.Request().Context(), auth.User(c), in.str("template"))
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]string{"html": html})
+	return ok(c, p)
 }
 
 func (a *App) adDeleteCertTemplate(c echo.Context) error {

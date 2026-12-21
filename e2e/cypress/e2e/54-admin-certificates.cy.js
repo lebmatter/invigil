@@ -1,4 +1,4 @@
-// Admin > Certificates: templates (create, preview, save, delete), sending
+// Admin > Certificates: Typst templates (create, preview, save, delete), sending
 // certificates for a completed schedule, the issued list, resending, the
 // certificate page and the verification log.
 import { uid } from "../support/commands";
@@ -6,9 +6,9 @@ import { person, people, choiceExam, sitExam } from "../support/ops";
 
 const DEFAULT_TEMPLATE = "Default Certificate";
 
-// A small template that uses the candidate's name, the exam and the id.
-const templateHTML = (mark) =>
-  `<html><body><h1>${mark}</h1><p>{{ .StudentName }} passed {{ .ExamTitle }} with {{ .Score }}%</p><small>{{ .CertificateID }}</small></body></html>`;
+// A small Typst template that uses the candidate's name, the exam and the id.
+const templateTypst = (mark) =>
+  `#let d = json("data.json")\n= ${mark}\n#d.student_name passed #d.exam_title with #d.score%\n\n#d.certificate_id\n`;
 
 // certified seeds a template, an exam that certifies with it (valid two
 // years), and a completed schedule where a passed (2/2) and b failed (0/2).
@@ -16,7 +16,7 @@ const templateHTML = (mark) =>
 function certified() {
   const s = { template: uid("Template"), mark: uid("Certificate of merit") };
   cy.loginAdmin();
-  cy.api("admin.save_certificate_template", { name: s.template, html_template: templateHTML(s.mark) });
+  cy.api("admin.save_certificate_template", { name: s.template, template: templateTypst(s.mark) });
   return choiceExam(2, { enable_certification: 1, certificate_template: s.template, expiry: 2 })
     .then((made) => {
       s.exam = made.exam;
@@ -73,15 +73,18 @@ function templateRow(name) {
     });
   return templates().contains("tbody tr", name);
 }
-// Template text is full of braces, which cy.type would read as key names.
-const typeTemplate = (text) => editor().find("#cert-tpl-html").clear().type(text, { parseSpecialCharSequences: false, delay: 0 });
+// Template text may hold braces, which cy.type would read as key names.
+const typeTemplate = (text) => editor().find("#cert-tpl-source").clear().type(text, { parseSpecialCharSequences: false, delay: 0 });
+// The preview: an image of the compiled template, or Typst's errors.
+const previewImage = () => editor().find(".cert-preview img");
+const diagnostics = () => editor().find(".cert-diagnostics");
 
 describe("admin certificates: templates", () => {
   beforeEach(() => {
     cy.loginAdmin();
   });
 
-  it("has the default template and previews it in a frame that can run nothing", () => {
+  it("has the default template and compiles it into a preview image when opened", () => {
     cy.visit("/admin/certificates");
     cy.contains("h1", "Certificates");
     view("Issued").should("have.attr", "aria-pressed", "true");
@@ -90,21 +93,19 @@ describe("admin certificates: templates", () => {
     cy.get("#adminCertTemplateModal").should("not.have.attr", "open");
     templateRow(DEFAULT_TEMPLATE).click();
     editor().contains("h3", DEFAULT_TEMPLATE);
-    editor().find("#cert-tpl-html").invoke("val").should("include", "{{ .StudentName }}").and("include", "{{ .CertificateID }}");
+    editor().find("#cert-tpl-source").invoke("val").should("include", 'json("data.json")').and("include", "d.student_name");
     // The name of a saved template is not editable.
     editor().find("#cert-tpl-name").should("not.be.visible");
-    editor().find("iframe.preview").should("not.be.visible");
 
+    // Opening it compiles it: the preview is an SVG image, with no errors.
+    previewImage().should("be.visible").invoke("attr", "src").should("match", /^data:image\/svg\+xml;base64,/);
+    diagnostics().should("not.be.visible");
+
+    // Editing marks the preview stale until it is compiled again.
+    editor().find("#cert-tpl-source").type(" ", { delay: 0 });
+    editor().contains("Changed since this preview");
     editor().contains("button", "Preview").click();
-    editor()
-      .find("iframe.preview")
-      .should("be.visible")
-      .and("have.attr", "sandbox", "")
-      .invoke("attr", "srcdoc")
-      .should("include", "Asha Example")
-      .and("include", "Sample Examination")
-      .and("include", "CERT-SAMPLE0000")
-      .and("not.include", "{{");
+    editor().contains("Changed since this preview").should("not.be.visible");
   });
 
   it("creates a template, changes it and deletes it", () => {
@@ -115,30 +116,32 @@ describe("admin certificates: templates", () => {
     editor().contains("h3", "New certificate template");
     editor().find("#cert-tpl-name").should("be.visible").type(name);
     editor().contains("button", "Delete").should("not.be.visible");
+    // A new template starts from the stock one.
+    editor().find("#cert-tpl-source").invoke("val").should("include", 'json("data.json")');
 
-    // A template that names a value that does not exist is refused, by
-    // the preview and by the save.
-    typeTemplate("<p>{{ .Nonsense }}</p>");
+    // A template that reads a value that does not exist is refused: the
+    // preview lists the error at its line, which a click selects, and the
+    // save says so too.
+    typeTemplate('#let d = json("data.json")\n#d.nonsense\n');
     editor().contains("button", "Preview").click();
-    cy.uiDialog().should("contain", "Template error");
-    cy.uiDialog().find("button").first().click();
+    previewImage().should("not.be.visible");
+    diagnostics().should("be.visible").contains("li.error", "line 2, column").and("contain", "nonsense").click();
+    editor().find("#cert-tpl-source").then(($ta) => {
+      const ta = $ta[0];
+      expect(ta.value.slice(ta.selectionStart, ta.selectionEnd)).to.contain("nonsense");
+    });
     editor().contains("button", "Save template").click();
-    cy.uiDialog().should("contain", "Template error");
+    cy.uiDialog().should("contain", "The template has errors");
     cy.uiDialog().find("button").first().click();
     cy.sql("SELECT id FROM certificate_templates WHERE id = $1", [name]).should("have.length", 0);
 
-    // A sound one previews with the sample candidate. A script in it is
-    // kept as text of the frame, which is sandboxed and cannot run it.
-    typeTemplate(`${templateHTML("First draft")}<script>parent.document.title = "pwned"</script>`);
-    editor().contains("button", "Preview").click();
-    editor()
-      .find("iframe.preview")
-      .should("be.visible")
-      .and("have.attr", "sandbox", "")
-      .invoke("attr", "srcdoc")
-      .should("include", "<h1>First draft</h1>")
-      .and("include", "Asha Example passed Sample Examination with 85%");
-    cy.title().should("not.eq", "pwned");
+    // A sound one compiles; Ctrl+Enter previews. A value is inserted with
+    // a click.
+    typeTemplate(templateTypst("First draft"));
+    editor().contains(".cert-fields button", "issue_date").click();
+    editor().find("#cert-tpl-source").invoke("val").should("include", "#d.issue_date");
+    editor().find("#cert-tpl-source").type("{ctrl}{enter}");
+    previewImage().should("be.visible").invoke("attr", "src").should("match", /^data:image\/svg\+xml;base64,/);
 
     editor().contains("button", "Save template").click();
     cy.toast("Template saved");
@@ -146,20 +149,22 @@ describe("admin certificates: templates", () => {
     editor().contains("h3", name);
     editor().find("#cert-tpl-name").should("not.be.visible");
     templateRow(name).should("contain", "0 exams");
-    cy.sql("SELECT html_template FROM certificate_templates WHERE id = $1", [name]).its("0.html_template").should("include", "First draft");
+    cy.sql("SELECT source FROM certificate_templates WHERE id = $1", [name]).its("0.source").should("include", "First draft");
 
     // Change it: pick another template, come back, edit, save.
     closeEditor();
     templateRow(DEFAULT_TEMPLATE).click();
-    editor().find("#cert-tpl-html").invoke("val").should("not.include", "First draft");
+    editor().find("#cert-tpl-source").invoke("val").should("not.include", "First draft");
     closeEditor();
     templateRow(name).click();
-    editor().find("#cert-tpl-html").invoke("val").should("include", "First draft");
-    typeTemplate(templateHTML("Second draft"));
+    editor().find("#cert-tpl-source").invoke("val").should("include", "First draft");
+    typeTemplate(templateTypst("Second draft"));
+    // The first save's toast may still show: wait for this save itself.
+    cy.intercept("POST", "/api/admin/save_certificate_template").as("save");
     editor().contains("button", "Save template").click();
-    cy.toast("Template saved");
-    cy.sql("SELECT html_template FROM certificate_templates WHERE id = $1", [name]).should("deep.equal", [
-      { html_template: templateHTML("Second draft") },
+    cy.wait("@save").its("response.statusCode").should("eq", 200);
+    cy.sql("SELECT source FROM certificate_templates WHERE id = $1", [name]).should("deep.equal", [
+      { source: templateTypst("Second draft").trim() },
     ]);
 
     // Delete it, after a confirmation.
@@ -177,7 +182,7 @@ describe("admin certificates: templates", () => {
 
   it("refuses a template without a name or without a page, and keeps one an exam uses", () => {
     const name = uid("Template");
-    cy.api("admin.save_certificate_template", { name, html_template: templateHTML("In use") });
+    cy.api("admin.save_certificate_template", { name, template: templateTypst("In use") });
     cy.seedExam({ enable_certification: 1, certificate_template: name });
 
     cy.visit("/admin/certificates");
@@ -196,13 +201,13 @@ describe("admin certificates: templates", () => {
     templateRow(name).should("be.visible");
 
     cy.contains("section.view:visible button", "+ New template").click();
-    typeTemplate(templateHTML("No name"));
+    typeTemplate(templateTypst("No name"));
     editor().contains("button", "Save template").click();
     cy.uiDialog().should("contain", "Give the template a plain name");
     cy.uiDialog().find("button").first().click();
 
     editor().find("#cert-tpl-name").type(uid("Empty"));
-    editor().find("#cert-tpl-html").clear();
+    editor().find("#cert-tpl-source").clear();
     editor().contains("button", "Save template").click();
     cy.uiDialog().should("contain", "The template is empty");
   });
@@ -283,18 +288,30 @@ describe("admin certificates: issuing", () => {
 
   it("shows the certificate page to its holder and to staff, locked down, and to nobody else", () => {
     issued().then((s) => {
-      // The page is the exam's template filled in with the candidate's result.
-      const check = (res) => {
-        expect(res.status).to.eq(200);
-        expect(res.body).to.include(`<h1>${s.mark}</h1>`);
-        expect(res.body).to.include(`${s.a.name} passed ${s.exam.title} with 100%`);
-        expect(res.body).to.include(`<small>${s.cert}</small>`);
-        // No script runs on a certificate, whatever the template says.
-        expect(res.headers["content-security-policy"]).to.include("default-src 'none'").and.to.include("sandbox");
+      // The page names the certificate and shows it drawn from the exam's
+      // template, as SVG, with the PDF to download; both are locked down.
+      const check = () => {
+        cy.request(`/certificate/${s.cert}`).then((res) => {
+          expect(res.status).to.eq(200);
+          expect(res.body).to.include(s.a.name).and.to.include(s.exam.title).and.to.include(s.cert);
+          expect(res.body).to.include(`/certificate/${s.cert}/image.svg`).and.to.include(`/certificate/${s.cert}/certificate.pdf`);
+        });
+        cy.request(`/certificate/${s.cert}/image.svg`).then((res) => {
+          expect(res.status).to.eq(200);
+          expect(res.headers["content-type"]).to.eq("image/svg+xml");
+          expect(res.body).to.match(/^<svg/);
+          expect(res.headers["content-security-policy"]).to.include("default-src 'none'").and.to.include("sandbox");
+        });
+        cy.request(`/certificate/${s.cert}/certificate.pdf`).then((res) => {
+          expect(res.status).to.eq(200);
+          expect(res.headers["content-type"]).to.eq("application/pdf");
+          expect(res.headers["content-disposition"]).to.eq(`attachment; filename="certificate-${s.cert}.pdf"`);
+          expect(res.body.slice(0, 5)).to.eq("%PDF-");
+        });
       };
-      cy.request(`/certificate/${s.cert}`).then(check);
+      check();
       cy.login(s.a.email);
-      cy.request(`/certificate/${s.cert}`).then(check);
+      check();
 
       // The candidate's result page links to it.
       cy.visit(`/exam/${s.a.submission}`);
@@ -303,6 +320,7 @@ describe("admin certificates: issuing", () => {
       // Another candidate cannot tell it exists.
       cy.login(s.b.email);
       cy.request({ url: `/certificate/${s.cert}`, failOnStatusCode: false }).its("status").should("eq", 404);
+      cy.request({ url: `/certificate/${s.cert}/certificate.pdf`, failOnStatusCode: false }).its("status").should("eq", 404);
     });
   });
 

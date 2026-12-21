@@ -91,7 +91,7 @@ func newEnv(t *testing.T) *env {
 	e.bucket, e.hub, e.gateway = testutil.NewMedia(), realtime.New(), testutil.NewGateway()
 	t.Cleanup(e.hub.Close)
 	co := core.New(tdb.DB, tdb.Queries, core.Opt{RootURL: "http://invigil.test", Now: clock.Now, BcryptCost: bcrypt.MinCost,
-		Uploads: e.files, Media: e.bucket, Notify: e.hub, Payments: e.gateway})
+		Uploads: e.files, Media: e.bucket, Notify: e.hub, Payments: e.gateway, Typst: testutil.Typst()})
 	if err := co.InstallDefaultEmailTemplates(); err != nil {
 		t.Fatal(err)
 	}

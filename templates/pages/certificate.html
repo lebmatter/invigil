@@ -1,0 +1,49 @@
+{{ define "title" }}Certificate {{ .Data.ID }} - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<style>
+  .cert-view { max-width: 1120px; margin: 24px auto 48px; padding: 0 24px; }
+  .cert-view-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; }
+  .cert-view-head h1 { font-size: 1.35rem; font-weight: 600; margin: 0 0 4px; }
+  .cert-view-head p { color: #5D5C7A; margin: 0; }
+  .cert-view-actions { display: flex; gap: 8px; }
+  .cert-sheet { background: #fff; border: 1px solid #E3E2F0; border-radius: 8px; box-shadow: 0 2px 12px rgba(27, 26, 58, 0.08); overflow: hidden; }
+  .cert-sheet img { display: block; width: 100%; height: auto; }
+  .cert-missing { padding: 48px 24px; text-align: center; color: #5D5C7A; }
+
+  /* Printing gives the certificate alone. Download PDF keeps the page size
+     of the template exactly; printing fits it to the printer's paper. */
+  @page { margin: 0; }
+  @media print {
+    body > *:not(.cert-view) { display: none !important; }
+    .cert-view { max-width: none; margin: 0; padding: 0; }
+    .cert-view-head { display: none; }
+    .cert-sheet { border: 0; border-radius: 0; box-shadow: none; }
+    .cert-sheet img { width: 100%; height: auto; }
+  }
+</style>
+{{ end }}
+
+{{ define "content" }}
+<main class="cert-view">
+  <div class="cert-view-head">
+    <div>
+      <h1>{{ .Data.ExamTitle }}</h1>
+      <p>Certificate {{ .Data.ID }} for {{ .Data.CandidateName }}, issued {{ .Data.IssueDate }}{{ if .Data.ExpiryDate }}, valid until {{ .Data.ExpiryDate }}{{ end }}</p>
+    </div>
+    {{ if .Data.Drawable }}
+    <div class="cert-view-actions">
+      <a class="btn btn-primary" href="/certificate/{{ .Data.ID }}/certificate.pdf" download="certificate-{{ .Data.ID }}.pdf">Download PDF</a>
+      <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Print</button>
+    </div>
+    {{ end }}
+  </div>
+  <div class="cert-sheet">
+    {{ if .Data.Drawable }}
+    <img src="/certificate/{{ .Data.ID }}/image.svg" alt="Certificate of {{ .Data.CandidateName }} for {{ .Data.ExamTitle }}">
+    {{ else }}
+    <p class="cert-missing">This certificate is genuine, but this server cannot draw it at the moment. Please try again later.</p>
+    {{ end }}
+  </div>
+</main>
+{{ end }}

@@ -282,3 +282,42 @@ func TestTeamGrantsPerChannel(t *testing.T) {
 		t.Fatal("a personal token without a user")
 	}
 }
+
+// Migration 2 renames certificate_templates.html_template to source and
+// keeps what is in it.
+func TestCertificateTemplateSource(t *testing.T) {
+	db := emptyDB(t)
+	if _, err := store.Install(db.DB, db.FS, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`DELETE FROM schema_migrations WHERE id >= 2`,
+		`ALTER TABLE certificate_templates RENAME COLUMN source TO html_template`,
+		`INSERT INTO certificate_templates (id, html_template) VALUES ('Old', '<p>{{ .StudentName }}</p>')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
+	if err != nil || len(done) != len(store.Migrations)-1 {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	var src string
+	if err := db.Get(&src, `SELECT source FROM certificate_templates WHERE id = 'Old'`); err != nil || src != "<p>{{ .StudentName }}</p>" {
+		t.Fatalf("source: %q %v", src, err)
+	}
+	// Run again on a database that has it, it changes nothing.
+	tx, err := db.Beginx()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for _, m := range store.Migrations {
+		if m.ID == 2 {
+			if err := m.Up(tx); err != nil {
+				t.Fatalf("second run: %v", err)
+			}
+		}
+	}
+}

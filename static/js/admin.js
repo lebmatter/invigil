@@ -784,8 +784,15 @@ function adminApp() {
 
     // certificates
     certView: "issued",
-    certForm: { name: "", html_template: "", isNew: false },
-    certPreview: "",
+    certForm: { name: "", template: "", isNew: false },
+    // certCheck is the last preview: the drawing, or Typst's errors.
+    certCheck: { image: "", errors: [], warnings: [] },
+    certStale: false,
+    certChecking: false,
+    // certFields are the values in a certificate's data.json.
+    certFields: ["student_name", "exam_title", "score", "marks_obtained", "total_marks", "pass_percentage",
+      "completion_date", "exam_duration", "certificate_id", "issue_date", "expiry_date",
+      "site_name", "site_logo", "partner_name", "partner_logo", "verify_url"],
 
     // schedules
     board: null,
@@ -1218,28 +1225,75 @@ function adminApp() {
       });
     },
 
-    // openCertTemplate shows a template's form, or an empty one for a new
-    // template.
+    // openCertTemplate shows a template's form, or a new one started from
+    // the stock template, and previews it.
     openCertTemplate: function (t) {
-      this.certForm = t ? { name: t.name, html_template: t.html_template, isNew: false } : { name: "", html_template: "", isNew: true };
-      this.certPreview = "";
-      this.$refs.adminCertTemplateModal.showModal();
+      var self = this;
+      var stock = (self.tables.certTemplates.all || []).find(function (r) { return r.name === "Default Certificate"; });
+      self.certForm = t ? { name: t.name, template: t.template, isNew: false } : { name: "", template: stock ? stock.template : "", isNew: true };
+      self.certCheck = { image: "", errors: [], warnings: [] };
+      self.certStale = false;
+      self.$refs.adminCertTemplateModal.showModal();
+      if (self.certForm.template.trim()) self.previewCertTemplate();
     },
 
     saveCertTemplate: function () {
       var self = this;
-      var args = { name: self.certForm.name, html_template: self.certForm.html_template };
+      var args = { name: self.certForm.name, template: self.certForm.template };
       self.run(call("save_certificate_template", args)).then(function (t) {
         alertOK("Template saved");
-        self.certForm = { name: t.name, html_template: t.html_template, isNew: false };
+        self.certForm = { name: t.name, template: t.template, isNew: false };
         self.tables.certTemplates.reload();
+      }, function () {
+        // The reason is shown already; the preview shows where.
+        self.previewCertTemplate();
       });
     },
 
+    // previewCertTemplate compiles the template with sample values on the
+    // server and shows the drawing, or Typst's errors.
     previewCertTemplate: function () {
       var self = this;
-      self.run(call("preview_certificate_template", { html_template: self.certForm.html_template })).then(function (r) {
-        self.certPreview = r.html;
+      if (self.certChecking) return;
+      self.certChecking = true;
+      self.certStale = false;
+      call("preview_certificate_template", { template: self.certForm.template })
+        .then(function (r) {
+          self.certCheck = { image: r.image || "", errors: r.errors || [], warnings: r.warnings || [] };
+        })
+        .catch(function (err) {
+          self.certCheck = { image: "", errors: [{ severity: "error", line: 0, column: 0, message: err.message }], warnings: [] };
+        })
+        .finally(function () {
+          self.certChecking = false;
+        });
+    },
+
+    // goToCertLine selects the line of a diagnostic in the editor, with the
+    // cursor at its column.
+    goToCertLine: function (d) {
+      var ta = this.$refs.certSource;
+      var lines = this.certForm.template.split("\n");
+      var start = 0;
+      for (var i = 0; i < d.line - 1 && i < lines.length; i++) start += lines[i].length + 1;
+      var len = (lines[d.line - 1] || "").length;
+      ta.focus();
+      ta.setSelectionRange(start + Math.max(0, Math.min(d.column - 1, len)), start + len);
+      // Scroll the line into view: rows are one line-height tall.
+      var lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+      ta.scrollTop = Math.max(0, (d.line - 4) * lh);
+    },
+
+    // insertCertField writes #d.<field> at the cursor.
+    insertCertField: function (f) {
+      var ta = this.$refs.certSource;
+      var text = "#d." + f;
+      var at = ta.selectionStart, end = ta.selectionEnd;
+      this.certForm.template = this.certForm.template.slice(0, at) + text + this.certForm.template.slice(end);
+      this.certStale = true;
+      this.$nextTick(function () {
+        ta.focus();
+        ta.setSelectionRange(at + text.length, at + text.length);
       });
     },
 

@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
@@ -168,33 +169,36 @@ func TestIssueCertificatesNeedsSetup(t *testing.T) {
 }
 
 func TestCertificatePage(t *testing.T) {
+	useFakeTypst(t, echoTypst)
 	x := newCertified(t)
 	c := x.c
+	ctx := context.Background()
 	_, err := c.IssueCertificates(staff, x.s.ID)
 	noErr(t, err)
 	id := x.certOf(t, x.passedID)
 
 	for name, u := range map[string]*models.User{"holder": x.passed, "manager": x.mgr} {
-		html, err := c.CertificatePage(u, id)
+		ct, err := c.ViewCertificate(u, id)
 		noErr(t, err)
-		for _, want := range []string{"Certified", id, "15 Jan 2026", "50%", "1 / 2", "Invigil"} {
-			if !strings.Contains(html, want) {
+		if ct.ID != id || ct.ExamTitle != "Certified" || ct.CandidateName != "<b>pass</b> Person" {
+			t.Errorf("%s: %+v", name, ct)
+		}
+		svg, err := c.CertificateImage(ctx, u, id)
+		noErr(t, err)
+		for _, want := range []string{id, `"completion_date":"15 Jan 2026"`, `"score":"50"`, `"total_marks":"2"`, `"site_name":"Invigil"`} {
+			if !strings.Contains(string(svg), want) {
 				t.Errorf("%s: certificate lacks %q", name, want)
 			}
 		}
-		// The name is text, whatever it contains.
-		if strings.Contains(html, "<b>pass</b>") {
-			t.Errorf("%s: candidate name went in as HTML", name)
-		}
 	}
 	// Someone else is not told the certificate exists.
-	_, err = c.CertificatePage(x.stranger, id)
+	_, err = c.ViewCertificate(x.stranger, id)
 	wantCode(t, err, 404)
-	_, err = c.CertificatePage(x.failed, id)
+	_, err = c.ViewCertificate(x.failed, id)
 	wantCode(t, err, 404)
-	_, err = c.CertificatePage(nil, id)
+	_, err = c.ViewCertificate(nil, id)
 	wantCode(t, err, 403)
-	_, err = c.CertificatePage(x.mgr, "CERT-NOPE")
+	_, err = c.ViewCertificate(x.mgr, "CERT-NOPE")
 	wantCode(t, err, 404)
 
 	// The certificate keeps the values it was issued with.
@@ -203,30 +207,35 @@ func TestCertificatePage(t *testing.T) {
 	in.CertificateTemplate = sp(core.DefaultCertificateTemplate)
 	_, err = c.SaveExam(staff, x.s.ExamID, in)
 	noErr(t, err)
-	html, err := c.CertificatePage(x.passed, id)
+	svg, err := c.CertificateImage(ctx, x.passed, id)
 	noErr(t, err)
-	if !strings.Contains(html, "Certified") || strings.Contains(html, "Renamed exam") {
+	if !strings.Contains(string(svg), `"exam_title":"Certified"`) || strings.Contains(string(svg), "Renamed exam") {
 		t.Fatal("an issued certificate changed with its exam")
 	}
 }
 
 func TestCertificateTemplates(t *testing.T) {
+	// Templates are compiled by a typst that fails a source with BROKEN in
+	// it, and otherwise writes the source back.
+	useFakeTypst(t, `if grep -q BROKEN "$root/main.typ"; then echo 'main.typ:1:1: error: broken' >&2; exit 1; fi
+printf '<svg>'; cat "$root/main.typ"`)
 	x := newCertified(t)
 	c := x.c
+	ctx := context.Background()
 
 	list, err := c.CertificateTemplates(x.mgr)
 	noErr(t, err)
-	if len(list) != 1 || list[0].ID != core.DefaultCertificateTemplate || list[0].ExamCount != 1 || !strings.Contains(list[0].HTML, ".StudentName") {
+	if len(list) != 1 || list[0].ID != core.DefaultCertificateTemplate || list[0].ExamCount != 1 || !strings.Contains(list[0].Source, "json(\"data.json\")") {
 		t.Fatalf("templates: %+v", list)
 	}
 	_, err = c.CertificateTemplates(x.passed)
 	wantCode(t, err, 403)
 
 	// Writing templates is for admins: a manager cannot.
-	const mine = `<html><body><h1>{{ .StudentName }}</h1><p>{{ .ExamTitle }} {{ .CertificateID }}</p></body></html>`
-	_, err = c.SaveCertificateTemplate(x.mgr, "Mine", mine)
+	const mine = "#let d = json(\"data.json\")\n= #d.student_name\n#d.exam_title #d.certificate_id\n"
+	_, err = c.SaveCertificateTemplate(ctx, x.mgr, "Mine", mine)
 	wantCode(t, err, 403)
-	_, err = c.PreviewCertificateTemplate(x.mgr, mine)
+	_, err = c.PreviewCertificateTemplate(ctx, x.mgr, mine)
 	wantCode(t, err, 403)
 	wantCode(t, c.DeleteCertificateTemplate(x.mgr, core.DefaultCertificateTemplate), 403)
 
@@ -234,24 +243,23 @@ func TestCertificateTemplates(t *testing.T) {
 		"no name":       {" ", mine},
 		"slash in name": {"a/b", mine},
 		"empty":         {"Mine", "  "},
-		"broken":        {"Mine", "<p>{{ .StudentName </p>"},
-		"unknown field": {"Mine", "<p>{{ .Password }}</p>"},
+		"broken":        {"Mine", "BROKEN"},
 		"too long":      {"Mine", strings.Repeat("x", 200_001)},
 	} {
-		_, err = c.SaveCertificateTemplate(x.admin, tc[0], tc[1])
+		_, err = c.SaveCertificateTemplate(ctx, x.admin, tc[0], tc[1])
 		if core.ErrCode(err) != 400 {
 			t.Errorf("save with %s: %v", name, err)
 		}
 	}
-	saved, err := c.SaveCertificateTemplate(x.admin, "Mine", mine)
+	saved, err := c.SaveCertificateTemplate(ctx, x.admin, "Mine", mine)
 	noErr(t, err)
-	if saved.ID != "Mine" || saved.HTML != mine {
+	if saved.ID != "Mine" || saved.Source != mine {
 		t.Fatalf("saved: %+v", saved)
 	}
-	out, err := c.PreviewCertificateTemplate(x.admin, mine)
+	p, err := c.PreviewCertificateTemplate(ctx, x.admin, mine)
 	noErr(t, err)
-	if !strings.Contains(out, "<h1>Asha Example</h1>") || !strings.Contains(out, "CERT-SAMPLE0000") {
-		t.Fatalf("preview: %s", out)
+	if !strings.HasPrefix(p.Image, "data:image/svg+xml;base64,") || len(p.Errors) != 0 {
+		t.Fatalf("preview: %+v", p)
 	}
 
 	// A template in use stays; an unused one goes.
@@ -260,23 +268,23 @@ func TestCertificateTemplates(t *testing.T) {
 	noErr(t, c.DeleteCertificateTemplate(x.admin, "Mine"))
 
 	// Certificates issued from a template follow its edits, and survive a
-	// template that was broken or removed afterwards.
+	// template that was broken afterwards.
 	_, err = c.IssueCertificates(staff, x.s.ID)
 	noErr(t, err)
 	id := x.certOf(t, x.passedID)
-	_, err = c.SaveCertificateTemplate(x.admin, core.DefaultCertificateTemplate, `<p id="new">{{ .StudentName }}</p>`)
+	_, err = c.SaveCertificateTemplate(ctx, x.admin, core.DefaultCertificateTemplate, "edited #1")
 	noErr(t, err)
-	html, err := c.CertificatePage(x.passed, id)
+	svg, err := c.CertificateImage(ctx, x.passed, id)
 	noErr(t, err)
-	if !strings.Contains(html, `<p id="new">`) {
-		t.Fatalf("edited template not used: %.200s", html)
+	if string(svg) != "<svg>edited #1" {
+		t.Fatalf("edited template not used: %.200s", svg)
 	}
-	_, err = tdb.DB.Exec(`UPDATE certificate_templates SET html_template = '{{ .Gone }}'`)
+	_, err = tdb.DB.Exec(`UPDATE certificate_templates SET source = 'BROKEN'`)
 	noErr(t, err)
-	html, err = c.CertificatePage(x.passed, id)
+	svg, err = c.CertificateImage(ctx, x.passed, id)
 	noErr(t, err)
-	if !strings.Contains(html, "Certificate of Achievement") || !strings.Contains(html, id) {
-		t.Fatalf("no fallback for a broken template: %.200s", html)
+	if string(svg) != "<svg>"+core.DefaultCertificateSource() {
+		t.Fatalf("no fallback for a broken template: %.200s", svg)
 	}
 }
 
@@ -337,30 +345,46 @@ func TestVerifyCertificate(t *testing.T) {
 // on install; an edited one is left alone.
 func TestInstallDefaultCertificateTemplateUpgrades(t *testing.T) {
 	c := setup(t)
-	stored := func() string {
-		var html string
-		noErr(t, tdb.DB.Get(&html, `SELECT html_template FROM certificate_templates WHERE id = $1`, core.DefaultCertificateTemplate))
-		return html
+	stored := func(id string) string {
+		var src string
+		noErr(t, tdb.DB.Get(&src, `SELECT source FROM certificate_templates WHERE id = $1`, id))
+		return src
 	}
-	old := "<html><body>old stock</body></html>"
+	set := func(id, src string) {
+		_, err := tdb.DB.Exec(`INSERT INTO certificate_templates (id, source) VALUES ($1, $2)
+			ON CONFLICT (id) DO UPDATE SET source = EXCLUDED.source`, id, src)
+		noErr(t, err)
+	}
+	old := "// old stock"
 	sum := sha256.Sum256([]byte(old))
 	t.Cleanup(core.SetOldDefaultCertificates([]string{hex.EncodeToString(sum[:])}))
 
 	noErr(t, c.InstallDefaultCertificateTemplate())
-	current := stored()
-	if current == old {
+	if stored(core.DefaultCertificateTemplate) != core.DefaultCertificateSource() {
 		t.Fatal("the stock template was not installed")
 	}
-	_, err := tdb.DB.Exec(`UPDATE certificate_templates SET html_template = $2 WHERE id = $1`, core.DefaultCertificateTemplate, old)
-	noErr(t, err)
+	set(core.DefaultCertificateTemplate, old)
 	noErr(t, c.InstallDefaultCertificateTemplate())
-	if stored() != current {
+	if stored(core.DefaultCertificateTemplate) != core.DefaultCertificateSource() {
 		t.Fatal("an unedited earlier stock template was not replaced")
 	}
-	_, err = tdb.DB.Exec(`UPDATE certificate_templates SET html_template = $2 WHERE id = $1`, core.DefaultCertificateTemplate, "edited")
-	noErr(t, err)
+	set(core.DefaultCertificateTemplate, "// edited")
 	noErr(t, c.InstallDefaultCertificateTemplate())
-	if stored() != "edited" {
+	if stored(core.DefaultCertificateTemplate) != "// edited" {
 		t.Fatal("an edited template was replaced")
+	}
+
+	// An HTML template, from before Typst, becomes the stock template with
+	// the HTML kept below it as a comment; a second run leaves it so.
+	set("Old HTML", "\n  <html><body>\n<h1>{{ .StudentName }}</h1>\n</body></html>\n")
+	noErr(t, c.InstallDefaultCertificateTemplate())
+	got := stored("Old HTML")
+	if !strings.HasPrefix(got, "// This template was HTML") || !strings.Contains(got, core.DefaultCertificateSource()) ||
+		!strings.HasSuffix(got, "// The old HTML template:\n// \n//   <html><body>\n// <h1>{{ .StudentName }}</h1>\n// </body></html>\n") {
+		t.Fatalf("converted: %q", got)
+	}
+	noErr(t, c.InstallDefaultCertificateTemplate())
+	if stored("Old HTML") != got {
+		t.Fatal("a converted template was converted again")
 	}
 }

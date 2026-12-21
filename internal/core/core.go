@@ -28,6 +28,8 @@ type Core struct {
 	// once (transfer.go).
 	uploads   chan struct{}
 	playbacks chan struct{}
+	// typstRuns holds a slot for each certificate being drawn.
+	typstRuns chan struct{}
 	// ticketSecret is the upload ticket signing key, read once.
 	ticketMu     sync.Mutex
 	ticketSecret []byte
@@ -84,10 +86,12 @@ type Opt struct {
 	// Notify pushes realtime events to users' open pages. Nil drops them;
 	// every page also polls, so events are only ever a speed-up.
 	Notify Notifier
-	// PDFCommand is a program and its arguments that reads an HTML page
-	// on standard input and writes it as a PDF to standard output. Empty
-	// means certificates are emailed as a link only.
-	PDFCommand []string
+	// Typst is the path of the typst program, which draws certificates.
+	// Empty means certificates cannot be shown or attached to mail; they
+	// are still issued and mailed as a link.
+	Typst string
+	// TypstFonts is a folder of extra fonts for certificates, or "".
+	TypstFonts string
 	// PasswordChecks is how many password hashes or checks may run at
 	// once; others wait, up to 10 s, then get a 503. Defaults to half the
 	// CPUs, at least 1.
@@ -145,6 +149,7 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 		passwordSlots: make(chan struct{}, opt.PasswordChecks),
 		uploads:       make(chan struct{}, orDefault(opt.MaxUploads, DefaultMaxUploads)),
 		playbacks:     make(chan struct{}, orDefault(opt.MaxPlaybacks, DefaultMaxPlaybacks)),
+		typstRuns:     make(chan struct{}, maxTypstRuns),
 	}
 	// API dates are written in the site's time zone.
 	models.SetZone(c.Location)
@@ -234,6 +239,11 @@ func Forbidden(format string, args ...any) *Error {
 // Conflict is a 409.
 func Conflict(format string, args ...any) *Error {
 	return Errorf(http.StatusConflict, format, args...)
+}
+
+// Unavailable is a 503: the server cannot do this as set up.
+func Unavailable(format string, args ...any) *Error {
+	return Errorf(http.StatusServiceUnavailable, format, args...)
 }
 
 // TooMany is a 429.

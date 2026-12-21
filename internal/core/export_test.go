@@ -67,3 +67,6 @@ func SetOldDefaultCertificates(digests []string) (restore func()) {
 	oldDefaultCertificates = digests
 	return func() { oldDefaultCertificates = old }
 }
+
+// DefaultCertificateSource is the stock certificate template.
+func DefaultCertificateSource() string { return defaultCertificateSource }

@@ -43,12 +43,13 @@ func setup(t *testing.T) *core.Core {
 		RootURL:    "http://invigil.test",
 		Now:        clock.Now,
 		BcryptCost: bcrypt.MinCost,
-		PDFCommand: pdfCommand,
+		Typst:      typst,
 	})
 }
 
-// pdfCommand is the PDF command of the next Core that setup returns.
-var pdfCommand []string
+// typst is the typst program of the next Core that setup returns: the one
+// testutil finds, unless a test changes it.
+var typst = testutil.Typst()
 
 // recorder is a core.Notifier that keeps what it was sent.
 type recorder struct {
