@@ -50,8 +50,8 @@ The same rules hold as for MCP. A token works in its team only. Nothing can
 be deleted or ended. Every call is checked again: the token must be live and
 its team's API access on and still granting the permission. Narrowing or
 turning off a team's API access, or revoking the token, takes effect at the
-next call. Every call is recorded in the audit log (**Admin > API tokens**,
-channel *REST API*).
+next call. What a token does is recorded in the [audit log](/features/audit-log),
+channel *REST API*.
 
 ## Calls
 
@@ -75,6 +75,7 @@ named `Term 1` is `/schedules/Term%201`.
 | `PUT /submissions/{submission}/extra-time`, `PUT /submissions/{submission}/examiners` | `submissions:write` | |
 | `GET /results`, `GET /certificates` | `results:read` | Feeds, for a gradebook |
 | `GET /schedules/{schedule}/results`, `GET /exams/{exam}/analytics[/questions\|/incidents]` | `results:read` | |
+| `GET /audit-log` | `audit:read` | The team's [audit log](/features/audit-log) |
 | `GET /openapi.json` | any | The API described in OpenAPI 3.1 |
 
 `/openapi.json` (sent with the token) describes every call, its arguments
