@@ -930,8 +930,10 @@ SET mark = $2, evaluator_response = $3, evaluator_id = $4, evaluation_status = '
 WHERE id = $1 AND evaluation_status IN ('Pending', 'Done');
 
 -- name: set-submission-score
+-- $5 now: the paper's evaluated_at when this finishes a pending evaluation.
 UPDATE submissions
-SET total_marks = $2, evaluation_status = $3, result_status = $4, updated_at = NOW()
+SET total_marks = $2, evaluation_status = $3, result_status = $4, updated_at = NOW(),
+    evaluated_at = CASE WHEN evaluation_status = 'Pending' AND $3 = 'Finished' THEN $5::TIMESTAMPTZ ELSE evaluated_at END
 WHERE id = $1 AND status = 'Submitted';
 
 -- ---------------------------------------------------------------------------

@@ -255,7 +255,7 @@ func (c *Core) RecomputeSchedule(u *models.User, schedule string) (int, error) {
 		if score.TotalMarks == sub.TotalMarks && score.ResultStatus == sub.ResultStatus && score.EvaluationStatus == sub.EvaluationStatus {
 			continue
 		}
-		if _, err := c.q.SetSubmissionScore.Exec(sub.ID, score.TotalMarks, score.EvaluationStatus, score.ResultStatus); err != nil {
+		if _, err := c.q.SetSubmissionScore.Exec(sub.ID, score.TotalMarks, score.EvaluationStatus, score.ResultStatus, c.now()); err != nil {
 			return n, err
 		}
 		n++

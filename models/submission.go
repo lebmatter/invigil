@@ -68,8 +68,10 @@ type Submission struct {
 	TotalAwayTime       float64    `db:"total_away_time" json:"total_away_time"`
 	TotalDistractedTime float64    `db:"total_distracted_time" json:"total_distracted_time"`
 	AttentionScore      int        `db:"attention_score" json:"attention_score"`
-	CreatedAt           time.Time  `db:"created_at" json:"-"`
-	UpdatedAt           time.Time  `db:"updated_at" json:"-"`
+	// EvaluatedAt is when an evaluator finished marking the paper.
+	EvaluatedAt *time.Time `db:"evaluated_at" json:"-"`
+	CreatedAt   time.Time  `db:"created_at" json:"-"`
+	UpdatedAt   time.Time  `db:"updated_at" json:"-"`
 
 	Candidate         string  `db:"candidate" json:"candidate"`
 	CandidateName     string  `db:"candidate_name" json:"candidate_name"`

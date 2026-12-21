@@ -129,7 +129,7 @@ func (c *Core) rescore(sub *models.Submission) (Score, error) {
 	if score.EvaluationStatus == models.EvalNA {
 		score.EvaluationStatus = models.EvalFinished
 	}
-	_, err = c.q.SetSubmissionScore.Exec(sub.ID, score.TotalMarks, score.EvaluationStatus, score.ResultStatus)
+	_, err = c.q.SetSubmissionScore.Exec(sub.ID, score.TotalMarks, score.EvaluationStatus, score.ResultStatus, c.now())
 	return score, err
 }
 

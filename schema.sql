@@ -347,6 +347,9 @@ CREATE TABLE IF NOT EXISTS submissions (
     created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- When an evaluator finished marking the paper (for the overview's
+-- turnaround and backlog); NULL for papers that needed no evaluator.
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS evaluated_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_submissions_schedule ON submissions (schedule_id, status);
 CREATE INDEX IF NOT EXISTS idx_submissions_candidate ON submissions (candidate_id, status);
 CREATE INDEX IF NOT EXISTS idx_submissions_exam ON submissions (exam_id);

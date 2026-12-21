@@ -147,12 +147,22 @@ func TestEvaluationFlow(t *testing.T) {
 	if score.TotalMarks != 3 || score.EvaluationStatus != models.EvalPending || score.ResultStatus != models.ResultNA {
 		t.Fatalf("after one mark: %+v", score)
 	}
+	if got := sub(t, c, x.id); got.EvaluatedAt != nil {
+		t.Fatalf("evaluated at %v with marks to give", got.EvaluatedAt)
+	}
+	clock.Advance(time.Hour)
+	finished := clock.Now()
 	// Zero is a mark.
 	score, err = c.SaveMarks(x.ev, x.id, x.texts[1], 0, "")
 	noErr(t, err)
 	if score.TotalMarks != 3 || score.EvaluationStatus != models.EvalFinished || score.ResultStatus != models.ResultFailed {
 		t.Fatalf("after all marks: %+v", score)
 	}
+	// Finishing stamps the paper; revising a mark later does not move it.
+	if got := sub(t, c, x.id); got.EvaluatedAt == nil || !got.EvaluatedAt.Equal(finished) {
+		t.Fatalf("evaluated at %v, want %v", got.EvaluatedAt, finished)
+	}
+	clock.Advance(time.Hour)
 	// A mark can be revised: 4.5 brings the total to 7.5, a pass.
 	score, err = c.SaveMarks(x.ev, x.id, x.texts[1], 4.5, "Better on re-reading")
 	noErr(t, err)
@@ -160,7 +170,8 @@ func TestEvaluationFlow(t *testing.T) {
 		t.Fatalf("after revising: %+v", score)
 	}
 	got = sub(t, c, x.id)
-	if got.TotalMarks != 7.5 || got.ResultStatus != models.ResultPassed || got.EvaluationStatus != models.EvalFinished {
+	if got.TotalMarks != 7.5 || got.ResultStatus != models.ResultPassed || got.EvaluationStatus != models.EvalFinished ||
+		got.EvaluatedAt == nil || !got.EvaluatedAt.Equal(finished) {
 		t.Fatalf("stored score: %+v", got)
 	}
 	answers, err = c.EvaluationAnswers(x.ev, x.id)
