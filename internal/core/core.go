@@ -11,6 +11,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/lebmatter/invigil/internal/analysis"
 	"github.com/lebmatter/invigil/internal/cache"
 	"github.com/lebmatter/invigil/internal/store"
 )
@@ -19,6 +20,7 @@ import (
 type Core struct {
 	db    *sqlx.DB
 	q     *store.Queries
+	an    *analysis.Analysis
 	now   func() time.Time
 	cache *cache.Cache
 	limit *cache.Limiter
@@ -107,6 +109,7 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 	c := &Core{
 		db:    db,
 		q:     q,
+		an:    analysis.New(db),
 		now:   opt.Now,
 		cache: cache.New(opt.Now),
 		limit: cache.NewLimiter(opt.Now),

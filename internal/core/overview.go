@@ -7,6 +7,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/lebmatter/invigil/internal/analysis"
 	"github.com/lebmatter/invigil/models"
 )
 
@@ -36,6 +37,15 @@ type StudioHome struct {
 
 	Live     []LiveSchedule
 	Activity []ActivityPeriod
+
+	// Charts. Ahead (the next 14 days) and Backlog for those who author
+	// exams, Load (by hour of day) for admins; ProctorStats and EvalStats
+	// for proctors and evaluators, of their own work.
+	Ahead        []analysis.Day
+	Backlog      *analysis.Backlog
+	Load         []int
+	ProctorStats *analysis.Proctoring
+	EvalStats    *analysis.Evaluating
 
 	// Counts for the section cards: Exams, Questions and Upcoming for
 	// those who author exams. (Admins' site-wide counts are in the
@@ -75,58 +85,23 @@ func (l LiveSchedule) Left(now time.Time) string {
 	return plural(int(d.Hours()/24), "day") + " left"
 }
 
-// ActivityPeriod is the activity of one period of the overview.
-type ActivityPeriod struct {
-	Key        string `db:"key"`
-	Held       int    `db:"held"`
-	Candidates int    `db:"candidates"`
-	Done       int    `db:"done"`
-	Passed     int    `db:"passed"`
-	Failed     int    `db:"failed"`
-
-	// Bars is the chart: exams started per hour, day or month.
-	Bars    []Bar `db:"-"`
-	BarsMax int   `db:"-"`
-}
-
-// PassRate is the share passed among attempts with a result, in percent;
-// -1 when none has one.
-func (a ActivityPeriod) PassRate() int {
-	if a.Passed+a.Failed == 0 {
-		return -1
-	}
-	return (a.Passed*100 + (a.Passed+a.Failed)/2) / (a.Passed + a.Failed)
-}
+// ActivityPeriod is the activity of one period of the overview, with its
+// chart of attempts started by outcome.
+type ActivityPeriod = analysis.Period
 
 // Bar is one bar of an activity chart.
-type Bar struct {
-	Label   string
-	Started int
-}
+type Bar = analysis.Bar
 
-// activityCharts says how each period's chart is cut: the unit, how many
-// bars, and how to label them (every nth).
-var activityCharts = map[string]struct {
-	unit  string
-	n     int
-	every int
-	label string
-}{
-	"24h": {"hour", 24, 3, "15:04"},
-	"7d":  {"day", 7, 1, "2 Jan"},
-	"30d": {"day", 30, 5, "2 Jan"},
-	"all": {"month", 12, 1, "Jan"},
-}
-
-// overviewScope is the scope arguments of the overview queries.
-type overviewScope struct {
-	partner  string
-	narrow   bool
-	teams    pq.StringArray
-	assigned int64
-}
-
-func (s overviewScope) args() []any { return []any{s.partner, s.narrow, s.teams, s.assigned} }
+// How much the overview's charts show.
+const (
+	topExams     = 6
+	topGroups    = 8
+	aheadDays    = 14
+	backlogDays  = 14
+	proctorDays  = 30
+	noisyCount   = 5
+	evaluateDays = 14
+)
 
 // StudioOverview builds the overview for u.
 func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
@@ -140,13 +115,13 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 		Live:       []LiveSchedule{},
 	}
 	now := c.now()
-	var sc overviewScope
+	var sc analysis.Filter
 	content, err := ScopeFor(u)
 	switch {
 	case err == nil:
 		o.Authoring = true
-		sc.partner = content.filter()
-		sc.narrow, sc.teams = content.teamFilter("")
+		sc.Partner = content.filter()
+		sc.Narrow, sc.Teams = content.teamFilter("")
 		switch {
 		case content.All:
 			// The whole site: nothing to say.
@@ -160,7 +135,7 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 	case o.Proctoring || o.Evaluation:
 		// No content scope: only what is assigned to them.
 		o.Assigned = true
-		sc.assigned = u.ID
+		sc.Assigned = u.ID
 		o.ScopeLabel = "Your assigned candidates"
 	default:
 		// ScopeFor's reason (an unlinked partner account, say).
@@ -176,12 +151,26 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 		}
 		qNarrow, qTeams := content.teamFilter(kindQuestions)
 		eNarrow, eTeams := content.teamFilter(kindResults)
-		if err := c.q.GetOverviewCounts.Get(&counts, now, sc.partner, sc.narrow, sc.teams, qNarrow, qTeams, eNarrow, eTeams); err != nil {
+		if err := c.q.GetOverviewCounts.Get(&counts, now, sc.Partner, sc.Narrow, pq.StringArray(sc.Teams), qNarrow, qTeams, eNarrow, eTeams); err != nil {
 			return nil, err
 		}
 		o.Pending, o.Upcoming, o.Exams, o.Questions = counts.Pending, counts.Upcoming, counts.Exams, counts.Questions
 		if o.Live, err = c.liveSchedules(content, 0); err != nil {
 			return nil, err
+		}
+		if o.Ahead, err = c.an.Upcoming(sc, now, aheadDays); err != nil {
+			return nil, err
+		}
+		// The backlog is of the results the user may see, as Pending.
+		if o.Backlog, err = c.an.Backlog(analysis.Filter{Partner: sc.Partner, Narrow: eNarrow, Teams: eTeams}, now, backlogDays); err != nil {
+			return nil, err
+		}
+		if o.Admin {
+			load, err := c.an.Load(sc, now)
+			if err != nil {
+				return nil, err
+			}
+			o.Load = load[:]
 		}
 	} else if o.Proctoring {
 		if o.Live, err = c.proctorLive(u); err != nil {
@@ -195,6 +184,9 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 			return nil, err
 		}
 		o.ProctorCards = append(live, upcoming...)
+		if o.ProctorStats, err = c.an.Proctoring(u.ID, now, proctorDays, noisyCount); err != nil {
+			return nil, err
+		}
 	}
 	if o.Evaluation {
 		items, err := c.EvaluatorPending(u)
@@ -205,13 +197,23 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 		if o.EvalCards, err = c.EvaluatorCards(u); err != nil {
 			return nil, err
 		}
+		if o.EvalStats, err = c.an.Evaluating(u.ID, now, evaluateDays); err != nil {
+			return nil, err
+		}
 	}
 	if o.Assigned {
 		// Their own papers are what waits for them.
 		o.Pending = o.EvalPending
 	}
 
-	if o.Activity, err = c.activity(now, sc); err != nil {
+	opt := analysis.Options{}
+	if o.Authoring {
+		opt.Exams = topExams
+	}
+	if o.Admin {
+		opt.Groups = topGroups
+	}
+	if o.Activity, err = c.an.Activity(sc, now, opt); err != nil {
 		return nil, err
 	}
 	return o, nil
@@ -292,57 +294,6 @@ func (c *Core) liveCounts(s models.Schedule, proctor int64) (LiveSchedule, error
 		}
 	}
 	return l, nil
-}
-
-// activity counts each period and draws its chart.
-func (c *Core) activity(now time.Time, sc overviewScope) ([]ActivityPeriod, error) {
-	periods := []ActivityPeriod{}
-	if err := c.q.QueryActivityStats.Select(&periods, append([]any{now}, sc.args()...)...); err != nil {
-		return nil, err
-	}
-	utc := now.UTC()
-	for i := range periods {
-		p := &periods[i]
-		ch := activityCharts[p.Key]
-		// The bars end with the current unit.
-		var first time.Time
-		var step func(t time.Time, n int) time.Time
-		switch ch.unit {
-		case "hour":
-			first = utc.Truncate(time.Hour).Add(-time.Duration(ch.n-1) * time.Hour)
-			step = func(t time.Time, n int) time.Time { return t.Add(time.Duration(n) * time.Hour) }
-		case "day":
-			first = time.Date(utc.Year(), utc.Month(), utc.Day()-(ch.n-1), 0, 0, 0, 0, time.UTC)
-			step = func(t time.Time, n int) time.Time { return t.AddDate(0, 0, n) }
-		case "month":
-			first = time.Date(utc.Year(), utc.Month()-time.Month(ch.n-1), 1, 0, 0, 0, 0, time.UTC)
-			step = func(t time.Time, n int) time.Time { return t.AddDate(0, n, 0) }
-		}
-		var rows []struct {
-			At      time.Time `db:"at"`
-			Started int       `db:"started"`
-		}
-		if err := c.q.QueryActivityBuckets.Select(&rows, append([]any{first, ch.unit}, sc.args()...)...); err != nil {
-			return nil, err
-		}
-		by := map[string]int{}
-		for _, r := range rows {
-			at := time.Date(r.At.Year(), r.At.Month(), r.At.Day(), r.At.Hour(), 0, 0, 0, time.UTC)
-			by[at.Format(time.RFC3339)] = r.Started
-		}
-		for k := 0; k < ch.n; k++ {
-			t := step(first, k)
-			// DATE_TRUNC of a UTC timestamp comes back without a zone.
-			n := by[time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), 0, 0, 0, time.UTC).Format(time.RFC3339)]
-			b := Bar{Started: n}
-			if k%ch.every == 0 {
-				b.Label = t.Format(ch.label)
-			}
-			p.Bars = append(p.Bars, b)
-			p.BarsMax = max(p.BarsMax, n)
-		}
-	}
-	return periods, nil
 }
 
 // AdminCounts are the site-wide counters shown beside the admin links of

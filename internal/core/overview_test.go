@@ -86,6 +86,15 @@ func TestStudioOverviewScopes(t *testing.T) {
 	if a := period(t, h, "24h"); a.Candidates != 2 || a.Held != 2 {
 		t.Fatalf("admin 24h: %+v", a)
 	}
+	// Admin charts: the busiest exams, drop-off, partners and teams, the
+	// days ahead, load and backlog; no proctor's or evaluator's own.
+	if a := period(t, h, "24h"); len(a.TopExams) != 1 || a.TopExams[0].Title != "Watched" || a.TopExams[0].Candidates != 2 ||
+		a.Funnel == nil || a.Groups == nil {
+		t.Fatalf("admin 24h charts: %+v", a)
+	}
+	if len(h.Ahead) != 14 || len(h.Load) != 24 || h.Backlog == nil || h.ProctorStats != nil || h.EvalStats != nil {
+		t.Fatalf("admin charts: %+v", h)
+	}
 
 	// Manager (of no team, so of every exam of no team). Team narrowing is
 	// in the teams tests.
@@ -102,8 +111,12 @@ func TestStudioOverviewScopes(t *testing.T) {
 	if l := live(h)[acmeSched.ID]; l.Registered != 1 || l.NotStarted != 1 || l.Sitting != 0 {
 		t.Fatalf("partner live: %+v", l)
 	}
-	if a := period(t, h, "24h"); a.Candidates != 0 || a.Held != 1 {
+	if a := period(t, h, "24h"); a.Candidates != 0 || a.Held != 1 || len(a.TopExams) != 0 || a.Funnel == nil || a.Groups != nil {
 		t.Fatalf("partner 24h: %+v", a)
+	}
+	// Load is site-wide: admins only.
+	if len(h.Ahead) != 14 || h.Load != nil || h.Backlog == nil {
+		t.Fatalf("partner charts: %+v", h)
 	}
 
 	// A proctor: their own candidates only, no authoring, no counts of others.
@@ -120,6 +133,11 @@ func TestStudioOverviewScopes(t *testing.T) {
 	}
 	if len(h.ProctorCards) != 1 {
 		t.Fatalf("proctor cards: %+v", h.ProctorCards)
+	}
+	// Their own record; none of the authoring charts.
+	if h.ProctorStats == nil || h.EvalStats != nil || h.Ahead != nil || h.Load != nil || h.Backlog != nil ||
+		period(t, h, "24h").TopExams != nil {
+		t.Fatalf("proctor charts: %+v", h)
 	}
 	if l := overview(t, c, w.p2).Live; len(l) != 1 || l[0].Registered != 1 || l[0].Sitting != 1 {
 		t.Fatalf("other proctor live: %+v", l)
@@ -143,6 +161,9 @@ func TestStudioOverviewScopes(t *testing.T) {
 	}
 	if a := period(t, h, "all"); a.Candidates != 0 || a.Held != 0 {
 		t.Fatalf("evaluator all: %+v", a)
+	}
+	if h.EvalStats == nil || len(h.EvalStats.Throughput) != 14 || h.ProctorStats != nil {
+		t.Fatalf("evaluator charts: %+v", h)
 	}
 
 	// Two days on: gone from the last 24 hours, still in the week and the
