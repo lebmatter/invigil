@@ -224,3 +224,18 @@ Decided 2026-12-21: recordings move from S3/R2 to a self-hosted Garage cluster (
 - [ ] Watch a real exam's recordings go through the development stack in a browser (webcam upload and proctor playback); only HTTP and unit level so far
 - [ ] Prometheus alerting on Garage's `/metrics` and node disks in the real deployment
 
+
+## Audit log of changes
+
+Plan: `~/.claude/plans/invigil-audit-log.md`. Decided 2026-12-21: one row per business action written in core, in the change's transaction (not row triggers); `audit_log` extended with `kind` (call, change, access), `entity`, `entity_id`, `changes` JSONB (`{"field": [old, new]}` from `audit_diff(to_jsonb(old), to_jsonb(new))`), `meta` JSONB, `request_id`. Bulk actions are one row. Page views are not logged, only sensitive reads. Candidate runtime is not logged.
+
+- [ ] Migration: new columns, entity and user indexes, `audit_diff()`; `core.Actor` (user, token, channel, IP, request id) on `Scope`; record helper; tests (create, delete, no-op writes nothing, skipped and secret fields, values over 4 KB hashed, rolled back with the change)
+- [ ] Staff actions on candidates: marks, finish evaluation, extra time, terminate exam/schedule, reassign, proctor end
+- [ ] Access control: roles, enable/disable, create/update user, teams and managers, partners, grants, tokens (web token audit moved onto the helper)
+- [ ] Exams, schedules, questions, categories, quizzes, batches; bulk adds and imports as one row (counts, ids up to 1000, import id)
+- [ ] Settings and templates (secrets skipped)
+- [ ] Access rows for exports, recording playback and downloads (one per actor, entity and hour)
+- [ ] Token transport keeps only denied/error rows for writes; joined to core rows by request id
+- [ ] Retention (changes 730 days, access 90 days, configurable) in an existing sweeper
+- [ ] Admin > Audit log (actor, entity, kind, channel filters; diff view) and History panels on exam, schedule, submission and user pages
+- [ ] Docs and e2e spec
