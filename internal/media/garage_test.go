@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -145,6 +146,53 @@ func testBucket(t *testing.T) (*Garage, *fakeS3) {
 	return s, fake
 }
 
+// Concurrent uploads reuse their connections to Garage instead of opening
+// one each time.
+func TestPutReusesConnections(t *testing.T) {
+	fake := newFakeS3()
+	srv := httptest.NewUnstartedServer(fake)
+	var mu sync.Mutex
+	opened := 0
+	srv.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			mu.Lock()
+			opened++
+			mu.Unlock()
+		}
+	}
+	srv.Start()
+	t.Cleanup(srv.Close)
+	s, err := NewGarage(GarageConfig{Endpoint: srv.URL, Bucket: "recordings", AccessKey: "a", SecretKey: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	round := func(n int) {
+		var wg sync.WaitGroup
+		for i := 0; i < 50; i++ {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				key := fmt.Sprintf("sub/%d-%02d.webm", n, i)
+				if err := s.Put(context.Background(), key, "video/webm", 4, strings.NewReader("webm")); err != nil {
+					t.Error(err)
+				}
+			}(i)
+		}
+		wg.Wait()
+	}
+	for n := 1; n <= 3; n++ {
+		round(n)
+	}
+	// No more than 50 uploads ever run at once, so a pool that keeps its
+	// connections needs at most about 50 over all three rounds; Go's
+	// default pool opens a new one for most uploads (100 or more here).
+	mu.Lock()
+	defer mu.Unlock()
+	if opened > 60 {
+		t.Fatalf("opened %d connections for 150 uploads, at most 50 at once", opened)
+	}
+}
+
 func TestGarageConfigValidate(t *testing.T) {
 	ok := GarageConfig{Endpoint: "https://s3.garage.example.com", Bucket: "b", AccessKey: "k", SecretKey: "s"}
 	for _, tc := range []struct {
@@ -158,6 +206,10 @@ func TestGarageConfigValidate(t *testing.T) {
 		{"localhost over http", func(c *GarageConfig) { c.Endpoint = "http://localhost:3900" }, ""},
 		{"container over http", func(c *GarageConfig) { c.Endpoint = "http://garage:3900" }, ""},
 		{"private ip over http", func(c *GarageConfig) { c.Endpoint = "http://10.0.0.5:3900" }, ""},
+		{"private network name over http", func(c *GarageConfig) { c.Endpoint = "http://garage.railway.internal:3900" }, ""},
+		{"private ipv6 over http", func(c *GarageConfig) { c.Endpoint = "http://[fd12::5]:3900" }, ""},
+		{"internal only as a suffix", func(c *GarageConfig) { c.Endpoint = "http://internal.example.com" }, "must use https"},
+		{"lookalike suffix", func(c *GarageConfig) { c.Endpoint = "http://garage.notinternal" }, "must use https"},
 		{"no keys", func(c *GarageConfig) { c.SecretKey = "" }, "access_key and storage.secret_key"},
 		{"no endpoint", func(c *GarageConfig) { c.Endpoint = "" }, "endpoint is required"},
 		{"endpoint without bucket", func(c *GarageConfig) { c.Bucket = "" }, "bucket is required"},

@@ -121,7 +121,10 @@ func checkURL(name, raw string, _ bool) error {
 		if host == "localhost" || ip != nil && ip.IsLoopback() {
 			return nil
 		}
-		if ip != nil && ip.IsPrivate() || ip == nil && !strings.Contains(host, ".") {
+		// A private address, a single-label name (a container), or a name
+		// under .internal, the suffix reserved for private networks
+		// (garage.railway.internal, ip-10-0-0-5.ec2.internal).
+		if ip != nil && ip.IsPrivate() || ip == nil && (!strings.Contains(host, ".") || strings.HasSuffix(strings.ToLower(host), ".internal")) {
 			return nil
 		}
 	}
@@ -146,13 +149,27 @@ func newS3Client(endpoint, region, access, secret string) *s3.Client {
 		UsePathStyle: true,
 		// A recording streams for as long as the browser sends or reads
 		// it; the request's context bounds it.
-		HTTPClient:   &http.Client{Timeout: 10 * time.Minute},
+		HTTPClient:   &http.Client{Timeout: 10 * time.Minute, Transport: storageTransport()},
 		BaseEndpoint: aws.String(strings.TrimRight(endpoint, "/")),
 		// Checksums only where the API demands them: Garage does not need
 		// the optional ones.
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})
+}
+
+// storageIdleConns is how many connections to Garage are kept open
+// between requests. Go's default keeps 2 per host, so with hundreds of
+// uploads streaming at once nearly every one would open a new connection
+// and close it after; keeping as many as run at once lets them be reused.
+const storageIdleConns = 2048
+
+func storageTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConns = storageIdleConns
+	t.MaxIdleConnsPerHost = storageIdleConns
+	t.IdleConnTimeout = 90 * time.Second
+	return t
 }
 
 // NewGarage returns a client for the configured bucket. It makes no request.
