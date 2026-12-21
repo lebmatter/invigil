@@ -352,19 +352,37 @@ class Gazer {
   }
 
   // Initialize MediaPipe models
+  // hasWebGL says whether this browser can give MediaPipe the WebGL it
+  // needs. Without it MediaPipe fails on every frame, alerting and fetching
+  // its WebAssembly again each time, so face tracking is not started at all.
+  static hasWebGL() {
+    try {
+      const canvas = document.createElement("canvas");
+      return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    } catch (e) {
+      return false;
+    }
+  }
+
   async initializeMediaPipe() {
     try {
+      if (!Gazer.hasWebGL()) {
+        throw new Error("face tracking needs WebGL, which this browser does not offer");
+      }
       this.log("Loading MediaPipe Face Detection and Mesh...", "info");
 
       // Initialize face detection
-      // The release's asset version lets the browser keep these large files
-      // (about 12 MB) for good, instead of fetching them again every hour.
+      // MediaPipe's code (the solution's loader script and WebAssembly)
+      // comes from jsDelivr, at the versions exam.html loads; the models are
+      // served by Invigil, with the release's asset version so the browser
+      // keeps them.
       const boot = window.invigilBoot || {};
       const v = boot.assetVersion ? `?v=${boot.assetVersion}` : "";
+      const isCode = (file) => /_wasm_bin\.(js|wasm)$/.test(file);
+      const locate = (solution, cdn) => (file) =>
+        isCode(file) ? `${cdn}${file}` : `/static/vendor/mediapipe/${solution}/${file}${v}`;
       this.faceDetection = new FaceDetection({
-        locateFile: (file) => {
-          return `/static/vendor/mediapipe/face_detection/${file}${v}`;
-        },
+        locateFile: locate("face_detection", "https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1646425229/"),
       });
 
       this.faceDetection.setOptions({
@@ -374,9 +392,7 @@ class Gazer {
 
       // Initialize face mesh
       this.faceMesh = new FaceMesh({
-        locateFile: (file) => {
-          return `/static/vendor/mediapipe/face_mesh/${file}${v}`;
-        },
+        locateFile: locate("face_mesh", "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/"),
       });
 
       this.faceMesh.setOptions({
@@ -1022,8 +1038,7 @@ class Gazer {
 
           const now = Date.now();
           if (now - lastProcessTime >= frameInterval) {
-            await this.faceDetection.send({ image: this.video });
-            await this.faceMesh.send({ image: this.video });
+            await this.processFrame();
             lastProcessTime = now;
           }
         },
@@ -1123,12 +1138,7 @@ class Gazer {
         if (!this.isRunning) return;
         const now = Date.now();
         if (now - lastProcessTime >= frameInterval && this.video.readyState >= 2) {
-          try {
-            await this.faceDetection.send({ image: this.video });
-            await this.faceMesh.send({ image: this.video });
-          } catch (e) {
-            // Per-frame send errors are non-fatal; keep the loop alive.
-          }
+          await this.processFrame();
           lastProcessTime = now;
         }
         if (!this.isRunning) return;
@@ -1177,6 +1187,28 @@ class Gazer {
 
 
   // Updated stop method to clean up all listeners
+  // processFrame runs one frame through face detection and the mesh. A
+  // frame may fail now and then; a MediaPipe that cannot start fails every
+  // frame, and retries its whole start (download included) each time, so
+  // after maxFrameFailures failures in a row tracking stops for good.
+  async processFrame() {
+    if (this.trackingFailed) return;
+    try {
+      await this.faceDetection.send({ image: this.video });
+      await this.faceMesh.send({ image: this.video });
+      this.frameFailures = 0;
+    } catch (e) {
+      this.frameFailures = (this.frameFailures || 0) + 1;
+      if (this.frameFailures < Gazer.maxFrameFailures) return;
+      this.trackingFailed = true;
+      this.log("Face tracking stopped after repeated failures: " + (e && e.message), "error");
+      this.stop();
+      if (this.config.onError) {
+        this.config.onError(new Error("face tracking stopped: " + (e && e.message)));
+      }
+    }
+  }
+
   async stop() {
     this.isRunning = false;
 
@@ -1532,6 +1564,8 @@ class Gazer {
 }
 
 // Export for module systems
+Gazer.maxFrameFailures = 3;
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = Gazer;
 }

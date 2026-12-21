@@ -214,9 +214,22 @@ files off the server. With Cloudflare's proxy on the domain:
   them directly; behind nginx, have nginx restore the visitor address
   (`real_ip_header CF-Connecting-IP`) and list nginx as usual.
 
-Keep the files served from your own domain. Loading them from someone
-else's CDN would make your exams depend on it, send candidates' addresses
-to it, and fail in exam halls without internet access.
+### Files from jsDelivr
+
+MediaPipe's code (its loader scripts and WebAssembly, the bulk of the face
+tracking download) and the Inter fonts come from `cdn.jsdelivr.net`, at
+exact versions; the face tracking models and everything else come from
+Invigil. So:
+
+- Exam devices, exam-hall networks and Safe Exam Browser URL filters must
+  allow `https://cdn.jsdelivr.net`. Without it, the exam still runs but face
+  tracking does not, and pages fall back to system fonts.
+- Candidates' browsers contact jsDelivr, which sees their IP addresses.
+  Mention it where you tell candidates who processes their data.
+- Script tags carry Subresource Integrity. The WebAssembly and fonts are
+  fetched by MediaPipe and by CSS, which cannot check integrity, so they
+  are trusted by pinned version; `static/vendor/VENDORED.md` lists them.
+- Face tracking needs WebGL. On a browser without it, it is not started.
 
 ### Recordings storage (Garage)
 
