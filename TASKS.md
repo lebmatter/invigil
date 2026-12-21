@@ -227,9 +227,9 @@ Decided 2026-12-21: recordings move from S3/R2 to a self-hosted Garage cluster (
 
 ## Audit log of changes
 
-Plan: `~/.claude/plans/invigil-audit-log.md`. Decided 2026-12-21: one row per business action written in core, in the change's transaction (not row triggers); `audit_log` extended with `kind` (call, change, access), `entity`, `entity_id`, `changes` JSONB (`{"field": [old, new]}` from `audit_diff(to_jsonb(old), to_jsonb(new))`), `meta` JSONB, `request_id`. Bulk actions are one row. Page views are not logged, only sensitive reads. Candidate runtime is not logged.
+Plan: `~/.claude/plans/invigil-audit-log.md`. Decided 2026-12-21: one row per business action written in core, in the change's transaction (not row triggers); `audit_log` extended with `kind` (call, change, access), `entity`, `entity_id`, `changes` JSONB (`{"field": [old, new]}` from `audit_diff(to_jsonb(old), to_jsonb(new))`), `meta` JSONB, `request_id`. Bulk actions are one row. Page views are not logged, only sensitive reads. Candidate runtime is not logged. No personal data copied in (people are ids, personal fields recorded as "changed", secrets dropped, shown masked per viewer). Visible with the same scope as the rest of the app: admins all, managers their teams (and shared teams by kind), partners their partner, tokens their team; access-control and settings rows admin only.
 
-- [ ] Migration: new columns, entity and user indexes, `audit_diff()`; `core.Actor` (user, token, channel, IP, request id) on `Scope`; record helper; tests (create, delete, no-op writes nothing, skipped and secret fields, values over 4 KB hashed, rolled back with the change)
+- [ ] Migration: new columns (incl. `owner_team`, `owner_partner`, `share_kind`, `admin_only`), entity, user, team and partner indexes, `audit_diff()` with personal and secret field lists; `core.Actor` (user, token, channel, IP, request id) on `Scope`; record helper; tests (create, delete, no-op writes nothing, skipped and secret fields, values over 4 KB hashed, rolled back with the change, personal fields stored as "changed", secrets dropped)
 - [ ] Staff actions on candidates: marks, finish evaluation, extra time, terminate exam/schedule, reassign, proctor end
 - [ ] Access control: roles, enable/disable, create/update user, teams and managers, partners, grants, tokens (web token audit moved onto the helper)
 - [ ] Exams, schedules, questions, categories, quizzes, batches; bulk adds and imports as one row (counts, ids up to 1000, import id)
@@ -237,5 +237,6 @@ Plan: `~/.claude/plans/invigil-audit-log.md`. Decided 2026-12-21: one row per bu
 - [ ] Access rows for exports, recording playback and downloads (one per actor, entity and hour)
 - [ ] Token transport keeps only denied/error rows for writes; joined to core rows by request id
 - [ ] Retention (changes 730 days, access 90 days, configurable) in an existing sweeper
-- [ ] Admin > Audit log (actor, entity, kind, channel filters; diff view) and History panels on exam, schedule, submission and user pages
+- [ ] Scoped audit query (one SQL filter from `Scope`, like the list queries) with tests per role: admin, manager, strict, shared team, partner, own actions, token with and without `pii:read`; names masked per viewer, IPs admin only, search inside scope
+- [ ] Admin > Audit log and a scoped Audit log in Studio for managers and partners (actor, entity, kind, channel filters; diff view); History panels on exam, schedule, submission and user pages; `get_audit_log` token op behind a new `audit:read` permission
 - [ ] Docs and e2e spec
