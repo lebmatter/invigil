@@ -248,6 +248,7 @@
             @click="examTab = 'details'; focusExamField($el.closest('dialog'), examForm)"
             x-text="({ title: 'Enter a title', duration: 'Set a duration of at least 1 minute', description: 'Enter a description' })[examRequirement(examForm)]"></button>
     <a class="button outline" href="/studio/exams" x-show="examForm.name">Open the Studio</a>
+    <a class="button outline" data-history x-show="examForm.name" :href="historyURL('exam', examForm.name)">History</a>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     <button @click="saveExam()" :disabled="busy || !!examRequirement(examForm)"
             x-text="examForm.name ? 'Save exam' : 'Create exam'"></button>

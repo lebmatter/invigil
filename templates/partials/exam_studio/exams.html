@@ -402,6 +402,8 @@
     <button type="button" class="ghost small field-link" x-show="examRequirement(examForm)"
             @click="examModalTab = 'details'; focusExamField($el.closest('dialog'), examForm)"
             x-text="({ title: 'Enter a title', duration: 'Set a duration of at least 1 minute', description: 'Enter a description' })[examRequirement(examForm)]"></button>
+    <a class="button outline" data-history x-show="examModalMode === 'edit' && examForm.name"
+       :href="'/audit?entity=exam&id=' + encodeURIComponent(examForm.name || '')">History</a>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     <button @click="saveExam()" :aria-busy="savingExam" data-spinner="small"
             :disabled="savingExam || !!examRequirement(examForm)"
@@ -494,6 +496,8 @@
     </div>
   </div>
   <div class="dlg-foot">
+    <a class="button outline" data-history x-show="scheduleModalMode === 'edit' && scheduleForm.name"
+       :href="'/audit?entity=schedule&id=' + encodeURIComponent(scheduleForm.name || '')">History</a>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     <button @click="saveSchedule()" :aria-busy="savingSchedule" data-spinner="small"
             :disabled="savingSchedule || !scheduleForm.schedule_name || !scheduleForm.start_date_time"

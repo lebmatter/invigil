@@ -90,6 +90,7 @@
     </template>
   </div>
   <div class="dlg-foot">
+    <a class="button outline" data-history x-show="board" :href="board ? historyURL('schedule', board.schedule.name) : '#'">History</a>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>

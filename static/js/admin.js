@@ -1015,6 +1015,11 @@ function adminApp() {
       this.reassignEvaluator = d.submission.assigned_evaluator || "";
     },
 
+    // historyURL is a record's entries in the audit log.
+    historyURL: function (entity, id) {
+      return "/audit?entity=" + encodeURIComponent(entity) + "&id=" + encodeURIComponent(id || "");
+    },
+
     openSubmission: function (id) {
       var self = this;
       self.detail = null;

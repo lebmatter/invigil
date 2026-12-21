@@ -52,6 +52,7 @@
   </div>
   <div class="dlg-foot">
     <button class="outline" x-show="userForm.id" @click="sendPasswordLink()" :disabled="busy">Send password link</button>
+    <a class="button outline" data-history x-show="userForm.id" :href="historyURL('user', userForm.id)">History</a>
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     <button @click="saveUser()" :disabled="busy">Save</button>
   </div>
