@@ -55,10 +55,9 @@ type StudioHome struct {
 	Questions int
 	Upcoming  int
 
-	// The proctor's sessions (live, then the next seven days) and the
-	// evaluator's papers, as cards.
+	// The proctor's sessions (live, then the next seven days), as cards,
+	// and how many papers wait for the evaluator.
 	ProctorCards []DashCard
-	EvalCards    []DashCard
 	EvalPending  int
 }
 
@@ -194,9 +193,6 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 			return nil, err
 		}
 		o.EvalPending = len(items)
-		if o.EvalCards, err = c.EvaluatorCards(u); err != nil {
-			return nil, err
-		}
 		if o.EvalStats, err = c.an.Evaluating(u.ID, now, evaluateDays); err != nil {
 			return nil, err
 		}

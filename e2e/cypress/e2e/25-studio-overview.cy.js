@@ -108,6 +108,15 @@ describe("studio overview", () => {
       cy.get("#activityPeriod").select("all");
       stat("held").should("have.text", "2");
       cy.get(".ov-chart .bar-slot").should("have.length", 12);
+
+      // The authoring charts: their exam is the busiest, and opens its
+      // analytics; nothing site-wide (load, partners and teams).
+      cy.get("#topExams .rank a.name").should("have.length", 1).first()
+        .should("contain", t.exam.title).and("have.attr", "href").and("include", "/exam-analytics?exam=");
+      cy.get("#funnel svg.chart").should("exist");
+      cy.get("#ahead svg.chart .bar-slot").should("have.length", 14);
+      cy.get("#backlog .ov-big strong").invoke("text").should("match", /^\d+$/);
+      cy.get("#load, #groups").should("not.exist");
     });
   });
 
@@ -118,6 +127,8 @@ describe("studio overview", () => {
       cy.contains(".page-head p", "Your assigned candidates");
       cy.get(".studio-tabs a").should("have.length", 1);
       cy.get("#proctoring").should("exist");
+      cy.get("#alertTypes, #noisySessions").should("exist");
+      cy.get("#topExams, #funnel, #ahead, #backlog, #load").should("not.exist");
       cy.get("#admin, #authoring, #evaluation").should("not.exist");
 
       // The live card counts the proctor's one candidate (who has submitted),
@@ -139,6 +150,8 @@ describe("studio overview", () => {
     cy.visit("/studio");
     cy.get(".page-head h1").should("have.text", "Studio");
     cy.get(".page-head p").should("not.exist");
+    // Site-wide charts are the admin's.
+    cy.get("#load svg.chart, #groups").should("exist");
     // No admin section: the site-wide counts sit beside the sidebar's links.
     cy.get("#admin").should("not.exist");
     cy.contains("aside a", "Users").find(".nav-count").invoke("text").should("match", /^\d+$/);

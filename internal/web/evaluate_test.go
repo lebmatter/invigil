@@ -86,8 +86,11 @@ func TestEvaluatePage(t *testing.T) {
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("evaluate page is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}
-	wantPage(t, "overview card", e.ev.get("/studio"), "1 submission pending evaluation.", "Open Evaluator",
-		`id="evaluation"`, `<span class="count">1</span>`)
+	// The overview's queue: the paper, waiting under a day, reaches the
+	// page as data; candidates are not named.
+	r = e.ev.get("/studio")
+	wantPage(t, "overview queue", r, `id="evaluation"`, `id="evalQueue"`, `<span class="count">1</span>`, `"fresh":1,"mid":0,"old":0`)
+	wantNot(t, "overview queue", r, "cand@example.com")
 	// The admin's sidebar counts the paper as work waiting.
 	wantPage(t, "admin sidebar", e.adm().get("/studio"), `Submissions<span class="nav-count due" title="Awaiting evaluation">1</span>`)
 

@@ -69,6 +69,30 @@
     {{ else }}
     <p class="open-empty">{{ template "icon" "calendar" }} <span>No sessions to proctor in the next seven days.</span></p>
     {{ end }}
+    <div class="ov-cards">
+      <div class="ov-card w5" id="alertTypes">
+        <h3>Warnings by type</h3>
+        <p class="sub">In your candidates' exams, last 30 days.</p>
+        <div x-show="proctor().alerts.length" x-html="alertsSvg()"></div>
+        <p class="ov-none" x-show="!proctor().alerts.length">No warnings in the last 30 days.</p>
+      </div>
+      <div class="ov-card w7" id="noisySessions">
+        <h3>Noisiest sessions</h3>
+        <p class="sub">Your sessions of the last 30 days with the most warnings. Recordings are in the <a href="/proctor-archive">proctor archive</a>.</p>
+        <ul class="rank" x-show="proctor().noisy.length">
+          <li class="head"><span>Session · warnings</span><span class="r">Per candidate</span><span class="r">Candidates</span><span class="r">Terminated</span></li>
+          <template x-for="s in proctor().noisy" :key="s.schedule">
+            <li>
+              <span class="name tint-coral"><i :style="'width:' + noisyWidth(s) + '%'"></i><span x-text="sessionName(s)"></span><b class="num" x-text="s.alerts"></b></span>
+              <span class="r num" x-text="perCandidate(s)"></span>
+              <span class="r num" x-text="s.candidates"></span>
+              <span class="r"><span class="pill" :class="s.terminated ? 'coral' : 'muted'" x-text="s.terminated"></span></span>
+            </li>
+          </template>
+        </ul>
+        <p class="ov-none" x-show="!proctor().noisy.length">No warnings in your sessions of the last 30 days.</p>
+      </div>
+    </div>
   </section>
   {{ end }}
 
@@ -81,11 +105,36 @@
     <div class="actions-grid">
       {{ template "action-card" (dict "Title" "Open evaluator" "Text" "Mark typed answers" "Icon" "check" "Href" "/evaluate" "Primary" "1" "Count" $d.EvalCount) }}
     </div>
-    {{ if $d.EvalCards }}
-    <div class="tiles">{{ range $d.EvalCards }}{{ template "/templates/partials/exam_card.html" . }}{{ end }}</div>
-    {{ else }}
-    <p class="open-empty">{{ template "icon" "check" }} <span>No papers waiting for you.</span></p>
-    {{ end }}
+    <div class="ov-cards">
+      <div class="ov-card w7" id="evalQueue">
+        <h3>Your queue</h3>
+        <p class="sub">Papers waiting for you, by exam and by how long they have waited.</p>
+        <ul class="ov-rows" x-show="evals().queue.length">
+          <template x-for="q in evals().queue" :key="q.exam">
+            <li>
+              <span class="ttl" x-text="q.title"></span>
+              <span class="ages">
+                <span class="pill mint" x-show="q.fresh" x-text="q.fresh + ' under a day'"></span>
+                <span class="pill sun" x-show="q.mid" x-text="q.mid + ' 1–3 days'"></span>
+                <span class="pill coral" x-show="q.old" x-text="q.old + ' over 3 days'"></span>
+              </span>
+              <a class="button small" href="/evaluate">Evaluate</a>
+            </li>
+          </template>
+        </ul>
+        <p class="open-empty" x-show="!evals().queue.length">{{ template "icon" "check" }} <span>No papers waiting for you.</span></p>
+      </div>
+      <div class="ov-card w5" id="evalPace">
+        <h3>Turnaround</h3>
+        <div class="ov-big"><strong class="num" x-text="turnaround()"></strong><small>median, submission to marked</small></div>
+        <p class="foot" x-show="turnaroundDelta()"><span class="delta" :class="turnaroundDelta() && (turnaroundDelta().better ? 'good' : 'bad')" x-text="turnaroundDelta() && turnaroundDelta().text"></span> on the 30 days before.</p>
+        <p class="foot" x-show="!turnaroundDelta()" x-text="evals().marked ? evals().marked + ' papers marked in the last 30 days.' : 'Nothing marked in the last 30 days.'"></p>
+        <h3 class="ov-gap">Throughput</h3>
+        <div x-html="throughputSvg()"></div>
+        <ul class="legend"><li><i class="c-primary"></i>You marked</li><li><i class="c-wait"></i>Arrived</li></ul>
+        <p class="foot">Last 14 days. Your line above the other means the queue is shrinking.</p>
+      </div>
+    </div>
   </section>
   {{ end }}
 
@@ -128,27 +177,84 @@
       <div class="ov-stat"><span class="chip">{{ template "icon" "calendar-clock" }}</span><small>Exams held</small><strong class="num" data-stat="held" x-text="fmt(act().held)"></strong><span class="stat-note">schedules that started</span></div>
       <div class="ov-stat"><span class="chip">{{ template "icon" "users" }}</span><small>Candidates</small><strong class="num" data-stat="candidates" x-text="fmt(act().candidates)"></strong><span class="stat-note">started an exam</span></div>
       <div class="ov-stat"><span class="chip">{{ template "icon" "inbox" }}</span><small>Exams done</small><strong class="num" data-stat="done" x-text="fmt(act().done)"></strong><span class="stat-note">submitted or terminated</span></div>
-      <div class="ov-stat"><span class="chip">{{ template "icon" "certificate" }}</span><small>Pass rate</small><strong class="num" data-stat="pass" x-text="act().pass_rate < 0 ? '–' : act().pass_rate + '%'"></strong><span class="stat-note" x-text="fmt(act().evaluated) + ' with a result'"></span></div>
+      <div class="ov-stat"><span class="chip">{{ template "icon" "certificate" }}</span><small>Pass rate</small><strong class="num" data-stat="pass" x-text="passRate() < 0 ? '–' : passRate() + '%'"></strong><span class="stat-note" x-text="fmt(evaluated()) + ' with a result'"></span></div>
       {{ if $d.PendingHref }}<a class="ov-stat ov-stat-sun" href="{{ $d.PendingHref }}">{{ else }}<div class="ov-stat ov-stat-sun">{{ end }}
         <span class="chip">{{ template "icon" "check" }}</span><small>Awaiting evaluation</small><strong class="num" data-stat="pending">{{ $d.Pending }}</strong><span class="stat-note">right now</span>
       {{ if $d.PendingHref }}</a>{{ else }}</div>{{ end }}
     </div>
-    <div class="ov-chart">
-      <h3 x-text="act().title"></h3>
-      <div role="img" :aria-label="act().title + '. Most in one bar: ' + act().max">
-        <div class="bars">
-          <template x-for="(b, i) in act().bars" :key="period + i">
-            <div class="bar-slot" :class="b.v && b.v === act().max && 'max'" :title="b.v + ' started'">
-              <span class="bar-value num" x-text="b.v && b.v === act().max ? b.v : ''"></span>
-              <div class="bar" :style="'height:' + (b.v ? Math.max(2, b.v * 100 / act().max) : 0) + '%'"></div>
-            </div>
-          </template>
-        </div>
-        <div class="bar-axis">
-          <template x-for="(b, i) in act().bars" :key="'l' + period + i"><span x-text="b.l"></span></template>
-        </div>
+    <div class="ov-cards">
+      <div class="ov-card ov-chart {{ if $d.Authoring }}w8{{ else }}w12{{ end }}">
+        <h3 x-text="chartTitle()"></h3>
+        <div x-html="outcomeSvg()"></div>
+        <ul class="legend">
+          <li><i class="c-pass"></i>Passed</li><li><i class="c-fail"></i>Failed</li><li><i class="c-wait"></i>Awaiting evaluation</li>
+          <li><i class="c-term"></i>Terminated</li><li><i class="c-other"></i>In progress or no result</li>
+        </ul>
+        <p class="foot">Times are in UTC. Hover a bar for its counts.</p>
       </div>
-      <p class="muted small-text mt-2">Times are in UTC. Hover a bar for its count.</p>
+      {{ if $d.Authoring }}
+      <div class="ov-card w4" id="funnel">
+        <h3>Drop-off</h3>
+        <p class="sub">Candidates of the schedules that started in the period.</p>
+        <div x-show="act().funnel && act().funnel.registered" x-html="funnelSvg()"></div>
+        <p class="ov-none" x-show="!(act().funnel && act().funnel.registered)">No schedule started in this period.</p>
+      </div>
+
+      <div class="ov-card w7" id="topExams">
+        <h3>Busiest exams</h3>
+        <p class="sub">Attempts started in the period, and how they went. Each opens the exam's analytics.</p>
+        <ul class="rank" x-show="top().length">
+          <li class="head"><span>Exam · attempts</span><span class="r">Pass rate</span><span class="r">Waiting</span><span class="r">Terminated</span></li>
+          <template x-for="e in top()" :key="e.id">
+            <li>
+              <a class="name" :href="examHref(e)"><i :style="'width:' + topWidth(e) + '%'"></i><span x-text="e.title"></span><b class="num" x-text="fmt(e.candidates)"></b></a>
+              <span class="r num" x-text="rate(e)"></span>
+              <span class="r"><span class="pill" :class="e.waiting ? 'sun' : 'muted'" x-text="e.waiting"></span></span>
+              <span class="r"><span class="pill" :class="e.terminated ? 'coral' : 'muted'" x-text="e.terminated"></span></span>
+            </li>
+          </template>
+        </ul>
+        <p class="ov-none" x-show="!top().length">No attempts in this period.</p>
+      </div>
+      <div class="ov-card w5" id="ahead">
+        <h3>Coming up</h3>
+        <p class="sub" x-text="fmt(aheadTotal()) + ' candidates scheduled in the next 14 days.'"></p>
+        <div x-html="aheadSvg()"></div>
+      </div>
+
+      <div class="ov-card w6" id="scores">
+        <h3>Score distribution</h3>
+        <p class="sub" x-show="top().length">
+          <select x-model="exam" aria-label="Exam" class="ov-period">
+            <template x-for="e in top()" :key="'s' + e.id"><option :value="e.id" x-text="e.title" :selected="scoreExam() && e.id === scoreExam().id"></option></template>
+          </select>
+          <span x-text="fmt(scored()) + ' marked papers'"></span>
+        </p>
+        <div x-show="scored()" x-html="histSvg()"></div>
+        <p class="ov-none" x-show="!scored()">No marked papers in this period.</p>
+        <p class="foot" x-show="scored()">In tenths of the total; the dashed line is the pass mark.</p>
+      </div>
+      <div class="ov-card w6" id="backlog">
+        <h3>Evaluation backlog</h3>
+        <div class="ov-big"><strong class="num" x-text="fmt(backlog().waiting)"></strong><small x-text="backlog().waiting ? 'waiting · oldest ' + oldest() : 'nothing waiting'"></small></div>
+        <div x-html="backlogSvg()"></div>
+        <p class="foot">Papers waiting at this time of day, over the last 14 days.</p>
+      </div>
+      {{ end }}
+
+      {{ if $d.Admin }}
+      <div class="ov-card w6" id="load">
+        <h3>Load by hour</h3>
+        <p class="sub">Most candidates in an exam at once, each hour of the day over the last 7 days (UTC).</p>
+        <div x-html="loadSvg()"></div>
+      </div>
+      <div class="ov-card w6" id="groups">
+        <h3>By partner and team</h3>
+        <p class="sub">Attempts started in the period.</p>
+        <div x-show="(act().groups || []).length" x-html="groupsSvg()"></div>
+        <p class="ov-none" x-show="!(act().groups || []).length">No attempts in this period.</p>
+      </div>
+      {{ end }}
     </div>
   </section>
   </div>
@@ -177,17 +283,7 @@
 
 {{ define "scripts" }}
 <script>
-  window.overviewActivity = {{ json .Data.Activity }};
-  document.addEventListener("alpine:init", () => {
-    Alpine.data("studioOverview", () => ({
-      period: "7d",
-      act() {
-        return (window.overviewActivity || []).find((a) => a.key === this.period) || { bars: [], max: 0 };
-      },
-      fmt(n) {
-        return Number(n || 0).toLocaleString("en-IN");
-      },
-    }));
-  });
+  window.overviewData = {{ json .Data.Charts }};
 </script>
+<script src="/static/js/studio-overview.js"></script>
 {{ end }}

@@ -38,39 +38,6 @@ func (c *Core) EvaluatorPending(u *models.User) ([]EvalItem, error) {
 	return out, nil
 }
 
-// EvaluatorCards are the evaluator's dashboard cards: one per schedule
-// with papers waiting.
-func (c *Core) EvaluatorCards(u *models.User) ([]DashCard, error) {
-	items, err := c.EvaluatorPending(u)
-	if err != nil {
-		return nil, err
-	}
-	cards := []DashCard{}
-	at := map[string]int{}
-	counts := []int{}
-	for _, it := range items {
-		i, ok := at[it.ScheduleID]
-		if !ok {
-			badge := it.Badge
-			if badge == "" {
-				badge = "Exam"
-			}
-			cards = append(cards, DashCard{
-				Kind: "evaluate", BadgeLabel: badge, RoleLabel: "Evaluation", RoleClass: "badge-evaluate", Title: it.Title,
-				StartDisplay: "Ready now", ActionLink: "/evaluate", ActionText: "Open Evaluator",
-			})
-			counts = append(counts, 0)
-			i = len(cards) - 1
-			at[it.ScheduleID] = i
-		}
-		counts[i]++
-	}
-	for i := range cards {
-		cards[i].Description = plural(counts[i], "submission") + " pending evaluation."
-	}
-	return cards, nil
-}
-
 // EvalAnswer is one answer of a paper as the evaluator sees it.
 type EvalAnswer struct {
 	ID                int64   `db:"id" json:"name"`

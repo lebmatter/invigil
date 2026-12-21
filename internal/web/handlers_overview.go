@@ -4,9 +4,11 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/labstack/echo/v4"
 
+	"github.com/lebmatter/invigil/internal/analysis"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
 )
@@ -15,9 +17,10 @@ import (
 type overviewPage struct {
 	*core.StudioHome
 	Live []liveCard
-	// Activity reaches the page as JSON; Alpine switches the period.
-	Activity []activityView
-	Author   []featureCard
+	// Charts reach the page as JSON; static/js/studio-overview.js draws
+	// them and switches the period.
+	Charts overviewCharts
+	Author []featureCard
 	// NewExam shows the New exam button (staff only); Upcoming is the
 	// calendar button's count ("" for none).
 	NewExam  bool
@@ -62,28 +65,16 @@ func (f featureCard) CountText() string {
 	return strconv.Itoa(f.Count) + " " + f.Noun + "s"
 }
 
-type activityView struct {
-	Key        string `json:"key"`
-	Held       int    `json:"held"`
-	Candidates int    `json:"candidates"`
-	Done       int    `json:"done"`
-	Evaluated  int    `json:"evaluated"`
-	PassRate   int    `json:"pass_rate"`
-	Bars       []bar  `json:"bars"`
-	Max        int    `json:"max"`
-	Title      string `json:"title"`
-}
-
-type bar struct {
-	Label   string `json:"l"`
-	Started int    `json:"v"`
-}
-
-var chartTitles = map[string]string{
-	"24h": "Exams started, by hour",
-	"7d":  "Exams started, by day",
-	"30d": "Exams started, by day",
-	"all": "Exams started, by month (last 12 months)",
+// overviewCharts are the numbers behind the overview's charts, from the
+// analysis package, as the page reads them.
+type overviewCharts struct {
+	Now      time.Time             `json:"now"`
+	Activity []core.ActivityPeriod `json:"activity"`
+	Ahead    []analysis.Day        `json:"ahead,omitempty"`
+	Backlog  *analysis.Backlog     `json:"backlog,omitempty"`
+	Load     []int                 `json:"load,omitempty"`
+	Proctor  *analysis.Proctoring  `json:"proctor,omitempty"`
+	Eval     *analysis.Evaluating  `json:"eval,omitempty"`
 }
 
 func count(n int) string {
@@ -110,7 +101,9 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 		return err
 	}
 	now := a.core.Now()
-	p := overviewPage{StudioHome: h, Live: []liveCard{}, Activity: []activityView{}}
+	p := overviewPage{StudioHome: h, Live: []liveCard{}, Charts: overviewCharts{
+		Now: now, Activity: h.Activity, Ahead: h.Ahead, Backlog: h.Backlog, Load: h.Load, Proctor: h.ProctorStats, Eval: h.EvalStats,
+	}}
 	for _, l := range h.Live {
 		card := liveCard{
 			LiveSchedule: l, Left: l.Left(now),
@@ -132,16 +125,6 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 			card.Href, card.LinkText = "/proctor", "Open proctor view"
 		}
 		p.Live = append(p.Live, card)
-	}
-	for _, act := range h.Activity {
-		v := activityView{
-			Key: act.Key, Held: act.Held, Candidates: act.Candidates, Done: act.Done,
-			Evaluated: act.Passed + act.Failed, PassRate: act.PassRate(), Max: act.BarsMax, Title: chartTitles[act.Key],
-		}
-		for _, b := range act.Bars {
-			v.Bars = append(v.Bars, bar{Label: b.Label, Started: b.Started})
-		}
-		p.Activity = append(p.Activity, v)
 	}
 	p.EvalCount = count(h.EvalPending)
 	switch {

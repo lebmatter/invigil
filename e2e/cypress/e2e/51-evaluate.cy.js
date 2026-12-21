@@ -72,7 +72,7 @@ describe("evaluate: the list", () => {
       cy.get(".eval-sidebar").should("not.exist");
 
       cy.visit("/studio");
-      cy.get(".tile.kind-evaluate").should("not.exist");
+      cy.get("#evalQueue .ov-rows li").should("not.exist");
       cy.contains("#evaluation", "No papers waiting for you.");
     });
   });
@@ -112,10 +112,9 @@ describe("evaluate: the list", () => {
       // The overview counts the paper.
       cy.visit("/studio");
       cy.contains("#evaluation .action-card", "Open evaluator").find(".count").should("have.text", "1");
-      cy.contains(".tile.kind-evaluate", s.exam.title).within(() => {
-        cy.contains(".badge", "Evaluation");
-        cy.contains("1 submission pending evaluation.");
-        cy.contains("a", "Open Evaluator").should("have.attr", "href", "/evaluate");
+      cy.contains("#evalQueue .ov-rows li", s.exam.title).within(() => {
+        cy.contains(".pill", "1 under a day");
+        cy.contains("a", "Evaluate").should("have.attr", "href", "/evaluate");
       });
 
       // Evaluator two has b's paper and cannot reach a's through the API.

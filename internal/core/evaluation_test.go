@@ -98,13 +98,6 @@ func TestEvaluationFlow(t *testing.T) {
 	if p := pending[0]; p.CandidateName != "Candidate 1" || strings.Contains(p.CandidateName, "Test") {
 		t.Fatalf("candidate named to the evaluator: %+v", p)
 	}
-	cards, err := c.EvaluatorCards(x.ev)
-	noErr(t, err)
-	if len(cards) != 1 || cards[0].Description != "1 submission pending evaluation." || cards[0].ActionLink != "/evaluate" ||
-		cards[0].RoleLabel != "Evaluation" || cards[0].StartDisplay != "Ready now" {
-		t.Fatalf("cards: %+v", cards)
-	}
-
 	answers, err := c.EvaluationAnswers(x.ev, x.id)
 	noErr(t, err)
 	if len(answers) != 3 {
