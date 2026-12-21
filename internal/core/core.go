@@ -27,8 +27,11 @@ type Core struct {
 	// once (transfer.go).
 	uploads   chan struct{}
 	playbacks chan struct{}
-	limit     *cache.Limiter
-	opt       Opt
+	// ticketSecret is the upload ticket signing key, read once.
+	ticketMu     sync.Mutex
+	ticketSecret []byte
+	limit        *cache.Limiter
+	opt          Opt
 
 	// mu protects the integration clients in opt, which admin settings
 	// replace at runtime.
@@ -84,6 +87,18 @@ type Opt struct {
 	// once; others wait, up to 10 s, then get a 503. Defaults to half the
 	// CPUs, at least 1.
 	PasswordChecks int
+	// MaxUploads and MaxPlaybacks are how many recordings may stream in
+	// and out at once on this server. 0 means DefaultMaxUploads and
+	// DefaultMaxPlaybacks.
+	MaxUploads   int
+	MaxPlaybacks int
+}
+
+func orDefault(n, def int) int {
+	if n > 0 {
+		return n
+	}
+	return def
 }
 
 // Notifier delivers a realtime event to one user.
@@ -123,8 +138,8 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 		importWake: make(chan struct{}, 1),
 
 		passwordSlots: make(chan struct{}, opt.PasswordChecks),
-		uploads:       make(chan struct{}, maxUploads),
-		playbacks:     make(chan struct{}, maxPlaybacks),
+		uploads:       make(chan struct{}, orDefault(opt.MaxUploads, DefaultMaxUploads)),
+		playbacks:     make(chan struct{}, orDefault(opt.MaxPlaybacks, DefaultMaxPlaybacks)),
 	}
 	// Made now, so the first unknown-email login is not the slow one.
 	go c.dummyHash()

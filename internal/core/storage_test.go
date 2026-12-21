@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"io"
 	"strings"
@@ -248,7 +249,7 @@ func token(t *testing.T, url string) string {
 	return strings.TrimPrefix(url, core.UploadPath)
 }
 
-// Files reach the bucket only through a ticket: once, from its owner,
+// Files reach the bucket only through a signed ticket: once, from its owner,
 // exactly as declared, and only while the attempt is under way.
 func TestReceiveUpload(t *testing.T) {
 	c := setup(t)
@@ -287,11 +288,9 @@ func TestReceiveUpload(t *testing.T) {
 	}
 	// Once only.
 	wantCode(t, send(u, tok, "video/webm", int64(len(webm)), webm), 410)
-	if _, ok := c.UploadSubmission(tok); ok {
-		t.Fatal("a used token still names its submission")
-	}
 
-	// Each refusal uses the ticket up and stores nothing.
+	// A refused file stores nothing, and the ticket is still good for the
+	// right file from its owner.
 	for name, try := range map[string]struct {
 		who    *models.User
 		ct     string
@@ -309,7 +308,7 @@ func TestReceiveUpload(t *testing.T) {
 		"a short body":      {u, "video/webm", 8, webm[:6], 400, ""},
 		"type with charset": {u, "video/webm; codecs=vp8", 8, webm, 0, ""},
 	} {
-		tok, _ := ticket()
+		tok, key := ticket()
 		err := send(try.who, tok, try.ct, try.length, try.body)
 		if try.code == 0 {
 			noErr(t, err)
@@ -320,16 +319,50 @@ func TestReceiveUpload(t *testing.T) {
 		} else {
 			wantCode(t, err, try.code)
 		}
+		if _, ok := bucket.Data[key]; ok {
+			t.Fatalf("%s: stored", name)
+		}
+		noErr(t, send(u, tok, "video/webm", 8, webm))
 		wantCode(t, send(u, tok, "video/webm", 8, webm), 410)
-		_ = name
 	}
-	if len(bucket.Puts) != 2 {
-		t.Fatalf("refused uploads were stored: %v", bucket.Puts)
+	if len(bucket.Puts) != 9 {
+		t.Fatalf("puts: %v", bucket.Puts)
 	}
 
-	// Unknown and malformed tokens.
-	wantCode(t, send(u, strings.Repeat("a", 64), "video/webm", 8, webm), 410)
+	// Malformed, forged and altered tokens.
+	wantCode(t, send(u, strings.Repeat("a", 64), "video/webm", 8, webm), 404)
 	wantCode(t, send(u, "../../etc", "video/webm", 8, webm), 404)
+	wantCode(t, send(u, strings.Repeat("a", 40)+"."+strings.Repeat("b", 43), "video/webm", 8, webm), 404)
+	tok, _ = ticket()
+	payload, sig, _ := strings.Cut(tok, ".")
+	raw, err := base64.RawURLEncoding.DecodeString(payload)
+	noErr(t, err)
+	bigger := base64.RawURLEncoding.EncodeToString(bytes.Replace(raw, []byte(`"n":8`), []byte(`"n":9`), 1))
+	wantCode(t, send(u, bigger+"."+sig, "video/webm", 9, append(webm[:8:8], 0)), 404)
+	wantCode(t, send(u, tok+"x", "video/webm", 8, webm), 404)
+
+	// Another server of the same site, sharing the database, takes a
+	// ticket this one made, and knows it was used.
+	c2 := core.New(tdb.DB, tdb.Queries, core.Opt{Media: bucket, Now: clock.Now, RootURL: "http://invigil.test"})
+	tok, key = ticket()
+	noErr(t, c2.ReceiveUpload(ctx, u, tok, "video/webm", 8, bytes.NewReader(webm)))
+	if _, ok := bucket.Data[key]; !ok {
+		t.Fatal("the other server did not store it")
+	}
+	wantCode(t, send(u, tok, "video/webm", 8, webm), 410)
+
+	// Used tickets are forgotten once expired.
+	var claims int
+	noErr(t, tdb.DB.Get(&claims, `SELECT count(*) FROM upload_claims`))
+	if claims == 0 {
+		t.Fatal("no claims recorded")
+	}
+	clock.Advance(3 * time.Minute)
+	noErr(t, c.ForgetUploadClaims())
+	noErr(t, tdb.DB.Get(&claims, `SELECT count(*) FROM upload_claims`))
+	if claims != 0 {
+		t.Fatalf("%d claims left", claims)
+	}
 
 	// A screenshot must be a JPEG.
 	clock.Advance(5 * time.Second)
@@ -347,11 +380,21 @@ func TestReceiveUpload(t *testing.T) {
 	clock.Advance(61 * time.Second)
 	wantCode(t, send(u, tok, "video/webm", 8, webm), 410)
 
-	// Nor after the paper is in.
+	// For ten minutes after the paper is in, what the page recorded before
+	// may still arrive; then no more.
 	tok, _ = ticket()
 	_, err = c.EndExam(u, id)
 	noErr(t, err)
+	noErr(t, send(u, tok, "video/webm", 8, webm))
+	tok, _ = ticket()
+	noErr(t, send(u, tok, "video/webm", 8, webm))
+	clock.Advance(9*time.Minute + 20*time.Second)
+	tok, _ = ticket()
+	clock.Advance(40 * time.Second)
 	wantMsg(t, send(u, tok, "video/webm", 8, webm), 403, "submitted")
+	clock.Advance(5 * time.Second)
+	_, err = c.VideoUploadURL(ctx, u, id, 8)
+	wantMsg(t, err, 403, "submitted")
 
 	// Storage trouble is a server error.
 	clock.Advance(5 * time.Second)
@@ -360,6 +403,8 @@ func TestReceiveUpload(t *testing.T) {
 	bucket.Fail = true
 	wantCode(t, send(other, token(t, tk.URL), "video/webm", 8, webm), 500)
 	bucket.Fail = false
+	// The page tries the same ticket again.
+	noErr(t, send(other, token(t, tk.URL), "video/webm", 8, webm))
 }
 
 func TestOpenRecording(t *testing.T) {

@@ -736,3 +736,24 @@ CREATE TABLE IF NOT EXISTS api_idempotency (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_log_at ON audit_log (at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_log_token ON audit_log (token_id, at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Recording uploads
+-- ---------------------------------------------------------------------------
+-- Secrets the application makes for itself on first use and shares between
+-- its servers, such as the key upload tickets are signed with. Never
+-- returned by any API.
+CREATE TABLE IF NOT EXISTS app_secrets (
+    name       TEXT PRIMARY KEY,
+    value      BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Upload tickets that have been used, so a ticket works once whichever
+-- server receives it. A row outlives its ticket a little, then the
+-- retention job deletes it.
+CREATE TABLE IF NOT EXISTS upload_claims (
+    object_key TEXT PRIMARY KEY,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_upload_claims_expires ON upload_claims (expires_at);

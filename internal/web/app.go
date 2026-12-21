@@ -55,6 +55,9 @@ type Config struct {
 	OIDC            auth.OIDCConfig
 	Payments        payments.Config
 	UploadsProvider string
+	// TransferTimeout is how long one recording upload or playback may
+	// take (default a minute).
+	TransferTimeout time.Duration
 	// SMTPSender is the reloadable transport used by the mailer worker.
 	SMTPSender *mailer.Switch
 	// MCP configures the /mcp endpoint.

@@ -41,6 +41,7 @@ database = "d"
 	t.Setenv("INVIGIL_DB__PASSWORD", "from-env")
 	t.Setenv("INVIGIL_APP__SITE_NAME", "My Exams")
 	t.Setenv("INVIGIL_SESSION__TTL", "2h")
+	t.Setenv("INVIGIL_RECORDINGS__MAX_UPLOADS", "2000")
 
 	c, err := Load(p)
 	if err != nil {
@@ -58,6 +59,9 @@ database = "d"
 	c.Certificates.PDFCommand = "  weasyprint  -   - "
 	if got := c.PDFCommand(); len(got) != 3 || got[0] != "weasyprint" || got[2] != "-" {
 		t.Fatalf("pdf command: %q", got)
+	}
+	if r := c.Recordings; r.MaxUploads != 2000 || r.MaxPlaybacks != 256 || r.TransferTimeout != time.Minute {
+		t.Fatalf("recordings: %+v", r)
 	}
 	if c.DB.Port != 5432 || c.DB.SSLMode != "disable" || c.DB.MaxOpen != 25 || c.DB.MaxIdle != 25 {
 		t.Fatalf("defaults not applied: %+v", c.DB)

@@ -40,9 +40,10 @@ const (
 )
 
 // An attempt's recording budget: what one attempt may upload in all,
-// counted as each upload URL is signed. The exam page records webcam video
-// at 150 kbps (about 1.1 MiB a minute) and a screenshot every 30 to 120
-// seconds; the budget allows about three times that. Without it, a
+// counted as each upload ticket is made. The exam page records webcam
+// video at 100 kbps (about 0.7 MiB a minute; pages before that sent 150
+// kbps, 1.1 MiB) and a screenshot every 30 to 120 seconds; the budget
+// allows about three times the older rate. Without it, a
 // tampered page could ask for a 10 MiB upload every 5 seconds, 120 MiB a
 // minute, until the bucket's size limit stopped every exam at once.
 const (
@@ -59,7 +60,7 @@ const (
 // Expected recording rates, for capacity estimates: what the exam page
 // actually sends, not the budget.
 const (
-	videoBytesPerMinute      = 150_000 / 8 * 60
+	videoBytesPerMinute      = 100_000 / 8 * 60
 	screenshotBytesPerMinute = 200 << 10
 )
 
@@ -114,15 +115,15 @@ func (c *Core) CheckStorage(ctx context.Context, u *models.User) error {
 // HasMedia reports whether a recordings bucket is configured.
 func (c *Core) HasMedia() bool { return c.mediaStore() != nil }
 
-// mintUpload signs a single-use upload URL for a proctoring file.
+// mintUpload makes a single-use upload ticket for a proctoring file.
 //
 // Everything is decided here, from the database: the submission must be the
-// caller's own and under way, and the exam must record this kind of media.
+// caller's own and under way (or just ended, recordingGrace), and the exam must record this kind of media.
 // The object key is generated here, so a candidate can neither choose it,
 // guess the next one, nor overwrite an earlier file. Size and content type
-// are part of the signature.
+// are part of the signed ticket.
 func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size int64, screenshot bool) (*UploadTicket, error) {
-	sub, sched, err := c.writable(u, id)
+	sub, sched, err := c.recordable(u, id)
 	if err != nil {
 		// Media endpoints answer 403 for any exam that is not active.
 		if ErrCode(err) == http.StatusBadRequest {
@@ -171,13 +172,13 @@ func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size i
 		return nil, err
 	}
 	key := fmt.Sprintf("%s/%s%d-%s%s", sub.ID, dir, c.now().UnixMilli(), hex.EncodeToString(suffix), ext)
-	token, err := randomToken()
+	token, err := c.signGrant(&uploadGrant{
+		UserID: u.ID, Submission: sub.ID, Key: key, ContentType: contentType, Size: size, Screenshot: screenshot,
+		Expires: c.now().Add(uploadURLTTL).UnixMilli(),
+	})
 	if err != nil {
 		return nil, err
 	}
-	c.cache.Set(uploadGrantKey(token), &uploadGrant{
-		userID: u.ID, submission: sub.ID, key: key, contentType: contentType, size: size, screenshot: screenshot,
-	}, uploadURLTTL)
 	return &UploadTicket{
 		URL: UploadPath + token, Method: http.MethodPut, Key: key, Headers: map[string]string{"Content-Type": contentType},
 		ExpectedSize: size, MaxBytes: max, ExpiresIn: int(uploadURLTTL.Seconds()),
@@ -414,6 +415,9 @@ func humanBytes(n int64) string {
 // how many attempts it cleared. Without a bucket it does nothing, so
 // nothing is marked as deleted that was not.
 func (c *Core) PurgeRecordings(ctx context.Context, limit int) (int, error) {
+	if err := c.ForgetUploadClaims(); err != nil {
+		return 0, err
+	}
 	if c.mediaStore() == nil {
 		return 0, nil
 	}

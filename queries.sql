@@ -558,6 +558,26 @@ UPDATE submissions SET media_bytes = media_bytes + $2
 WHERE id = $1 AND media_bytes + $2 <= $3
 RETURNING media_bytes;
 
+-- name: ensure-app-secret
+-- Stores a new secret under a name unless one is there already.
+INSERT INTO app_secrets (name, value) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING;
+
+-- name: get-app-secret
+SELECT value FROM app_secrets WHERE name = $1;
+
+-- name: claim-upload
+-- Marks an upload ticket used. No row comes back when it was already.
+INSERT INTO upload_claims (object_key, expires_at) VALUES ($1, $2)
+ON CONFLICT (object_key) DO NOTHING
+RETURNING object_key;
+
+-- name: release-upload
+-- Lets a ticket be used again after its upload failed in transit.
+DELETE FROM upload_claims WHERE object_key = $1;
+
+-- name: delete-expired-upload-claims
+DELETE FROM upload_claims WHERE expires_at < $1;
+
 -- name: list-recordings-due
 -- Attempts over, started before $1, whose recordings are still kept.
 SELECT id FROM submissions

@@ -68,7 +68,7 @@ func TestUploadTickets(t *testing.T) {
 	keyRe := regexp.MustCompile(`^` + id + `/\d{13}-[0-9a-f]{8}\.webm$`)
 	if !keyRe.MatchString(tk.Key) || tk.Method != "PUT" || tk.Headers["Content-Type"] != "video/webm" ||
 		tk.ExpectedSize != core.MaxVideoChunkBytes || tk.MaxBytes != core.MaxVideoChunkBytes || tk.ExpiresIn != 60 ||
-		!regexp.MustCompile(`^`+core.UploadPath+`[0-9a-f]{64}$`).MatchString(tk.URL) {
+		!regexp.MustCompile(`^`+core.UploadPath+`[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$`).MatchString(tk.URL) {
 		t.Fatalf("video ticket: %+v", tk)
 	}
 	// The ticket names this server, never the bucket, and nothing is
@@ -111,10 +111,14 @@ func TestUploadTickets(t *testing.T) {
 	noErr(t, err)
 	bucket.Fail = false
 
-	// Nothing more once the paper is in, or after time is up.
+	// Ten minutes more once the paper is in, for what the page recorded
+	// before; nothing after that, nor long after time is up.
 	clock.Advance(10 * time.Second)
 	_, err = c.EndExam(u, id)
 	noErr(t, err)
+	_, err = c.VideoUploadURL(ctx, u, id, 1000)
+	noErr(t, err)
+	clock.Advance(10*time.Minute + time.Second)
 	_, err = c.VideoUploadURL(ctx, u, id, 1000)
 	wantMsg(t, err, 403, "submitted")
 	clock.Advance(2 * time.Hour)

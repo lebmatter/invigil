@@ -123,6 +123,11 @@ type Queries struct {
 	GetSchedule                      *sqlx.Stmt `query:"get-schedule"`
 	ReserveMediaBytes                *sqlx.Stmt `query:"reserve-media-bytes"`
 	ListRecordingsDue                *sqlx.Stmt `query:"list-recordings-due"`
+	EnsureAppSecret                  *sqlx.Stmt `query:"ensure-app-secret"`
+	GetAppSecret                     *sqlx.Stmt `query:"get-app-secret"`
+	ClaimUpload                      *sqlx.Stmt `query:"claim-upload"`
+	ReleaseUpload                    *sqlx.Stmt `query:"release-upload"`
+	DeleteExpiredUploadClaims        *sqlx.Stmt `query:"delete-expired-upload-claims"`
 	MarkRecordingsPurged             *sqlx.Stmt `query:"mark-recordings-purged"`
 	UpcomingRecordingMinutes         *sqlx.Stmt `query:"upcoming-recording-minutes"`
 	GetScheduleByUUID                *sqlx.Stmt `query:"get-schedule-by-uuid"`

@@ -71,7 +71,8 @@ tls = "starttls"
 # the key and token in the database. See docs/deployment.md.
 bucket = ""
 # Garage's S3 API. http is allowed only to this machine or a private
-# address (http://garage:3900, http://10.0.0.5:3900); https otherwise.
+# address or name (http://garage:3900, http://10.0.0.5:3900,
+# http://garage.railway.internal:3900); https otherwise.
 endpoint = ""
 # Garage's s3_region.
 region = "garage"
@@ -86,6 +87,17 @@ admin_endpoint = ""
 # A token scoped to GetClusterStatus, GetClusterHealth and GetBucketInfo;
 # --setup-storage makes one. Never the full admin token.
 admin_token = ""
+
+[recordings]
+# Webcam chunks and screenshots stream through this server to and from
+# [storage]. How many may stream at once on this server; more wait up to
+# 5 seconds, then get a 503 and the exam page tries again later.
+# Each costs little memory (about 32 KB); network bandwidth is the limit.
+max_uploads = 1024
+max_playbacks = 256
+# How long one upload or playback may take, so a stalled connection gives
+# its slot back.
+transfer_timeout = "60s"
 
 [ai]
 # AI generation in the studio (questions, help text, images) is off until an

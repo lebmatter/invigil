@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -78,17 +79,43 @@ func (a *App) mediaUpload(c echo.Context) error {
 		}
 	}
 	r := c.Request()
-	if err := a.core.ReceiveUpload(r.Context(), u, token, r.Header.Get("Content-Type"), r.ContentLength, r.Body); err != nil {
+	// A connection that stalls gives its upload slot back.
+	ctx, cancel := a.transferDeadline(c)
+	defer cancel()
+	if err := a.core.ReceiveUpload(ctx, u, token, r.Header.Get("Content-Type"), r.ContentLength, r.Body); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// transferDeadline bounds one recording upload or playback: the
+// connection's reads and writes, and the storage call behind them.
+func (a *App) transferDeadline(c echo.Context) (context.Context, context.CancelFunc) {
+	d := a.cfg.TransferTimeout
+	if d <= 0 {
+		d = time.Minute
+	}
+	rc := http.NewResponseController(c.Response())
+	_ = rc.SetReadDeadline(time.Now().Add(d))
+	// A little longer, so an upload cut off still gets its answer.
+	_ = rc.SetWriteDeadline(time.Now().Add(d + 5*time.Second))
+	ctx, cancel := context.WithTimeout(c.Request().Context(), d)
+	return ctx, func() {
+		cancel()
+		// The server resets the read deadline for the connection's next
+		// request but not the write one, which an event stream on the
+		// same connection would inherit.
+		_ = rc.SetWriteDeadline(time.Time{})
+	}
 }
 
 // mediaRecording streams a recording, or the part a Range asks for, to
 // the submission's proctor or staff.
 func (a *App) mediaRecording(c echo.Context) error {
 	r := c.Request()
-	rec, err := a.core.OpenRecording(r.Context(), auth.User(c), c.Param("sub"), c.Param("*"), r.Header.Get("Range"))
+	ctx, cancel := a.transferDeadline(c)
+	defer cancel()
+	rec, err := a.core.OpenRecording(ctx, auth.User(c), c.Param("sub"), c.Param("*"), r.Header.Get("Range"))
 	if err != nil {
 		return err
 	}

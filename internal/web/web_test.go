@@ -60,6 +60,10 @@ type env struct {
 }
 
 // mcpConfig is the MCP setting of the next env; MCP is on in tests.
+// transferTimeout is the recording transfer timeout of the next env (0:
+// the default).
+var transferTimeout time.Duration
+
 var mcpConfig = web.MCPConfig{Enabled: true, MaxBodySize: 1 << 20, RatePerMinute: 120}
 
 // apiConfig is the REST API setting of the next env; the API is on in tests.
@@ -97,7 +101,7 @@ func newEnv(t *testing.T) *env {
 	}
 	logs := &bytes.Buffer{}
 	app, err := web.New(co, au, tdb.FS, web.Config{SiteName: "Invigil", RootURL: "http://invigil.test", AI: aiClient,
-		Hub: e.hub, EventPing: 20 * time.Millisecond, Configured: map[string]bool{"ai": true, "smtp": false}, MCP: mcpConfig, API: apiConfig}, log.New(logs, "", 0))
+		Hub: e.hub, EventPing: 20 * time.Millisecond, Configured: map[string]bool{"ai": true, "smtp": false}, MCP: mcpConfig, API: apiConfig, TransferTimeout: transferTimeout}, log.New(logs, "", 0))
 	if err != nil {
 		t.Fatal(err)
 	}

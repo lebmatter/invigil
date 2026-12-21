@@ -4,13 +4,18 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
-	"encoding/hex"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -30,50 +35,126 @@ const (
 // RecordingURL is where a recording with this bucket key is served.
 func RecordingURL(key string) string { return RecordingPath + key }
 
-// How many recordings may stream through the application at once. A
-// request beyond that waits up to transferWait for a slot, then gets a 503;
-// the exam page drops that chunk and carries on.
+// How many recordings may stream through one server at once, unless
+// Opt says otherwise. A request beyond that waits up to transferWait for a
+// slot, then gets a 503; the exam page keeps the file and tries again.
 const (
-	maxUploads   = 128
-	maxPlaybacks = 64
-	transferWait = 5 * time.Second
+	DefaultMaxUploads   = 1024
+	DefaultMaxPlaybacks = 256
+	transferWait        = 5 * time.Second
 )
 
 // uploadGrant is what an upload ticket allows: one file, of this size and
-// type, under this key, from this user, once.
+// type, under this key, from this user, once, until Expires (unix ms). The
+// ticket carries it, signed, so any server of the site can take the
+// upload; upload_claims makes it single use.
 type uploadGrant struct {
-	userID      int64
-	submission  string
-	key         string
-	contentType string
-	size        int64
-	screenshot  bool
+	UserID      int64  `json:"u"`
+	Submission  string `json:"s"`
+	Key         string `json:"k"`
+	ContentType string `json:"t"`
+	Size        int64  `json:"n"`
+	Screenshot  bool   `json:"sc,omitempty"`
+	Expires     int64  `json:"x"`
 }
 
-func uploadGrantKey(token string) string { return "upload:" + token }
+// ticketSecretName names the upload ticket signing key in app_secrets.
+const ticketSecretName = "upload-ticket-v1"
 
-func randomToken() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
+// ticketKey returns the key upload tickets are signed with. The first
+// server to need it makes it; every server reads the same one from the
+// database, once.
+func (c *Core) ticketKey() ([]byte, error) {
+	c.ticketMu.Lock()
+	defer c.ticketMu.Unlock()
+	if c.ticketSecret != nil {
+		return c.ticketSecret, nil
+	}
+	fresh := make([]byte, 32)
+	if _, err := rand.Read(fresh); err != nil {
+		return nil, err
+	}
+	if _, err := c.q.EnsureAppSecret.Exec(ticketSecretName, fresh); err != nil {
+		return nil, fmt.Errorf("core: storing the upload signing key: %w", err)
+	}
+	var key []byte
+	if err := c.q.GetAppSecret.Get(&key, ticketSecretName); err != nil {
+		return nil, fmt.Errorf("core: reading the upload signing key: %w", err)
+	}
+	if len(key) < 32 {
+		return nil, errors.New("core: the upload signing key is too short")
+	}
+	c.ticketSecret = key
+	return key, nil
+}
+
+func ticketMAC(key []byte, payload string) []byte {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(payload))
+	return m.Sum(nil)
+}
+
+// signGrant makes the token of an upload ticket: the grant, then its
+// HMAC-SHA256, both base64url.
+func (c *Core) signGrant(g *uploadGrant) (string, error) {
+	key, err := c.ticketKey()
+	if err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(b), nil
+	raw, err := json.Marshal(g)
+	if err != nil {
+		return "", err
+	}
+	payload := base64.RawURLEncoding.EncodeToString(raw)
+	return payload + "." + base64.RawURLEncoding.EncodeToString(ticketMAC(key, payload)), nil
 }
 
-var tokenRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+// tokenRe is the shape of an upload token; maxTokenLen bounds it (a grant
+// is a few hundred bytes).
+var tokenRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{43}$`)
+
+const maxTokenLen = 1024
+
+var errTicketGone = Errorf(http.StatusGone, "This upload link has expired or was used already.")
+
+// openGrant checks an upload token's signature and expiry and returns
+// what it allows.
+func (c *Core) openGrant(token string) (*uploadGrant, error) {
+	if len(token) > maxTokenLen || !tokenRe.MatchString(token) {
+		return nil, NotFound("Upload link")
+	}
+	key, err := c.ticketKey()
+	if err != nil {
+		return nil, err
+	}
+	payload, sig, _ := strings.Cut(token, ".")
+	got, err := base64.RawURLEncoding.DecodeString(sig)
+	if err != nil || !hmac.Equal(got, ticketMAC(key, payload)) {
+		return nil, NotFound("Upload link")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(payload)
+	if err != nil {
+		return nil, NotFound("Upload link")
+	}
+	var g uploadGrant
+	if err := json.Unmarshal(raw, &g); err != nil || g.Key == "" || g.Submission == "" {
+		return nil, NotFound("Upload link")
+	}
+	if c.now().UnixMilli() > g.Expires {
+		return nil, errTicketGone
+	}
+	return &g, nil
+}
 
 // UploadSubmission returns the submission an upload token is for, without
 // using it up, so the caller can apply the submission's checks (Safe Exam
 // Browser) first.
 func (c *Core) UploadSubmission(token string) (string, bool) {
-	if !tokenRe.MatchString(token) {
+	g, err := c.openGrant(token)
+	if err != nil {
 		return "", false
 	}
-	v, ok := c.cache.Get(uploadGrantKey(token))
-	if !ok {
-		return "", false
-	}
-	return v.(*uploadGrant).submission, true
+	return g.Submission, true
 }
 
 // File signatures: what a recording must start with.
@@ -87,31 +168,25 @@ var (
 // happens. The file must be the size, type and kind of file the ticket
 // was made for, from the same user, while the attempt is still under way.
 func (c *Core) ReceiveUpload(ctx context.Context, u *models.User, token, contentType string, length int64, body io.Reader) error {
-	if !tokenRe.MatchString(token) {
-		return NotFound("Upload link")
+	g, err := c.openGrant(token)
+	if err != nil {
+		return err
 	}
-	key := uploadGrantKey(token)
-	v, ok := c.cache.Get(key)
-	if !ok {
-		return Errorf(http.StatusGone, "This upload link has expired or was used already.")
-	}
-	c.cache.Delete(key)
-	g := v.(*uploadGrant)
-	if u == nil || g.userID != u.ID {
+	if u == nil || g.UserID != u.ID {
 		return Forbidden("This upload link is someone else's.")
 	}
 	// The attempt may have ended since the ticket was made.
-	if _, _, err := c.writable(u, g.submission); err != nil {
+	if _, _, err := c.recordable(u, g.Submission); err != nil {
 		if ErrCode(err) == http.StatusBadRequest {
 			return Forbidden("%s", err.Error())
 		}
 		return err
 	}
-	if mt, _, _ := strings.Cut(contentType, ";"); strings.TrimSpace(strings.ToLower(mt)) != g.contentType {
-		return Invalid("The file must be %s.", g.contentType)
+	if mt, _, _ := strings.Cut(contentType, ";"); strings.TrimSpace(strings.ToLower(mt)) != g.ContentType {
+		return Invalid("The file must be %s.", g.ContentType)
 	}
-	if length != g.size {
-		return Invalid("The file must be exactly %d bytes.", g.size)
+	if length != g.Size {
+		return Invalid("The file must be exactly %d bytes.", g.Size)
 	}
 	store, err := c.media()
 	if err != nil {
@@ -121,28 +196,99 @@ func (c *Core) ReceiveUpload(ctx context.Context, u *models.User, token, content
 	// Look at the first bytes: a webcam chunk is WebM, a screenshot JPEG.
 	br := bufio.NewReaderSize(body, 512)
 	magic := webmMagic
-	if g.screenshot {
+	if g.Screenshot {
 		magic = jpegMagic
 	}
 	head, err := br.Peek(len(magic))
 	if err != nil || !bytes.Equal(head, magic) {
-		return Invalid("The file is not a %s.", g.contentType)
+		return Invalid("The file is not a %s.", g.ContentType)
 	}
+
+	// Use the ticket up. The claim outlives the ticket by a minute so
+	// clocks a little apart between servers cannot reopen it.
+	var claimed string
+	if err := c.q.ClaimUpload.Get(&claimed, g.Key, time.UnixMilli(g.Expires).Add(time.Minute)); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errTicketGone
+		}
+		return err
+	}
+	// A ticket whose file did not get stored, because the server was busy
+	// or the connection broke, may be tried again while it lasts. The
+	// attempt's allowance was counted when it was made, once.
+	stored := false
+	defer func() {
+		if !stored {
+			// If this fails the ticket stays used; the page asks for a
+			// new one.
+			_, _ = c.q.ReleaseUpload.Exec(g.Key)
+		}
+	}()
 
 	release, err := acquire(ctx, c.uploads)
 	if err != nil {
 		return err
 	}
 	defer release()
-	if err := store.Put(ctx, g.key, g.contentType, g.size, &exactReader{r: br, left: g.size}); err != nil {
+	if err := store.Put(ctx, g.Key, g.ContentType, g.Size, &exactReader{r: br, left: g.Size}); err != nil {
 		var short *shortBodyError
 		if errors.As(err, &short) {
 			return Invalid("%s", short.Error())
 		}
-		return fmt.Errorf("core: storing %s: %w", g.key, err)
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) {
+			return Errorf(http.StatusRequestTimeout, "The upload took too long.")
+		}
+		return fmt.Errorf("core: storing %s: %w", g.Key, err)
 	}
-	c.cache.Delete("videos:" + g.submission)
+	stored = true
+	c.cache.Delete("videos:" + g.Submission)
 	return nil
+}
+
+// ForgetUploadClaims deletes the claims of upload tickets that have
+// expired.
+func (c *Core) ForgetUploadClaims() error {
+	_, err := c.q.DeleteExpiredUploadClaims.Exec(c.now())
+	return err
+}
+
+// recordingGrace is how long after an attempt ends its exam page may still
+// upload what it recorded before the end: the chunks it could not send
+// while offline or while the server was busy. The attempt's allowance
+// counts this time already (budgetGraceMinutes).
+const recordingGrace = 10 * time.Minute
+
+// recordable loads the caller's own attempt while it may take recordings:
+// under way, or ended (submitted or terminated) less than recordingGrace
+// ago.
+func (c *Core) recordable(u *models.User, id string) (*models.Submission, *models.Schedule, error) {
+	sub, s, err := c.writable(u, id)
+	if err == nil || ErrCode(err) != http.StatusBadRequest {
+		return sub, s, err
+	}
+	ended, es, lerr := c.ownSubmission(u, id)
+	if lerr != nil {
+		return nil, nil, lerr
+	}
+	if ended.Status != models.SubSubmitted && ended.Status != models.SubTerminated || ended.ExamSubmittedTime == nil {
+		return nil, nil, err
+	}
+	// An attempt closed late, after its time was up, ended at its
+	// deadline.
+	endedAt := *ended.ExamSubmittedTime
+	if ended.ExamStartedTime != nil {
+		due := submissionEnd(ended, es)
+		if es.ScheduleType == models.ScheduleFlexible {
+			due = ended.ExamStartedTime.Add(time.Duration(es.Duration+ended.AdditionalTimeGiven) * time.Minute)
+		}
+		if due.Before(endedAt) {
+			endedAt = due
+		}
+	}
+	if c.now().Sub(endedAt) > recordingGrace {
+		return nil, nil, err
+	}
+	return ended, es, nil
 }
 
 // acquire takes a transfer slot, waiting up to transferWait.

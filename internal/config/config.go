@@ -71,6 +71,18 @@ type Config struct {
 	// Storage is the Garage bucket for proctoring recordings.
 	Storage media.GarageConfig `koanf:"storage"`
 
+	// Recordings bounds the webcam chunks and screenshots streaming
+	// through this server to and from storage.
+	Recordings struct {
+		// MaxUploads and MaxPlaybacks are how many may stream at once;
+		// more wait up to 5 seconds, then get a 503.
+		MaxUploads   int `koanf:"max_uploads"`
+		MaxPlaybacks int `koanf:"max_playbacks"`
+		// TransferTimeout is how long one upload or playback may take, so
+		// a stalled connection gives its slot back.
+		TransferTimeout time.Duration `koanf:"transfer_timeout"`
+	} `koanf:"recordings"`
+
 	AI ai.Config `koanf:"ai"`
 
 	Certificates struct {
@@ -185,6 +197,15 @@ func (c *Config) defaults() {
 	}
 	if c.Uploads.Provider == "" {
 		c.Uploads.Provider = "filesystem"
+	}
+	if c.Recordings.MaxUploads <= 0 {
+		c.Recordings.MaxUploads = 1024
+	}
+	if c.Recordings.MaxPlaybacks <= 0 {
+		c.Recordings.MaxPlaybacks = 256
+	}
+	if c.Recordings.TransferTimeout <= 0 {
+		c.Recordings.TransferTimeout = time.Minute
 	}
 	if c.Uploads.Path == "" {
 		c.Uploads.Path = "uploads"

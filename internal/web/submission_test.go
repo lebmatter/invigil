@@ -3,6 +3,7 @@ package web_test
 import (
 	"bufio"
 	"bytes"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -248,8 +249,69 @@ func TestExamOverHTTP(t *testing.T) {
 	if r := s.cand.sub("post_exam_message", map[string]any{"exam_submission": s.sub, "message": "wait"}); r.code != 409 {
 		t.Fatalf("message after submission: %d", r.code)
 	}
+	// What the page recorded before the end may still be sent for ten
+	// minutes; then no more.
+	clock.Advance(6 * time.Second)
+	if r := s.cand.sub("get_video_upload_url", map[string]any{"exam_submission": s.sub, "chunk_size": 10}); r.code != 200 {
+		t.Fatalf("upload just after submission: %d %s", r.code, r.body)
+	}
+	clock.Advance(11 * time.Minute)
 	if r := s.cand.sub("get_video_upload_url", map[string]any{"exam_submission": s.sub, "chunk_size": 10}); r.code != 403 {
 		t.Fatalf("upload after submission: %d", r.code)
+	}
+}
+
+// An upload that stalls is cut off after the transfer timeout, and its
+// ticket can be used again.
+func TestStalledUpload(t *testing.T) {
+	transferTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { transferTimeout = 0 })
+	s := newSitting(t)
+	clock.Advance(61 * time.Minute)
+	must(t, s.cand.sub("start_exam", map[string]any{"exam_submission": s.sub}))
+	tk := obj(t, must(t, s.cand.sub("get_video_upload_url", map[string]any{"exam_submission": s.sub, "chunk_size": 8})))
+	url := s.cand.e.srv.URL + tk["url"].(string)
+	chunk := []byte{0x1A, 0x45, 0xDF, 0xA3, 1, 2, 3, 4}
+
+	// Half the file, then nothing.
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { pw.Close() })
+	go pw.Write(chunk[:4])
+	req, _ := http.NewRequest(http.MethodPut, url, pr)
+	req.ContentLength = 8
+	req.Header.Set("Content-Type", "video/webm")
+	req.Header.Set("X-CSRF-Token", s.cand.csrf())
+	started := time.Now()
+	done := make(chan int, 1)
+	go func() {
+		res, err := s.cand.cl.Do(req)
+		if err != nil {
+			done <- 0
+			return
+		}
+		res.Body.Close()
+		done <- res.StatusCode
+	}()
+	select {
+	case code := <-done:
+		if code != 0 && code != http.StatusRequestTimeout {
+			t.Fatalf("stalled upload answered %d", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a stalled upload was not cut off")
+	}
+	if took := time.Since(started); took < 250*time.Millisecond {
+		t.Fatalf("cut off after %v", took)
+	}
+	if _, ok := s.bucket.Data[tk["key"].(string)]; ok {
+		t.Fatal("half a file was stored")
+	}
+	// The ticket still works for the whole file.
+	req, _ = http.NewRequest(http.MethodPut, url, bytes.NewReader(chunk))
+	req.Header.Set("Content-Type", "video/webm")
+	req.Header.Set("X-CSRF-Token", s.cand.csrf())
+	if r := s.cand.do(req); r.code != 204 {
+		t.Fatalf("retry: %d %s", r.code, r.body)
 	}
 }
 

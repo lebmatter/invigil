@@ -113,7 +113,10 @@ func main() {
 	if !gateway.Enabled() {
 		lo.Println("payments: no gateway keys configured; paid exams cannot be registered for online")
 	}
-	opt := core.Opt{RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub, Payments: gateway, PDFCommand: cfg.PDFCommand()}
+	opt := core.Opt{
+		RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub, Payments: gateway, PDFCommand: cfg.PDFCommand(),
+		MaxUploads: cfg.Recordings.MaxUploads, MaxPlaybacks: cfg.Recordings.MaxPlaybacks,
+	}
 	if cfg.Storage.Enabled() && cfg.Storage.HasKeys() {
 		bucket, err := media.NewGarage(cfg.Storage)
 		if err != nil {
@@ -221,6 +224,7 @@ func main() {
 		OIDC:            cfg.OIDC,
 		Payments:        cfg.Payments,
 		UploadsProvider: cfg.Uploads.Provider,
+		TransferTimeout: cfg.Recordings.TransferTimeout,
 		SMTPSender:      senderSwitch,
 		MCP: web.MCPConfig{
 			Enabled:       cfg.MCP.Enabled,
