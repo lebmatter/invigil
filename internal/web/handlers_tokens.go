@@ -17,7 +17,6 @@ import (
 // session calls behind the CSRF check: a token can never make or revoke a
 // token.
 
-
 func (a *App) tokenRoutes(g *echo.Group) {
 	login := auth.RequireLogin
 	g.POST("/api/auth/get_token_options", a.apiTokenOptions, login)
