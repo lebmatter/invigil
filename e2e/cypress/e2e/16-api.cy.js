@@ -113,9 +113,12 @@ describe("REST API", () => {
 
   it("shows the API's calls in the audit log", () => {
     cy.loginAdmin();
-    cy.visit("/admin/tokens");
-    cy.get('[data-table="audit"] select').eq(1).select("REST API");
-    cy.get('[data-table="audit"]').contains("tbody tr", "sync_candidates").should("contain", "Moodle").and("contain", "ok");
-    cy.get('[data-table="audit"]').contains("tbody tr", "list_categories").should("contain", "denied");
+    // The roster sync is one change, made by the token.
+    cy.visit("/audit?kind=change&channel=api&search=sync_candidates");
+    cy.get('[aria-label="Audit log entries"]').contains("tbody tr", "Sync candidates").should("contain", "Moodle").and("contain", "REST API");
+    // A refused call is kept as a call.
+    cy.visit("/audit?kind=call&channel=api&outcome=denied&search=list_categories");
+    cy.get('[aria-label="Audit log entries"]').contains("tbody tr", "List categories").should("contain", "Moodle").click();
+    cy.get('dialog[aria-labelledby="auditEntry-title"][open]').contains("dt", "Outcome").next().should("contain", "denied");
   });
 });

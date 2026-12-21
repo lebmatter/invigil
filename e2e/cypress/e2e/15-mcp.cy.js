@@ -1,6 +1,6 @@
 // MCP access: the admin gives a team MCP access, a manager of the team makes
 // an API token on their profile, an agent uses it at /mcp, and revoking it
-// stops it. The admin sees every token and the audit log.
+// stops it. The admin sees every token, and its calls in the audit log.
 import { email, uid } from "../support/commands";
 
 const modal = () => cy.get("#adminTeamModal[open]");
@@ -105,7 +105,7 @@ describe("MCP access", () => {
     cy.contains("h1", "API tokens");
     cy.get('[data-table="tokens"] select').first().select("Include revoked and expired");
     cy.get('[data-table="tokens"]').contains("tbody tr", "Claude in CI").should("contain", "Revoked");
-    cy.get('input[aria-label="Search entries"]').type("list_categories");
-    cy.get('[data-table="audit"]').contains("tbody tr", "list_categories").should("contain", who).and("contain", "ok");
+    cy.visit("/audit?kind=call&channel=mcp&outcome=ok&search=list_categories");
+    cy.get('[aria-label="Audit log entries"]').contains("tbody tr", "List categories").should("contain", who).and("contain", "Claude in CI").and("contain", "MCP");
   });
 });

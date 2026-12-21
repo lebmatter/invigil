@@ -53,7 +53,7 @@
       </template>
     </div>
 
-    <div class="table" tabindex="0" role="region" aria-label="Audit log entries" :aria-busy="loading">
+    <div class="table" tabindex="0" role="region" aria-label="Audit log entries" :aria-busy="loading ? 'true' : 'false'">
       <table>
         <thead>
           <tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>What changed</th><th>Channel</th></tr>

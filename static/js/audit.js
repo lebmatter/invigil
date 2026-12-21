@@ -27,12 +27,12 @@
     { value: "audit_log", label: "Audit log" },
   ];
 
-  var ENTITY_NAMES = {};
-  ENTITIES.forEach(function (e) { ENTITY_NAMES[e.value] = e.label.replace(/s$/, ""); });
-  ENTITY_NAMES.submission = "Attempt";
-  ENTITY_NAMES.settings = "Settings";
-  ENTITY_NAMES.grant = "Team access";
-  ENTITY_NAMES.audit_log = "Audit log";
+  var ENTITY_NAMES = {
+    exam: "Exam", schedule: "Schedule", submission: "Attempt", question: "Question", category: "Question category",
+    batch: "Batch", quiz: "Quiz", certificate: "Certificate", user: "User", team: "Team", partner: "Partner",
+    grant: "Team access", token: "API token", settings: "Settings", email_template: "Email template",
+    certificate_template: "Certificate template", user_import: "User import", audit_log: "Audit log",
+  };
 
   var CHANNELS = { web: "Web", api: "REST API", mcp: "MCP", system: "System" };
 
