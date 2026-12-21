@@ -22,6 +22,8 @@ var restRoutes = map[string][2]string{
 	"create_questions":   {"POST", "/questions"},
 	"update_question":    {"PATCH", "/questions/{id}"},
 
+	"get_audit_log": {"GET", "/audit-log"},
+
 	"list_exams":         {"GET", "/exams"},
 	"get_exam":           {"GET", "/exams/{exam}"},
 	"get_exam_questions": {"GET", "/exams/{exam}/questions"},

@@ -48,6 +48,7 @@ const (
 	PermEvaluationsWrite = "evaluations:write"
 	PermCandidatesCreate = "candidates:create"
 	PermPIIRead          = "pii:read"
+	PermAuditRead        = "audit:read"
 )
 
 // Channels: what a grant and its tokens are for.
@@ -96,6 +97,7 @@ var Permissions = []Permission{
 	{PermEvaluationsWrite, "Mark and finish the evaluations assigned to you"},
 	{PermCandidatesCreate, "Create candidate accounts for new emails (never changes an existing account)"},
 	{PermPIIRead, "See candidates' names and emails (masked otherwise)"},
+	{PermAuditRead, "Read the team's audit log: who changed what, and who exported results"},
 }
 
 // offered reports whether a channel offers a permission. A team token has

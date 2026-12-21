@@ -116,6 +116,7 @@ func All() []*Op {
 	out = append(out, resultTools()...)
 	out = append(out, evaluationTools()...)
 	out = append(out, apiOps()...)
+	out = append(out, auditTools()...)
 	names, routes := map[string]bool{}, map[string]bool{}
 	for _, o := range out {
 		if r, ok := restRoutes[o.Name]; ok {
