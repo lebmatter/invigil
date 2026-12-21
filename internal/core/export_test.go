@@ -59,3 +59,11 @@ func SetVideoListers(n int) (restore func()) {
 
 // SetCloseFault sets a function that can make closing a submission fail.
 func (c *Core) SetCloseFault(f func(submission string) error) { c.closeFault = f }
+
+// SetOldDefaultCertificates replaces the digests of earlier stock
+// certificate templates until the returned function restores them.
+func SetOldDefaultCertificates(digests []string) (restore func()) {
+	old := oldDefaultCertificates
+	oldDefaultCertificates = digests
+	return func() { oldDefaultCertificates = old }
+}

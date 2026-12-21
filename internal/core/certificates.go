@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lebmatter/invigil/models"
+	"github.com/lib/pq"
 )
 
 // Certificates are HTML pages rendered from a template the site's admins
@@ -85,10 +86,18 @@ type CertificateTemplate struct {
 	ExamCount int       `db:"exam_count" json:"exam_count"`
 }
 
+// oldDefaultCertificates are the SHA-256 digests of earlier versions of
+// the stock template. A stored copy still equal to one is replaced.
+var oldDefaultCertificates = []string{
+	// Laid out with flexbox, which PDF renderers draw poorly.
+	"9568e04d45571e09ee6bd91fb888f5cbb459ca56c92203f20de8c463723c1d04",
+}
+
 // InstallDefaultCertificateTemplate adds the stock template if it is not
-// there. An edited one is left alone.
+// there, or brings an unedited earlier version up to date. An edited one is
+// left alone.
 func (c *Core) InstallDefaultCertificateTemplate() error {
-	_, err := c.q.InsertCertTemplateIfMissing.Exec(DefaultCertificateTemplate, defaultCertificateHTML)
+	_, err := c.q.InsertCertTemplateIfMissing.Exec(DefaultCertificateTemplate, defaultCertificateHTML, pq.Array(oldDefaultCertificates))
 	return err
 }
 

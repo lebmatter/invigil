@@ -1,6 +1,8 @@
 package core_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -329,4 +331,36 @@ func TestVerifyCertificate(t *testing.T) {
 		_, last = c.VerifyCertificate(x.failed, "CERT-GUESS", "10.0.0.3")
 	}
 	wantCode(t, last, 429)
+}
+
+// An unedited earlier version of the stock template is brought up to date
+// on install; an edited one is left alone.
+func TestInstallDefaultCertificateTemplateUpgrades(t *testing.T) {
+	c := setup(t)
+	stored := func() string {
+		var html string
+		noErr(t, tdb.DB.Get(&html, `SELECT html_template FROM certificate_templates WHERE id = $1`, core.DefaultCertificateTemplate))
+		return html
+	}
+	old := "<html><body>old stock</body></html>"
+	sum := sha256.Sum256([]byte(old))
+	t.Cleanup(core.SetOldDefaultCertificates([]string{hex.EncodeToString(sum[:])}))
+
+	noErr(t, c.InstallDefaultCertificateTemplate())
+	current := stored()
+	if current == old {
+		t.Fatal("the stock template was not installed")
+	}
+	_, err := tdb.DB.Exec(`UPDATE certificate_templates SET html_template = $2 WHERE id = $1`, core.DefaultCertificateTemplate, old)
+	noErr(t, err)
+	noErr(t, c.InstallDefaultCertificateTemplate())
+	if stored() != current {
+		t.Fatal("an unedited earlier stock template was not replaced")
+	}
+	_, err = tdb.DB.Exec(`UPDATE certificate_templates SET html_template = $2 WHERE id = $1`, core.DefaultCertificateTemplate, "edited")
+	noErr(t, err)
+	noErr(t, c.InstallDefaultCertificateTemplate())
+	if stored() != "edited" {
+		t.Fatal("an edited template was replaced")
+	}
 }

@@ -1194,7 +1194,11 @@ INSERT INTO certificate_templates (id, html_template) VALUES ($1, $2)
 ON CONFLICT (id) DO UPDATE SET html_template = EXCLUDED.html_template, updated_at = NOW();
 
 -- name: insert-certificate-template-if-missing
-INSERT INTO certificate_templates (id, html_template) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING;
+-- Also replaces a stored copy that is still an earlier stock version ($3:
+-- SHA-256 hex digests of those), so that an unedited default gets fixes.
+INSERT INTO certificate_templates (id, html_template) VALUES ($1, $2)
+ON CONFLICT (id) DO UPDATE SET html_template = EXCLUDED.html_template, updated_at = NOW()
+WHERE encode(sha256(convert_to(certificate_templates.html_template, 'UTF8')), 'hex') = ANY($3::TEXT[]);
 
 -- name: delete-certificate-template
 -- A template an exam still uses stays.
