@@ -21,17 +21,22 @@ func (c *Core) CreatePartner(in PartnerInput) (*models.Partner, error) {
 		return nil, Invalid("Partner name is required")
 	}
 	active := in.IsActive == nil || *in.IsActive
+	t := c.track("partner", "create_partner", "")
 	if _, err := c.q.InsertPartner.Exec(name, in.Logo, active, strings.TrimSpace(in.Description)); err != nil {
 		if isUniqueViolation(err) {
 			return nil, Conflict("A partner named %s already exists", name)
 		}
 		return nil, err
 	}
+	t.setID(name)
+	t.done(nil)
 	return c.GetPartner(name)
 }
 
 // UpdatePartner changes a partner's details.
-func (c *Core) UpdatePartner(id string, in PartnerInput) (*models.Partner, error) {
+func (c *Core) UpdatePartner(id string, in PartnerInput) (r0 *models.Partner, err error) {
+	t := c.track("partner", "save_partner", id)
+	defer func() { t.done(err) }()
 	active := in.IsActive == nil || *in.IsActive
 	if err := execOne(c.q.UpdatePartner, "Partner", id, in.Logo, active, strings.TrimSpace(in.Description)); err != nil {
 		return nil, err
@@ -57,7 +62,9 @@ func (c *Core) QueryPartners(activeOnly bool) ([]models.Partner, error) {
 
 // DeletePartner removes a partner. Its content stays, without a partner.
 // Members lose the partner role.
-func (c *Core) DeletePartner(id string) error {
+func (c *Core) DeletePartner(id string) (err error) {
+	t := c.track("partner", "delete_partner", id)
+	defer func() { t.done(err) }()
 	ids, err := c.PartnerUserIDs(id)
 	if err != nil {
 		return err
@@ -82,7 +89,11 @@ func (c *Core) PartnerUserIDs(id string) ([]int64, error) {
 
 // AddPartnerUser makes a user a member of a partner and grants the partner
 // role. A user belongs to at most one partner.
-func (c *Core) AddPartnerUser(partnerID string, userID int64) error {
+func (c *Core) AddPartnerUser(partnerID string, userID int64) (err error) {
+	t := c.track("partner", "add_partner_user", partnerID)
+	t.open()
+	t.set("user", userID)
+	defer func() { t.done(err) }()
 	if _, err := c.GetPartner(partnerID); err != nil {
 		return err
 	}
@@ -100,10 +111,14 @@ func (c *Core) AddPartnerUser(partnerID string, userID int64) error {
 
 // RemovePartnerUser removes a member and revokes the partner role, which
 // exampro left in place.
-func (c *Core) RemovePartnerUser(partnerID string, userID int64) error {
+func (c *Core) RemovePartnerUser(partnerID string, userID int64) (err error) {
+	t := c.track("partner", "remove_partner_user", partnerID)
+	t.open()
+	t.set("user", userID)
+	defer func() { t.done(err) }()
 	if err := execOne(c.q.RemovePartnerUser, "Partner member", partnerID, userID); err != nil {
 		return err
 	}
-	_, err := c.q.RemoveUserRole.Exec(userID, models.RolePartner)
+	_, err = c.q.RemoveUserRole.Exec(userID, models.RolePartner)
 	return err
 }

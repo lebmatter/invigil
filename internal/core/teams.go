@@ -65,6 +65,7 @@ func (c *Core) CreateTeam(in TeamInput) (*models.Team, error) {
 	if err := in.clean(name); err != nil {
 		return nil, err
 	}
+	t := c.track("team", "create_team", "")
 	err := c.inTx(func(tx *sqlx.Tx) error {
 		if _, err := tx.Stmtx(c.q.InsertTeam).Exec(name, in.Description, in.QuestionsVisibility, in.ResultsVisibility); err != nil {
 			if isUniqueViolation(err) {
@@ -77,15 +78,19 @@ func (c *Core) CreateTeam(in TeamInput) (*models.Team, error) {
 	if err != nil {
 		return nil, err
 	}
+	t.setID(name)
+	t.done(nil)
 	return c.GetTeam(name)
 }
 
 // UpdateTeam changes a team's description and what it shares.
-func (c *Core) UpdateTeam(id string, in TeamInput) (*models.Team, error) {
+func (c *Core) UpdateTeam(id string, in TeamInput) (r0 *models.Team, err error) {
+	t := c.track("team", "save_team", id)
+	defer func() { t.done(err) }()
 	if err := in.clean(id); err != nil {
 		return nil, err
 	}
-	err := c.inTx(func(tx *sqlx.Tx) error {
+	err = c.inTx(func(tx *sqlx.Tx) error {
 		res, err := tx.Stmtx(c.q.UpdateTeam).Exec(id, in.Description, in.QuestionsVisibility, in.ResultsVisibility)
 		if err != nil {
 			return err
@@ -149,7 +154,9 @@ func (c *Core) QueryTeams() ([]models.Team, error) {
 
 // DeleteTeam removes a team. A team that still owns exams or question
 // categories is kept: without an owner they would open up to every manager.
-func (c *Core) DeleteTeam(id string) error {
+func (c *Core) DeleteTeam(id string) (err error) {
+	t := c.track("team", "delete_team", id)
+	defer func() { t.done(err) }()
 	if err := execOne(c.q.DeleteTeam, "Team", id); err != nil {
 		if isForeignKeyViolation(err) {
 			return Conflict("This team still owns exams or question categories. Move or delete them first")
@@ -171,7 +178,11 @@ func (c *Core) TeamManagers(id string) ([]models.UserRef, error) {
 
 // AddTeamManager makes a user a manager of a team and grants the manager
 // role. A user can manage several teams.
-func (c *Core) AddTeamManager(teamID string, userID int64) error {
+func (c *Core) AddTeamManager(teamID string, userID int64) (err error) {
+	t := c.track("team", "add_team_manager", teamID)
+	t.open()
+	t.set("user", userID)
+	defer func() { t.done(err) }()
 	if _, err := c.GetTeam(teamID); err != nil {
 		return err
 	}
@@ -189,6 +200,10 @@ func (c *Core) AddTeamManager(teamID string, userID int64) error {
 
 // RemoveTeamManager takes a manager off a team. They keep the manager
 // role, and with it the content that belongs to no team.
-func (c *Core) RemoveTeamManager(teamID string, userID int64) error {
+func (c *Core) RemoveTeamManager(teamID string, userID int64) (err error) {
+	t := c.track("team", "remove_team_manager", teamID)
+	t.open()
+	t.set("user", userID)
+	defer func() { t.done(err) }()
 	return execOne(c.q.RemoveTeamManager, "Team manager", teamID, userID)
 }

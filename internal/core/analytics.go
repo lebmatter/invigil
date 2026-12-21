@@ -353,7 +353,14 @@ var incidentLabels = map[string]string{
 }
 
 // ExportIncidents returns the incidents table as rows for a CSV download.
-func (c *Core) ExportIncidents(sc Scope, exam, schedule string) ([][]string, error) {
+func (c *Core) ExportIncidents(sc Scope, exam, schedule string) (out [][]string, err error) {
+	defer func() {
+		if schedule != "" {
+			c.accessed(err, "schedule", "export_incidents", schedule)
+		} else {
+			c.accessed(err, "exam", "export_incidents", exam)
+		}
+	}()
 	st, err := c.AnalyticsIncidents(sc, exam, schedule)
 	if err != nil {
 		return nil, err

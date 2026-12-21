@@ -653,7 +653,10 @@ func (c *Core) TerminateExam(u *models.User, id string) error {
 	if !sub.Open() {
 		return Conflict("This exam is already %s", strings.ToLower(sub.Status))
 	}
-	return c.terminate(sub, "Exam is terminated.", models.WarnOther)
+	t := c.track("submission", "terminate_exam", sub.ID)
+	err = c.terminate(sub, "Exam is terminated.", models.WarnOther)
+	t.done(err)
+	return err
 }
 
 // terminate closes the submission as Terminated and leaves a critical
@@ -739,6 +742,16 @@ func (c *Core) PostMessage(u *models.User, id, message, kind, warningType string
 	if rel != asCandidate || sub.Status != models.SubStarted {
 		return nil
 	}
+	// An attempt ended by its own warnings is ended by the system, not by
+	// the candidate whose page reported them.
+	auto := func(reason, warning string) error {
+		sys := c.As(Actor{Channel: ChannelSystem, RequestID: c.actor.RequestID})
+		t := sys.track("submission", "auto_terminate", sub.ID)
+		t.set("reason", reason)
+		err := c.terminate(sub, reason, warning)
+		t.done(err)
+		return err
+	}
 	switch warningType {
 	case models.WarnTabChange:
 		exam, err := c.getExam(sub.ExamID)
@@ -750,14 +763,14 @@ func (c *Core) PostMessage(u *models.User, id, message, kind, warningType string
 			return err
 		}
 		if n >= exam.MaxWarningCount {
-			return c.terminate(sub, "Exam terminated due to excessive tab changes.", models.WarnOther)
+			return auto("Exam terminated due to excessive tab changes.", models.WarnOther)
 		}
 	case models.WarnNoWebcamTimeout:
-		return c.terminate(sub, "Exam terminated due to webcam disconnection for 60 seconds.", warningType)
+		return auto("Exam terminated due to webcam disconnection for 60 seconds.", warningType)
 	case models.WarnNoFaceTimeout:
-		return c.terminate(sub, "Exam terminated because no face was visible to the camera for 60 seconds.", warningType)
+		return auto("Exam terminated because no face was visible to the camera for 60 seconds.", warningType)
 	case models.WarnNoScreenTimeout:
-		return c.terminate(sub, "Exam terminated because screen recording was not restored within 60 seconds.", warningType)
+		return auto("Exam terminated because screen recording was not restored within 60 seconds.", warningType)
 	}
 	return nil
 }

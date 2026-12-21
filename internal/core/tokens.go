@@ -281,7 +281,9 @@ func (c *Core) QueryTeamGrants(ch string) ([]models.TeamGrant, error) {
 // none). Tokens already made keep their permissions, but every call is
 // checked against the grant as it is now, so narrowing or disabling a grant
 // takes effect at once.
-func (c *Core) SetTeamGrant(by int64, team, ch string, in GrantInput) (*models.TeamGrant, error) {
+func (c *Core) SetTeamGrant(by int64, team, ch string, in GrantInput) (r0 *models.TeamGrant, err error) {
+	t := c.trackKey("grant", "set_team_grant", team, ch)
+	defer func() { t.done(err) }()
 	if !ValidChannel(ch) {
 		return nil, badChannel(ch)
 	}
@@ -445,6 +447,9 @@ func (c *Core) insertToken(kind, ch, prefix string, user *int64, by int64, team,
 		}
 		return "", nil, err
 	}
+	tr := c.track("token", "create_token", "")
+	tr.setID(id)
+	tr.done(nil)
 	t, err := c.getToken(id)
 	if err != nil {
 		return "", nil, err
@@ -509,7 +514,9 @@ func (c *Core) RevokeToken(u *models.User, id string) error {
 	if t.RevokedAt != nil {
 		return nil
 	}
+	tr := c.track("token", "revoke_token", id)
 	_, err = c.q.RevokeAPIToken.Exec(id, u.ID, c.now())
+	tr.done(err)
 	return err
 }
 
@@ -652,6 +659,8 @@ type AuditInput struct {
 	Target  string
 	Outcome string
 	IP      string
+	// RequestID joins the call to the changes it made.
+	RequestID string
 }
 
 // Audit records a call made with a token.
@@ -667,7 +676,7 @@ func (c *Core) Audit(in AuditInput) error {
 	if len(in.Target) > 200 {
 		in.Target = in.Target[:200]
 	}
-	_, err := c.q.InsertAudit.Exec(c.now(), uid, tid, in.Team, in.Channel, in.Action, in.Target, in.Outcome, in.IP)
+	_, err := c.q.InsertAudit.Exec(c.now(), uid, tid, in.Team, in.Channel, in.Action, in.Target, in.Outcome, in.IP, in.RequestID)
 	return err
 }
 

@@ -39,6 +39,7 @@ func (c *Core) CreateCategory(sc Scope, title string, team *string) (*models.Cat
 	if len(title) > 140 {
 		return nil, Invalid("Category title is too long")
 	}
+	t := c.track("category", "create_category", "")
 	if _, err := c.q.InsertCategory.Exec(title, sc.stamp(), 15, owner); err != nil {
 		if isUniqueViolation(err) {
 			return nil, Conflict("A category named %s already exists", title)
@@ -48,6 +49,8 @@ func (c *Core) CreateCategory(sc Scope, title string, team *string) (*models.Cat
 		}
 		return nil, err
 	}
+	t.setID(title)
+	t.done(nil)
 	return c.getCategory(title)
 }
 
@@ -96,12 +99,14 @@ func (c *Core) SetCategoryTeam(sc Scope, id, team string) (*models.Category, err
 	if err != nil {
 		return nil, err
 	}
+	t := c.track("category", "set_category_team", id)
 	if _, err := c.q.SetCategoryTeam.Exec(id, owner); err != nil {
 		if isForeignKeyViolation(err) {
 			return nil, Invalid("The selected team does not exist")
 		}
 		return nil, err
 	}
+	t.done(nil)
 	return c.ViewCategory(sc, id)
 }
 
@@ -129,7 +134,10 @@ func (c *Core) SetCategoryReadingTime(sc Scope, id string, seconds int) error {
 	if seconds < 0 || seconds > 3600 {
 		return Invalid("Reading time must be between 0 and 3600 seconds")
 	}
-	return execOne(c.q.UpdateCategory, "Category", id, seconds)
+	t := c.track("category", "set_category_reading_time", id)
+	err := execOne(c.q.UpdateCategory, "Category", id, seconds)
+	t.done(err)
+	return err
 }
 
 // DeleteCategory removes a category with its questions. The database
@@ -138,7 +146,10 @@ func (c *Core) DeleteCategory(sc Scope, id string) error {
 	if _, err := c.GetCategory(sc, id); err != nil {
 		return err
 	}
-	return execOne(c.q.DeleteCategory, "Category", id)
+	t := c.track("category", "delete_category", id)
+	err := execOne(c.q.DeleteCategory, "Category", id)
+	t.done(err)
+	return err
 }
 
 // --- questions -------------------------------------------------------------
@@ -417,6 +428,7 @@ func (c *Core) CreateQuestion(sc Scope, in QuestionInput) (*models.Question, err
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	c.created("question", "create_question", q.ID, nil)
 	return c.getQuestion(q.ID)
 }
 
@@ -436,8 +448,18 @@ type SaveQuestionFailed struct {
 // instead of stopping at the first one.
 func (c *Core) CreateQuestions(sc Scope, ins []QuestionInput) SaveQuestionsResult {
 	res := SaveQuestionsResult{Failed: []SaveQuestionFailed{}}
+	// One row per category for the questions added to it.
+	made := map[string][]string{}
+	order := []string{}
+	defer func() {
+		for _, cat := range order {
+			c.event("category", "create_questions", cat, map[string]any{"created": len(made[cat]), "questions": idList(made[cat])})
+		}
+	}()
+	q := c.quiet()
 	for _, in := range ins {
-		if _, err := c.CreateQuestion(sc, in); err != nil {
+		created, err := q.CreateQuestion(sc, in)
+		if err != nil {
 			preview := ""
 			if in.Question != nil {
 				preview = *in.Question
@@ -452,6 +474,10 @@ func (c *Core) CreateQuestions(sc Scope, ins []QuestionInput) SaveQuestionsResul
 			res.Failed = append(res.Failed, SaveQuestionFailed{Question: preview, Error: msg})
 			continue
 		}
+		if _, ok := made[created.CategoryID]; !ok {
+			order = append(order, created.CategoryID)
+		}
+		made[created.CategoryID] = append(made[created.CategoryID], created.ID)
 		res.Created++
 	}
 	return res
@@ -472,6 +498,7 @@ func (c *Core) UpdateQuestion(sc Scope, id string, in QuestionInput) (*models.Qu
 	if err := validateQuestion(q, quiz); err != nil {
 		return nil, err
 	}
+	t := c.track("question", "update_question", id)
 
 	tx, err := c.db.Beginx()
 	if err != nil {
@@ -489,6 +516,7 @@ func (c *Core) UpdateQuestion(sc Scope, id string, in QuestionInput) (*models.Qu
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	t.done(nil)
 	return c.getQuestion(id)
 }
 
@@ -533,7 +561,10 @@ func (c *Core) DeleteQuestion(sc Scope, id string) error {
 	if _, err := c.GetQuestion(sc, id); err != nil {
 		return err
 	}
-	return execOne(c.q.DeleteQuestion, "Question", id)
+	t := c.track("question", "delete_question", id)
+	err := execOne(c.q.DeleteQuestion, "Question", id)
+	t.done(err)
+	return err
 }
 
 // ViewQuestion returns a question the caller may read and use in an exam.

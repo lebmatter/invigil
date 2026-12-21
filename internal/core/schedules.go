@@ -210,6 +210,10 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 	if err := validateSchedule(s); err != nil {
 		return nil, err
 	}
+	t := c.track("schedule", "save_schedule", in.Name)
+	if isNew {
+		t.ch.action = "create_schedule"
+	}
 
 	if isNew {
 		_, err := c.q.InsertSchedule.Exec(s.ID, s.ExamID, s.ShortUUID, s.Badge, s.StartDateTime.Time,
@@ -224,6 +228,8 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 		s.ScheduleType, s.ScheduleExpireInDays, s.AutoAssignBatchUsers); err != nil {
 		return nil, err
 	}
+	t.setID(s.ID)
+	t.done(nil)
 	return c.getSchedule(s.ID)
 }
 
@@ -235,7 +241,10 @@ func (c *Core) DeleteSchedule(sc Scope, id string) error {
 	if _, err := c.GetSchedule(sc, id); err != nil {
 		return err
 	}
-	return execOne(c.q.DeleteSchedule, "Schedule", id)
+	t := c.track("schedule", "delete_schedule", id)
+	err := execOne(c.q.DeleteSchedule, "Schedule", id)
+	t.done(err)
+	return err
 }
 
 // --- examiners -------------------------------------------------------------
@@ -261,7 +270,9 @@ func (c *Core) ScheduleExaminers(sc Scope, id string) ([]models.Examiner, error)
 // SetScheduleExaminers replaces a schedule's examiners (staff only), grants
 // each the proctor/evaluator role their duty needs, and rebalances the
 // schedule's submissions across the new set.
-func (c *Core) SetScheduleExaminers(sc Scope, id string, in []ExaminerInput) ([]models.Examiner, error) {
+func (c *Core) SetScheduleExaminers(sc Scope, id string, in []ExaminerInput) (r0 []models.Examiner, err error) {
+	t := c.track("schedule", "set_schedule_examiners", id)
+	defer func() { t.done(err) }()
 	if err := sc.requireStaff(); err != nil {
 		return nil, err
 	}
@@ -436,7 +447,12 @@ func (c *Core) ScheduleBatches(sc Scope, id string) ([]string, error) {
 // SetScheduleBatches replaces the batches assigned to a schedule (staff
 // only) and registers every member of those batches who is not yet
 // registered. Removing a batch does not cancel existing registrations.
-func (c *Core) SetScheduleBatches(sc Scope, id string, batches []string) (RegisterResult, error) {
+func (c *Core) SetScheduleBatches(sc Scope, id string, batches []string) (r0 RegisterResult, err error) {
+	t := c.track("schedule", "set_schedule_batches", id)
+	defer func() {
+		t.set("registered", r0.Added)
+		t.done(err)
+	}()
 	res := RegisterResult{InvalidUsers: []string{}}
 	if err := sc.requireStaff(); err != nil {
 		return res, err

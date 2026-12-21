@@ -737,6 +737,73 @@ CREATE TABLE IF NOT EXISTS api_idempotency (
 CREATE INDEX IF NOT EXISTS idx_audit_log_at ON audit_log (at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_log_token ON audit_log (token_id, at DESC);
 
+-- The audit log also records what people change and the sensitive things
+-- they read, whatever they use (the web, a token, or the system itself):
+-- one row per action, never one per touched row, so adding 100 users to a
+-- batch is one row. kind is 'call' for a token call (kept for reads and for
+-- denied or failed calls), 'change' for a change, 'access' for a sensitive
+-- read (an export, a recording watched). entity and entity_id name what it
+-- was about; changes holds only the fields that changed, as
+-- {"field": [before, after]}, worked out by audit_diff. No personal data is
+-- copied in: people are user ids, a personal field is recorded as
+-- "changed", secrets are never read. owner_team and owner_partner are where
+-- the entity belonged when it changed, and with share_kind and admin_only
+-- decide who may see the row, by the same rules as the rest of the app
+-- (core.Scope). meta holds what a bulk action did (counts, ids) and, for a
+-- move between teams, from_team.
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'call';
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS entity TEXT NOT NULL DEFAULT '';
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS entity_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS changes JSONB;
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS meta JSONB;
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS request_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS owner_team TEXT;
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS owner_partner TEXT;
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS share_kind TEXT NOT NULL DEFAULT '';
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS admin_only BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE audit_log DROP CONSTRAINT IF EXISTS audit_log_kind;
+ALTER TABLE audit_log ADD CONSTRAINT audit_log_kind CHECK (kind IN ('call', 'change', 'access'));
+ALTER TABLE audit_log DROP CONSTRAINT IF EXISTS audit_log_share_kind;
+ALTER TABLE audit_log ADD CONSTRAINT audit_log_share_kind CHECK (share_kind IN ('', 'questions', 'results'));
+CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log (entity, entity_id, at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_log_user ON audit_log (user_id, at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_log_owner_team ON audit_log (owner_team, at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_log_owner_partner ON audit_log (owner_partner, at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_log_request ON audit_log (request_id) WHERE request_id <> '';
+
+-- A value as kept in the audit log: one longer than 4 KB (a question's
+-- text, a certificate's HTML) becomes its SHA-256 and length.
+CREATE OR REPLACE FUNCTION audit_value(v JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $fn$
+    SELECT CASE WHEN v IS NULL OR octet_length(v::TEXT) <= 4096 THEN v
+           ELSE jsonb_build_object('sha256', encode(sha256(convert_to(v::TEXT, 'UTF8')), 'hex'),
+                                   'len', octet_length(v::TEXT)) END;
+$fn$;
+
+-- The fields that differ between two snapshots of an entity, as
+-- {"field": [before, after]}; NULL when nothing did. A NULL snapshot is one
+-- that does not exist (before a create, after a delete). Keys starting with
+-- '_' (the owner, worked out alongside) and the row's timestamps are left
+-- out; a personal field is recorded as "changed", without its values.
+CREATE OR REPLACE FUNCTION audit_diff(o JSONB, n JSONB, personal TEXT[] DEFAULT '{}') RETURNS JSONB
+LANGUAGE sql IMMUTABLE AS $fn$
+    SELECT jsonb_object_agg(k, CASE WHEN k = ANY(personal) THEN to_jsonb('changed'::TEXT)
+                                    ELSE jsonb_build_array(audit_value(o -> k), audit_value(n -> k)) END)
+    FROM (SELECT jsonb_object_keys(COALESCE(o, '{}') || COALESCE(n, '{}')) AS k) keys
+    WHERE k NOT LIKE '\_%' AND k NOT IN ('created_at', 'updated_at')
+      AND (o -> k) IS DISTINCT FROM (n -> k);
+$fn$;
+
+-- An object of objects as one flat object with dotted keys, so a change
+-- deep inside the settings is recorded as that one field.
+CREATE OR REPLACE FUNCTION audit_flatten(j JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $fn$
+    WITH RECURSIVE t(k, v) AS (
+        SELECT key, value FROM jsonb_each(COALESCE(j, '{}'))
+        UNION ALL
+        SELECT t.k || '.' || e.key, e.value FROM t, jsonb_each(t.v) e WHERE jsonb_typeof(t.v) = 'object'
+    )
+    SELECT COALESCE(jsonb_object_agg(k, v), '{}') FROM t WHERE jsonb_typeof(v) <> 'object';
+$fn$;
+
 -- ---------------------------------------------------------------------------
 -- Recording uploads
 -- ---------------------------------------------------------------------------

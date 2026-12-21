@@ -380,6 +380,7 @@ func (c *Core) SaveQuiz(sc Scope, in QuizInput) (*Quiz, error) {
 		if err := c.insertQuiz(sc, q); err != nil {
 			return nil, err
 		}
+		c.created("quiz", "create_quiz", q.ID, nil)
 		return q, nil
 	}
 
@@ -390,6 +391,7 @@ func (c *Core) SaveQuiz(sc Scope, in QuizInput) (*Quiz, error) {
 	if err := in.apply(q); err != nil {
 		return nil, err
 	}
+	t := c.track("quiz", "save_quiz", q.ID)
 	tx, err := c.db.Beginx()
 	if err != nil {
 		return nil, err
@@ -405,7 +407,11 @@ func (c *Core) SaveQuiz(sc Scope, in QuizInput) (*Quiz, error) {
 			return nil, err
 		}
 	}
-	return q, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	t.done(nil)
+	return q, nil
 }
 
 // ArchiveQuiz takes a quiz out of use. Nothing is deleted.
@@ -414,7 +420,9 @@ func (c *Core) ArchiveQuiz(sc Scope, id string) error {
 	if err != nil {
 		return err
 	}
+	t := c.track("quiz", "archive_quiz", q.ID)
 	_, err = c.q.SetQuizStatus.Exec(q.ID, QuizArchived, c.now())
+	t.done(err)
 	return err
 }
 
@@ -436,6 +444,7 @@ func (c *Core) DuplicateQuiz(sc Scope, id string) (*Quiz, error) {
 	if err := c.insertQuiz(sc, &dup); err != nil {
 		return nil, err
 	}
+	c.created("quiz", "duplicate_quiz", dup.ID, map[string]any{"from": src.ID})
 	return &dup, nil
 }
 

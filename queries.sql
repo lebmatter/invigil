@@ -1591,8 +1591,83 @@ UPDATE api_tokens SET last_used_at = $3, last_used_ip = $2
 WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < $3::TIMESTAMPTZ - INTERVAL '1 minute');
 
 -- name: insert-audit
-INSERT INTO audit_log (at, user_id, token_id, team_id, channel, action, target, outcome, ip)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+-- A token call. The token's team owns the row, so the team's managers see it.
+INSERT INTO audit_log (at, user_id, token_id, team_id, channel, action, target, outcome, ip, kind, owner_team, request_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'call', NULLIF($4, ''), $10);
+
+-- The audit log as a viewer may see it (core.QueryAuditLog). $1 to $7 are
+-- the viewer's scope: $1 admin, $2 manager, $3 the teams they manage (with
+-- '' for no team unless strict), $4 and $5 those plus the teams sharing
+-- questions or results with them, $6 partner ('' = none), $7 the viewer.
+
+-- name: query-audit-log
+-- $8 kind, $9 entity, $10 entity id, $11 actor user (0 = any), $12 token, $13 channel, $14 outcome,
+-- $15 team, $16 from, $17 to, $18 search, $19 and $20 the last (at, id) seen, $21 limit. '' = any.
+SELECT a.id, a.at, a.kind, a.channel, a.action, a.outcome, a.entity, a.entity_id, a.target, a.request_id,
+       a.user_id AS actor_id, COALESCE(u.email, '') AS actor_email, COALESCE(u.full_name, '') AS actor_name,
+       COALESCE(a.token_id, '') AS token_id, COALESCE(t.label, '') AS token_label,
+       su.id AS subject_id, COALESCE(su.email, '') AS subject_email, COALESCE(su.full_name, '') AS subject_name,
+       COALESCE(a.owner_team, '') AS owner_team, COALESCE(a.owner_partner, '') AS owner_partner, a.ip,
+       a.changes, a.meta
+FROM audit_log a
+LEFT JOIN users u ON u.id = a.user_id
+LEFT JOIN api_tokens t ON t.id = a.token_id
+LEFT JOIN submissions sub ON a.entity = 'submission' AND sub.id = a.entity_id
+LEFT JOIN users su ON su.id = CASE
+    WHEN a.entity = 'user' AND a.entity_id ~ '^[0-9]{1,18}$' THEN a.entity_id::BIGINT
+    WHEN a.entity = 'submission' THEN sub.candidate_id END
+WHERE (  $1::BOOLEAN
+    OR (a.user_id IS NOT NULL AND a.user_id = $7::BIGINT)
+    OR (NOT a.admin_only AND (
+           ($2::BOOLEAN AND (COALESCE(a.owner_team, '') = ANY($3::TEXT[])
+                             OR a.meta ->> 'from_team' = ANY($3::TEXT[])
+                             OR (a.share_kind = 'questions' AND a.owner_team = ANY($4::TEXT[]))
+                             OR (a.share_kind = 'results' AND a.owner_team = ANY($5::TEXT[]))))
+        OR ($6::TEXT <> '' AND a.owner_partner = $6::TEXT))))
+  AND ($8::TEXT = '' OR a.kind = $8)
+  AND ($9::TEXT = '' OR a.entity = $9)
+  AND ($10::TEXT = '' OR a.entity_id = $10)
+  AND ($11::BIGINT = 0 OR a.user_id = $11)
+  AND ($12::TEXT = '' OR a.token_id = $12)
+  AND ($13::TEXT = '' OR a.channel = $13)
+  AND ($14::TEXT = '' OR a.outcome = $14)
+  AND ($15::TEXT = '' OR a.owner_team = $15 OR a.meta ->> 'from_team' = $15)
+  AND ($16::TIMESTAMPTZ IS NULL OR a.at >= $16)
+  AND ($17::TIMESTAMPTZ IS NULL OR a.at < $17)
+  AND ($18::TEXT = '' OR u.email ILIKE '%' || $18 || '%' OR su.email ILIKE '%' || $18 || '%'
+       OR t.label ILIKE '%' || $18 || '%' OR a.action ILIKE '%' || $18 || '%'
+       OR a.target ILIKE '%' || $18 || '%' OR a.entity_id ILIKE '%' || $18 || '%')
+  AND ($19::TIMESTAMPTZ IS NULL OR (a.at, a.id) < ($19, $20::BIGINT))
+ORDER BY a.at DESC, a.id DESC
+LIMIT $21;
+
+-- name: get-audit-log-row
+-- $8 the row.
+SELECT a.id, a.at, a.kind, a.channel, a.action, a.outcome, a.entity, a.entity_id, a.target, a.request_id,
+       a.user_id AS actor_id, COALESCE(u.email, '') AS actor_email, COALESCE(u.full_name, '') AS actor_name,
+       COALESCE(a.token_id, '') AS token_id, COALESCE(t.label, '') AS token_label,
+       su.id AS subject_id, COALESCE(su.email, '') AS subject_email, COALESCE(su.full_name, '') AS subject_name,
+       COALESCE(a.owner_team, '') AS owner_team, COALESCE(a.owner_partner, '') AS owner_partner, a.ip,
+       a.changes, a.meta
+FROM audit_log a
+LEFT JOIN users u ON u.id = a.user_id
+LEFT JOIN api_tokens t ON t.id = a.token_id
+LEFT JOIN submissions sub ON a.entity = 'submission' AND sub.id = a.entity_id
+LEFT JOIN users su ON su.id = CASE
+    WHEN a.entity = 'user' AND a.entity_id ~ '^[0-9]{1,18}$' THEN a.entity_id::BIGINT
+    WHEN a.entity = 'submission' THEN sub.candidate_id END
+WHERE a.id = $8 AND (  $1::BOOLEAN
+    OR (a.user_id IS NOT NULL AND a.user_id = $7::BIGINT)
+    OR (NOT a.admin_only AND (
+           ($2::BOOLEAN AND (COALESCE(a.owner_team, '') = ANY($3::TEXT[])
+                             OR a.meta ->> 'from_team' = ANY($3::TEXT[])
+                             OR (a.share_kind = 'questions' AND a.owner_team = ANY($4::TEXT[]))
+                             OR (a.share_kind = 'results' AND a.owner_team = ANY($5::TEXT[]))))
+        OR ($6::TEXT <> '' AND a.owner_partner = $6::TEXT))));
+
+-- name: prune-audit-log
+-- $1 changes older than this go; $2 access rows and token calls older than this.
+DELETE FROM audit_log WHERE (kind = 'change' AND at < $1) OR (kind <> 'change' AND at < $2);
 
 -- name: query-audit
 -- $1 user (0 = everyone), $2 token ('' = any), $3 outcome ('' = any), $4 offset, $5 limit,
@@ -1603,7 +1678,7 @@ SELECT a.id, a.at, a.user_id, COALESCE(u.email, '') AS user_email, COALESCE(a.to
 FROM audit_log a
 LEFT JOIN users u ON u.id = a.user_id
 LEFT JOIN api_tokens t ON t.id = a.token_id
-WHERE ($1::BIGINT = 0 OR a.user_id = $1) AND ($2::TEXT = '' OR a.token_id = $2) AND ($3::TEXT = '' OR a.outcome = $3)
+WHERE a.kind = 'call' AND ($1::BIGINT = 0 OR a.user_id = $1) AND ($2::TEXT = '' OR a.token_id = $2) AND ($3::TEXT = '' OR a.outcome = $3)
   AND ($6::TEXT = '' OR u.email ILIKE '%' || $6 || '%' OR t.label ILIKE '%' || $6 || '%'
        OR a.action ILIKE '%' || $6 || '%' OR a.target ILIKE '%' || $6 || '%')
   AND ($7::TEXT = '' OR a.channel = $7)

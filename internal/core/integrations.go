@@ -245,6 +245,20 @@ func (c *Core) SyncCandidates(sc Scope, schedule string, rows []RosterRow, creat
 	}
 	out := make([]RosterOutcome, 0, len(rows))
 	seen := map[string]bool{}
+	// One row for the sync: counts and the ids of who was made or added.
+	loud := c
+	c = c.quiet()
+	made, added := []int64{}, []int64{}
+	defer func() {
+		n := map[string]int{}
+		for _, o := range out {
+			n[o.Outcome]++
+		}
+		if len(made) > 0 || len(added) > 0 {
+			loud.event("schedule", "sync_candidates", s.ID, map[string]any{"rows": len(rows), "outcomes": n,
+				"new_users": idList(made), "users": idList(added)})
+		}
+	}()
 	for _, r := range rows {
 		o := RosterOutcome{Email: strings.TrimSpace(r.Email)}
 		email, err := NormalizeEmail(r.Email)
@@ -261,7 +275,7 @@ func (c *Core) SyncCandidates(sc Scope, schedule string, rows []RosterRow, creat
 		}
 		seen[email] = true
 
-		made := false
+		isNew := false
 		u, err := c.GetUserByEmail(email)
 		switch {
 		case err == nil:
@@ -276,7 +290,8 @@ func (c *Core) SyncCandidates(sc Scope, schedule string, rows []RosterRow, creat
 			if ErrCode(err) == 409 { // made meanwhile
 				u, err = c.GetUserByEmail(email)
 			} else if err == nil {
-				made = true
+				isNew = true
+				made = append(made, u.ID)
 				if err := c.SendPasswordLink(u, c.siteName(), true); err != nil {
 					return out, err
 				}
@@ -295,14 +310,17 @@ func (c *Core) SyncCandidates(sc Scope, schedule string, rows []RosterRow, creat
 			out = append(out, o)
 			continue
 		}
-		added, err := c.register(s, u.ID, nil)
+		ok, err := c.register(s, u.ID, nil)
 		if err != nil {
 			return out, err
 		}
+		if ok {
+			added = append(added, u.ID)
+		}
 		switch {
-		case made:
+		case isNew:
 			o.Outcome = RosterCreated
-		case added:
+		case ok:
 			o.Outcome = RosterRegistered
 		default:
 			o.Outcome = RosterAlready

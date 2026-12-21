@@ -133,9 +133,11 @@ func (c *Core) SaveMarks(u *models.User, id, questionID string, marks float64, f
 	if !(marks >= 0 && marks <= float64(ans.MaxMarks)) {
 		return Score{}, Invalid("Marks must be between 0 and %d for this question", ans.MaxMarks)
 	}
+	t := c.trackKey("answer", "save_marks", sub.ID, questionID)
 	if _, err := c.q.SetAnswerMark.Exec(ans.ID, marks, feedback, u.ID); err != nil {
 		return Score{}, err
 	}
+	t.done(nil)
 	return c.rescore(sub)
 }
 
@@ -155,5 +157,9 @@ func (c *Core) FinishEvaluation(u *models.User, id string) (Score, error) {
 			return Score{}, Invalid("All questions must be evaluated before finishing the evaluation")
 		}
 	}
-	return c.rescore(sub)
+	t := c.track("submission", "finish_evaluation", sub.ID)
+	t.always()
+	score, err := c.rescore(sub)
+	t.done(err)
+	return score, err
 }

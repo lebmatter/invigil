@@ -306,9 +306,13 @@ func settingsEqual(a, b []models.CategorySetting) bool {
 // exam has no questions yet, so editing other settings never reshuffles an
 // exam that candidates may already be scheduled for.
 func (c *Core) SaveExam(sc Scope, id string, in ExamInput) (*models.Exam, error) {
+	t := c.track("exam", "save_exam", id)
 	e, isNew, settings, oldSettings, oldType, err := c.prepareExam(sc, id, in)
 	if err != nil {
 		return nil, err
+	}
+	if isNew {
+		t.ch.action = "create_exam"
 	}
 	// Questions are drawn only from categories the caller may read. Rows
 	// the exam already had are left alone.
@@ -338,6 +342,8 @@ func (c *Core) SaveExam(sc Scope, id string, in ExamInput) (*models.Exam, error)
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	t.setID(e.ID)
+	t.done(nil)
 	return c.getExam(e.ID)
 }
 
@@ -628,7 +634,12 @@ func (c *Core) DuplicateExam(sc Scope, id string) (*models.Exam, error) {
 	in := examToInput(src)
 	title := src.Title + " (Copy)"
 	in.Title = &title
-	return c.SaveExam(sc, "", in)
+	e, err := c.quiet().SaveExam(sc, "", in)
+	if err != nil {
+		return nil, err
+	}
+	c.created("exam", "duplicate_exam", e.ID, map[string]any{"from": src.ID})
+	return e, nil
 }
 
 // DeleteExam removes an exam with its schedules and submissions (cascade).
@@ -639,7 +650,10 @@ func (c *Core) DeleteExam(sc Scope, id string) error {
 	if _, err := c.GetExam(sc, id); err != nil {
 		return err
 	}
-	return execOne(c.q.DeleteExam, "Exam", id)
+	t := c.track("exam", "delete_exam", id)
+	err := execOne(c.q.DeleteExam, "Exam", id)
+	t.done(err)
+	return err
 }
 
 // CategoryBreakdown counts the available questions per category, type and

@@ -304,6 +304,9 @@ type Queries struct {
 	TouchAPIToken         *sqlx.Stmt `query:"touch-api-token"`
 	InsertAudit           *sqlx.Stmt `query:"insert-audit"`
 	QueryAudit            *sqlx.Stmt `query:"query-audit"`
+	QueryAuditLog         *sqlx.Stmt `query:"query-audit-log"`
+	GetAuditLogRow        *sqlx.Stmt `query:"get-audit-log-row"`
+	PruneAuditLog         *sqlx.Stmt `query:"prune-audit-log"`
 
 	// names of every query found in queries.sql.
 	names map[string]struct{}
