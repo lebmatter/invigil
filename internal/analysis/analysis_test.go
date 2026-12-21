@@ -54,9 +54,9 @@ func newSite(t *testing.T) *site {
 
 	type subm struct {
 		id, sched, status, result, eval string
-		started, submitted, evaluated  *time.Time
-		marks                          float64
-		proctor, evaluator             *int64
+		started, submitted, evaluated   *time.Time
+		marks                           float64
+		proctor, evaluator              *int64
 	}
 	tp := func(hours float64) *time.Time { v := h(hours); return &v }
 	p, e := &s.proctor, &s.evaluator
