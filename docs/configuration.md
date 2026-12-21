@@ -37,7 +37,7 @@ Keep credentials in the environment or a secret store, not in the file.
 | `[oidc]` | Single sign-on next to password login. |
 | `[payments]` | Razorpay, for paid public exams. |
 | `[ai]` | AI generation in the studio. |
-| `[certificates]` | A command that renders certificates to PDF for email. |
+| `[certificates]` | The `typst` program that draws certificates (default: `typst` on `PATH`), and a folder of extra fonts. |
 | `[mcp]` | The `/mcp` endpoint for AI agents ([AI Agents](/features/mcp)). |
 | `[api]` | The REST API at `/api/v1` for integrations ([REST API](/features/api)). |
 

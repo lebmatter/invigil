@@ -1,7 +1,8 @@
 # Certificates
 
-Candidates who pass can get a certificate: a page they can print or save as a
-PDF, with an ID anyone can verify.
+Candidates who pass can get a certificate, drawn by
+[Typst](https://typst.app/docs/): a page to view, print or download as a PDF,
+which is also attached to their email, with an ID anyone can verify.
 
 ## Setting it up
 
@@ -25,43 +26,72 @@ one can be sent again.
 
 ## Templates
 
-A template is a whole HTML page. These values are filled in:
+A template is a [Typst](https://typst.app/docs/) document. The certificate's
+values are in a file next to it, `data.json`, all of them text:
 
-```
-{{ .StudentName }}     {{ .ExamTitle }}
-{{ .Score }}           {{ .PassPercentage }}
-{{ .MarksObtained }}   {{ .TotalMarks }}
-{{ .CompletionDate }}  {{ .ExamDuration }}
-{{ .CertificateID }}   {{ .SiteName }}
-{{ .IssueDate }}       {{ .ExpiryDate }}
-{{ .PartnerName }}     {{ .PartnerLogo }}
-```
+```typst
+#let d = json("data.json")
 
-**Preview** renders the template with sample values. Scripts do not run on
-certificates, and images must be uploads of this site.
+#set page(paper: "a4", flipped: true)
+#align(center)[
+  #text(26pt)[Certificate of Achievement]
 
-## PDF attachments
+  #text(30pt, style: "italic", d.student_name)
 
-The email carries a link, and, when a PDF renderer is configured, the
-certificate as a PDF too. The container image includes WeasyPrint and turns
-this on by default. When running the binary yourself, name a renderer in the
-config:
-
-```toml
-[certificates]
-pdf_command = "weasyprint - -"
+  passed #d.exam_title with #d.score%
+]
 ```
 
-The program reads HTML on standard input and writes the PDF to standard
-output, and must be installed where Invigil runs. Details in
-[Deployment](/deployment#certificates-as-pdf).
+| Value | |
+|---|---|
+| `student_name`, `exam_title` | The candidate and the exam |
+| `score`, `pass_percentage` | Percentages, without the `%` |
+| `marks_obtained`, `total_marks` | Marks |
+| `completion_date`, `exam_duration` | e.g. `15 Jan 2026`, `60 minutes` |
+| `certificate_id`, `verify_url` | The ID, and the link that checks it |
+| `issue_date`, `expiry_date` | `expiry_date` is `""` when it never expires |
+| `site_name`, `partner_name` | Who issues it |
+| `site_logo`, `partner_logo` | Image file names, for `image(d.partner_logo)`; `""` when there is none |
 
-The page it is given carries a `<base>` of the site's root URL, so uploads
-such as a partner's logo (`/uploads/...`) load. WeasyPrint is not a browser:
-it runs no scripts, draws flexbox and grid layouts only in part, and does not
-centre content vertically in table cells. Lay templates out with blocks,
-table cells and absolute positions, as the default template does, and check
-a template by having a certificate mailed before relying on it.
+The default template shows most of them, and a new template starts as a copy
+of it.
+
+### Editing and previewing
+
+The editor compiles the template with sample values and shows the result
+beside it: it does so when a template is opened, on **Preview**, and on
+Ctrl+Enter (Cmd+Enter on a Mac). Click a value under the editor to insert it
+at the cursor.
+
+There is no separate validator: compiling is the check. When Typst finds
+errors, the preview lists them with their line and column, and clicking one
+selects that line. Warnings, such as a font that is not installed, are listed
+too, but do not stop the template. A template is saved only if it compiles.
+
+### Fonts and limits
+
+- Typst comes with Libertinus Serif, New Computer Modern and DejaVu Sans
+  Mono. For other fonts, put them in a folder and set `certificates.fonts`
+  (see [Configuration](/configuration)).
+- A template can read only its own folder: `data.json` and the logos.
+- It cannot use the network, so `#import "@preview/..."` packages from Typst
+  Universe do not load.
+- Templates are not HTML, and no script runs in them or in the drawing.
+
+### Templates from before Typst
+
+Certificates used to be HTML pages. `--upgrade` replaces the stock HTML
+template with the Typst one. A template that an admin wrote in HTML also
+becomes the Typst default, with the old HTML kept at the end as comments to
+copy the wording from. Delete those comments when done.
+
+## The certificate page and PDF
+
+`/certificate/<id>` shows the certificate to its holder, staff, and the
+exam's partner, with **Download PDF** and **Print**. The email that announces
+it links there and has the PDF attached. If Typst is not available, the
+certificate is still issued and emailed as a link. The page then says the
+drawing is unavailable, and the email has no attachment.
 
 ## Verification
 

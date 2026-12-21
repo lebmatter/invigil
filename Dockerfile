@@ -1,13 +1,22 @@
-# Builds the single Invigil binary and ships it in a slim Debian image with
-# WeasyPrint, which renders certificates as PDF files for their emails.
+# Builds the single Invigil binary and ships it in an empty image, with
+# Typst (one static binary) to draw certificates.
 #
 #   docker build --build-arg VERSION=$(git describe --tags --always) -t invigil .
 #
-# Pin both base images by digest from your approved registry before using
-# this for a release build.
+# Pin the base image by digest from your approved registry before using this
+# for a release build. Typst is pinned by version and SHA-256 in
+# dev/fetch-typst.sh.
 
 FROM golang:1.26-bookworm AS build
 WORKDIR /src
+
+# Typst first: it changes less often than the source. Its release is an
+# .xz archive.
+COPY dev/fetch-typst.sh dev/fetch-typst.sh
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends xz-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && sh dev/fetch-typst.sh /out/usr/local/bin
 
 # Module downloads are cached separately from the source. If modules must
 # come through a private proxy, pass its address as a build secret or from
@@ -17,20 +26,22 @@ RUN go mod download
 
 COPY . .
 ARG VERSION=dev
+# /tmp is where each certificate is drawn, in a folder of its own.
 RUN make build VERSION="${VERSION}" \
-    && mkdir -p /out/data/uploads \
+    && mkdir -p /out/data/uploads /out/tmp \
+    && chmod 1777 /out/tmp \
+    && touch /out/tmp/.keep \
     && cp invigil /out/invigil
 
-FROM debian:trixie-slim
-# Root certificates for outgoing TLS (SMTP, storage bucket, OIDC, payments),
-# time zone data for TZ, and WeasyPrint with fonts for certificate PDFs
-# (Liberation stands in for Times New Roman, Arial and Courier New). The font
-# cache is built here, so the renderer writes nothing at run time.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        ca-certificates tzdata weasyprint fonts-liberation fonts-dejavu-core \
-    && fc-cache -f \
-    && rm -rf /var/lib/apt/lists/*
+FROM scratch
+# Root certificates for outgoing TLS (SMTP, storage bucket, OIDC, payments)
+# and time zone data for TZ.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=build /out/usr/local/bin/typst /usr/local/bin/typst
+# Owned by the app's user: COPY does not keep /tmp's sticky, world-writable
+# mode everywhere, and some builders make an empty folder anew (hence .keep).
+COPY --from=build --chown=65534:65534 /out/tmp /tmp
 COPY --from=build /out/invigil /invigil
 # Uploaded images live here when uploads.provider is "filesystem": mount a
 # volume on /data.
@@ -42,9 +53,8 @@ COPY --from=build --chown=65534:65534 /out/data /data
 USER 65534:65534
 ENV INVIGIL_APP__ADDRESS=0.0.0.0:9000 \
     INVIGIL_UPLOADS__PATH=/data/uploads \
-    INVIGIL_CERTIFICATES__PDF_COMMAND="weasyprint - -" \
-    HOME=/tmp \
-    XDG_CACHE_HOME=/tmp/.cache
+    INVIGIL_CERTIFICATES__TYPST=/usr/local/bin/typst \
+    TMPDIR=/tmp
 EXPOSE 9000
 VOLUME ["/data"]
 

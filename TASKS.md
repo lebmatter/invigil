@@ -103,6 +103,9 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 - [x] Certificate templates and rendering (`/certificate/:id`, printable HTML under a no-script CSP)
   - [x] optional `certificates.pdf_command` (HTML on stdin, PDF on stdout; no shell, own environment, 60 s, 10 MB) attaches the certificate as a PDF to its email, through SMTP, Gmail and Microsoft; `email_outbox.certificate_id` marks the mail and the PDF is made when it is sent; without it, or when it fails, the mail goes with the link alone
+  - [x] certificates drawn by Typst instead of HTML: templates are Typst source (`certificate_templates.source`, migration 2) reading `data.json`; `/certificate/:id` shows the SVG with Download PDF and Print, `/certificate/:id/certificate.pdf`, and the PDF goes with the email; each run in its own temp folder with no network, no site settings, 30 s, 10 MB, 4 at once; `certificates.typst` (default `typst` on PATH, missing = warn and send links only) and `certificates.fonts`; HTML templates turned into the Typst default with the HTML kept as comments on install/upgrade
+  - [x] template editor compiles on open, on Preview and on Ctrl+Enter, shows the SVG beside the source, lists Typst errors and warnings by line (click selects the line), inserts values with a click; save refuses a template that does not compile
+  - [x] Typst pinned with checksums in `dev/fetch-typst.sh`, used by the Dockerfile (back to a scratch image), `make typst` and CI
 - [x] Certificate issue (per schedule), email with link, resend; links on result page and dashboard
 - [x] `/verify-certificate` (signed-in, logged, rate limited)
 - [x] Notification emails (exam assignment, certificate)
@@ -122,7 +125,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 - [x] Coverage gate green (80% on `internal/core`, `internal/auth`)
 - [x] Load test retargeted: `loadtest/` rewritten as a Go tool (`seed`, `run`), tried locally with 40 candidates
-- [x] Dockerfile (Debian slim image with WeasyPrint for certificate PDFs, on by default; unprivileged user; built and started locally); the default certificate template is laid out without flexbox so WeasyPrint draws it as browsers do, an unedited older copy is replaced on install/upgrade, and the PDF renderer gets the site as `<base>` for partner logos
+- [x] Dockerfile (scratch image with Typst for certificates; unprivileged user; built and started locally)
 - [x] `docker-compose.yml` for development (app, one-shot install, PostgreSQL; started locally with podman)
 - [x] Deployment notes (`docs/deployment.md`) and overview (root `README.md`)
 - [x] Login limit counts failed attempts only; `X-Forwarded-For` believed only from `app.trusted_proxies`
