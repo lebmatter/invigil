@@ -422,7 +422,6 @@ func nullStr(s string) *string {
 	return &s
 }
 
-
 func (c *Core) logf(format string, args ...any) {
 	if c.opt.Log != nil {
 		c.opt.Log.Printf(format, args...)

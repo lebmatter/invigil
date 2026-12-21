@@ -1608,7 +1608,7 @@ SELECT a.id, a.at, a.kind, a.channel, a.action, a.outcome, a.entity, a.entity_id
        COALESCE(a.token_id, '') AS token_id, COALESCE(t.label, '') AS token_label,
        su.id AS subject_id, COALESCE(su.email, '') AS subject_email, COALESCE(su.full_name, '') AS subject_name,
        COALESCE(a.owner_team, '') AS owner_team, COALESCE(a.owner_partner, '') AS owner_partner, a.ip,
-       a.changes, a.meta
+       COALESCE(a.changes, 'null'::JSONB) AS changes, COALESCE(a.meta, 'null'::JSONB) AS meta
 FROM audit_log a
 LEFT JOIN users u ON u.id = a.user_id
 LEFT JOIN api_tokens t ON t.id = a.token_id
@@ -1648,7 +1648,7 @@ SELECT a.id, a.at, a.kind, a.channel, a.action, a.outcome, a.entity, a.entity_id
        COALESCE(a.token_id, '') AS token_id, COALESCE(t.label, '') AS token_label,
        su.id AS subject_id, COALESCE(su.email, '') AS subject_email, COALESCE(su.full_name, '') AS subject_name,
        COALESCE(a.owner_team, '') AS owner_team, COALESCE(a.owner_partner, '') AS owner_partner, a.ip,
-       a.changes, a.meta
+       COALESCE(a.changes, 'null'::JSONB) AS changes, COALESCE(a.meta, 'null'::JSONB) AS meta
 FROM audit_log a
 LEFT JOIN users u ON u.id = a.user_id
 LEFT JOIN api_tokens t ON t.id = a.token_id
