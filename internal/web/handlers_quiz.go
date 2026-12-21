@@ -66,7 +66,7 @@ func (a *App) pageQuiz(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	uuid := c.Param("uuid")
 	board := c.Path() == "/quiz/:uuid/leaderboard"
-	access, err := a.core.QuizAccess(uuid)
+	access, err := a.co(c).QuizAccess(uuid)
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (a *App) pageQuiz(c echo.Context) error {
 func (a *App) pageQuizHost(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	uuid := c.Param("uuid")
-	can, err := a.core.CanHostQuiz(auth.User(c), uuid)
+	can, err := a.co(c).CanHostQuiz(auth.User(c), uuid)
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func (a *App) apiQuizEvents(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusServiceUnavailable, "Realtime updates are not available")
 	}
 	uuid := c.Param("uuid")
-	if _, err := a.core.QuizAccess(uuid); err != nil {
+	if _, err := a.co(c).QuizAccess(uuid); err != nil {
 		return err
 	}
 	// Room for a full quiz and its hosts. Anyone beyond that falls back
@@ -117,7 +117,7 @@ func (a *App) qzInfo(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.QuizInfo(auth.User(c), in.str("short_uuid")))
+	return reply(c)(a.co(c).QuizInfo(auth.User(c), in.str("short_uuid")))
 }
 
 func (a *App) qzJoin(c echo.Context) error {
@@ -125,7 +125,7 @@ func (a *App) qzJoin(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.JoinQuiz(auth.User(c), in.str("short_uuid"), in.str("participant_name"), in.str("pin"), clientIP(c)))
+	return reply(c)(a.co(c).JoinQuiz(auth.User(c), in.str("short_uuid"), in.str("participant_name"), in.str("pin"), clientIP(c)))
 }
 
 func (a *App) qzAnswer(c echo.Context) error {
@@ -145,7 +145,7 @@ func (a *App) qzAnswer(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.SubmitQuizAnswer(in.str("submission_id"), idx, selected, ms))
+	return reply(c)(a.co(c).SubmitQuizAnswer(in.str("submission_id"), idx, selected, ms))
 }
 
 func (a *App) qzFinish(c echo.Context) error {
@@ -153,7 +153,7 @@ func (a *App) qzFinish(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.FinishQuiz(in.str("submission_id")); err != nil {
+	if err := a.co(c).FinishQuiz(in.str("submission_id")); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"status": core.QuizSubCompleted})
@@ -164,7 +164,7 @@ func (a *App) qzResults(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.QuizResults(in.str("submission_id")))
+	return reply(c)(a.co(c).QuizResults(in.str("submission_id")))
 }
 
 func (a *App) qzLeaderboard(c echo.Context) error {
@@ -172,7 +172,7 @@ func (a *App) qzLeaderboard(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	board, err := a.core.QuizLeaderboard(in.str("short_uuid"))
+	board, err := a.co(c).QuizLeaderboard(in.str("short_uuid"))
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func (a *App) qzLiveState(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.QuizLiveState(in.str("submission_id")))
+	return reply(c)(a.co(c).QuizLiveState(in.str("submission_id")))
 }
 
 // --- hosting ---------------------------------------------------------------
@@ -194,7 +194,7 @@ func (a *App) qzHostStart(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.HostStartQuiz(auth.User(c), in.str("short_uuid")))
+	return reply(c)(a.co(c).HostStartQuiz(auth.User(c), in.str("short_uuid")))
 }
 
 func (a *App) qzHostNext(c echo.Context) error {
@@ -206,7 +206,7 @@ func (a *App) qzHostNext(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.HostNextQuestion(auth.User(c), in.str("short_uuid"), idx); err != nil {
+	if err := a.co(c).HostNextQuestion(auth.User(c), in.str("short_uuid"), idx); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"question_idx": idx})
@@ -217,7 +217,7 @@ func (a *App) qzHostBoard(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	board, err := a.core.HostShowLeaderboard(auth.User(c), in.str("short_uuid"))
+	board, err := a.co(c).HostShowLeaderboard(auth.User(c), in.str("short_uuid"))
 	if err != nil {
 		return err
 	}
@@ -229,7 +229,7 @@ func (a *App) qzHostEnd(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	board, err := a.core.HostEndQuiz(auth.User(c), in.str("short_uuid"))
+	board, err := a.co(c).HostEndQuiz(auth.User(c), in.str("short_uuid"))
 	if err != nil {
 		return err
 	}
@@ -241,7 +241,7 @@ func (a *App) qzHostRestart(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.HostRestartQuiz(auth.User(c), in.str("short_uuid")); err != nil {
+	if err := a.co(c).HostRestartQuiz(auth.User(c), in.str("short_uuid")); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"restarted": true})
@@ -252,13 +252,13 @@ func (a *App) qzParticipants(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.QuizParticipants(auth.User(c), in.str("short_uuid")))
+	return reply(c)(a.co(c).QuizParticipants(auth.User(c), in.str("short_uuid")))
 }
 
 // --- authoring -------------------------------------------------------------
 
 func (a *App) qsList(c echo.Context, sc core.Scope, in args) error {
-	list, err := a.core.Quizzes(sc)
+	list, err := a.co(c).Quizzes(sc)
 	if err != nil {
 		return err
 	}
@@ -266,7 +266,7 @@ func (a *App) qsList(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) qsDetail(c echo.Context, sc core.Scope, in args) error {
-	return reply(c)(a.core.GetQuiz(sc, in.str("name")))
+	return reply(c)(a.co(c).GetQuiz(sc, in.str("name")))
 }
 
 func (a *App) qsSave(c echo.Context, sc core.Scope, in args) error {
@@ -274,7 +274,7 @@ func (a *App) qsSave(c echo.Context, sc core.Scope, in args) error {
 	if err := in.decode("data", &data); err != nil {
 		return err
 	}
-	q, err := a.core.SaveQuiz(sc, data)
+	q, err := a.co(c).SaveQuiz(sc, data)
 	if err != nil {
 		return err
 	}
@@ -282,14 +282,14 @@ func (a *App) qsSave(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) qsArchive(c echo.Context, sc core.Scope, in args) error {
-	if err := a.core.ArchiveQuiz(sc, in.str("name")); err != nil {
+	if err := a.co(c).ArchiveQuiz(sc, in.str("name")); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"ok": true})
 }
 
 func (a *App) qsDuplicate(c echo.Context, sc core.Scope, in args) error {
-	q, err := a.core.DuplicateQuiz(sc, in.str("name"))
+	q, err := a.co(c).DuplicateQuiz(sc, in.str("name"))
 	if err != nil {
 		return err
 	}
@@ -319,7 +319,7 @@ func (a *App) qsGenerate(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) qsCategories(c echo.Context, sc core.Scope, in args) error {
-	cats, err := a.core.QueryCategories(sc, "", 500)
+	cats, err := a.co(c).QueryCategories(sc, "", 500)
 	if err != nil {
 		return err
 	}
@@ -336,7 +336,7 @@ func (a *App) qsImport(c echo.Context, sc core.Scope, in args) error {
 	if err != nil {
 		return err
 	}
-	qs, err := a.core.ImportQuizQuestions(sc, in.str("category"), count)
+	qs, err := a.co(c).ImportQuizQuestions(sc, in.str("category"), count)
 	if err != nil {
 		return err
 	}
@@ -344,7 +344,7 @@ func (a *App) qsImport(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) qsSubmissions(c echo.Context, sc core.Scope, in args) error {
-	subs, err := a.core.QuizSubmissions(sc, in.str("quiz_name"))
+	subs, err := a.co(c).QuizSubmissions(sc, in.str("quiz_name"))
 	if err != nil {
 		return err
 	}
@@ -352,5 +352,5 @@ func (a *App) qsSubmissions(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) qsAnalytics(c echo.Context, sc core.Scope, in args) error {
-	return reply(c)(a.core.QuizAnalytics(sc, in.str("quiz_name")))
+	return reply(c)(a.co(c).QuizAnalytics(sc, in.str("quiz_name")))
 }

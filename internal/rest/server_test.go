@@ -348,6 +348,22 @@ func TestRosterAndResults(t *testing.T) {
 	if !strings.Contains(out, `"counts":{"already":1,"created":1,"refused":1,"registered":0}`) {
 		t.Fatalf("roster with create: %s", out)
 	}
+	// The sync is one row in the audit log, made by the token, with ids
+	// and counts but no emails.
+	page, err := e.core.QueryAuditLog(core.Scope{All: true}, core.AuditLogFilter{Entity: "schedule", EntityID: "A sitting"})
+	noErr(t, err)
+	syncs := 0
+	for _, r := range page.Rows {
+		if r.Action == "sync_candidates" {
+			syncs++
+			if r.TokenID == "" || strings.Contains(string(r.Meta), "@") || !strings.Contains(string(r.Meta), `"new_users"`) {
+				t.Fatalf("sync row: %+v %s", r, r.Meta)
+			}
+		}
+	}
+	if syncs != 1 {
+		t.Fatalf("sync rows: %d", syncs)
+	}
 	if r := e.req("POST", path, tok2, map[string]any{"candidates": []any{}}); r.code != 400 {
 		t.Fatalf("empty roster: %d", r.code)
 	}
@@ -453,15 +469,30 @@ func TestEveryRoute(t *testing.T) {
 	e.ok("GET", p("/exams/"+ex+"/analytics/questions?schedule="+sit), tok, nil)
 	e.ok("GET", p("/exams/"+ex+"/analytics/incidents"), tok, nil)
 
-	// Calls of every route were recorded, none failed.
+	// Calls of every route were recorded, none failed: reads and refusals
+	// as calls, changes that went through as changes made by the token.
 	entries, total, err := e.core.QueryAudit(core.AuditFilter{Channel: core.ChannelAPI, Limit: 500})
 	noErr(t, err)
-	if total < 25 {
+	if total < 15 {
 		t.Fatalf("audit: %d", total)
 	}
 	for _, en := range entries {
 		if en.Outcome == models.AuditError {
 			t.Fatalf("an error: %+v", en)
+		}
+	}
+	page, err := e.core.QueryAuditLog(core.Scope{All: true}, core.AuditLogFilter{Channel: core.ChannelAPI, Kind: models.AuditChange, Limit: 200})
+	noErr(t, err)
+	made := map[string]bool{}
+	for _, r := range page.Rows {
+		if r.TokenID == "" || r.RequestID == "" {
+			t.Fatalf("change without its token: %+v", r)
+		}
+		made[r.Action] = true
+	}
+	for _, a := range []string{"create_exam", "create_schedule", "set_extra_time", "create_questions"} {
+		if !made[a] {
+			t.Fatalf("no %s change in %v", a, made)
 		}
 	}
 }

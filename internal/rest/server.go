@@ -252,10 +252,18 @@ func (s *Server) Serve(w http.ResponseWriter, r *http.Request, ip string) {
 // call runs a route's operation for an authenticated caller.
 func (s *Server) call(w http.ResponseWriter, r *http.Request, cl *core.Caller, ip string, rt *route, params map[string]string) {
 	o := rt.op
+	// What the call changes is recorded by core as the token's, with the
+	// same request id as this call's own row.
+	rid := core.NewRequestID()
+	co := s.core.As(core.Actor{TokenID: cl.Token.ID, Team: cl.Team(), Channel: auditChannel, IP: ip, RequestID: rid})
 	audit := func(outcome, target string) {
+		// A change that went through is its own row, with what changed.
+		if outcome == models.AuditOK && !o.ReadOnly {
+			return
+		}
 		err := s.core.Audit(core.AuditInput{
 			TokenID: cl.Token.ID, Team: cl.Team(), Channel: auditChannel,
-			Action: o.Name, Target: target, Outcome: outcome, IP: ip,
+			Action: o.Name, Target: target, Outcome: outcome, IP: ip, RequestID: rid,
 		})
 		if err != nil {
 			s.opt.Log.Printf("error: rest: audit %s: %v", o.Name, err)
@@ -321,7 +329,7 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request, cl *core.Caller, i
 		s.fail(w, fromErr(err))
 		return
 	}
-	out, target, err := o.Run(ops.NewCtx(s.core, cl), args)
+	out, target, err := o.Run(ops.NewCtx(co, cl), args)
 	if err != nil {
 		e := fromErr(err)
 		outcome := models.AuditError

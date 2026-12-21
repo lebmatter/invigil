@@ -17,8 +17,6 @@ import (
 // session calls behind the CSRF check: a token can never make or revoke a
 // token.
 
-// auditChannelWeb marks audit entries of token changes made in the browser.
-const auditChannelWeb = "web"
 
 func (a *App) tokenRoutes(g *echo.Group) {
 	login := auth.RequireLogin
@@ -56,7 +54,7 @@ func (a *App) showTokens(u *models.User) bool {
 }
 
 func (a *App) apiTokenOptions(c echo.Context) error {
-	grants, err := a.core.MintableGrants(auth.User(c))
+	grants, err := a.co(c).MintableGrants(auth.User(c))
 	if err != nil {
 		return err
 	}
@@ -73,7 +71,7 @@ func (a *App) apiTokenOptions(c echo.Context) error {
 }
 
 func (a *App) apiTokens(c echo.Context) error {
-	list, _, err := a.core.QueryTokens(core.TokenFilter{UserID: auth.User(c).ID})
+	list, _, err := a.co(c).QueryTokens(core.TokenFilter{UserID: auth.User(c).ID})
 	return reply(c)(list, err)
 }
 
@@ -86,7 +84,7 @@ func (a *App) apiCreateToken(c echo.Context) error {
 		return err
 	}
 	u := auth.User(c)
-	if !a.core.Limiter().Allow("mktoken:"+u.Email, 20, time.Hour) {
+	if !a.co(c).Limiter().Allow("mktoken:"+u.Email, 20, time.Hour) {
 		return core.TooMany()
 	}
 	ttl, err := in.int("ttl_days", 0)
@@ -99,13 +97,12 @@ func (a *App) apiCreateToken(c echo.Context) error {
 			return err
 		}
 	}
-	raw, tok, err := a.core.CreateToken(u, core.TokenInput{
+	raw, tok, err := a.co(c).CreateToken(u, core.TokenInput{
 		Label: in.str("label"), Team: in.str("team"), Permissions: perms, TTLDays: ttl,
 	})
 	if err != nil {
 		return err
 	}
-	a.auditWeb(c, tok.TeamID, "create_token", tok.ID)
 	return ok(c, map[string]any{"token": raw, "record": tok, "mcp_url": a.mcpURL()})
 }
 
@@ -119,23 +116,10 @@ func (a *App) revokeToken(c echo.Context) error {
 		return err
 	}
 	id := in.str("id")
-	if err := a.core.RevokeToken(auth.User(c), id); err != nil {
+	if err := a.co(c).RevokeToken(auth.User(c), id); err != nil {
 		return err
 	}
-	a.auditWeb(c, "", "revoke_token", id)
 	return ok(c, "ok")
-}
-
-// auditWeb records a token change made in the browser. A failure to record
-// is logged, not shown: the change itself has been made.
-func (a *App) auditWeb(c echo.Context, team, action, target string) {
-	err := a.core.Audit(core.AuditInput{
-		UserID: auth.User(c).ID, Team: team, Channel: auditChannelWeb,
-		Action: action, Target: target, Outcome: models.AuditOK, IP: c.RealIP(),
-	})
-	if err != nil {
-		a.lo.Printf("error: audit %s: %v", action, err)
-	}
 }
 
 // --- admin --------------------------------------------------------------------
@@ -162,7 +146,7 @@ func (a *App) channelEnabled(ch string) bool {
 }
 
 func (a *App) adTeamGrants(c echo.Context) error {
-	grants, err := a.core.QueryTeamGrants("")
+	grants, err := a.co(c).QueryTeamGrants("")
 	if err != nil {
 		return err
 	}
@@ -174,7 +158,7 @@ func (a *App) adTeamGrant(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.GetTeamGrant(in.str("team"), in.str("channel")))
+	return reply(c)(a.co(c).GetTeamGrant(in.str("team"), in.str("channel")))
 }
 
 func (a *App) adSetTeamGrant(c echo.Context) error {
@@ -193,13 +177,12 @@ func (a *App) adSetTeamGrant(c echo.Context) error {
 		}
 	}
 	team, ch := in.str("team"), in.str("channel")
-	g, err := a.core.SetTeamGrant(auth.User(c).ID, team, ch, core.GrantInput{
+	g, err := a.co(c).SetTeamGrant(auth.User(c).ID, team, ch, core.GrantInput{
 		Permissions: perms, Enabled: in.flag("enabled"), MaxTTLDays: ttl,
 	})
 	if err != nil {
 		return err
 	}
-	a.auditWeb(c, team, "set_"+ch+"_grant", team)
 	return ok(c, g)
 }
 
@@ -213,7 +196,7 @@ func (a *App) adCreateTeamToken(c echo.Context) error {
 		return err
 	}
 	u := auth.User(c)
-	if !a.core.Limiter().Allow("mktoken:"+u.Email, 20, time.Hour) {
+	if !a.co(c).Limiter().Allow("mktoken:"+u.Email, 20, time.Hour) {
 		return core.TooMany()
 	}
 	ttl, err := in.int("ttl_days", 0)
@@ -226,13 +209,12 @@ func (a *App) adCreateTeamToken(c echo.Context) error {
 			return err
 		}
 	}
-	raw, tok, err := a.core.CreateTeamToken(u, core.TokenInput{
+	raw, tok, err := a.co(c).CreateTeamToken(u, core.TokenInput{
 		Label: in.str("label"), Team: in.str("team"), Permissions: perms, TTLDays: ttl,
 	})
 	if err != nil {
 		return err
 	}
-	a.auditWeb(c, tok.TeamID, "create_team_token", tok.ID)
 	return ok(c, map[string]any{"token": raw, "record": tok, "api_url": a.cfg.RootURL + "/api/v1"})
 }
 
@@ -245,7 +227,7 @@ func (a *App) adTokens(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.core.QueryTokens(core.TokenFilter{All: in.flag("all"), Kind: in.str("kind"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size})
+	list, total, err := a.co(c).QueryTokens(core.TokenFilter{All: in.flag("all"), Kind: in.str("kind"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size})
 	if err != nil {
 		return err
 	}
@@ -265,7 +247,7 @@ func (a *App) adAuditLog(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.core.QueryAudit(core.AuditFilter{
+	list, total, err := a.co(c).QueryAudit(core.AuditFilter{
 		TokenID: in.str("token_id"), Outcome: in.str("outcome"), Channel: in.str("channel"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size,
 	})
 	if err != nil {

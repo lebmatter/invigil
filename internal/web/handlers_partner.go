@@ -44,11 +44,11 @@ func (a *App) pagePartnerExam(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	exam, qs, err := a.core.ExamPool(sc, c.Param("name"))
+	exam, qs, err := a.co(c).ExamPool(sc, c.Param("name"))
 	if err != nil {
 		return err
 	}
-	cats, err := a.core.QueryCategories(sc, "", 1000)
+	cats, err := a.co(c).QueryCategories(sc, "", 1000)
 	if err != nil {
 		return err
 	}
@@ -76,15 +76,15 @@ func (a *App) pagePartnerSchedule(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	s, err := a.core.GetSchedule(sc, c.Param("name"))
+	s, err := a.co(c).GetSchedule(sc, c.Param("name"))
 	if err != nil {
 		return err
 	}
-	exam, err := a.core.GetExam(sc, s.ExamID)
+	exam, err := a.co(c).GetExam(sc, s.ExamID)
 	if err != nil {
 		return err
 	}
-	cands, err := a.core.ScheduleCandidates(sc, s.ID)
+	cands, err := a.co(c).ScheduleCandidates(sc, s.ID)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func (a *App) pagePartnerSchedule(c echo.Context) error {
 }
 
 func (a *App) ptQuestionOptions(c echo.Context, sc core.Scope, in args) error {
-	qs, err := a.core.ExamPoolOptions(sc, in.str("exam_name"), in.str("category"))
+	qs, err := a.co(c).ExamPoolOptions(sc, in.str("exam_name"), in.str("category"))
 	if err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ func (a *App) ptQuestionOptions(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) ptAddQuestion(c echo.Context, sc core.Scope, in args) error {
-	total, err := a.core.AddExamQuestion(sc, in.str("exam_name"), in.str("question_name"))
+	total, err := a.co(c).AddExamQuestion(sc, in.str("exam_name"), in.str("question_name"))
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func (a *App) ptAddQuestion(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) ptRemoveQuestion(c echo.Context, sc core.Scope, in args) error {
-	total, err := a.core.RemoveExamQuestion(sc, in.str("exam_name"), in.str("question_name"))
+	total, err := a.co(c).RemoveExamQuestion(sc, in.str("exam_name"), in.str("question_name"))
 	if err != nil {
 		return err
 	}
@@ -144,7 +144,7 @@ func (a *App) ptAddCandidates(c echo.Context, sc core.Scope, in args) error {
 	if len(emails) > 2000 {
 		return core.Invalid("At most 2000 candidates can be added at once")
 	}
-	res, err := a.core.AddCandidates(sc, in.str("schedule_name"), emails, "")
+	res, err := a.co(c).AddCandidates(sc, in.str("schedule_name"), emails, "")
 	if err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func (a *App) ptExportResults(c echo.Context) error {
 	var rows [][]string
 	if u.IsStaff() {
 		var err error
-		if rows, err = a.core.ExportResults(u, schedule); err != nil {
+		if rows, err = a.co(c).ExportResults(u, schedule); err != nil {
 			return err
 		}
 	} else {
@@ -168,7 +168,7 @@ func (a *App) ptExportResults(c echo.Context) error {
 		if err != nil {
 			return err
 		}
-		if rows, err = a.core.ScheduleResultRows(sc, schedule); err != nil {
+		if rows, err = a.co(c).ScheduleResultRows(sc, schedule); err != nil {
 			return err
 		}
 	}
@@ -186,5 +186,5 @@ func (a *App) ptExportResults(c echo.Context) error {
 }
 
 func (a *App) ptSendCertificates(c echo.Context, sc core.Scope, in args) error {
-	return reply(c)(a.core.IssueCertificates(sc, in.str("schedule_name")))
+	return reply(c)(a.co(c).IssueCertificates(sc, in.str("schedule_name")))
 }

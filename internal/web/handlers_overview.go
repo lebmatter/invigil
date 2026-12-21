@@ -96,11 +96,11 @@ func pct(n, of int) float64 {
 func (a *App) pageStudioOverview(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	u := auth.User(c)
-	h, err := a.core.StudioOverview(u)
+	h, err := a.co(c).StudioOverview(u)
 	if err != nil {
 		return err
 	}
-	now := a.core.Now()
+	now := a.co(c).Now()
 	p := overviewPage{StudioHome: h, Live: []liveCard{}, Charts: overviewCharts{
 		Now: now, Activity: h.Activity, Ahead: h.Ahead, Backlog: h.Backlog, Load: h.Load, Proctor: h.ProctorStats, Eval: h.EvalStats,
 	}}

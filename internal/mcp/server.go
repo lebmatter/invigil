@@ -277,10 +277,19 @@ func (s *Server) callTool(cl *core.Caller, ip string, params json.RawMessage) (a
 		return nil, &rpcError{codeInvalidParams, "tools/call needs a tool name"}
 	}
 	t := s.byName[p.Name]
+	// What the call changes is recorded by core as the token's, with the
+	// same request id as this call's own row.
+	rid := core.NewRequestID()
+	co := s.core.As(core.Actor{UserID: cl.UserID(), TokenID: cl.Token.ID, Team: cl.Team(), Channel: auditChannel,
+		IP: ip, RequestID: rid})
 	audit := func(outcome, target string) {
+		// A change that went through is its own row, with what changed.
+		if outcome == models.AuditOK && t != nil && !t.ReadOnly {
+			return
+		}
 		err := s.core.Audit(core.AuditInput{
 			UserID: cl.UserID(), TokenID: cl.Token.ID, Team: cl.Team(), Channel: auditChannel,
-			Action: p.Name, Target: target, Outcome: outcome, IP: ip,
+			Action: p.Name, Target: target, Outcome: outcome, IP: ip, RequestID: rid,
 		})
 		if err != nil {
 			s.opt.Log.Printf("error: mcp: audit %s: %v", p.Name, err)
@@ -294,7 +303,7 @@ func (s *Server) callTool(cl *core.Caller, ip string, params json.RawMessage) (a
 		audit(models.AuditDenied, "")
 		return toolError(fmt.Sprintf("This token does not hold %s, which %s needs", t.Perm, t.Name)), nil
 	}
-	out, target, err := t.Run(ops.NewCtx(s.core, cl), p.Arguments)
+	out, target, err := t.Run(ops.NewCtx(co, cl), p.Arguments)
 	if err != nil {
 		var ae ops.ArgError
 		switch {

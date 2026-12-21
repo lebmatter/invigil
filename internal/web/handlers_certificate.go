@@ -48,7 +48,7 @@ func certificateHeaders(c echo.Context) {
 // pageCertificate shows a certificate as a printable page. "Save as PDF"
 // in the browser's print dialog gives the file.
 func (a *App) pageCertificate(c echo.Context) error {
-	html, err := a.core.CertificatePage(auth.User(c), c.Param("id"))
+	html, err := a.co(c).CertificatePage(auth.User(c), c.Param("id"))
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (a *App) certVerify(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	v, err := a.core.VerifyCertificate(auth.User(c), in.str("cert_id"), clientIP(c))
+	v, err := a.co(c).VerifyCertificate(auth.User(c), in.str("cert_id"), clientIP(c))
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (a *App) certVerify(c echo.Context) error {
 // --- admin: certificates tab -----------------------------------------------
 
 func (a *App) adCertTemplates(c echo.Context) error {
-	list, err := a.core.CertificateTemplates(auth.User(c))
+	list, err := a.co(c).CertificateTemplates(auth.User(c))
 	if err != nil {
 		return err
 	}
@@ -92,7 +92,7 @@ func (a *App) adSaveCertTemplate(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	t, err := a.core.SaveCertificateTemplate(auth.User(c), in.str("name"), in.str("html_template"))
+	t, err := a.co(c).SaveCertificateTemplate(auth.User(c), in.str("name"), in.str("html_template"))
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func (a *App) adPreviewCertTemplate(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	html, err := a.core.PreviewCertificateTemplate(auth.User(c), in.str("html_template"))
+	html, err := a.co(c).PreviewCertificateTemplate(auth.User(c), in.str("html_template"))
 	if err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ func (a *App) adDeleteCertTemplate(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.DeleteCertificateTemplate(auth.User(c), in.str("name")); err != nil {
+	if err := a.co(c).DeleteCertificateTemplate(auth.User(c), in.str("name")); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"deleted": true})
@@ -134,7 +134,7 @@ func (a *App) adCertificates(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.core.QueryCertificates(auth.User(c), in.str("search"), p.Sort, p.offset(), p.Size)
+	list, total, err := a.co(c).QueryCertificates(auth.User(c), in.str("search"), p.Sort, p.offset(), p.Size)
 	if err != nil {
 		return err
 	}
@@ -146,7 +146,7 @@ func (a *App) adResendCertificate(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.ResendCertificate(auth.User(c), in.str("certificate")); err != nil {
+	if err := a.co(c).ResendCertificate(auth.User(c), in.str("certificate")); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"sent": true})
@@ -162,7 +162,7 @@ func (a *App) adCertVerifications(c echo.Context) error {
 		return err
 	}
 	f := core.VerificationFilter{Search: in.str("search"), Result: in.str("result"), Sort: p.Sort}
-	list, total, err := a.core.CertificateVerifications(auth.User(c), f, p.offset(), p.Size)
+	list, total, err := a.co(c).CertificateVerifications(auth.User(c), f, p.offset(), p.Size)
 	if err != nil {
 		return err
 	}
@@ -178,7 +178,7 @@ func (a *App) adSendCertificates(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	res, err := a.core.IssueCertificates(sc, in.str("schedule"))
+	res, err := a.co(c).IssueCertificates(sc, in.str("schedule"))
 	if err != nil {
 		return err
 	}
