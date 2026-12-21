@@ -638,6 +638,19 @@ describe("training mode", () => {
   });
 });
 
+// queueHas waits, up to a minute, until the page's recording queue holds
+// a number of files that pass the check.
+const queueHas = (check, tries = 120) =>
+  cy
+    .window()
+    .then((win) => win.recordingQueue.pending())
+    .then((n) => {
+      if (check(n)) return;
+      if (tries <= 0) throw new Error(`recording queue holds ${n}`);
+      cy.wait(500);
+      queueHas(check, tries - 1);
+    });
+
 describe("video proctoring", () => {
   // The runner gives the browser a fake camera. The test server has no
   // storage bucket, so recording chunks cannot be uploaded.
@@ -681,6 +694,44 @@ describe("video proctoring", () => {
       cy.get("#quiz-btn").should("be.visible");
       cy.get("#preExamModal").should("not.be.visible");
       cy.get("#webcam-stream").should("not.exist");
+    });
+  });
+
+  it("keeps a chunk the server cannot take yet, across a reload, and sends it later", () => {
+    seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      // The server is busy until `up`; then it hands out tickets and takes
+      // the files. Both are stubbed: the test server has no bucket.
+      let up = false;
+      const tickets = [];
+      cy.intercept("POST", "/api/submission/get_video_upload_url", (req) => {
+        tickets.push(req.body);
+        if (!up) return req.reply({ statusCode: 503, body: { message: "busy" } });
+        req.reply({ message: { url: "/api/media/upload/e2e-ticket", method: "PUT", expires_in: 60 } });
+      }).as("ticket");
+      cy.intercept("PUT", "/api/media/upload/*", (req) => {
+        req.reply({ statusCode: up ? 204 : 503, body: "" });
+      }).as("put");
+      start();
+      // The first chunk (2 to 10 seconds) waits in the browser.
+      cy.wait("@ticket", { timeout: 30000 }).its("response.statusCode").should("eq", 503);
+      queueHas((n) => n >= 1);
+      cy.get(".modal.show .msgprint").should("not.exist");
+
+      // A reload (a crash, a closed tab reopened) keeps what was waiting.
+      cy.reload();
+      onQuestion(1);
+      queueHas((n) => n >= 1);
+
+      // Once the server takes files, the queue empties itself.
+      cy.then(() => {
+        up = true;
+      });
+      cy.wait("@put", { timeout: 60000 }).its("response.statusCode").should("eq", 204);
+      queueHas((n) => n === 0);
+      cy.then(() => {
+        expect(tickets[0].exam_submission).to.eq(sub);
+        expect(tickets[0].chunk_size).to.be.greaterThan(0);
+      });
     });
   });
 

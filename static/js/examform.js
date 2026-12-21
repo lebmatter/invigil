@@ -51,6 +51,16 @@ let recorder;
 let stream;
 let recordingStream;
 let recordingInterval;
+// recordingFirstCut is the timer of the first, shorter chunk (see
+// startRecording).
+let recordingFirstCut;
+// The webcam recording: at most this wide, this many frames a second, this
+// many bits a second. About 45 KB a second; the server's per-attempt
+// allowance is three times that (internal/core/media.go).
+const RECORDING_MAX_WIDTH = 480;
+const RECORDING_FPS = 10;
+const RECORDING_BITS_PER_SECOND = 100000;
+const RECORDING_CHUNK_MS = 10000;
 
 function isInFullscreen() {
     return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
@@ -128,8 +138,13 @@ function buildWatermarkedStream(rawStream, sourceVideo, canvas) {
 
     const track = rawStream.getVideoTracks()[0];
     const settings = track ? track.getSettings() : {};
-    const width = settings.width || sourceVideo.videoWidth || 640;
-    const height = settings.height || sourceVideo.videoHeight || 480;
+    // The recording is drawn at most 480 pixels wide: a proctor needs the
+    // face and the room, and smaller frames keep the upload small.
+    const srcWidth = settings.width || sourceVideo.videoWidth || 640;
+    const srcHeight = settings.height || sourceVideo.videoHeight || 480;
+    const scale = Math.min(1, RECORDING_MAX_WIDTH / srcWidth);
+    const width = Math.round(srcWidth * scale);
+    const height = Math.round(srcHeight * scale);
     canvas.width = width;
     canvas.height = height;
 
@@ -215,7 +230,7 @@ function buildWatermarkedStream(rawStream, sourceVideo, canvas) {
         rafId = requestAnimationFrame(drawFrame);
     }
 
-    const watermarkedStream = canvas.captureStream(15);
+    const watermarkedStream = canvas.captureStream(RECORDING_FPS);
 
     return {
         stream: watermarkedStream,
@@ -255,61 +270,11 @@ async function refreshServerTimeOffset() {
     }
 }
 
-async function sendVideoBlob(blob) {
-    // Two-step upload: get a single-use upload ticket from the server, then
-    // PUT the chunk to the URL it names, on this same site. The server
-    // checks the chunk against the ticket and streams it into the
-    // recordings store, which no browser can reach.
-    //
-    // We declare blob.size up front: the ticket is good for exactly that
-    // many bytes. The browser sets Content-Length from the body, so a
-    // tampered client cannot send more.
-    let mint;
-    try {
-        mint = await examCall({
-            method: "submission.get_video_upload_url",
-            type: "POST",
-            args: {
-                exam_submission: exam["exam_submission"],
-                chunk_size: blob.size,
-            },
-            // A lost chunk must not put a dialog over the paper.
-            silent: true,
-        });
-    } catch (err) {
-        console.error("Failed to obtain video upload URL:", err);
-        return;
-    }
-
-
-    const data = mint && mint.message;
-    if (!data || !data.url) {
-        console.error("Invalid upload URL response", mint);
-        return;
-    }
-
-    if (data.max_bytes && blob.size > data.max_bytes) {
-        console.warn("Video chunk exceeds max upload size; dropping",
-            blob.size, ">", data.max_bytes);
-        return;
-    }
-
-    try {
-        const headers = Object.assign({ "Content-Type": "video/webm" }, data.headers || {});
-        headers["X-CSRF-Token"] = frappe.csrf_token;
-        const resp = await fetch(data.url, {
-            method: data.method || "PUT",
-            body: blob,
-            headers: headers,
-            credentials: "same-origin",
-        });
-        if (!resp.ok) {
-            const body = await resp.text().catch(() => "");
-            console.error("Video upload failed", resp.status, body);
-        }
-    } catch (err) {
-        console.error("Video upload network error:", err);
-    }
+// sendVideoBlob hands a recorded webcam chunk to the recording queue
+// (recordingQueue.js), which keeps it in the browser until the server has
+// stored it, retrying through dropped connections and a busy server.
+function sendVideoBlob(blob) {
+    if (window.recordingQueue) window.recordingQueue.add("video", blob);
 }
 
 // Single, shared webcam acquisition.
@@ -451,6 +416,11 @@ function examCore() {
                 if (exam.enable_video_proctoring) {
                     this.startRecording();
                 }
+            }
+            if (exam.submission_status === "Started" && !exam.practice && window.recordingQueue &&
+                (exam.enable_video_proctoring || exam.enable_screen_recording)) {
+                // Also sends what an earlier load of this page left waiting.
+                window.recordingQueue.start(exam.exam_submission);
             }
             if (exam.submission_status === "Started") {
                 // The site navbar is hidden for a started exam by the page's
@@ -795,13 +765,14 @@ function examCore() {
 
                     // A practice run shows the camera but records nothing.
                     if (exam["submission_status"] === "Started" && !exam.practice) {
-                        // 150 kbps gives the watermark text enough pixels to remain
-                        // legible after VP8 encoding; the previous 8 kbps smeared text to
-                        // unreadable noise.
+                        // 100 kbps at 480 pixels and 10 frames a second keeps the
+                        // watermark text legible after VP8 encoding (8 kbps smeared
+                        // it to noise) at about two thirds of the earlier 150 kbps.
                         const recorderOptions = {
                             type: 'video',
                             mimeType: 'video/webm',
-                            videoBitsPerSecond: 150000,
+                            videoBitsPerSecond: RECORDING_BITS_PER_SECOND,
+                            frameRate: RECORDING_FPS,
                             disableLogs: true,
                         };
 
@@ -810,19 +781,28 @@ function examCore() {
                         // Start recording
                         recorder.startRecording();
 
-                        // Start sending recorded blobs to the server every 10 seconds
-                        recordingInterval = setInterval(function () {
-                            recorder.stopRecording(function () {
-                                // Get the recorded blob
-                                let blob = recorder.getBlob();
-
-                                sendVideoBlob(blob);
+                        // Cut a chunk every 10 seconds and queue it for upload. The
+                        // first chunk is 2 to 10 seconds long, at random, so the
+                        // candidates of one exam, who start together, do not all
+                        // upload in the same second.
+                        const cutChunk = function () {
+                            const r = recorder;
+                            if (!r) return;
+                            r.stopRecording(function () {
+                                sendVideoBlob(r.getBlob());
+                                // stopRecording may have run meanwhile: then
+                                // record no more.
+                                if (recorder !== r) return;
                                 // Reset the recorder with the same options.
                                 recorder = RecordRTC(recordingStream, recorderOptions);
-
                                 recorder.startRecording();
                             });
-                        }, 10000);
+                        };
+                        recordingFirstCut = setTimeout(function () {
+                            recordingFirstCut = null;
+                            cutChunk();
+                            recordingInterval = setInterval(cutChunk, RECORDING_CHUNK_MS);
+                        }, 2000 + Math.random() * (RECORDING_CHUNK_MS - 2000));
                     }
                 })
                 .catch((error) => {
@@ -840,9 +820,10 @@ function examCore() {
                 });
         },
 
-        // Function to stop recording
+        // stopRecording stops the webcam recording, queues its last chunk and
+        // releases the camera. The promise settles once the chunk is queued.
         stopRecording() {
-            // Stop recording and clear the recording interval
+            clearTimeout(recordingFirstCut);
             clearInterval(recordingInterval);
 
             const releaseStreams = function () {
@@ -858,14 +839,52 @@ function examCore() {
                 }
             };
 
+            let stopped = Promise.resolve();
             if (recorder) {
-                recorder.stopRecording(releaseStreams);
+                const r = recorder;
+                recorder = null;
+                stopped = new Promise(function (resolve) {
+                    let done = false;
+                    const finish = function () {
+                        if (done) return;
+                        done = true;
+                        releaseStreams();
+                        resolve();
+                    };
+                    // A recorder caught cutting a chunk does not call back;
+                    // that chunk is queued by the cut itself.
+                    setTimeout(finish, 3000);
+                    try {
+                        r.stopRecording(function () {
+                            sendVideoBlob(r.getBlob());
+                            finish();
+                        });
+                    } catch (e) {
+                        finish();
+                    }
+                });
             } else {
                 releaseStreams();
             }
 
             // Reset recording flag so it can be reinitialized if needed
             recordingInitialized = false;
+            return stopped;
+        },
+
+        // leaveAfterRecordings waits for the recording to stop, sends what is
+        // still waiting to be uploaded (for up to 20 seconds; the server takes
+        // an ended attempt's recordings for 10 minutes), then opens url.
+        async leaveAfterRecordings(url, stopped) {
+            try { await stopped; } catch (e) {}
+            const q = window.recordingQueue;
+            if (q && q.submission) {
+                if (await q.pending() > 0) {
+                    this.showNotification('Saving your recording. This takes a few seconds.', 'info');
+                    await q.flush(20000);
+                }
+            }
+            window.location.href = url;
         },
 
         // ---- Screen capture --------------------------------------------------
@@ -976,9 +995,9 @@ function examCore() {
                     if (gazer) {
                         try { gazer.stop(); } catch (e) {}
                     }
-                    this.stopRecording();
+                    const stopped = this.stopRecording();
                     this.stopScreenCapture();
-                    window.location.href = "/exam/" + exam.exam_submission;
+                    this.leaveAfterRecordings("/exam/" + exam.exam_submission, stopped);
                 },
                 error: (error) => {
                     console.error("Failed to post noscreencapturetimeout:", error);
@@ -1449,13 +1468,11 @@ function examCore() {
                         if (gazer) {
                             try { gazer.stop(); } catch (e) {}
                         }
-                        this.stopRecording();
+                        const stopped = this.stopRecording();
                         this.stopScreenCapture();
-                        if (isAutoSubmit) {
-                            window.location.href = "/exam?auto_submitted=1&submission=" + encodeURIComponent(exam.exam_submission);
-                        } else {
-                            window.location.href = "/exam/" + exam.exam_submission;
-                        }
+                        this.leaveAfterRecordings(isAutoSubmit
+                            ? "/exam?auto_submitted=1&submission=" + encodeURIComponent(exam.exam_submission)
+                            : "/exam/" + exam.exam_submission, stopped);
                     }
                 });
             }

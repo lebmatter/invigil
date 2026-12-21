@@ -1,5 +1,6 @@
 // screenCapture.js — Mandatory screen recording via getDisplayMedia.
-// Captures periodic + event-driven screenshots, uploads them through the server to the recordings store.
+// Captures periodic + event-driven screenshots and hands them to the
+// recording queue (recordingQueue.js), which uploads them through the server.
 
 class ScreenCapture {
   constructor(options) {
@@ -16,8 +17,6 @@ class ScreenCapture {
     this.ctx = null;
     this.videoEl = null;
 
-    this.uploadQueue = [];
-    this.uploading = false;
     this.destroyed = false;
   }
 
@@ -189,62 +188,10 @@ class ScreenCapture {
     this.ctx.textAlign = "start";
   }
 
+  // _queueUpload hands a screenshot to the recording queue
+  // (recordingQueue.js), which keeps it until the server has it.
   _queueUpload(blob) {
-    if (this.uploadQueue.length >= 5) {
-      this.uploadQueue.shift();
-    }
-    this.uploadQueue.push(blob);
-    this._processQueue();
-  }
-
-  _processQueue() {
-    if (this.uploading || this.uploadQueue.length === 0 || this.destroyed) return;
-    this.uploading = true;
-
-    var blob = this.uploadQueue.shift();
-    var self = this;
-
-    this._uploadScreenshot(blob).finally(function () {
-      self.uploading = false;
-      setTimeout(function () {
-        self._processQueue();
-      }, 2000);
-    });
-  }
-
-  _uploadScreenshot(blob) {
-    var self = this;
-    return new Promise(function (resolve) {
-      examCall({
-        method: "submission.get_screenshot_upload_url",
-        type: "POST",
-        args: {
-          exam_submission: self.examSubmission,
-          file_size: blob.size,
-        },
-        callback: function (r) {
-          if (!r.message || !r.message.url) {
-            resolve();
-            return;
-          }
-          // The upload goes to this site, which stores it.
-          fetch(r.message.url, {
-            method: r.message.method || "PUT",
-            body: blob,
-            headers: { "Content-Type": "image/jpeg", "X-CSRF-Token": frappe.csrf_token },
-            credentials: "same-origin",
-          })
-            .then(function () { resolve(); })
-            .catch(function (e) {
-              console.warn("Screenshot upload failed:", e);
-              resolve();
-            });
-        },
-        error: function () {
-          resolve();
-        },
-      });
-    });
+    if (window.recordingQueue) window.recordingQueue.add("screenshot", blob);
   }
 
   destroy() {
@@ -264,7 +211,6 @@ class ScreenCapture {
     this.videoEl = null;
     this.canvas = null;
     this.ctx = null;
-    this.uploadQueue = [];
   }
 }
 
