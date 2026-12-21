@@ -21,8 +21,8 @@
 <script>
   window.examStudioData = {{ json .Data }};
 </script>
-<script src="/static/js/exam-studio.js"></script>
-<script src="/static/js/exam-studio-extra.js"></script>
-<script src="/static/js/quiz-studio.js"></script>
-<script src="/static/js/users-studio.js"></script>
+<script src="{{ asset "/static/js/exam-studio.js" }}"></script>
+<script src="{{ asset "/static/js/exam-studio-extra.js" }}"></script>
+<script src="{{ asset "/static/js/quiz-studio.js" }}"></script>
+<script src="{{ asset "/static/js/users-studio.js" }}"></script>
 {{ end }}

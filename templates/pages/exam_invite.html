@@ -1,9 +1,9 @@
 {{ define "title" }}Exam Invitation - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/dashboard.css" />
-<link rel="stylesheet" href="/static/css/exam-result.css" />
-<link rel="stylesheet" href="/static/css/exam-invite.css" />
+<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
+<link rel="stylesheet" href="{{ asset "/static/css/exam-result.css" }}" />
+<link rel="stylesheet" href="{{ asset "/static/css/exam-invite.css" }}" />
 {{ end }}
 
 {{ define "content" }}
@@ -111,5 +111,5 @@
 {{ end }}
 
 {{ define "scripts" }}
-<script type="text/javascript" src="/static/js/exam-invite.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/exam-invite.js" }}"></script>
 {{ end }}

@@ -55,7 +55,7 @@
         <input type="search" x-model="examSearchQuery" @input.debounce.300ms="searchExams()" placeholder="Search exams" aria-label="Search exams">
       </div>
       <div class="panel-body">
-        <div class="empty" x-show="exams.length === 0 && !examSearchQuery"><img class="empty-art" src="/static/img/exam-paper.svg" alt="">
+        <div class="empty" x-show="exams.length === 0 && !examSearchQuery"><img class="empty-art" src="{{ asset "/static/img/exam-paper.svg" }}" alt="">
           <strong>No exams yet</strong>
           <span x-show="!currentPartner">Create an exam and schedule it.</span></div>
         <div class="empty" x-show="exams.length === 0 && examSearchQuery"><strong>No exams found</strong>Try a different search term.</div>

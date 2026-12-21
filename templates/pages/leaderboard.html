@@ -1,8 +1,8 @@
 {{ define "title" }}Leaderboard - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/dashboard.css" />
-<link rel="stylesheet" href="/static/css/leaderboard.css" />
+<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
+<link rel="stylesheet" href="{{ asset "/static/css/leaderboard.css" }}" />
 {{ end }}
 
 {{ define "content" }}
@@ -160,5 +160,5 @@
 {{ end }}
 
 {{ define "scripts" }}
-<script type="text/javascript" src="/static/js/leaderboard.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/leaderboard.js" }}"></script>
 {{ end }}

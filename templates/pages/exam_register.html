@@ -1,10 +1,10 @@
 {{ define "title" }}Register{{ if .Data.Offer.Valid }} — {{ .Data.Offer.Exam.Title }}{{ end }} - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/dashboard.css" />
-<link rel="stylesheet" href="/static/css/exam-result.css" />
-<link rel="stylesheet" href="/static/css/exam-invite.css" />
-<link rel="stylesheet" href="/static/css/public-exams.css" />
+<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
+<link rel="stylesheet" href="{{ asset "/static/css/exam-result.css" }}" />
+<link rel="stylesheet" href="{{ asset "/static/css/exam-invite.css" }}" />
+<link rel="stylesheet" href="{{ asset "/static/css/public-exams.css" }}" />
 {{ end }}
 
 {{ define "content" }}
@@ -123,5 +123,5 @@
 <!-- The payment itself happens in the gateway's own checkout. -->
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 {{ end }}
-<script type="text/javascript" src="/static/js/public-exams.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/public-exams.js" }}"></script>
 {{ end }}

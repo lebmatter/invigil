@@ -163,7 +163,7 @@ func TestStudioPage(t *testing.T) {
 		`x-data="examStudioApp()"`, `section === 'exams'`, `section === 'questions'`, `section === 'batches'`,
 		`/static/js/exam-studio.js`, `/static/css/console.css`, `/static/vendor/oat-1.1.0.min.css`, `window.examStudioData`,
 		`"aiConfigured":true`, `"currentPartner":""`, `"section":"exams"`, `Net Basics`, `Networking`, `Acme Security`,
-		`data-app="studio"`, `href="/studio/questions"`, `<a href="/studio" data-home data-studio`, `/static/vendor/tabler-icons-3.59.0.svg#clipboard-list`,
+		`data-app="studio"`, `href="/studio/questions"`, `<a href="/studio" data-home data-studio`, `/static/vendor/tabler-icons-3.59.0.svg?v=`, `#clipboard-list"`,
 	} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("manager page is missing %q", want)

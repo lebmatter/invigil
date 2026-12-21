@@ -1,7 +1,7 @@
 {{ define "title" }}Quick Quiz - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/quiz.css" />
+<link rel="stylesheet" href="{{ asset "/static/css/quiz.css" }}" />
 {{ end }}
 
 {{ define "content" }}
@@ -287,5 +287,5 @@
 <script>
   window.quizPageData = {{ json .Data }};
 </script>
-<script src="/static/js/quiz.js"></script>
+<script src="{{ asset "/static/js/quiz.js" }}"></script>
 {{ end }}

@@ -125,7 +125,7 @@
           <div class="provider-list">
             <template x-for="p in aiProviders" :key="p.key">
               <button type="button" class="provider-button" :aria-pressed="settingsForm.ai.provider === p.key" @click="selectAIProvider(p.key)">
-                <svg class="icon" aria-hidden="true"><use :href="'/static/vendor/tabler-icons-3.59.0.svg#' + p.icon"></use></svg>
+                <svg class="icon" aria-hidden="true"><use :href="'{{ asset "/static/vendor/tabler-icons-3.59.0.svg" }}#' + p.icon"></use></svg>
                 <span x-text="p.label"></span>
               </button>
             </template>

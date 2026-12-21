@@ -1,9 +1,9 @@
 {{ define "title" }}Analytics — {{ if .Data.ExamTitle }}{{ .Data.ExamTitle }}{{ else }}Exam Analytics{{ end }} - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/exam-studio.css" />
-<link rel="stylesheet" href="/static/css/exam-analytics.css" />
-<script src="/static/vendor/frappe-charts-2.0.0-rc27.umd.js"></script>
+<link rel="stylesheet" href="{{ asset "/static/css/exam-studio.css" }}" />
+<link rel="stylesheet" href="{{ asset "/static/css/exam-analytics.css" }}" />
+<script src="{{ asset "/static/vendor/frappe-charts-2.0.0-rc27.umd.js" }}"></script>
 {{ end }}
 
 {{ define "content" }}
@@ -425,5 +425,5 @@
 {{ end }}
 
 {{ define "scripts" }}
-<script src="/static/js/exam-analytics.js"></script>
+<script src="{{ asset "/static/js/exam-analytics.js" }}"></script>
 {{ end }}

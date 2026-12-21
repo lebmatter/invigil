@@ -1,8 +1,8 @@
 {{ define "title" }}Exam Evaluation - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/dashboard.css" />
-<link rel="stylesheet" href="/static/css/evaluate-page.css" />
+<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
+<link rel="stylesheet" href="{{ asset "/static/css/evaluate-page.css" }}" />
 {{ end }}
 
 {{ define "content" }}
@@ -196,7 +196,7 @@
 {{ end }}
 
 {{ define "scripts" }}
-<script type="text/javascript" src="/static/js/api-utils.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/api-utils.js" }}"></script>
 <script>
   // Server data for the Alpine app.
   window.evaluationData = {
@@ -204,5 +204,5 @@
   };
 </script>
 
-<script type="text/javascript" src="/static/js/evaluate.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/evaluate.js" }}"></script>
 {{ end }}

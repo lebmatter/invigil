@@ -146,6 +146,10 @@ server {
         proxy_http_version 1.1;
         proxy_buffering off;
     }
+    # Pages link static files with the release's version (?v=...), which
+    # Invigil answers with a year-long, immutable Cache-Control; nginx
+    # follows it, and keeps each version apart (the query string is part of
+    # the cache key). proxy_cache_valid only applies to a reply without one.
     location /static/ {
         proxy_pass http://127.0.0.1:9000;
         proxy_set_header Host $host;
@@ -154,6 +158,7 @@ server {
         proxy_cache_use_stale updating error timeout;
         proxy_cache_lock on;
         gzip on;
+        gzip_vary on;
         gzip_types application/javascript application/wasm text/css application/octet-stream;
     }
     location /api/events {
@@ -177,6 +182,41 @@ For many concurrent candidates, raise the open-file limit of nginx and
 Invigil (`LimitNOFILE=65536` in their systemd units) and nginx's
 `worker_connections` (8192): each candidate holds an event stream and one
 or two other connections.
+
+### Static files and caching
+
+Every page links its scripts, styles and the face-tracking models as
+`/static/<file>?v=<version>`. The version is a hash of all static files, so
+it changes only when a release changes one of them, and is the same on
+every server running that release. A request for the current version is
+answered with `Cache-Control: public, max-age=31536000, immutable`: a
+browser downloads the models once per release, not once an hour. Anything
+else (no version, an old page's version, fonts that CSS loads) gets one
+hour.
+
+The files are part of the binary; nothing has to be copied next to it.
+
+### Behind Cloudflare or another CDN
+
+A CDN in front of the whole domain takes the exam-start rush for static
+files off the server. With Cloudflare's proxy on the domain:
+
+- Add a cache rule for `/static/*`: eligible for cache, edge TTL "use cache
+  control header if present", and the query string included in the cache
+  key (Cloudflare's default). Without the rule, Cloudflare may skip `.wasm`,
+  `.data` and `.tflite`, which are most of the bytes.
+- Do not cache anything else: pages and `/api/` answers belong to one
+  signed-in person.
+- Event streams (`/api/events`) work through it: Invigil pings every 25
+  seconds, inside Cloudflare's idle limit.
+- Recording uploads go to the storage bucket, not through the CDN.
+- Set `trusted_proxies` to Cloudflare's address ranges only if Invigil sees
+  them directly; behind nginx, have nginx restore the visitor address
+  (`real_ip_header CF-Connecting-IP`) and list nginx as usual.
+
+Keep the files served from your own domain. Loading them from someone
+else's CDN would make your exams depend on it, send candidates' addresses
+to it, and fail in exam halls without internet access.
 
 ### Recordings storage (Garage)
 

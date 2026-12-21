@@ -1,7 +1,7 @@
 {{ define "title" }}Verify Certificate - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/exam-result.css" />
+<link rel="stylesheet" href="{{ asset "/static/css/exam-result.css" }}" />
 {{ end }}
 
 {{ define "content" }}
@@ -96,6 +96,6 @@
 
 {{ define "scripts" }}
 {{ if .User }}
-<script type="text/javascript" src="/static/js/verify-certificate.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/verify-certificate.js" }}"></script>
 {{ end }}
 {{ end }}

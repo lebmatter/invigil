@@ -90,7 +90,16 @@ var funcs = template.FuncMap{
 	},
 }
 
-func newRenderer(fs stuffbin.FileSystem) (*renderer, error) {
+// newRenderer parses the templates. version is the asset version that the
+// asset function appends to static links.
+func newRenderer(fs stuffbin.FileSystem, version string) (*renderer, error) {
+	fm := template.FuncMap{}
+	for k, v := range funcs {
+		fm[k] = v
+	}
+	// asset links a static file with the release's version, so it can be
+	// cached for good: {{ asset "/static/js/x.js" }}.
+	fm["asset"] = func(p string) string { return p + "?v=" + version }
 	base, err := fs.Read("/templates/base.html")
 	if err != nil {
 		return nil, fmt.Errorf("reading base template: %w", err)
@@ -119,7 +128,7 @@ func newRenderer(fs stuffbin.FileSystem) (*renderer, error) {
 	r := &renderer{pages: map[string]*template.Template{}, layouts: map[string]string{}}
 	for _, p := range pages {
 		name := strings.TrimSuffix(path.Base(p), ".html")
-		t, err := template.New("base").Funcs(funcs).Parse(string(base))
+		t, err := template.New("base").Funcs(fm).Parse(string(base))
 		if err != nil {
 			return nil, fmt.Errorf("parsing base template: %w", err)
 		}

@@ -1,7 +1,7 @@
 {{- /* A public exam with a date picker. Arguments: .Exam (core.OpenExam) and .LoggedIn. */ -}}
 <article class="tile" x-data="{ selectedSchedule: '' }">
   {{ if .Exam.Image }}<img class="tile-image" src="{{ .Exam.Image }}" alt="">
-  {{ else }}<div class="tile-cover"><img src="/static/img/exam-paper.svg" width="74" height="74" alt=""></div>{{ end }}
+  {{ else }}<div class="tile-cover"><img src="{{ asset "/static/img/exam-paper.svg" }}" width="74" height="74" alt=""></div>{{ end }}
   <div class="tile-tags">
     {{ if .Exam.Paid }}
     <span class="badge badge-paid" data-variant="warning">₹{{ printf "%.0f" .Exam.Price }}</span>

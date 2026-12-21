@@ -357,9 +357,13 @@ class Gazer {
       this.log("Loading MediaPipe Face Detection and Mesh...", "info");
 
       // Initialize face detection
+      // The release's asset version lets the browser keep these large files
+      // (about 12 MB) for good, instead of fetching them again every hour.
+      const boot = window.invigilBoot || {};
+      const v = boot.assetVersion ? `?v=${boot.assetVersion}` : "";
       this.faceDetection = new FaceDetection({
         locateFile: (file) => {
-          return `/static/vendor/mediapipe/face_detection/${file}`;
+          return `/static/vendor/mediapipe/face_detection/${file}${v}`;
         },
       });
 
@@ -371,7 +375,7 @@ class Gazer {
       // Initialize face mesh
       this.faceMesh = new FaceMesh({
         locateFile: (file) => {
-          return `/static/vendor/mediapipe/face_mesh/${file}`;
+          return `/static/vendor/mediapipe/face_mesh/${file}${v}`;
         },
       });
 

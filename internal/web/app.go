@@ -92,6 +92,8 @@ type App struct {
 	tpl  *renderer
 	cfg  Config
 	lo   *log.Logger
+	// assetVer is the release's asset version (assetVersion).
+	assetVer string
 
 	// bg tracks work done after the response (background), so shutdown
 	// can wait for it. bgGate, set by tests only, holds that work back.
@@ -132,11 +134,15 @@ func New(co *core.Core, au *auth.Auth, fs stuffbin.FileSystem, cfg Config, lo *l
 	if cfg.SiteName == "" {
 		cfg.SiteName = "Invigil"
 	}
-	tpl, err := newRenderer(fs)
+	ver, err := assetVersion(fs)
 	if err != nil {
 		return nil, err
 	}
-	app := &App{core: co, auth: au, fs: fs, tpl: tpl, cfg: cfg, lo: lo}
+	tpl, err := newRenderer(fs, ver)
+	if err != nil {
+		return nil, err
+	}
+	app := &App{core: co, auth: au, fs: fs, tpl: tpl, cfg: cfg, lo: lo, assetVer: ver}
 	app.applyStoredIntegrations()
 	return app, nil
 }
@@ -170,7 +176,11 @@ func (a *App) Echo() *echo.Echo {
 		}
 		r := c.Request().Clone(c.Request().Context())
 		r.URL.Path = p
-		c.Response().Header().Set("Cache-Control", "public, max-age=3600")
+		cache := cacheUnversioned
+		if r.URL.Query().Get("v") == a.assetVer {
+			cache = cacheVersioned
+		}
+		c.Response().Header().Set("Cache-Control", cache)
 		static.ServeHTTP(c.Response(), r)
 		return nil
 	})
@@ -356,7 +366,7 @@ func (a *App) render(c echo.Context, code int, page string, data any) error {
 		IsAdmin:     u.HasRole(models.RoleAdmin),
 		IsPartner:   u.HasRole(models.RolePartner),
 		IsCandidate: u.OnlyCandidate(),
-		Boot:        map[string]any{"csrf": csrf, "user": "Guest", "fullName": ""},
+		Boot:        map[string]any{"csrf": csrf, "user": "Guest", "fullName": "", "assetVersion": a.assetVer},
 		Data:        data,
 	}
 	if u != nil {

@@ -1,7 +1,7 @@
 {{ define "title" }}Questions — {{ .Data.Exam.Title }} - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/dashboard.css" />
+<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
 {{ end }}
 
 {{ define "content" }}
@@ -96,5 +96,5 @@
 {{ end }}
 
 {{ define "scripts" }}
-<script src="/static/js/partner.js"></script>
+<script src="{{ asset "/static/js/partner.js" }}"></script>
 {{ end }}

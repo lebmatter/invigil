@@ -1,7 +1,7 @@
 {{ define "title" }}Proctor - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/proctor.css" />
+<link rel="stylesheet" href="{{ asset "/static/css/proctor.css" }}" />
 {{ end }}
 
 {{ define "content" }}
@@ -534,9 +534,9 @@
 {{ end }}
 
 {{ define "scripts" }}
-<script type="text/javascript" src="/static/js/api-utils.js"></script>
-<script type="text/javascript" src="/static/js/examutils.js"></script>
-<script type="text/javascript" src="/static/js/gaze_charts.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/api-utils.js" }}"></script>
+<script type="text/javascript" src="{{ asset "/static/js/examutils.js" }}"></script>
+<script type="text/javascript" src="{{ asset "/static/js/gaze_charts.js" }}"></script>
 
 <script>
   // Server data for the Alpine app.
@@ -548,6 +548,6 @@
   };
 </script>
 
-<script type="text/javascript" src="/static/js/video_player.js"></script>
-<script type="text/javascript" src="/static/js/proctorutils.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/video_player.js" }}"></script>
+<script type="text/javascript" src="{{ asset "/static/js/proctorutils.js" }}"></script>
 {{ end }}

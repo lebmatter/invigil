@@ -228,5 +228,5 @@
 {{ end }}
 
 {{ define "scripts" }}
-{{ if .Data.ShowTokens }}<script type="text/javascript" src="/static/js/tokens.js"></script>{{ end }}
+{{ if .Data.ShowTokens }}<script type="text/javascript" src="{{ asset "/static/js/tokens.js" }}"></script>{{ end }}
 {{ end }}

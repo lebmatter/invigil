@@ -1,7 +1,7 @@
 {{ define "title" }}{{ if .Data.Alert }}Alert!{{ else }}{{ .Data.Exam.Title }}{{ end }} - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="/static/css/exam-index.css" />
+<link rel="stylesheet" href="{{ asset "/static/css/exam-index.css" }}" />
 {{ if .Data.Exam }}{{ if eq .Data.Exam.SubmissionStatus "Started" }}
 <style>
   /* An exam under way has no site navigation. */
@@ -580,31 +580,31 @@
   var exam = {{ json $exam }};
 </script>
 
-<script src="/static/vendor/recordrtc-5.6.2.min.js"></script>
-<script src="/static/js/bootstrap-calculator.js"></script>
+<script src="{{ asset "/static/vendor/recordrtc-5.6.2.min.js" }}"></script>
+<script src="{{ asset "/static/js/bootstrap-calculator.js" }}"></script>
 
 {{ if $exam.EnableVideoProctoring }}
-<!-- MediaPipe (vendored; gazer.js loads its models from /static/vendor/mediapipe/) -->
-<script src="/static/vendor/mediapipe/camera_utils/camera_utils.js"></script>
-<script src="/static/vendor/mediapipe/face_detection/face_detection.js"></script>
-<script src="/static/vendor/mediapipe/face_mesh/face_mesh.js"></script>
-<script type="text/javascript" src="/static/js/gazer.js"></script>
+<!-- MediaPipe (vendored; gazer.js loads its models from the vendored mediapipe folder, versioned) -->
+<script src="{{ asset "/static/vendor/mediapipe/camera_utils/camera_utils.js" }}"></script>
+<script src="{{ asset "/static/vendor/mediapipe/face_detection/face_detection.js" }}"></script>
+<script src="{{ asset "/static/vendor/mediapipe/face_mesh/face_mesh.js" }}"></script>
+<script type="text/javascript" src="{{ asset "/static/js/gazer.js" }}"></script>
 {{ end }}
-<script type="text/javascript" src="/static/js/examutils.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/examutils.js" }}"></script>
 {{ if .Data.Practice }}
 {{- /* The practice page: practice.js answers the page's API calls from the
        paper below, in the browser. */}}
 <script type="text/javascript">
   var practicePaper = {{ json .Data.Practice }};
 </script>
-<script type="text/javascript" src="/static/js/practice.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/practice.js" }}"></script>
 {{ end }}
-<script type="text/javascript" src="/static/js/inactivityDetector.js"></script>
-<script type="text/javascript" src="/static/js/recordingQueue.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/inactivityDetector.js" }}"></script>
+<script type="text/javascript" src="{{ asset "/static/js/recordingQueue.js" }}"></script>
 {{ if $exam.EnableScreenRecording }}
-<script type="text/javascript" src="/static/js/screenCapture.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/screenCapture.js" }}"></script>
 {{ end }}
-<script type="text/javascript" src="/static/js/examform.js"></script>
-<script type="text/javascript" src="/static/js/exam-index.js"></script>
+<script type="text/javascript" src="{{ asset "/static/js/examform.js" }}"></script>
+<script type="text/javascript" src="{{ asset "/static/js/exam-index.js" }}"></script>
 {{ end }}
 {{ end }}

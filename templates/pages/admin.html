@@ -27,7 +27,7 @@
     me: {{ json .User.ID }}
   };
 </script>
-<script src="/static/js/api-utils.js"></script>
-<script src="/static/js/gaze_charts.js"></script>
-<script src="/static/js/admin.js"></script>
+<script src="{{ asset "/static/js/api-utils.js" }}"></script>
+<script src="{{ asset "/static/js/gaze_charts.js" }}"></script>
+<script src="{{ asset "/static/js/admin.js" }}"></script>
 {{ end }}
