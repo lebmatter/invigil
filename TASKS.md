@@ -217,6 +217,7 @@ Decided 2026-12-21: recordings move from S3/R2 to a self-hosted Garage cluster (
 - [x] Plain http to Garage also allowed to `*.internal` names (Railway, EC2 private DNS)
 - [x] Deployment docs: nginx rate limits per session and per address for `/api/media/`, static file cache, open-file limits; sizing per candidate and starting sizes for DigitalOcean, EC2 and Railway with settings (estimates until the load test sends recordings)
 - [x] `--install` and `--upgrade` set Garage up on their own when given `INVIGIL_STORAGE_SETUP_TOKEN` (wait up to 2 min for Garage, lay out a one-node cluster, bucket, key, limit, monitor token; repair on every run); `storage.max_size`, default 90% of the smallest data disk for a new bucket, a later limit kept; `--storage-single-node`, `--storage-max-size` and the compose `storage-setup` step removed; checked on a fresh stack with empty volumes
+- [ ] Later (decided 2026-12-21): one-click installs without an `/install` web page: install on first start (`app.auto_install`, admin from `INVIGIL_ADMIN_EMAIL`, link in the log or by email, a database lock so one instance installs), a Railway template, and cloud-init for DigitalOcean and EC2
 - [ ] Load test: simulate recording uploads (ticket + PUT of a 125 KB chunk every 10 s), then replace the sizing estimates with measurements
 - [ ] Watch a real exam's recordings go through the development stack in a browser (webcam upload and proctor playback); only HTTP and unit level so far
 - [ ] Prometheus alerting on Garage's `/metrics` and node disks in the real deployment
