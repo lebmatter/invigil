@@ -238,5 +238,6 @@ Plan: `~/.claude/plans/invigil-audit-log.md`. Decided 2026-12-21: one row per bu
 - [ ] Token transport keeps only denied/error rows for writes; joined to core rows by request id
 - [ ] Retention (changes 730 days, access 90 days, configurable) in an existing sweeper
 - [ ] Scoped audit query (one SQL filter from `Scope`, like the list queries) with tests per role: admin, manager, strict, shared team, partner, own actions, token with and without `pii:read`; names masked per viewer, IPs admin only, search inside scope
-- [ ] Admin > Audit log and a scoped Audit log in Studio for managers and partners (actor, entity, kind, channel filters; diff view); History panels on exam, schedule, submission and user pages; `get_audit_log` token op behind a new `audit:read` permission
-- [ ] Docs and e2e spec
+- [ ] Audit log page of its own: `/audit` with an "Audit log" sidebar link (after Calendar) for admins, managers and partners, one page for all, rows scoped and masked; table with cursor paging, drawer with the diff, filters in the query string (time, actor, entity, kind, channel, outcome, team, search); `audit.get_audit_log`, `get_audit_entry`, CSV export (logged); Admin > API tokens audit table replaced by links to `/audit?token=...`
+- [ ] History panels on exam, schedule, submission and user pages linking to `/audit?entity=...&id=...`; `get_audit_log` token op behind a new `audit:read` permission
+- [ ] Docs (`docs/features/audit-log.md`) and e2e spec for the page per role; `15-mcp` and `16-api` read the audit log on `/audit`
