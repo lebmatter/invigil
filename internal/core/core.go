@@ -14,6 +14,7 @@ import (
 	"github.com/lebmatter/invigil/internal/analysis"
 	"github.com/lebmatter/invigil/internal/cache"
 	"github.com/lebmatter/invigil/internal/store"
+	"github.com/lebmatter/invigil/models"
 )
 
 // Core is the entry point to all domain operations.
@@ -145,6 +146,8 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 		uploads:       make(chan struct{}, orDefault(opt.MaxUploads, DefaultMaxUploads)),
 		playbacks:     make(chan struct{}, orDefault(opt.MaxPlaybacks, DefaultMaxPlaybacks)),
 	}
+	// API dates are written in the site's time zone.
+	models.SetZone(c.Location)
 	// Made now, so the first unknown-email login is not the slow one.
 	go c.dummyHash()
 	return c

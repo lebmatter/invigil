@@ -280,6 +280,8 @@ func (a *App) settingsResponse(s models.Settings) map[string]any {
 		DefaultImageModel:   s.DefaultImageModel,
 		// The form shows the retention in effect, a year unless changed.
 		RecordingRetentionDays: s.RetentionDays(),
+		// The saved values: an empty field shows its default as a hint.
+		Site: s.Site,
 	}
 	if s.Email != nil {
 		em := *s.Email
@@ -336,7 +338,15 @@ func (a *App) settingsResponse(s models.Settings) map[string]any {
 		"settings":   payload,
 		"configured": configuredFromSettings(s),
 		"secrets":    settingsSecrets(s),
+		// What an empty App field falls back to.
+		"site_defaults": a.siteDefaults(),
 	}
+}
+
+// siteDefaults are what the App settings fall back to when left empty.
+func (a *App) siteDefaults() map[string]string {
+	def := a.core.SiteDefaults()
+	return map[string]string{"name": def.Name, "timezone": def.Timezone, "default_theme": def.DefaultTheme}
 }
 
 func oidcSame(a, b *models.OIDCSettings) bool {
@@ -436,6 +446,14 @@ func (a *App) adSaveSettings(c echo.Context) error {
 			return core.Invalid("Keep recordings for 1 to %d days", models.MaxRecordingRetentionDays)
 		}
 		next.RecordingRetentionDays = days
+	}
+
+	if in.has("site") {
+		var site models.SiteSettings
+		if err := in.decode("site", &site); err != nil {
+			return err
+		}
+		next.Site = site
 	}
 
 	// Decode the integration sections that were actually sent, preserving

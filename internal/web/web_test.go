@@ -100,7 +100,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	logs := &bytes.Buffer{}
-	app, err := web.New(co, au, tdb.FS, web.Config{SiteName: "Invigil", RootURL: "http://invigil.test", AI: aiClient,
+	app, err := web.New(co, au, tdb.FS, web.Config{RootURL: "http://invigil.test", AI: aiClient,
 		Hub: e.hub, EventPing: 20 * time.Millisecond, Configured: map[string]bool{"ai": true, "smtp": false}, MCP: mcpConfig, API: apiConfig, TransferTimeout: transferTimeout}, log.New(logs, "", 0))
 	if err != nil {
 		t.Fatal(err)

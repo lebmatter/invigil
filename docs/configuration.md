@@ -84,6 +84,11 @@ is not cut short.
 
 | Setting | What it does |
 |---|---|
+| App: site name | Page titles, header, footer, emails and certificates. Overrides `app.site_name`. |
+| App: logo and favicon | Uploaded images that replace the Invigil logo (with an optional one for dark mode) and tab icon. |
+| App: contact email | Shown in the footer and on error pages; `{{ .ContactEmail }}` in email templates. |
+| App: time zone | An IANA zone such as `Asia/Kolkata`. Schedule times typed in the studio are read in it; emails, certificates, schedule cards, API dates and recording watermarks are written in it. Empty means the server's zone (`TZ`). |
+| App: theme | An accent colour for buttons and links, and whether pages open light, dark or as the visitor's system is set. |
 | Allowed email domains | New accounts must use one of these. Empty allows any. |
 | Sign-up | Lets anyone create a candidate account at `/signup`. |
 | Single sign-on (OIDC) | Provider URL, client, button label, auto-create accounts. |
@@ -93,6 +98,9 @@ is not cut short.
 | Storage | The Garage cluster, a button to test it, how long recordings are kept (a year by default), and its disks and room for the next week's exams. |
 | Online payments | Razorpay keys. |
 | Demo content | Import demo exams and quizzes; open the practice exam. |
+
+A change to the App settings shows at once on the server it was saved on, and
+within 30 seconds on the others.
 
 Secrets saved here are stored securely and never shown again. The wording of
 the emails the site sends is under **Admin > Email templates**.

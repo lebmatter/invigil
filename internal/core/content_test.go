@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lebmatter/invigil/internal/core"
 	"github.com/lebmatter/invigil/models"
@@ -1073,13 +1074,13 @@ func TestDecodeArg(t *testing.T) {
 
 func TestParseTime(t *testing.T) {
 	for _, s := range []string{"2026-01-15 10:30:00", "2026-01-15T10:30:00", "2026-01-15 10:30", "2026-01-15T10:30", "2026-01-15T10:30:00Z", "2026-01-15T10:30:00+05:30"} {
-		tm, err := core.ParseTime(s)
+		tm, err := core.ParseTimeIn(s, time.Local)
 		if err != nil || tm.Minute() != 30 {
 			t.Errorf("ParseTime(%q) = %v, %v", s, tm, err)
 		}
 	}
 	for _, s := range []string{"", "tomorrow", "15/01/2026"} {
-		if _, err := core.ParseTime(s); core.ErrCode(err) != 400 {
+		if _, err := core.ParseTimeIn(s, time.Local); core.ErrCode(err) != 400 {
 			t.Errorf("ParseTime(%q) accepted", s)
 		}
 	}

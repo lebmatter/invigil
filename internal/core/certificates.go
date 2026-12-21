@@ -27,13 +27,6 @@ const (
 	certDateLayout            = "02 Jan 2006"
 )
 
-func (c *Core) siteName() string {
-	if c.opt.SiteName != "" {
-		return c.opt.SiteName
-	}
-	return "Invigil"
-}
-
 // CertificateData is what a certificate template can print. The JSON names
 // are the ones stored with each certificate.
 type CertificateData struct {
@@ -56,7 +49,7 @@ type CertificateData struct {
 // sampleCertificate fills a template for previews and for checking that a
 // template renders.
 func (c *Core) sampleCertificate() CertificateData {
-	now := c.now()
+	now := c.now().In(c.Location())
 	return CertificateData{
 		SiteName: c.siteName(), StudentName: "Asha Example", ExamTitle: "Sample Examination", Score: "85",
 		MarksObtained: "85", TotalMarks: "100", PassPercentage: "60", CompletionDate: now.Format(certDateLayout),
@@ -277,7 +270,7 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (IssueResult, error)
 	if err := c.q.QueryCertifiableSubmissions.Select(&passed, s.ID); err != nil {
 		return res, err
 	}
-	now := c.now()
+	now := c.now().In(c.Location())
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	var expiry *time.Time
 	if exam.Expiry > 0 {
@@ -298,7 +291,7 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (IssueResult, error)
 		data := CertificateData{
 			SiteName: c.siteName(), StudentName: p.CandidateName, ExamTitle: exam.Title, Score: score,
 			MarksObtained: num(p.TotalMarks), TotalMarks: strconv.Itoa(exam.TotalMarks), PassPercentage: num(exam.PassPercentage),
-			CompletionDate: done.UTC().Format(certDateLayout), ExamDuration: strconv.Itoa(exam.Duration) + " minutes",
+			CompletionDate: done.In(now.Location()).Format(certDateLayout), ExamDuration: strconv.Itoa(exam.Duration) + " minutes",
 			CertificateID: id, IssueDate: today.Format(certDateLayout), PartnerName: partnerName, PartnerLogo: partnerLogo,
 		}
 		if expiry != nil {

@@ -68,22 +68,6 @@ var funcs = template.FuncMap{
 		}
 		return out
 	},
-	// fmtDate formats a time with a Go layout; a nil or zero time is empty.
-	"fmtDate": func(layout string, t any) string {
-		switch v := t.(type) {
-		case time.Time:
-			if v.IsZero() {
-				return ""
-			}
-			return v.Format(layout)
-		case *time.Time:
-			if v == nil || v.IsZero() {
-				return ""
-			}
-			return v.Format(layout)
-		}
-		return ""
-	},
 	// num prints a float without trailing zeros (Python's %g).
 	"num": func(f float64) string {
 		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", f), "0"), ".")
@@ -91,11 +75,29 @@ var funcs = template.FuncMap{
 }
 
 // newRenderer parses the templates. version is the asset version that the
-// asset function appends to static links.
-func newRenderer(fs stuffbin.FileSystem, version string) (*renderer, error) {
+// asset function appends to static links; loc gives the site's time zone,
+// which fmtDate writes times in.
+func newRenderer(fs stuffbin.FileSystem, version string, loc func() *time.Location) (*renderer, error) {
 	fm := template.FuncMap{}
 	for k, v := range funcs {
 		fm[k] = v
+	}
+	// fmtDate formats a time with a Go layout in the site's time zone; a
+	// nil or zero time is empty.
+	fm["fmtDate"] = func(layout string, t any) string {
+		switch v := t.(type) {
+		case time.Time:
+			if v.IsZero() {
+				return ""
+			}
+			return v.In(loc()).Format(layout)
+		case *time.Time:
+			if v == nil || v.IsZero() {
+				return ""
+			}
+			return v.In(loc()).Format(layout)
+		}
+		return ""
 	}
 	// asset links a static file with the release's version, so it can be
 	// cached for good: {{ asset "/static/js/x.js" }}.

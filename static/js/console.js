@@ -10,12 +10,14 @@
 
     // ---- light / dark ------------------------------------------------------
     // Oat's colours are light-dark(), so color-scheme is all it takes. The
-    // page starts light (set in the layout's head) whatever the system uses.
+    // page starts in the visitor's choice or the site's default theme (set
+    // in the layout's head); data-theme picks the logo for it.
     Alpine.store("theme", {
       dark: root.style.colorScheme === "dark",
       toggle: function () {
         this.dark = !this.dark;
         root.style.colorScheme = this.dark ? "dark" : "light";
+        root.dataset.theme = root.style.colorScheme;
         try {
           localStorage.setItem("invigil-theme", root.style.colorScheme);
         } catch (err) {}

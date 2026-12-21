@@ -150,7 +150,7 @@ func (a *App) apiForgotPassword(c echo.Context) error {
 		if !u.Enabled {
 			return nil
 		}
-		return a.core.SendPasswordLink(u, a.cfg.SiteName, false)
+		return a.core.SendPasswordLink(u, false)
 	})
 	return ok(c, "ok")
 }
@@ -203,7 +203,7 @@ func (a *App) apiSignup(c echo.Context) error {
 		case err == nil && !u.Enabled:
 			return nil
 		case err == nil:
-			return a.core.SendPasswordLink(u, a.cfg.SiteName, false)
+			return a.core.SendPasswordLink(u, false)
 		case core.ErrCode(err) != http.StatusNotFound:
 			return err
 		}
@@ -215,7 +215,7 @@ func (a *App) apiSignup(c echo.Context) error {
 			}
 			return err
 		}
-		return a.core.SendPasswordLink(u, a.cfg.SiteName, true)
+		return a.core.SendPasswordLink(u, true)
 	})
 	return ok(c, "ok")
 }

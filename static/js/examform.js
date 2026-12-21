@@ -107,18 +107,21 @@ function examMergeParts() {
 let serverTimeOffsetMs = 0;
 
 function formatWatermarkTimestamp(date) {
-    // Render as YYYY-MM-DD HH:MM:SS IST to keep the watermark legible and
-    // unambiguous across viewer locales.
+    // Render as YYYY-MM-DD HH:MM:SS <zone> in the site's time zone (Admin >
+    // Settings > App) to keep the watermark legible and unambiguous across
+    // viewer locales.
     try {
-        const parts = new Intl.DateTimeFormat("en-GB", {
-            timeZone: "Asia/Kolkata",
+        const opts = {
             year: "numeric", month: "2-digit", day: "2-digit",
             hour: "2-digit", minute: "2-digit", second: "2-digit",
-            hour12: false,
-        }).formatToParts(date);
+            hour12: false, timeZoneName: "short",
+        };
+        const tz = (window.invigilBoot || {}).timezone;
+        if (tz) opts.timeZone = tz;
+        const parts = new Intl.DateTimeFormat("en-GB", opts).formatToParts(date);
         const map = {};
         parts.forEach(p => { map[p.type] = p.value; });
-        return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute}:${map.second} IST`;
+        return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute}:${map.second} ${map.timeZoneName || ""}`.trim();
     } catch (e) {
         return date.toISOString();
     }

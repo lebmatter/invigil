@@ -89,7 +89,7 @@ func (a *App) pagePartnerSchedule(c echo.Context) error {
 		return err
 	}
 	p := partnerSchedulePage{Schedule: s, Exam: exam, Candidates: cands,
-		Start:      s.StartDateTime.Local().Format("02 Jan 2006, 15:04"),
+		Start:      s.StartDateTime.In(a.core.Location()).Format("02 Jan 2006, 15:04"),
 		CanAdd:     s.Status != models.StatusCompleted,
 		CanCertify: s.Status == models.StatusCompleted && exam.EnableCertification,
 	}

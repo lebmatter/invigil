@@ -196,14 +196,14 @@ func (c *Core) OpenExams() ([]OpenExam, error) {
 			badge = "Exam"
 		}
 		out[idx].Schedules = append(out[idx].Schedules, OpenSchedule{
-			ShortUUID: s.ShortUUID, Start: s.StartDateTime.Local().Format(displayTime), ScheduleType: s.ScheduleType, Badge: badge,
+			ShortUUID: s.ShortUUID, Start: s.StartDateTime.In(c.Location()).Format(displayTime), ScheduleType: s.ScheduleType, Badge: badge,
 		})
 		if out[idx].First.IsZero() || s.StartDateTime.Time.Before(out[idx].First) {
 			out[idx].First = s.StartDateTime.Time
 		}
 	}
 	for i := range out {
-		first := out[i].First.Local()
+		first := out[i].First.In(c.Location())
 		if len(out[i].Schedules) == 1 {
 			out[i].When = first.Format("Mon, 2 Jan · 15:04")
 		} else {
@@ -325,10 +325,10 @@ func (c *Core) CandidateDashboard(u *models.User, pastPage int) (*Dashboard, err
 		status := s.StatusAt(now, sub.AdditionalTimeGiven)
 
 		if !sub.Open() || status == models.StatusCompleted {
-			show, _ := scoreVisible(exam, sub, s, now)
+			show, _ := scoreVisible(exam, sub, s, now.In(c.Location()))
 			d.Past = append(d.Past, PastExam{
 				Submission: sub.ID, ExamTitle: exam.Title, StartTime: s.StartDateTime.Time,
-				StartDisplay: s.StartDateTime.Local().Format(displayTime), ScheduleType: s.ScheduleType,
+				StartDisplay: s.StartDateTime.In(c.Location()).Format(displayTime), ScheduleType: s.ScheduleType,
 				Status: sub.Status, ResultStatus: sub.ResultStatus, ShowResult: show,
 				Leaderboard: show && exam.Leaderboard != "" && exam.Leaderboard != "No Leaderboard",
 				Certificate: certs[sub.ID],
@@ -339,7 +339,7 @@ func (c *Core) CandidateDashboard(u *models.User, pastPage int) (*Dashboard, err
 		card := DashCard{
 			Kind: "exam", BadgeLabel: s.Badge, SubmissionStatus: sub.Status, Title: exam.Title,
 			Description: shortText(exam.Description, 160), StartTime: s.StartDateTime.Time,
-			StartDisplay: s.StartDateTime.Local().Format(displayTime), ScheduleType: s.ScheduleType,
+			StartDisplay: s.StartDateTime.In(c.Location()).Format(displayTime), ScheduleType: s.ScheduleType,
 			Duration: fmt.Sprintf("%d min", s.Duration), Certificate: exam.EnableCertification,
 			RequireSEB: exam.RequireSEB,
 		}
@@ -348,7 +348,7 @@ func (c *Core) CandidateDashboard(u *models.User, pastPage int) (*Dashboard, err
 		}
 		if s.ScheduleType == models.ScheduleFlexible {
 			end := s.End().Add(time.Duration(sub.AdditionalTimeGiven) * time.Minute)
-			card.FlexibleNote = "Finish before " + end.Local().Format("02 Jan, 15:04")
+			card.FlexibleNote = "Finish before " + end.In(c.Location()).Format("02 Jan, 15:04")
 		}
 		if status == models.StatusUpcoming {
 			d.Upcoming = append(d.Upcoming, card)

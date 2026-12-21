@@ -102,6 +102,10 @@ type Settings struct {
 	// year (DefaultRecordingRetentionDays).
 	RecordingRetentionDays int `json:"recording_retention_days"`
 
+	// Site is the name, look and defaults of this installation (Admin >
+	// Settings > App). Empty fields fall back to the config file.
+	Site SiteSettings `json:"site"`
+
 	Email    *EmailSettings    `json:"email,omitempty"`
 	Storage  *StorageSettings  `json:"storage,omitempty"`
 	OIDC     *OIDCSettings     `json:"oidc,omitempty"`
@@ -115,6 +119,41 @@ func (s Settings) RetentionDays() int {
 		return DefaultRecordingRetentionDays
 	}
 	return s.RecordingRetentionDays
+}
+
+// Theme modes a site can open in before a visitor picks one.
+const (
+	ThemeLight  = "light"
+	ThemeDark   = "dark"
+	ThemeSystem = "system"
+)
+
+// SiteSettings brand the installation. Each empty field means the default:
+// the config file's site name, the Invigil logo and favicon, the server's
+// time zone, the indigo accent and a light page.
+type SiteSettings struct {
+	// Name is shown in page titles, the header, emails and certificates.
+	Name string `json:"name"`
+	// Logo and LogoDark are uploads ("/uploads/<name>") shown in the page
+	// header on light and dark pages. LogoDark falls back to Logo.
+	Logo     string `json:"logo"`
+	LogoDark string `json:"logo_dark"`
+	// Favicon is an upload shown as the browser tab icon.
+	Favicon string `json:"favicon"`
+	// ContactEmail is where candidates are told to write for help: shown in
+	// the footer and error pages, and given to email templates.
+	ContactEmail string `json:"contact_email"`
+	// Timezone is an IANA zone name ("Asia/Kolkata"). Times written by the
+	// server (emails, certificates, schedule cards, the recording
+	// watermark) are in this zone, and a date and time typed without a zone
+	// is read in it.
+	Timezone string `json:"timezone"`
+	// AccentColor is a "#rrggbb" colour for buttons, links and focus rings.
+	// Dark pages use a lighter mix of it.
+	AccentColor string `json:"accent_color"`
+	// DefaultTheme is how pages open until a visitor picks light or dark:
+	// ThemeLight, ThemeDark or ThemeSystem.
+	DefaultTheme string `json:"default_theme"`
 }
 
 // EmailSettings chooses how outgoing mail is delivered.

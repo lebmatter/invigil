@@ -171,7 +171,7 @@ func TestSendPasswordLink(t *testing.T) {
 	u := mkUser(t, c, "link@example.com")
 
 	for _, invite := range []bool{true, false} {
-		noErr(t, c.SendPasswordLink(u, "Invigil", invite))
+		noErr(t, c.SendPasswordLink(u, invite))
 	}
 
 	var mails []models.OutboxMail
@@ -207,6 +207,6 @@ func TestSendPasswordLink(t *testing.T) {
 	// Without templates installed the send fails cleanly.
 	c2 := setup(t)
 	u2 := mkUser(t, c2, "nolink@example.com")
-	wantCode(t, c2.SendPasswordLink(u2, "Invigil", false), 404)
-	wantCode(t, c2.SendPasswordLink(&models.User{ID: 4242, Email: "x@example.com"}, "Invigil", false), 404)
+	wantCode(t, c2.SendPasswordLink(u2, false), 404)
+	wantCode(t, c2.SendPasswordLink(&models.User{ID: 4242, Email: "x@example.com"}, false), 404)
 }

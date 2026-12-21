@@ -23,6 +23,7 @@ function adminApp() {
       x_share_text: "",
       default_text_model: "",
       default_image_model: "",
+      site: { name: "", logo: "", logo_dark: "", favicon: "", contact_email: "", timezone: "", accent_color: "", default_theme: "" },
       email: {
         adapter: "smtp",
         smtp: { host: "", port: 587, username: "", password: "", from: "", tls: "starttls" },
@@ -47,6 +48,7 @@ function adminApp() {
     out.default_text_model = s.default_text_model || "";
     out.default_image_model = s.default_image_model || "";
     out.recording_retention_days = s.recording_retention_days || 365;
+    if (s.site) out.site = Object.assign(out.site, s.site);
     if (s.email) {
       out.email.adapter = s.email.adapter || "smtp";
       out.email.smtp = Object.assign(out.email.smtp, s.email.smtp || {});
@@ -700,8 +702,9 @@ function adminApp() {
     importTimer: null,
 
     // settings
-    settingsSection: "registration",
+    settingsSection: "app",
     settingsSections: [
+      { key: "app", label: "App" },
       { key: "registration", label: "Registration" },
       { key: "email", label: "Email" },
       { key: "ai", label: "AI" },
@@ -716,6 +719,12 @@ function adminApp() {
     // What decides whether each block of a section counts as set: a saved
     // field, or an integration the server reports as configured.
     settingsParts: {
+      siteName: { site: "name" },
+      logo: { site: "logo" },
+      favicon: { site: "favicon" },
+      contact: { site: "contact_email" },
+      timezone: { site: "timezone" },
+      theme: { site: "accent_color" },
       domains: { field: "allowed_email_domains" },
       signup: { flag: "allow_signup" },
       oidc: { config: "oidc" },
@@ -731,6 +740,12 @@ function adminApp() {
     settingsForm: newSettingsForm(),
     settingsSaved: newSettingsForm(),
     configured: {},
+    // What an empty App field falls back to (the config file, the server).
+    siteDefaults: { name: "Invigil", timezone: "", default_theme: "light" },
+    // IANA zone names the browser knows, for the time zone field.
+    timezones: (typeof Intl !== "undefined" && Intl.supportedValuesOf) ? Intl.supportedValuesOf("timeZone") : [],
+    // The indigo of the theme, shown while no accent colour is set.
+    defaultAccent: "#5b5bf0",
     secrets: {
       smtp: { password: false },
       gmail: { client_secret: false, refresh_token: false },
@@ -1668,6 +1683,7 @@ function adminApp() {
     applySettingsMeta: function (r) {
       if (r && r.configured) this.configured = r.configured;
       if (r && r.secrets) this.secrets = Object.assign({}, this.secrets, r.secrets);
+      if (r && r.site_defaults) this.siteDefaults = r.site_defaults;
     },
 
     loadSettings: function () {
@@ -1716,6 +1732,7 @@ function adminApp() {
 
     isPartSet: function (key) {
       var part = this.settingsParts[key];
+      if (part.site) return String((this.settingsSaved.site || {})[part.site] || "").trim() !== "";
       if (part.flag) return !!this.settingsSaved[part.flag];
       if (part.field) return String(this.settingsSaved[part.field] || "").trim() !== "";
       return !!this.configured[part.config];
@@ -1725,6 +1742,29 @@ function adminApp() {
       var section = this.settingsSection;
       var found = this.settingsSections.find(function (s) { return s.key === section; });
       return found ? found.label : "Settings";
+    },
+
+    // Uploads an image for one of the App settings (logo, logo_dark,
+    // favicon); saving the settings keeps it.
+    uploadSiteImage: function (field, event) {
+      var self = this;
+      var work = upload(event);
+      if (!work) return;
+      self.run(work).then(function (url) {
+        self.settingsForm.site[field] = url;
+        alertOK("Image uploaded. Save to keep it.");
+      });
+    },
+
+    // The time a zone shows now, to check the choice by.
+    zoneNow: function (tz) {
+      try {
+        return new Intl.DateTimeFormat("en-GB", {
+          timeZone: tz || undefined, weekday: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+        }).format(new Date());
+      } catch (e) {
+        return "";
+      }
     },
 
     selectAIProvider: function (provider) {

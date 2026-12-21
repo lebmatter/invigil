@@ -277,7 +277,7 @@ func (c *Core) SyncCandidates(sc Scope, schedule string, rows []RosterRow, creat
 				u, err = c.GetUserByEmail(email)
 			} else if err == nil {
 				made = true
-				if err := c.SendPasswordLink(u, c.siteName(), true); err != nil {
+				if err := c.SendPasswordLink(u, true); err != nil {
 					return out, err
 				}
 			}

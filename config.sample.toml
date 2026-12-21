@@ -13,6 +13,9 @@ address = "127.0.0.1:9000"
 # and as the OIDC redirect base.
 root_url = "http://localhost:9000"
 
+# Admin > Settings > App can rename the site, and set its logo, contact
+# email, time zone and colours, without a restart; this is the name used
+# until then.
 site_name = "Invigil"
 
 # Reverse proxies whose X-Forwarded-For header is believed when working out

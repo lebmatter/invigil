@@ -147,7 +147,7 @@ func (c *Core) ProctorCards(u *models.User) (live, upcoming []DashCard, err erro
 		}
 		return DashCard{
 			Kind: "proctor", BadgeLabel: badge, RoleLabel: "Proctoring", RoleClass: "badge-proctor", Title: title,
-			Description: desc, StartTime: start, StartDisplay: start.Local().Format(displayTime), ScheduleType: sType,
+			Description: desc, StartTime: start, StartDisplay: start.In(c.Location()).Format(displayTime), ScheduleType: sType,
 			Duration: fmt.Sprintf("%d min", duration), ActionLink: "/proctor", ActionText: action,
 		}
 	}

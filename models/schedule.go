@@ -3,13 +3,38 @@ package models
 import (
 	"database/sql/driver"
 	"fmt"
+	"sync/atomic"
 	"time"
 )
 
 // DateTime is a timestamp that the API writes as "2006-01-02 15:04:05" in
-// the server's time zone. The page scripts were written against that format
-// (they slice and re-join the string), so it is kept as the wire format.
+// the site's time zone (Zone). The page scripts were written against that
+// format (they slice and re-join the string), so it is kept as the wire
+// format.
 type DateTime struct{ time.Time }
+
+var zone atomic.Pointer[func() *time.Location]
+
+// SetZone sets where the site's time zone is read from: the zone DateTime
+// is written in. Nil means the server's own zone.
+func SetZone(f func() *time.Location) {
+	if f == nil {
+		zone.Store(nil)
+		return
+	}
+	zone.Store(&f)
+}
+
+// Zone is the site's time zone, as SetZone was told; the server's own
+// until then.
+func Zone() *time.Location {
+	if f := zone.Load(); f != nil {
+		if loc := (*f)(); loc != nil {
+			return loc
+		}
+	}
+	return time.Local
+}
 
 // DateTimeLayout is the wire format of DateTime.
 const DateTimeLayout = "2006-01-02 15:04:05"
@@ -17,12 +42,12 @@ const DateTimeLayout = "2006-01-02 15:04:05"
 // NewDateTime wraps t.
 func NewDateTime(t time.Time) DateTime { return DateTime{t} }
 
-// String formats the time in the server's zone.
+// String formats the time in the site's zone.
 func (d DateTime) String() string {
 	if d.IsZero() {
 		return ""
 	}
-	return d.Local().Format(DateTimeLayout)
+	return d.In(Zone()).Format(DateTimeLayout)
 }
 
 // MarshalJSON implements json.Marshaler. The zero time is null.

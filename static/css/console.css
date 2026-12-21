@@ -28,6 +28,10 @@
 /* ---------- Shell ---------- */
 
 .logo { height: 2rem; width: auto; display: block; overflow: visible; }
+img.logo { max-width: 12rem; object-fit: contain; object-position: left center; }
+/* A site with a logo for each theme shows the one for the page's theme. */
+.logo-dark, :root[data-theme="dark"] .logo-light { display: none; }
+:root[data-theme="dark"] .logo-dark { display: block; }
 [data-topnav] { padding-inline: max(var(--space-4), env(safe-area-inset-left)) max(var(--space-4), env(safe-area-inset-right)); }
 [data-topnav] .grow { flex: 1; }
 [data-topnav] .site-logo { display: block; }
@@ -401,6 +405,8 @@ label + .seg, label + .line { margin-top: var(--space-1); }
 textarea.code { font-family: var(--font-mono); font-size: var(--text-8); }
 input.narrow { max-width: 10rem; }
 .thumb { max-height: 3rem; max-width: 8rem; border: 1px solid var(--border); border-radius: var(--radius-medium); }
+.thumb-dark { background: #0E0D1F; }
+.line > input[type="color"] { flex: 0 0 3rem; height: 2.25rem; padding: 2px; }
 .drop {
   display: flex;
   align-items: center;

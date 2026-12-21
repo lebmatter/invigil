@@ -24,7 +24,7 @@
       <div data-field>
         <label for="email-body">Body (HTML)</label>
         <textarea id="email-body" class="code" rows="14" x-model="emailForm.body" @input="emailPreview = ''"></textarea>
-        <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
+        <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .ContactEmail }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
       </div>
     </div>
     <div x-show="emailPreview">

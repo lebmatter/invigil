@@ -310,7 +310,7 @@ func (a *App) adCreateUser(c echo.Context) error {
 	}
 	// A new account has no password: the invite carries a link to set one.
 	if !in.has("send_invite") || in.flag("send_invite") {
-		if err := a.core.SendPasswordLink(u, a.cfg.SiteName, true); err != nil {
+		if err := a.core.SendPasswordLink(u, true); err != nil {
 			return err
 		}
 	}
@@ -401,7 +401,7 @@ func (a *App) adSendPasswordLink(c echo.Context) error {
 	if !u.Enabled {
 		return core.Invalid("This account is disabled")
 	}
-	if err := a.core.SendPasswordLink(u, a.cfg.SiteName, u.PasswordHash == ""); err != nil {
+	if err := a.core.SendPasswordLink(u, u.PasswordHash == ""); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"sent": true})

@@ -487,7 +487,7 @@ func (a *App) stOngoingSchedules(c echo.Context, sc core.Scope, _ args) error {
 }
 
 func (a *App) stConflictingSchedules(c echo.Context, sc core.Scope, in args) error {
-	start, err := core.ParseTime(in.str("start_date_time"))
+	start, err := a.core.ParseTime(in.str("start_date_time"))
 	if err != nil {
 		return err
 	}
@@ -666,7 +666,7 @@ func (a *App) stCreateBatchUsers(c echo.Context, sc core.Scope, in args) error {
 	if err := in.decode("users_data", &rows); err != nil {
 		return err
 	}
-	res, err := a.core.CreateBatchUsers(sc, in.str("batch_name"), a.cfg.SiteName, rows)
+	res, err := a.core.CreateBatchUsers(sc, in.str("batch_name"), rows)
 	if err != nil {
 		return err
 	}

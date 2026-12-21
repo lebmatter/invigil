@@ -95,6 +95,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Certificates tab (templates with sandboxed preview, issued, verification log); templates are admin-only
 - [x] Payments tab: read-only ledger with search and status filter
 - [x] Settings tab (site settings, integration status without values)
+- [x] Admin > Settings > App: site name, logo (and one for dark mode), favicon, contact email, default time zone, accent colour, default light/dark/system theme; used by every layout, emails (`{{ .ContactEmail }}`), certificates, server-written times, API dates (`models.DateTime` in the site zone), naive studio times and recording watermarks; cached 30 s per server
   - [x] storage connectivity test (reason for a failure goes to the server log only)
 - [x] Email templates tab
 

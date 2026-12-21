@@ -117,10 +117,10 @@ type offerPage struct {
 	PayEnabled bool
 }
 
-func newOfferPage(o *core.Offer) offerPage {
+func (a *App) newOfferPage(o *core.Offer) offerPage {
 	p := offerPage{Offer: o}
 	if o.Valid {
-		p.Start = o.Schedule.StartDateTime.Local().Format("02 Jan 2006, 03:04 PM")
+		p.Start = o.Schedule.StartDateTime.In(a.core.Location()).Format("02 Jan 2006, 03:04 PM")
 		p.Paid = o.Exam.EnablePayment && o.Exam.Price > 0
 	}
 	return p
@@ -134,7 +134,7 @@ func (a *App) pageInvite(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return a.render(c, http.StatusOK, "exam_invite", newOfferPage(o))
+	return a.render(c, http.StatusOK, "exam_invite", a.newOfferPage(o))
 }
 
 // pageRegister is the registration page of one schedule of a public exam.
@@ -144,7 +144,7 @@ func (a *App) pageRegister(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	p := newOfferPage(o)
+	p := a.newOfferPage(o)
 	p.PayEnabled = a.core.PaymentsEnabled()
 	return a.render(c, http.StatusOK, "exam_register", p)
 }
@@ -168,7 +168,7 @@ func openMonths(open []core.OpenExam, now time.Time) []openMonth {
 	sort.SliceStable(open, func(i, j int) bool { return at(open[i]).Before(at(open[j])) })
 	months := []openMonth{}
 	for _, e := range open {
-		name := at(e).Local().Format("January 2006")
+		name := at(e).In(now.Location()).Format("January 2006")
 		if n := len(months); n == 0 || months[n-1].Name != name {
 			months = append(months, openMonth{Name: name})
 		}
@@ -188,7 +188,7 @@ func (a *App) pageOpenExams(c echo.Context) error {
 		practice = nil
 	}
 	return a.render(c, http.StatusOK, "open_exams", map[string]any{
-		"Months": openMonths(open, a.core.Now()), "Practice": practice, "LoggedIn": auth.User(c) != nil,
+		"Months": openMonths(open, a.core.Now().In(a.core.Location())), "Practice": practice, "LoggedIn": auth.User(c) != nil,
 	})
 }
 
@@ -296,7 +296,7 @@ func (a *App) pageExam(c echo.Context) error {
 	case !exam.IsLive:
 		return a.render(c, http.StatusOK, "exam", examPage{Alert: &pageAlert{
 			Title:   "You have an upcoming exam.",
-			Text:    exam.Title + " starts at " + exam.StartTime.Local().Format("02 Jan 2006, 3:04 PM"),
+			Text:    exam.Title + " starts at " + exam.StartTime.In(a.core.Location()).Format("02 Jan 2006, 3:04 PM"),
 			Actions: a.withSEBQuit(c, dashboardActions),
 		}})
 	}
@@ -306,7 +306,7 @@ func (a *App) pageExam(c echo.Context) error {
 		if exam.InSEB = a.inSEB(c, u, exam.ExamSubmission); !exam.InSEB {
 			return a.render(c, http.StatusOK, "exam_seb", sebPage{
 				Exam: exam, Verify: a.auth.SessionString(c, sessSEBLaunch) != "",
-				Start: exam.StartTime.Local().Format("02 Jan 2006, 3:04 PM"),
+				Start: exam.StartTime.In(a.core.Location()).Format("02 Jan 2006, 3:04 PM"),
 			})
 		}
 	}

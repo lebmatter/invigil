@@ -100,7 +100,7 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	now := a.core.Now()
+	now := a.core.Now().In(a.core.Location())
 	p := overviewPage{StudioHome: h, Live: []liveCard{}, Charts: overviewCharts{
 		Now: now, Activity: h.Activity, Ahead: h.Ahead, Backlog: h.Backlog, Load: h.Load, Proctor: h.ProctorStats, Eval: h.EvalStats,
 	}}
@@ -109,9 +109,9 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 			LiveSchedule: l, Left: l.Left(now),
 			DonePct: pct(l.Submitted, l.Registered), SitPct: pct(l.Sitting, l.Registered), TermPct: pct(l.Terminated, l.Registered),
 		}
-		end := l.End().Local()
+		end := l.End().In(now.Location())
 		card.Ends = end.Format("15:04")
-		if end.YearDay() != now.Local().YearDay() || end.Year() != now.Local().Year() {
+		if end.YearDay() != now.YearDay() || end.Year() != now.Year() {
 			card.Ends = end.Format("02 Jan, 15:04")
 		}
 		// Admins open the live board, other content users the schedule

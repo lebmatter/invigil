@@ -212,7 +212,6 @@ func main() {
 		lo.Fatal(err)
 	}
 	app, err := web.New(co, au, fs, web.Config{
-		SiteName:       cfg.App.SiteName,
 		RootURL:        cfg.App.RootURL,
 		SecureCookies:  cfg.Session.SecureCookies,
 		TrustedProxies: proxies,

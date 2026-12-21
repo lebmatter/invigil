@@ -514,7 +514,7 @@ func TestBatches(t *testing.T) {
 		"get":    func() error { _, err := c.GetBatch(acme, "Beta Batch"); return err },
 		"users":  func() error { _, err := c.BatchUsers(acme, "Beta Batch"); return err },
 		"add":    func() error { _, err := c.AddBatchUsers(acme, "Beta Batch", []string{"x@example.com"}); return err },
-		"create": func() error { _, err := c.CreateBatchUsers(acme, "Beta Batch", "Invigil", nil); return err },
+		"create": func() error { _, err := c.CreateBatchUsers(acme, "Beta Batch", nil); return err },
 		"import": func() error {
 			_, err := c.StartBatchImport(acme, "Beta Batch", "email,first_name\nx@example.com,X\n")
 			return err
@@ -547,7 +547,7 @@ func TestBatches(t *testing.T) {
 
 	// Creating users: new ones get an invitation, existing ones are added.
 	mkUser(t, c, "existing@example.com")
-	cres, err := c.CreateBatchUsers(acme, b.ID, "Invigil", []core.NewBatchUser{
+	cres, err := c.CreateBatchUsers(acme, b.ID, []core.NewBatchUser{
 		{Email: " New.One@Example.com ", FirstName: "New", LastName: "One"},
 		{Email: "existing@example.com", FirstName: "Ex"},
 		{Email: "not-an-email", FirstName: "Bad"},
@@ -575,7 +575,7 @@ func TestBatches(t *testing.T) {
 		t.Fatalf("%d emails queued in total; existing users must not be emailed", mails)
 	}
 	tooMany := make([]core.NewBatchUser, core.MaxBatchUsersAtOnce+1)
-	_, err = c.CreateBatchUsers(acme, b.ID, "Invigil", tooMany)
+	_, err = c.CreateBatchUsers(acme, b.ID, tooMany)
 	wantCode(t, err, 400)
 
 	members, err := c.BatchUsers(acme, b.ID)
@@ -671,7 +671,7 @@ func TestBatchRegistrationAndAutoAssign(t *testing.T) {
 	mkUser(t, c, "m3@example.com", models.RoleCandidate)
 	_, err = c.AddBatchUsers(acme, "A", []string{"m3@example.com"})
 	noErr(t, err)
-	_, err = c.CreateBatchUsers(acme, "A", "Invigil", []core.NewBatchUser{{Email: "fresh@example.com", FirstName: "Fresh"}})
+	_, err = c.CreateBatchUsers(acme, "A", []core.NewBatchUser{{Email: "fresh@example.com", FirstName: "Fresh"}})
 	noErr(t, err)
 	st := statuses(t, c, s2.ID)
 	if st["m3@example.com"] != models.SubRegistered || st["fresh@example.com"] != models.SubRegistered {

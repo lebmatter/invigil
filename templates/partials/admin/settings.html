@@ -24,6 +24,127 @@
     <article class="panel">
       <div class="panel-head"><h2 x-text="settingsTitle()"></h2></div>
       <div class="panel-pad">
+        <div class="setting-part" x-show="settingsSection === 'app'">
+          <div class="setting-part-head">
+            <h3>Site name</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('siteName') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('siteName') ? 'Set' : 'Default'"></span>
+            </span>
+          </div>
+          <div data-field>
+            <label for="set-site-name">Site name</label>
+            <input id="set-site-name" type="text" maxlength="100" x-model="settingsForm.site.name" :placeholder="siteDefaults.name">
+            <small data-hint>Shown in page titles, the footer, emails and certificates. Leave empty for the name in the config file.</small>
+          </div>
+        </div>
+
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'app'">
+          <div class="setting-part-head">
+            <h3>Logo</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('logo') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('logo') ? 'Set' : 'Default'"></span>
+            </span>
+          </div>
+          <div data-field>
+            <label for="set-site-logo">Logo</label>
+            <div class="line">
+              <img class="thumb" x-show="settingsForm.site.logo" :src="settingsForm.site.logo" alt="Logo">
+              <input id="set-site-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+                     @change="uploadSiteImage('logo', $event)" :disabled="busy">
+              <button type="button" class="outline small" x-show="settingsForm.site.logo" @click="settingsForm.site.logo = ''">Remove</button>
+            </div>
+            <small data-hint>Replaces the Invigil logo in the page header. A wide PNG or WebP with a transparent background, about 4:1, works best.</small>
+          </div>
+          <div data-field>
+            <label for="set-site-logo-dark">Logo for dark mode</label>
+            <div class="line">
+              <img class="thumb thumb-dark" x-show="settingsForm.site.logo_dark" :src="settingsForm.site.logo_dark" alt="Logo for dark mode">
+              <input id="set-site-logo-dark" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+                     @change="uploadSiteImage('logo_dark', $event)" :disabled="busy">
+              <button type="button" class="outline small" x-show="settingsForm.site.logo_dark" @click="settingsForm.site.logo_dark = ''">Remove</button>
+            </div>
+            <small data-hint>Optional: a light version for dark pages. Without one, the logo above is used.</small>
+          </div>
+          <div data-field>
+            <label for="set-site-favicon">Favicon</label>
+            <div class="line">
+              <img class="thumb" x-show="settingsForm.site.favicon" :src="settingsForm.site.favicon" alt="Favicon">
+              <input id="set-site-favicon" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+                     @change="uploadSiteImage('favicon', $event)" :disabled="busy">
+              <button type="button" class="outline small" x-show="settingsForm.site.favicon" @click="settingsForm.site.favicon = ''">Remove</button>
+            </div>
+            <small data-hint>The browser tab icon: a square PNG, 64 &times; 64 pixels or larger.</small>
+          </div>
+        </div>
+
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'app'">
+          <div class="setting-part-head">
+            <h3>Contact email</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('contact') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('contact') ? 'Set' : 'Not set'"></span>
+            </span>
+          </div>
+          <div data-field>
+            <label for="set-site-contact">Contact email</label>
+            <input id="set-site-contact" type="email" x-model="settingsForm.site.contact_email" placeholder="support@example.com">
+            <small data-hint>Where candidates can ask for help: shown in the footer and on error pages, and in email templates as {{ "{{ .ContactEmail }}" }}.</small>
+          </div>
+        </div>
+
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'app'">
+          <div class="setting-part-head">
+            <h3>Time zone</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('timezone') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('timezone') ? 'Set' : 'Default'"></span>
+            </span>
+          </div>
+          <div data-field>
+            <label for="set-site-tz">Default time zone</label>
+            <input id="set-site-tz" type="text" list="set-site-tz-list" autocomplete="off" x-model="settingsForm.site.timezone"
+                   :placeholder="siteDefaults.timezone || 'The server\'s time zone'">
+            <datalist id="set-site-tz-list">
+              <template x-for="tz in timezones" :key="tz"><option :value="tz"></option></template>
+            </datalist>
+            <small data-hint>
+              Schedule times typed in the studio are read in this zone, and emails, certificates, schedule cards and recording watermarks show times in it.
+              <span x-show="zoneNow(settingsForm.site.timezone || siteDefaults.timezone)" x-text="'Now: ' + zoneNow(settingsForm.site.timezone || siteDefaults.timezone) + '.'"></span>
+            </small>
+          </div>
+        </div>
+
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'app'">
+          <div class="setting-part-head">
+            <h3>Theme</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('theme') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('theme') ? 'Set' : 'Default'"></span>
+            </span>
+          </div>
+          <div data-field>
+            <label for="set-site-accent">Accent colour</label>
+            <div class="line">
+              <input id="set-site-accent" type="color" :value="settingsForm.site.accent_color || defaultAccent"
+                     @input="settingsForm.site.accent_color = $event.target.value">
+              <code x-text="settingsForm.site.accent_color || 'Default indigo'"></code>
+              <button type="button" class="outline small" x-show="settingsForm.site.accent_color" @click="settingsForm.site.accent_color = ''">Reset</button>
+            </div>
+            <small data-hint>Buttons, links and focus rings. Dark pages use a lighter shade of it. Pick a colour white text can be read on.</small>
+          </div>
+          <div data-field>
+            <label for="set-site-theme">Pages open in</label>
+            <select id="set-site-theme" x-model="settingsForm.site.default_theme">
+              <option value="">Light (default)</option>
+              <option value="dark">Dark</option>
+              <option value="system">The visitor's system setting</option>
+            </select>
+            <small data-hint>Until a visitor picks light or dark mode in their account menu.</small>
+          </div>
+        </div>
+
         <div class="setting-part" x-show="settingsSection === 'registration'">
           <div class="setting-part-head">
             <h3>Allowed email domains</h3>
