@@ -38,7 +38,7 @@ These apply to Exam mode only.
 
 | Setting | What it does |
 |---|---|
-| Video proctoring | Records the webcam and shows it live to the proctor. Needs a [storage bucket](/deployment#storage-bucket-proctoring-recordings). |
+| Video proctoring | Records the webcam and shows it live to the proctor. Needs [recordings storage](/deployment#recordings-storage-garage). |
 | Screen recording | The candidate shares their whole screen; screenshots are kept. |
 | Chat with the proctor | A chat box on the exam page. |
 | Calculator | An on-screen calculator. |

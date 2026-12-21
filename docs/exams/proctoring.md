@@ -7,12 +7,13 @@ in Exam mode. See [Exams](/exams/exams#proctoring) for the switches.
 
 - A proctor: a user named as an examiner with **Proctor** ticked on the
   [schedule](/exams/schedules#examiners).
-- For video proctoring or screen recording, an S3-compatible bucket. Set it up
-  as in [Deployment](/deployment#storage-bucket-proctoring-recordings) and test
-  it in **Admin > Settings > Recordings bucket**.
+- For video proctoring or screen recording, a Garage cluster. Set it up as in
+  [Deployment](/deployment#recordings-storage-garage) and test it in
+  **Admin > Settings > Storage**.
 
-Recordings go straight from the candidate's browser to the bucket and never
-pass through Invigil.
+Recordings go from the candidate's browser to Invigil, which stores them in
+Garage on the private network. Proctors watch them through Invigil, which
+checks on every request that they may.
 
 ## The proctor dashboard
 
@@ -67,6 +68,7 @@ Treat the score as a pointer to which recording to review, not as proof.
   type and by candidate.
 
 ::: warning Recordings are personal data
-Decide how long to keep them and set a lifecycle rule on the bucket to delete
-older ones.
+They are deleted a year after the attempt unless you change it in
+**Admin > Settings > Storage > Retention**. Deleted recordings cannot be
+brought back.
 :::

@@ -31,8 +31,8 @@ Keep credentials in the environment or a secret store, not in the file.
 | `[db]` | PostgreSQL host, user, database, `ssl_mode`, pool sizes, session limits. |
 | `[session]` | How long a login lasts; HTTPS-only cookies. |
 | `[smtp]` | Outgoing email. Without it, mail is written to the log. |
-| `[uploads]` | Where studio images go: `filesystem` or `s3`. |
-| `[storage]` | S3-compatible bucket for webcam video and screenshots. |
+| `[uploads]` | Where studio images go: `filesystem` or `garage`. |
+| `[storage]` | The Garage cluster for webcam video and screenshots. |
 | `[oidc]` | Single sign-on next to password login. |
 | `[payments]` | Razorpay, for paid public exams. |
 | `[ai]` | AI generation in the studio. |
@@ -89,7 +89,7 @@ is not cut short.
 | Share text | The LinkedIn and X text on a candidate's result page. |
 | AI generation | Provider, key and the text and image models. |
 | Outgoing email | SMTP, Gmail or Microsoft 365. |
-| Recordings bucket | The S3 bucket, with a button to test it. |
+| Storage | The Garage cluster, a button to test it, how long recordings are kept (a year by default), and its disks and room for the next week's exams. |
 | Online payments | Razorpay keys. |
 | Demo content | Import demo exams and quizzes; open the practice exam. |
 

@@ -105,7 +105,7 @@ Optional integrations are off until configured:
 | Section | What it turns on |
 |---|---|
 | `[smtp]` | Sending email. Without it, mail is written to the log. |
-| `[storage]` | S3-compatible bucket for webcam video and screenshots. |
+| `[storage]` | The Garage cluster for webcam video and screenshots. |
 | `[oidc]` | Single sign-on next to password login. |
 | `[payments]` | Razorpay for paid public exams. |
 | `[ai]` | AI generation in the studio. Prompts and reference files are sent to the configured provider. |

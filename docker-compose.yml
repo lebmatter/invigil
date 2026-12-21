@@ -1,4 +1,5 @@
-# Development stack: Invigil and its PostgreSQL, on this machine only.
+# Development stack: Invigil, its PostgreSQL and a one-node Garage for
+# proctoring recordings, on this machine only.
 #
 #   podman compose up --build -d        (or: docker compose up --build -d)
 #   podman compose logs install         one-time link to set the admin password
@@ -8,8 +9,13 @@
 # The site is at http://localhost:9000. Outgoing mail is written to the app
 # log (podman compose logs -f app) because SMTP is not configured.
 #
-# This file is for development. The database password below is a throwaway
-# default and the ports are bound to 127.0.0.1. For a real deployment see
+# Garage publishes no port: browsers upload recordings to Invigil, which
+# stores them in Garage over the compose network. storage-setup makes the
+# bucket, a read-write access key and a read-only admin token on every
+# start (it is idempotent) and saves them in the database.
+#
+# This file is for development. The database password and the Garage
+# secrets below are throwaway defaults and the ports are bound to 127.0.0.1. For a real deployment see
 # docs/deployment.md.
 #
 # Optional settings go in a .env file next to this one (it is git-ignored):
@@ -17,6 +23,7 @@
 #   INVIGIL_ADMIN_EMAIL=admin@example.com
 #   INVIGIL_DB_PASSWORD=...
 #   INVIGIL_AI__API_KEY=...
+#   INVIGIL_STORAGE_MAX_SIZE=20GiB      the recordings bucket's hard limit
 
 name: invigil
 
@@ -33,7 +40,16 @@ x-invigil-env: &invigil-env
   INVIGIL_MCP__ENABLED: ${INVIGIL_MCP__ENABLED:-true}
   # The REST API (/api/v1) for integrations; on for development.
   INVIGIL_API__ENABLED: ${INVIGIL_API__ENABLED:-true}
+  # Recordings: Garage on the compose network only.
+  INVIGIL_STORAGE__BUCKET: invigil-recordings
+  INVIGIL_STORAGE__ENDPOINT: http://garage:3900
+  INVIGIL_STORAGE__ADMIN_ENDPOINT: http://garage:3903
   TZ: ${TZ:-UTC}
+
+# Throwaway development secrets for Garage.
+x-garage-secrets:
+  rpc: &garage-rpc-secret ${GARAGE_RPC_SECRET:-3c6f1b1e0c5e4d6a9a8f7e6d5c4b3a2918273645546372819a0b1c2d3e4f5a6b}
+  admin: &garage-admin-token ${GARAGE_ADMIN_TOKEN:-dev-garage-admin-token}
 
 services:
   db:
@@ -68,6 +84,40 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Garage for recordings. No ports are published: only Invigil reaches it.
+  garage:
+    image: docker.io/dxflrs/garage:v2.6.0
+    environment:
+      GARAGE_RPC_SECRET: *garage-rpc-secret
+      GARAGE_ADMIN_TOKEN: *garage-admin-token
+    volumes:
+      - ./dev/garage.toml:/etc/garage.toml:ro,Z
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Gives Garage its layout (one node), the bucket, Invigil's access key
+  # (read and write, never owner), the size limit and a read-only admin
+  # token, and saves the key and token in the database; then exits. The
+  # full admin token is given to this step only.
+  storage-setup:
+    image: localhost/invigil:dev
+    command: ["--setup-storage", "--storage-single-node", "--storage-max-size", "${INVIGIL_STORAGE_MAX_SIZE:-20GiB}"]
+    environment:
+      <<: *invigil-env
+      INVIGIL_STORAGE_SETUP_TOKEN: *garage-admin-token
+    depends_on:
+      garage:
+        condition: service_healthy
+      install:
+        condition: service_completed_successfully
+    restart: "no"
+
   app:
     image: localhost/invigil:dev
     environment: *invigil-env
@@ -80,8 +130,12 @@ services:
         condition: service_healthy
       install:
         condition: service_completed_successfully
+      storage-setup:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:
   db-data:
   app-data:
+  garage-meta:
+  garage-data:

@@ -20,7 +20,7 @@ It is one Go binary and a PostgreSQL database.
 
 - [Installation](/installation): run it with containers or build the binary
 - [Configuration](/configuration): the config file, environment variables and integrations
-- [Deployment](/deployment): reverse proxy, storage bucket, backups and upgrades
+- [Deployment](/deployment): reverse proxy, recordings storage, backups and upgrades
 - [Your first exam](/first-exam): from an empty site to a submitted paper in ten minutes
 
 ## Exam Management

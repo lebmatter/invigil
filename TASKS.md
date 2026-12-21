@@ -44,7 +44,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Submission registration (add candidates, auto-assign from batches)
 - [x] Uploads core (images only, by content) and filesystem provider
 - [x] Uploads: `/api/upload` and `/uploads/:name` endpoints
-- [x] Uploads: s3 provider (with the phase 3 media presigner, same SDK)
+- [x] Uploads: bucket provider (`uploads.provider = "garage"`, same bucket as recordings, under `uploads/`)
 - [x] AI: OpenRouter client, question / help text / image generation
 - [x] Studio drafts
 - [x] API group `studio`
@@ -59,7 +59,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Answers: prepare, get question, submit response, auto-grading
 - [x] Scoring (`evaluation_values`)
 - [x] Messages and warnings (auto-termination rules)
-- [x] Media: presigned video / screenshot upload, list, delete
+- [x] Media: video / screenshot upload tickets, list, delete (through the application since the Garage move, below)
 - [x] Tracking info and attention score
 - [x] Realtime SSE hub (`/api/events`)
 - [x] Sweeper job (auto-submit expired, Not Attempted)
@@ -193,3 +193,22 @@ Plan: `~/.claude/plans/invigil-rest-api-for-integrations.md`. Team tokens (made 
 - [x] Docs (`docs/features/api.md`: team tokens, permissions, every call, errors, retries, rate limit, roster sync and gradebook recipes; linked from the sidebar, configuration, teams and MCP pages)
 - [x] No launch links (decided 2026-12-20): the API never issues links that sign a candidate in, since one leaked or misused would let its holder sit exams as that candidate. Candidates sign in to Invigil themselves (password or SSO); accounts made by roster sync are emailed a set-password link, as batch uploads are
 - [ ] Signed webhooks for finished results and issued certificates (polling the feeds for now)
+
+## Recordings on Garage
+
+Decided 2026-12-21: recordings move from S3/R2 to a self-hosted Garage cluster (v2.6), kept on the private network; every recording passes through Invigil. Blobasaur, MinIO and SeaweedFS were weighed and set aside (no presigned URLs/auth/listing; archived upstream; heavier to run).
+
+- [x] `internal/media`: Garage client over the S3 protocol (path style, region `garage`, endpoint https or http only to this machine or a private address), streaming `Put` (unsigned payload) and `Get` with Range; no AWS/R2 options, no presigned URLs, no public endpoint
+- [x] Garage admin API v2 client; usage report (health, bucket bytes/objects against its quota, each storage node's data and metadata disks, free space on the fullest disk)
+- [x] `invigil --setup-storage` (full admin token from `INVIGIL_STORAGE_SETUP_TOKEN` only): layout for one node (`--storage-single-node`), bucket, access key with read and write only (owner denied), no CORS, hard size limit (`--storage-max-size`), abort unfinished multipart uploads after a day, read-only admin token scoped to GetClusterStatus/GetClusterHealth/GetBucketInfo; saves key and token in the settings; idempotent
+- [x] Uploads through Invigil: single-use ticket (1 min, bound to user, key, size, type) to `PUT /api/media/upload/:token` (session, CSRF, SEB); exact byte count, WebM/JPEG signature checked, streamed to Garage; at most 128 uploads and 64 playbacks at once (5 s wait, then 503)
+- [x] Playback through Invigil: `GET /api/media/recording/:sub/*`, proctor or staff checked (remembered a minute), recording names only, Range/206/416, type from the name, `Cache-Control: private`, sandbox CSP
+- [x] Per-attempt recording allowance: 16 MiB + 3 MiB/min video + 1 MiB/min screenshots over the exam's minutes, extra time and 10 min grace (`submissions.media_bytes`, reserved atomically when a ticket is made)
+- [x] Retention: Admin > Settings > Storage, default 365 days (1 to 3650); hourly job deletes recordings of attempts ended longer ago, marks `recordings_purged_at`, retries what failed
+- [x] Admin > Settings > Storage: Garage fields (no public endpoint), retention, usage report with warnings (cluster not healthy, a disk or the bucket 80% full, next 7 days' proctored exams not fitting the free space or the quota); `admin.get_storage_report`
+- [x] Development compose: `garage` (no published ports, `dev/garage.toml`) and a `storage-setup` step before `app`
+- [x] Tests: media unit tests against a fake S3 and admin API, `TestGarageLive` against a real Garage (streamed put, quota, Range, no anonymous access, no CORS, app key cannot change the bucket, read-only token cannot write; skipped without `INVIGIL_TEST_GARAGE_*`), core (tickets, receive, playback, allowance, retention, report), web (upload and playback over HTTP), e2e settings spec
+- [x] Docs: deployment (how it works, setup, allowance, bandwidth, retention, monitoring, nginx `/api/media/`), proctoring, configuration, sample config
+- [ ] Watch a real exam's recordings go through the development stack in a browser (webcam upload and proctor playback); only HTTP and unit level so far
+- [ ] Prometheus alerting on Garage's `/metrics` and node disks in the real deployment
+
