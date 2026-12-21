@@ -113,7 +113,7 @@ func main() {
 	}
 	opt := core.Opt{
 		RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub, Payments: gateway, PDFCommand: cfg.PDFCommand(),
-		MaxUploads: cfg.Recordings.MaxUploads, MaxPlaybacks: cfg.Recordings.MaxPlaybacks,
+		MaxUploads: cfg.Recordings.MaxUploads, MaxPlaybacks: cfg.Recordings.MaxPlaybacks, Log: lo,
 	}
 	if cfg.Storage.Enabled() && cfg.Storage.HasKeys() {
 		bucket, err := media.NewGarage(cfg.Storage)
@@ -198,7 +198,7 @@ func main() {
 	// With certificates.pdf_command set, a certificate's mail carries the
 	// certificate as a PDF.
 	go mailer.Run(ctx, co, mailer.Attaching(senderSwitch, co.MailAttachments, lo), co.MailQueued(), 15*time.Second, lo)
-	go pruneSessions(ctx, au, co, lo)
+	go pruneSessions(ctx, au, co, cfg.Audit.ChangeDays, cfg.Audit.AccessDays, lo)
 	go jobs.RunSweeper(ctx, co, 30*time.Second, lo)
 	go jobs.RunImports(ctx, co, co.UserImportQueued(), 30*time.Second, lo)
 	go jobs.RunRetention(ctx, co, time.Hour, lo)
@@ -392,9 +392,10 @@ func runInstall(co *core.Core, cfg *config.Config, adminEmail string, lo *log.Lo
 	return nil
 }
 
-// pruneSessions deletes expired sessions and old Safe Exam Browser
-// launches, hourly.
-func pruneSessions(ctx context.Context, au *auth.Auth, co *core.Core, lo *log.Logger) {
+// pruneSessions deletes expired sessions, old Safe Exam Browser launches
+// and audit log entries past their retention (changeDays, accessDays),
+// hourly.
+func pruneSessions(ctx context.Context, au *auth.Auth, co *core.Core, changeDays, accessDays int, lo *log.Logger) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -407,6 +408,11 @@ func pruneSessions(ctx context.Context, au *auth.Auth, co *core.Core, lo *log.Lo
 			}
 			if err := co.PruneSEBLaunches(); err != nil {
 				lo.Printf("pruning SEB launches: %v", err)
+			}
+			if n, err := co.PruneAuditLog(changeDays, accessDays); err != nil {
+				lo.Printf("pruning the audit log: %v", err)
+			} else if n > 0 {
+				lo.Printf("pruned %d audit log entries past their retention", n)
 			}
 		}
 	}

@@ -115,6 +115,14 @@ type Config struct {
 		// RatePerMinute caps the calls one token makes in a minute.
 		RatePerMinute int `koanf:"rate_per_minute"`
 	} `koanf:"api"`
+
+	// Audit is how long the audit log keeps its entries: changes for
+	// ChangeDays; exports, recordings watched and token calls for
+	// AccessDays.
+	Audit struct {
+		ChangeDays int `koanf:"change_days"`
+		AccessDays int `koanf:"access_days"`
+	} `koanf:"audit"`
 }
 
 const envPrefix = "INVIGIL_"
@@ -209,6 +217,12 @@ func (c *Config) defaults() {
 	}
 	if c.Uploads.Path == "" {
 		c.Uploads.Path = "uploads"
+	}
+	if c.Audit.ChangeDays <= 0 {
+		c.Audit.ChangeDays = 730
+	}
+	if c.Audit.AccessDays <= 0 {
+		c.Audit.AccessDays = 90
 	}
 }
 

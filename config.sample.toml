@@ -153,7 +153,7 @@ auto_create = false
 # Agents connect with a personal API token, made on the profile page by an
 # admin or a manager of a team that an admin has given MCP access (Admin >
 # Teams). A token works inside its team only, with the permissions chosen
-# for it, and every call is recorded in Admin > Tokens.
+# for it, and every call is recorded in the audit log.
 enabled = false
 # Largest request accepted, in bytes.
 max_body_size = 1048576
@@ -171,3 +171,12 @@ enabled = false
 max_body_size = 4194304
 # Calls one token may make in a minute.
 rate_per_minute = 300
+
+[audit]
+# The audit log (Audit log in the sidebar): who changed what, and who
+# exported results or watched recordings. One action is one entry; personal
+# details and secrets are never copied in. Entries older than these are
+# deleted hourly: changes after change_days, exports, recordings watched and
+# token calls after access_days.
+change_days = 730
+access_days = 90
