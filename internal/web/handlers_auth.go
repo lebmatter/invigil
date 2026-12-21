@@ -139,8 +139,11 @@ func (a *App) apiForgotPassword(c echo.Context) error {
 	// The answer, and how long it takes, is the same whether or not the
 	// account exists: the lookup and the mail happen after the response, so
 	// this endpoint cannot be used to find out which emails are registered.
+	// The request's context is reused once it is answered: take its view
+	// of the Core now.
+	co := a.co(c)
 	a.background("sending reset link", func() error {
-		u, err := a.co(c).GetUserByEmail(email)
+		u, err := co.GetUserByEmail(email)
 		if err != nil {
 			if core.ErrCode(err) == http.StatusNotFound {
 				return nil
@@ -150,7 +153,7 @@ func (a *App) apiForgotPassword(c echo.Context) error {
 		if !u.Enabled {
 			return nil
 		}
-		return a.co(c).SendPasswordLink(u, a.cfg.SiteName, false)
+		return co.SendPasswordLink(u, a.cfg.SiteName, false)
 	})
 	return ok(c, "ok")
 }
@@ -197,17 +200,20 @@ func (a *App) apiSignup(c echo.Context) error {
 	// address has an account: the lookup, the new account and the mail
 	// happen after the response. Someone who already has an account gets
 	// a reset link instead.
+	// The request's context is reused once it is answered: take its view
+	// of the Core now.
+	co := a.co(c)
 	a.background("signing up", func() error {
-		u, err := a.co(c).GetUserByEmail(email)
+		u, err := co.GetUserByEmail(email)
 		switch {
 		case err == nil && !u.Enabled:
 			return nil
 		case err == nil:
-			return a.co(c).SendPasswordLink(u, a.cfg.SiteName, false)
+			return co.SendPasswordLink(u, a.cfg.SiteName, false)
 		case core.ErrCode(err) != http.StatusNotFound:
 			return err
 		}
-		u, err = a.co(c).CreateUser(core.NewUser{Email: email, FirstName: first, LastName: last, Roles: []string{models.RoleCandidate}})
+		u, err = co.CreateUser(core.NewUser{Email: email, FirstName: first, LastName: last, Roles: []string{models.RoleCandidate}})
 		if err != nil {
 			// Made by another request a moment ago: nothing more to do.
 			if core.ErrCode(err) == http.StatusConflict {
@@ -215,7 +221,7 @@ func (a *App) apiSignup(c echo.Context) error {
 			}
 			return err
 		}
-		return a.co(c).SendPasswordLink(u, a.cfg.SiteName, true)
+		return co.SendPasswordLink(u, a.cfg.SiteName, true)
 	})
 	return ok(c, "ok")
 }
