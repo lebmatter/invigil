@@ -117,7 +117,7 @@ describe("roles", () => {
         cy.get(".studio-tabs a").should("have.length", runs ? 5 : 1);
         cy.get('aside a[data-nav="studio"]').should("not.exist");
         cy.get("aside").contains("h6", "Admin").should(role === "admin" ? "exist" : "not.exist");
-        cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 10 : 0);
+        cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 11 : 0);
 
         const subheading = {
           proctor: "Your assigned candidates",
