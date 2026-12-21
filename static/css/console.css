@@ -796,9 +796,11 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: #1b1a3a45; }
 /* Overview charts and lists (drawn by static/js/studio-overview.js) */
 .overview { --c-pass: #65cfad; --c-fail: #ff9986; --c-wait: #ffcf48; --c-term: #9a99b3; --c-other: #dcdbe8; }
 :root[style*="dark"] .overview { --c-other: #3a3950; }
-/* Cards three to a row on a wide screen; a wide card takes two. Charts
-   are drawn about as wide as a card, so they stay small. */
-.ov-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--space-4); align-items: start; }
+/* As many cards to a row as fit at 19rem or more, at most four (a column
+   is never narrower than a quarter of the row); a wide card takes two.
+   Charts are drawn about as wide as a card, so they stay small. */
+.ov-cards { --ov-gap: var(--space-4); display: grid; gap: var(--ov-gap); align-items: start;
+            grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 19rem), calc((100% - 3 * var(--ov-gap)) / 4)), 1fr)); }
 .ov-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
            padding: var(--space-4) var(--space-5); background: var(--card); border: 1px solid var(--border); border-radius: var(--round); }
 .ov-card.wide { grid-column: span 2; }
