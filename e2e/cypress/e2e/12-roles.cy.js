@@ -124,9 +124,9 @@ describe("roles", () => {
           evaluator: "Your assigned candidates",
           partner: `For ${partnerName}`,
           manager: "Exams that belong to no team",
-          admin: "Across the site",
         }[role];
-        cy.contains(".page-head p", subheading);
+        if (subheading) cy.contains(".page-head p", subheading);
+        else cy.get(".page-head p").should("not.exist");
 
         // A section for each role held; activity for everyone.
         // Admin has no section on the overview: its counts are in the sidebar.

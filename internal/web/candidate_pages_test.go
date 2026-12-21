@@ -275,7 +275,7 @@ func TestStudioOverviewByRole(t *testing.T) {
 		want  []string
 		scope string
 	}{
-		{"admin", s.adm(), []string{author, tabs}, "Across the site"},
+		{"admin", s.adm(), []string{author, tabs}, ""},
 		{"manager", s.mgr, []string{author, tabs}, "Exams that belong to no team"},
 		{"partner", s.acme, []string{author, tabs}, "For Acme"},
 		{"proctor", s.proctor, []string{proctor}, "Your assigned candidates"},
@@ -297,7 +297,14 @@ func TestStudioOverviewByRole(t *testing.T) {
 			}
 		}
 		// Activity is for everyone; nothing is live yet. Studio is home.
-		wantPage(t, tc.name, r, act, "<p>"+tc.scope+"</p>", `data-app="overview"`, `<a href="/studio" aria-current="page">`,
+		if tc.scope == "" {
+			if head, _, _ := strings.Cut(r.body, `class="studio-tabs"`); strings.Contains(head[strings.Index(head, "<h1>"):], "<p>") {
+				t.Errorf("%s: a scope line under the title", tc.name)
+			}
+		} else {
+			wantPage(t, tc.name, r, "<p>"+tc.scope+"</p>")
+		}
+		wantPage(t, tc.name, r, act, `data-app="overview"`, `<a href="/studio" aria-current="page">`,
 			`<a href="/studio" data-home data-studio`, `<a class="site-logo" href="/studio" aria-label`, `<a href="/my-exams">`)
 		wantNot(t, tc.name, r, live, `href="/dashboard"`)
 		if r.hdr.Get("Cache-Control") != "no-store" {

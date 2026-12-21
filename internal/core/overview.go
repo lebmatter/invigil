@@ -22,7 +22,7 @@ import (
 //
 // Someone who holds none of these roles has no overview.
 type StudioHome struct {
-	// ScopeLabel says whose numbers these are.
+	// ScopeLabel says whose numbers these are; empty for the whole site.
 	ScopeLabel string
 
 	// The sections, one per role held.
@@ -149,7 +149,7 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 		sc.narrow, sc.teams = content.teamFilter("")
 		switch {
 		case content.All:
-			o.ScopeLabel = "Across the site"
+			// The whole site: nothing to say.
 		case content.Manager && len(content.Teams) > 0:
 			o.ScopeLabel = "In your teams: " + strings.Join(content.Teams, ", ")
 		case content.Manager:

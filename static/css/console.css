@@ -724,6 +724,7 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
    two-tone drawings, a gentle lift on hover. One tint per role. */
 .overview { --lav: #f0efff; --lav-ink: #aaa8ff; --sun: #fff6dc; --sun-ink: #ffcf48; --coral: #ffefeb; --coral-ink: #ff9986; --mint: #e5f8f1; --mint-ink: #65cfad;
             --soft-shadow: 0 16px 50px -14px #36357838; --round: 18px; gap: var(--space-10); }
+.overview > .view { gap: var(--space-6); }
 .ov-section { display: flex; flex-direction: column; gap: var(--space-4); }
 .ov-head { display: flex; align-items: center; gap: var(--space-3); }
 .ov-head h2 { margin: 0; font-size: var(--text-4); letter-spacing: -0.03em; display: flex; align-items: center; gap: var(--space-2); }

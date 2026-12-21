@@ -4,14 +4,15 @@
 
 {{ define "content" }}
 {{ $d := .Data }}
-<div class="view overview" x-data="studioOverview()">
+<div class="studio overview" x-data="studioOverview()">
   <div class="page-head">
     <div>
       <h1>Studio</h1>
-      <p>{{ $d.ScopeLabel }}</p>
+      {{ with $d.ScopeLabel }}<p>{{ . }}</p>{{ end }}
     </div>
   </div>
   {{ template "studio-tabs" . }}
+  <div class="view">
 
   {{/* What is running now: only when something is. */}}
   {{ if $d.Live }}
@@ -150,6 +151,7 @@
       <p class="muted small-text mt-2">Times are in UTC. Hover a bar for its count.</p>
     </div>
   </section>
+  </div>
 </div>
 {{ end }}
 

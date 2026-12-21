@@ -76,7 +76,7 @@ func TestStudioOverviewScopes(t *testing.T) {
 
 	// Admin: every schedule and every section of theirs.
 	h := overview(t, c, admin)
-	if !h.Admin || !h.Authoring || h.Proctoring || h.Evaluation || h.Assigned || h.ScopeLabel != "Across the site" ||
+	if !h.Admin || !h.Authoring || h.Proctoring || h.Evaluation || h.Assigned || h.ScopeLabel != "" ||
 		len(h.Live) != 2 || h.Exams != 2 {
 		t.Fatalf("admin: %+v", h)
 	}

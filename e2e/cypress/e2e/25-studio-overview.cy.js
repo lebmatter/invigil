@@ -137,7 +137,8 @@ describe("studio overview", () => {
   it("gives an admin counters in the sidebar and the New exam shortcut", () => {
     cy.loginAdmin();
     cy.visit("/studio");
-    cy.contains(".page-head p", "Across the site");
+    cy.get(".page-head h1").should("have.text", "Studio");
+    cy.get(".page-head p").should("not.exist");
     // No admin section: the site-wide counts sit beside the sidebar's links.
     cy.get("#admin").should("not.exist");
     cy.contains("aside a", "Users").find(".nav-count").invoke("text").should("match", /^\d+$/);
