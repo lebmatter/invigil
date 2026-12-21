@@ -389,8 +389,9 @@ func TestVideosBatchSendsOnlyNewChunks(t *testing.T) {
 	if _, old := v[chunkName(0)]; old {
 		t.Fatal("since listing re-sent the first chunk")
 	}
-	if signed := after - before; signed != len(v) {
-		t.Fatalf("signed %d URLs for %d chunks", signed, len(v))
+	// Listing reads no recording.
+	if reads := after - before; reads != 0 {
+		t.Fatalf("listing read %d recordings", reads)
 	}
 
 	// A chunk named before the newest one but uploaded late is picked up.

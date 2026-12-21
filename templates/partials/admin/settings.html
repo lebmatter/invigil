@@ -12,7 +12,7 @@
       <div class="panel-head"><h2>Site settings</h2></div>
       <div class="panel-body">
         <template x-for="s in settingsSections" :key="s.key">
-          <div class="item" :class="{ active: settingsSection === s.key }" :data-setting="s.key" @click="settingsSection = s.key">
+          <div class="item" :class="{ active: settingsSection === s.key }" :data-setting="s.key" @click="settingsSection = s.key; if (s.key === 'storage') loadStorageReport()">
             <button type="button" class="item-main" :aria-pressed="!!(settingsSection === s.key)">
               <span class="item-title" x-text="s.label"></span>
             </button>
@@ -281,45 +281,113 @@
 
         <div class="setting-part" x-show="settingsSection === 'storage'">
           <div class="setting-part-head">
-            <h3>Recordings bucket (S3)</h3>
+            <h3>Recordings (Garage)</h3>
             <span class="setting-state" :class="{ 'is-set': isPartSet('storage') }">
               {{ template "icon" "check" }}
               <span x-text="isPartSet('storage') ? 'Set' : 'Not set'"></span>
             </span>
           </div>
+          <small data-hint>Webcam video and screenshots go from the exam page to this server, which stores them in a Garage cluster on the private network. <code>invigil --setup-storage</code> fills in the access key and admin token below.</small>
           <div class="row">
             <div class="col-6" data-field>
-              <label for="set-s3-bucket">Bucket</label>
-              <input id="set-s3-bucket" type="text" x-model="settingsForm.storage.bucket">
+              <label for="set-st-bucket">Bucket</label>
+              <input id="set-st-bucket" type="text" x-model="settingsForm.storage.bucket">
             </div>
             <div class="col-6" data-field>
-              <label for="set-s3-region">Region</label>
-              <input id="set-s3-region" type="text" x-model="settingsForm.storage.region" placeholder="auto">
+              <label for="set-st-region">Region</label>
+              <input id="set-st-region" type="text" x-model="settingsForm.storage.region" placeholder="garage">
+              <small data-hint>Garage's <code>s3_region</code>.</small>
             </div>
           </div>
           <div data-field>
-            <label for="set-s3-endpoint">Endpoint</label>
-            <input id="set-s3-endpoint" type="url" x-model="settingsForm.storage.endpoint" placeholder="Leave empty for AWS S3">
-            <small data-hint>For AWS S3 leave this empty. Cloudflare R2, MinIO and other S3-compatible services take their service URL.</small>
+            <label for="set-st-endpoint">S3 API</label>
+            <input id="set-st-endpoint" type="url" x-model="settingsForm.storage.endpoint" placeholder="http://garage:3900">
+            <small data-hint>Garage on the private network. Browsers never reach it: recordings pass through this server. Plain http only to this machine or a private address.</small>
           </div>
           <div class="row">
             <div class="col-6" data-field>
-              <label for="set-s3-access">Access key</label>
-              <input id="set-s3-access" type="password" autocomplete="off" x-model="settingsForm.storage.access_key" aria-describedby="set-s3-access-hint">
-              <small id="set-s3-access-hint" data-hint x-show="secrets.storage.access_key">Saved. Leave blank to keep the current value.</small>
+              <label for="set-st-access">Access key</label>
+              <input id="set-st-access" type="password" autocomplete="off" x-model="settingsForm.storage.access_key" aria-describedby="set-st-access-hint">
+              <small id="set-st-access-hint" data-hint x-show="secrets.storage.access_key">Saved. Leave blank to keep the current value.</small>
             </div>
             <div class="col-6" data-field>
-              <label for="set-s3-secret">Secret key</label>
-              <input id="set-s3-secret" type="password" autocomplete="off" x-model="settingsForm.storage.secret_key" aria-describedby="set-s3-secret-hint">
-              <small id="set-s3-secret-hint" data-hint x-show="secrets.storage.secret_key">Saved. Leave blank to keep the current value.</small>
+              <label for="set-st-secret">Secret key</label>
+              <input id="set-st-secret" type="password" autocomplete="off" x-model="settingsForm.storage.secret_key" aria-describedby="set-st-secret-hint">
+              <small id="set-st-secret-hint" data-hint x-show="secrets.storage.secret_key">Saved. Leave blank to keep the current value.</small>
             </div>
           </div>
-          <label><input type="checkbox" x-model="settingsForm.storage.path_style"> Path-style bucket URLs (MinIO)</label>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="set-st-admin">Admin API</label>
+              <input id="set-st-admin" type="url" x-model="settingsForm.storage.admin_endpoint" placeholder="http://garage:3903">
+              <small data-hint>For disk usage and health below. Keep it off the internet.</small>
+            </div>
+            <div class="col-6" data-field>
+              <label for="set-st-token">Admin token (read-only)</label>
+              <input id="set-st-token" type="password" autocomplete="off" x-model="settingsForm.storage.admin_token" aria-describedby="set-st-token-hint">
+              <small id="set-st-token-hint" data-hint x-show="secrets.storage.admin_token">Saved. Leave blank to keep the current value.</small>
+              <small data-hint x-show="!secrets.storage.admin_token">Scoped to GetClusterStatus, GetClusterHealth and GetBucketInfo. Never the full admin token.</small>
+            </div>
+          </div>
           <div class="actions mt-4" x-show="settingsForm.storage.bucket">
             <button type="button" class="outline small" @click="testStorage()" :disabled="busy">Test recordings bucket</button>
             <span role="status" x-show="storageCheck" :style="'color:var(--' + (storageCheck && storageCheck.ok ? 'success' : 'danger') + ')'"
                   x-text="storageCheck ? storageCheck.message : ''"></span>
           </div>
+        </div>
+
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'storage'">
+          <div class="setting-part-head">
+            <h3>Retention</h3>
+          </div>
+          <div data-field>
+            <label for="set-retention">Keep recordings for (days)</label>
+            <input id="set-retention" type="number" min="1" max="3650" step="1" x-model.number="settingsForm.recording_retention_days" aria-describedby="set-retention-hint">
+            <small id="set-retention-hint" data-hint>An attempt's webcam video and screenshots are deleted this many days after it ended, for good. 365 is a year.</small>
+          </div>
+        </div>
+
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'storage'" data-storage-report>
+          <div class="setting-part-head">
+            <h3>Usage</h3>
+            <button type="button" class="outline small" @click="loadStorageReport()" :disabled="busy">Refresh</button>
+          </div>
+          <template x-if="storageReport">
+            <div>
+              <template x-for="w in storageReport.warnings" :key="w">
+                <p role="alert" style="color:var(--danger)" x-text="w"></p>
+              </template>
+              <p x-show="storageReport.usage_error" x-text="storageReport.usage_error"></p>
+              <template x-if="storageReport.usage">
+                <div>
+                  <p>
+                    Cluster <strong x-text="storageReport.usage.health"></strong>,
+                    <span x-text="storageReport.usage.storage_nodes_up + ' of ' + storageReport.usage.storage_nodes + ' storage nodes up'"></span>.
+                    The bucket holds <strong x-text="bytes(storageReport.usage.bucket_bytes)"></strong>
+                    in <span x-text="storageReport.usage.bucket_objects.toLocaleString()"></span> files<span x-show="storageReport.usage.quota_bytes"> of a <span x-text="bytes(storageReport.usage.quota_bytes)"></span> limit</span>.
+                  </p>
+                  <div class="meter-row" x-show="storageReport.usage.quota_bytes" :aria-label="'Bucket ' + percent(storageReport.usage.bucket_bytes, storageReport.usage.quota_bytes) + '% of its limit'">
+                    <div class="track"><div class="fill" :class="{ right: percent(storageReport.usage.bucket_bytes, storageReport.usage.quota_bytes) < 80 }" :style="'width:' + percent(storageReport.usage.bucket_bytes, storageReport.usage.quota_bytes) + '%'"></div></div>
+                    <span x-text="percent(storageReport.usage.bucket_bytes, storageReport.usage.quota_bytes) + '%'"></span>
+                  </div>
+                  <template x-for="n in storageReport.usage.nodes" :key="n.id">
+                    <div class="mt-2">
+                      <small><span x-text="(n.hostname || n.id) + (n.zone ? ' (' + n.zone + ')' : '')"></span>: <span x-text="n.up ? bytes(n.available) + ' free of ' + bytes(n.total) : 'down'"></span></small>
+                      <div class="meter-row" x-show="n.total" :aria-label="'Disk ' + percent(n.total - n.available, n.total) + '% full'">
+                        <div class="track"><div class="fill" :class="{ right: percent(n.total - n.available, n.total) < 80 }" :style="'width:' + percent(n.total - n.available, n.total) + '%'"></div></div>
+                        <span x-text="percent(n.total - n.available, n.total) + '%'"></span>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </template>
+              <p class="mt-4">
+                Next <span x-text="storageReport.upcoming.days"></span> days:
+                <span x-text="storageReport.upcoming.attempts ? storageReport.upcoming.attempts + ' proctored attempts in ' + storageReport.upcoming.schedules + ' schedules, about ' + bytes(storageReport.upcoming.bytes) + ' of recordings' : 'no proctored exams with recordings'"></span>.
+                Recordings are kept <span x-text="storageReport.retention_days"></span> days.
+              </p>
+            </div>
+          </template>
         </div>
 
         <div class="setting-part" x-show="settingsSection === 'payments'">

@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"errors"
+	"io"
+	"time"
+)
 
 // Evaluation and result states.
 const (
@@ -103,6 +107,20 @@ type StoredObject struct {
 	Key      string
 	Size     int64
 	Modified time.Time
+}
+
+// ErrBadRange is an HTTP Range a stored object cannot satisfy.
+var ErrBadRange = errors.New("range not satisfiable")
+
+// MediaObject is an object being read from the recordings bucket, or the
+// part of it a Range asked for. The reader closes Body.
+type MediaObject struct {
+	Body   io.ReadCloser
+	Length int64
+	// ContentRange is set when only a part was read ("bytes 0-9/100").
+	ContentRange string
+	ContentType  string
+	Modified     time.Time
 }
 
 // Message is a chat line or warning on a submission. The JSON names are

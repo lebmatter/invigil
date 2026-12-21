@@ -29,7 +29,8 @@ function adminApp() {
         gmail: { client_id: "", client_secret: "", refresh_token: "", from: "" },
         microsoft: { tenant_id: "", client_id: "", client_secret: "", from: "" },
       },
-      storage: { endpoint: "", region: "auto", bucket: "", access_key: "", secret_key: "", path_style: false },
+      recording_retention_days: 365,
+      storage: { endpoint: "", region: "garage", bucket: "", access_key: "", secret_key: "", admin_endpoint: "", admin_token: "" },
       oidc: { enabled: false, provider_url: "", client_id: "", client_secret: "", provider_name: "SSO", auto_create: false },
       ai: { provider: "openrouter", api_key: "", base_url: "" },
       payments: { key_id: "", key_secret: "" },
@@ -45,6 +46,7 @@ function adminApp() {
     out.x_share_text = s.x_share_text || "";
     out.default_text_model = s.default_text_model || "";
     out.default_image_model = s.default_image_model || "";
+    out.recording_retention_days = s.recording_retention_days || 365;
     if (s.email) {
       out.email.adapter = s.email.adapter || "smtp";
       out.email.smtp = Object.assign(out.email.smtp, s.email.smtp || {});
@@ -733,12 +735,13 @@ function adminApp() {
       smtp: { password: false },
       gmail: { client_secret: false, refresh_token: false },
       microsoft: { client_secret: false },
-      storage: { access_key: false, secret_key: false },
+      storage: { access_key: false, secret_key: false, admin_token: false },
       oidc: { client_secret: false },
       ai: { api_key: false },
       payments: { key_secret: false },
     },
     storageCheck: null,
+    storageReport: null,
     aiProviders: [
       { key: "openai", label: "Connect ChatGPT", icon: "brand-openai" },
       { key: "github-copilot", label: "Connect GitHub Copilot", icon: "brand-github-copilot" },
@@ -1734,6 +1737,26 @@ function adminApp() {
 
     selectEmailAdapter: function (adapter) {
       this.settingsForm.email.adapter = adapter;
+    },
+
+    loadStorageReport: function () {
+      var self = this;
+      self.run(call("get_storage_report")).then(function (r) {
+        self.storageReport = r;
+      });
+    },
+
+    bytes: function (n) {
+      n = Number(n) || 0;
+      var units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+      var i = 0;
+      while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+      return (i ? n.toFixed(1) : String(n)) + " " + units[i];
+    },
+
+    percent: function (part, whole) {
+      if (!whole) return 0;
+      return Math.min(100, Math.round(100 * part / whole));
     },
 
     testStorage: function () {

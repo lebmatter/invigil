@@ -9,16 +9,16 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
-	"time"
+
+	"github.com/lebmatter/invigil/models"
 )
 
-// fakeS3 is a minimal in-memory, path-style S3 for one bucket: enough of
-// the API for the calls this package makes.
+// fakeS3 is a minimal in-memory, path-style S3 API (as Garage speaks it)
+// for one bucket: enough of it for the calls this package makes.
 type fakeS3 struct {
 	mu      sync.Mutex
 	objects map[string][]byte
@@ -33,7 +33,7 @@ func newFakeS3() *fakeS3 { return &fakeS3{objects: map[string][]byte{}, types: m
 func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if r.Header.Get("Authorization") == "" && r.URL.Query().Get("X-Amz-Signature") == "" {
+	if r.Header.Get("Authorization") == "" {
 		http.Error(w, "unsigned", http.StatusForbidden)
 		return
 	}
@@ -106,6 +106,21 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, `<Error><Code>NoSuchKey</Code><Message>no such key</Message></Error>`)
 			return
 		}
+		w.Header().Set("Content-Type", f.types[key])
+		if rng := r.Header.Get("Range"); rng != "" {
+			var from, to int
+			if _, err := fmt.Sscanf(rng, "bytes=%d-%d", &from, &to); err != nil || from >= len(data) || to < from {
+				w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+				fmt.Fprint(w, `<Error><Code>InvalidRange</Code><Message>bad range</Message></Error>`)
+				return
+			}
+			to = min(to, len(data)-1)
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, to, len(data)))
+			w.Header().Set("Content-Length", fmt.Sprint(to-from+1))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(data[from : to+1])
+			return
+		}
 		_, _ = w.Write(data)
 
 	case r.Method == http.MethodDelete:
@@ -117,37 +132,42 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func testBucket(t *testing.T) (*S3, *fakeS3) {
+func testBucket(t *testing.T) (*Garage, *fakeS3) {
 	t.Helper()
 	fake := newFakeS3()
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
-	s, err := NewS3(S3Config{Endpoint: srv.URL, Region: "auto", Bucket: "recordings",
-		AccessKey: "test-access", SecretKey: "test-secret", PathStyle: true})
+	s, err := NewGarage(GarageConfig{Endpoint: srv.URL, Bucket: "recordings",
+		AccessKey: "test-access", SecretKey: "test-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s, fake
 }
 
-func TestS3ConfigValidate(t *testing.T) {
-	ok := S3Config{Endpoint: "https://account.r2.example.com", Region: "auto", Bucket: "b", AccessKey: "k", SecretKey: "s"}
+func TestGarageConfigValidate(t *testing.T) {
+	ok := GarageConfig{Endpoint: "https://s3.garage.example.com", Bucket: "b", AccessKey: "k", SecretKey: "s"}
 	for _, tc := range []struct {
 		name    string
-		mutate  func(*S3Config)
+		mutate  func(*GarageConfig)
 		wantErr string
 	}{
-		{"complete", func(*S3Config) {}, ""},
-		{"not configured at all", func(c *S3Config) { *c = S3Config{} }, ""},
-		{"aws without endpoint", func(c *S3Config) { c.Endpoint, c.Region = "", "ap-south-1" }, ""},
-		{"local minio over http", func(c *S3Config) { c.Endpoint = "http://127.0.0.1:9000" }, ""},
-		{"localhost over http", func(c *S3Config) { c.Endpoint = "http://localhost:9000" }, ""},
-		{"no keys", func(c *S3Config) { c.SecretKey = "" }, "access_key and storage.secret_key"},
-		{"aws without region", func(c *S3Config) { c.Endpoint, c.Region = "", "" }, "region is required"},
-		{"aws with auto region", func(c *S3Config) { c.Endpoint = "" }, "region is required"},
-		{"plain http to a remote host", func(c *S3Config) { c.Endpoint = "http://storage.example.com" }, "must use https"},
-		{"other scheme", func(c *S3Config) { c.Endpoint = "ftp://127.0.0.1" }, "must use https"},
-		{"not a url", func(c *S3Config) { c.Endpoint = "storage" }, "is not a URL"},
+		{"complete", func(*GarageConfig) {}, ""},
+		{"not configured at all", func(c *GarageConfig) { *c = GarageConfig{} }, ""},
+		{"local garage over http", func(c *GarageConfig) { c.Endpoint = "http://127.0.0.1:3900" }, ""},
+		{"localhost over http", func(c *GarageConfig) { c.Endpoint = "http://localhost:3900" }, ""},
+		{"container over http", func(c *GarageConfig) { c.Endpoint = "http://garage:3900" }, ""},
+		{"private ip over http", func(c *GarageConfig) { c.Endpoint = "http://10.0.0.5:3900" }, ""},
+		{"no keys", func(c *GarageConfig) { c.SecretKey = "" }, "access_key and storage.secret_key"},
+		{"no endpoint", func(c *GarageConfig) { c.Endpoint = "" }, "endpoint is required"},
+		{"endpoint without bucket", func(c *GarageConfig) { c.Bucket = "" }, "bucket is required"},
+		{"plain http to a remote host", func(c *GarageConfig) { c.Endpoint = "http://storage.example.com" }, "must use https"},
+		{"credentials in the url", func(c *GarageConfig) { c.Endpoint = "https://u:p@storage.example.com" }, "is not a URL"},
+		{"other scheme", func(c *GarageConfig) { c.Endpoint = "ftp://127.0.0.1" }, "must use https"},
+		{"not a url", func(c *GarageConfig) { c.Endpoint = "storage" }, "is not a URL"},
+		{"admin api", func(c *GarageConfig) { c.AdminEndpoint, c.AdminToken = "http://garage:3903", "t" }, ""},
+		{"admin api without token", func(c *GarageConfig) { c.AdminEndpoint = "http://garage:3903" }, "admin_token is required"},
+		{"admin api over the internet", func(c *GarageConfig) { c.AdminEndpoint, c.AdminToken = "http://admin.example.com", "t" }, "admin_endpoint must use https"},
 	} {
 		cfg := ok
 		tc.mutate(&cfg)
@@ -159,78 +179,75 @@ func TestS3ConfigValidate(t *testing.T) {
 			t.Errorf("%s: error %v, want one mentioning %q", tc.name, err, tc.wantErr)
 		}
 	}
-	if (S3Config{}).Enabled() || !ok.Enabled() {
+	if (GarageConfig{}).Enabled() || !ok.Enabled() {
 		t.Fatal("Enabled is wrong")
 	}
-	if _, err := NewS3(S3Config{}); err == nil {
-		t.Fatal("NewS3 accepted an empty config")
+	// The keys may come later, from setup.
+	noKeys := ok
+	noKeys.AccessKey, noKeys.SecretKey = "", ""
+	if err := noKeys.ValidateEndpoints(); err != nil || noKeys.HasKeys() {
+		t.Fatalf("ValidateEndpoints without keys: %v", err)
+	}
+	if _, err := NewGarage(GarageConfig{}); err == nil {
+		t.Fatal("NewGarage accepted an empty config")
+	}
+	if _, err := NewGarage(noKeys); err == nil {
+		t.Fatal("NewGarage accepted a config without keys")
 	}
 	bad := ok
 	bad.Endpoint = "http://storage.example.com"
-	if _, err := NewS3(bad); err == nil {
-		t.Fatal("NewS3 accepted a plain-http remote endpoint")
+	if _, err := NewGarage(bad); err == nil {
+		t.Fatal("NewGarage accepted a plain-http remote endpoint")
 	}
 }
 
-func TestPresign(t *testing.T) {
+func TestParseSize(t *testing.T) {
+	for in, want := range map[string]int64{
+		"": 0, "1024": 1024, "5GiB": 5 << 30, "750 MiB": 750 << 20, "2TB": 2e12, "10KB": 10e3, "1TiB": 1 << 40,
+	} {
+		if got, err := ParseSize(in); err != nil || got != want {
+			t.Errorf("ParseSize(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"x", "-5GiB", "0", "1.5GiB", "9999999999TiB", "GiB"} {
+		if _, err := ParseSize(in); err == nil {
+			t.Errorf("ParseSize(%q) was accepted", in)
+		}
+	}
+}
+
+func TestPutAndGet(t *testing.T) {
 	s, fake := testBucket(t)
 	ctx := context.Background()
 
-	raw, err := s.PresignPut(ctx, "sub1/1700000000000-abcd.webm", "video/webm", 4, time.Minute)
-	if err != nil {
+	if err := s.Put(ctx, "sub1/1700000000000-abcd.webm", "video/webm", 4, strings.NewReader("webm")); err != nil {
 		t.Fatal(err)
 	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		t.Fatal(err)
+	if string(fake.objects["sub1/1700000000000-abcd.webm"]) != "webm" || fake.types["sub1/1700000000000-abcd.webm"] != "video/webm" {
+		t.Fatalf("stored: %q %q", fake.objects["sub1/1700000000000-abcd.webm"], fake.types["sub1/1700000000000-abcd.webm"])
 	}
-	q := u.Query()
-	if u.Path != "/recordings/sub1/1700000000000-abcd.webm" || q.Get("X-Amz-Expires") != "60" || q.Get("X-Amz-Signature") == "" {
-		t.Fatalf("presigned PUT: %s", raw)
-	}
-	// The size and type are signed, so the browser cannot send another.
-	signed := q.Get("X-Amz-SignedHeaders")
-	if !strings.Contains(signed, "content-length") || !strings.Contains(signed, "content-type") {
-		t.Fatalf("signed headers = %q", signed)
-	}
-	// No optional checksum parameters ride along (R2 and MinIO reject them).
-	for k := range q {
-		if strings.Contains(strings.ToLower(k), "checksum") {
-			t.Fatalf("checksum parameter %q in the signed URL", k)
+
+	read := func(rng string) (*models.MediaObject, string) {
+		t.Helper()
+		obj, err := s.Get(ctx, "sub1/1700000000000-abcd.webm", rng)
+		if err != nil {
+			t.Fatal(err)
 		}
+		defer obj.Body.Close()
+		b, _ := io.ReadAll(obj.Body)
+		return obj, string(b)
 	}
-	// The secret never appears in the URL.
-	if strings.Contains(raw, "test-secret") {
-		t.Fatal("secret key in the URL")
+	if obj, body := read(""); body != "webm" || obj.Length != 4 || obj.ContentRange != "" || obj.ContentType != "video/webm" {
+		t.Fatalf("whole read: %q %+v", body, obj)
 	}
-
-	// The URL works as a plain browser upload.
-	req, _ := http.NewRequest(http.MethodPut, raw, strings.NewReader("webm"))
-	req.Header.Set("Content-Type", "video/webm")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	if obj, body := read("bytes=1-2"); body != "eb" || obj.Length != 2 || obj.ContentRange != "bytes 1-2/4" {
+		t.Fatalf("range read: %q %+v", body, obj)
 	}
-	res.Body.Close()
-	if res.StatusCode != 200 || string(fake.objects["sub1/1700000000000-abcd.webm"]) != "webm" {
-		t.Fatalf("upload through the signed URL: %d", res.StatusCode)
+	if _, err := s.Get(ctx, "sub1/1700000000000-abcd.webm", "bytes=9-10"); !errors.Is(err, models.ErrBadRange) {
+		t.Fatalf("bad range: %v", err)
 	}
-
-	get, err := s.PresignGet(ctx, "sub1/1700000000000-abcd.webm", 15*time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if gu, _ := url.Parse(get); gu.Query().Get("X-Amz-Expires") != "900" {
-		t.Fatalf("presigned GET: %s", get)
-	}
-	res, err = http.Get(get)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, _ := io.ReadAll(res.Body)
-	res.Body.Close()
-	if string(body) != "webm" {
-		t.Fatalf("download through the signed URL: %q", body)
+	if _, err := s.Get(ctx, "sub1/missing.webm", ""); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing object: %v", err)
 	}
 }
 
@@ -279,11 +296,11 @@ func TestListAndDeletePrefix(t *testing.T) {
 	}
 }
 
-func TestS3Errors(t *testing.T) {
+func TestGarageErrors(t *testing.T) {
 	fake := newFakeS3()
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	s, err := NewS3(S3Config{Endpoint: srv.URL, Bucket: "missing", AccessKey: "k", SecretKey: "s", PathStyle: true})
+	s, err := NewGarage(GarageConfig{Endpoint: srv.URL, Bucket: "missing", AccessKey: "k", SecretKey: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,10 +320,10 @@ func TestS3Errors(t *testing.T) {
 	}
 }
 
-func TestS3Uploads(t *testing.T) {
+func TestGarageUploads(t *testing.T) {
 	s, fake := testBucket(t)
 	up := s.Uploads()
-	if up.Provider() != "s3" {
+	if up.Provider() != "garage" {
 		t.Fatalf("provider = %s", up.Provider())
 	}
 	if err := up.Put("abc.png", []byte("png-bytes"), "image/png"); err != nil {

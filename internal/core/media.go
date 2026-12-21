@@ -3,8 +3,11 @@ package core
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
 	"sort"
@@ -13,12 +16,15 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-// MediaStore is the bucket that holds proctoring recordings. The browser
-// uploads to it and plays from it directly, through URLs signed here; the
-// application never handles the bytes.
+// MediaStore is the Garage bucket that holds proctoring recordings. It is
+// on a private network: browsers upload to and play from the application,
+// which streams to and from the bucket.
 type MediaStore interface {
-	PresignPut(ctx context.Context, key, contentType string, size int64, ttl time.Duration) (string, error)
-	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
+	Put(ctx context.Context, key, contentType string, size int64, body io.Reader) error
+	// Get opens an object, or the part byteRange asks for. A missing
+	// object is fs.ErrNotExist; a range it cannot satisfy is
+	// models.ErrBadRange.
+	Get(ctx context.Context, key, byteRange string) (*models.MediaObject, error)
 	List(ctx context.Context, prefix string) ([]models.StoredObject, error)
 	DeletePrefix(ctx context.Context, prefix string) (int, error)
 }
@@ -29,12 +35,49 @@ const (
 	MaxScreenshotBytes = 2 << 20
 
 	uploadURLTTL       = time.Minute
-	playbackURLTTL     = 15 * time.Minute
 	videoMintEvery     = 5 * time.Second
 	screenshotMintEach = 2 * time.Second
 )
 
-// UploadTicket tells the exam page where and how to upload one file.
+// An attempt's recording budget: what one attempt may upload in all,
+// counted as each upload URL is signed. The exam page records webcam video
+// at 150 kbps (about 1.1 MiB a minute) and a screenshot every 30 to 120
+// seconds; the budget allows about three times that. Without it, a
+// tampered page could ask for a 10 MiB upload every 5 seconds, 120 MiB a
+// minute, until the bucket's size limit stopped every exam at once.
+const (
+	VideoBudgetPerMinute      = 3 << 20
+	ScreenshotBudgetPerMinute = 1 << 20
+	// budgetBaseBytes covers the first minute or two, whatever the exam's
+	// length.
+	budgetBaseBytes = 16 << 20
+	// budgetGraceMinutes covers uploads that finish after the end, and
+	// clock drift.
+	budgetGraceMinutes = 10
+)
+
+// Expected recording rates, for capacity estimates: what the exam page
+// actually sends, not the budget.
+const (
+	videoBytesPerMinute      = 150_000 / 8 * 60
+	screenshotBytesPerMinute = 200 << 10
+)
+
+// recordingBudget is how many bytes an attempt may upload in all.
+func recordingBudget(exam *models.Exam, minutes int) int64 {
+	m := int64(minutes + budgetGraceMinutes)
+	var b int64 = budgetBaseBytes
+	if exam.EnableVideoProctoring {
+		b += m * VideoBudgetPerMinute
+	}
+	if exam.EnableScreenRecording {
+		b += m * ScreenshotBudgetPerMinute
+	}
+	return b
+}
+
+// UploadTicket tells the exam page where and how to upload one file: a
+// single-use URL of this application, good for uploadURLTTL.
 type UploadTicket struct {
 	URL          string            `json:"url"`
 	Method       string            `json:"method"`
@@ -79,7 +122,7 @@ func (c *Core) HasMedia() bool { return c.mediaStore() != nil }
 // guess the next one, nor overwrite an earlier file. Size and content type
 // are part of the signature.
 func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size int64, screenshot bool) (*UploadTicket, error) {
-	sub, _, err := c.writable(u, id)
+	sub, sched, err := c.writable(u, id)
 	if err != nil {
 		// Media endpoints answer 403 for any exam that is not active.
 		if ErrCode(err) == http.StatusBadRequest {
@@ -104,12 +147,23 @@ func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size i
 	if size < 1 || size > max {
 		return nil, Invalid("File size must be between 1 and %d bytes.", max)
 	}
-	store, err := c.media()
-	if err != nil {
+	// Without a bucket there is nowhere to put the file.
+	if _, err := c.media(); err != nil {
 		return nil, err
 	}
 	if !c.limit.Allow("mint:"+dir+sub.ID, 1, every) {
 		return nil, Errorf(http.StatusTooManyRequests, "Upload URL requested too frequently.")
+	}
+	// Count the upload against the attempt's budget before signing. The
+	// size is signed into the URL, so what is counted is the most that
+	// can arrive.
+	budget := recordingBudget(exam, sched.Duration+sub.AdditionalTimeGiven)
+	var used int64
+	if err := c.q.ReserveMediaBytes.Get(&used, sub.ID, size, budget); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, Errorf(http.StatusTooManyRequests, "This attempt has used its recording upload allowance.")
+		}
+		return nil, err
 	}
 
 	suffix := make([]byte, 4)
@@ -117,12 +171,15 @@ func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size i
 		return nil, err
 	}
 	key := fmt.Sprintf("%s/%s%d-%s%s", sub.ID, dir, c.now().UnixMilli(), hex.EncodeToString(suffix), ext)
-	url, err := store.PresignPut(ctx, key, contentType, size, uploadURLTTL)
+	token, err := randomToken()
 	if err != nil {
-		return nil, fmt.Errorf("core: signing upload for %s: %w", sub.ID, err)
+		return nil, err
 	}
+	c.cache.Set(uploadGrantKey(token), &uploadGrant{
+		userID: u.ID, submission: sub.ID, key: key, contentType: contentType, size: size, screenshot: screenshot,
+	}, uploadURLTTL)
 	return &UploadTicket{
-		URL: url, Method: http.MethodPut, Key: key, Headers: map[string]string{"Content-Type": contentType},
+		URL: UploadPath + token, Method: http.MethodPut, Key: key, Headers: map[string]string{"Content-Type": contentType},
 		ExpectedSize: size, MaxBytes: max, ExpiresIn: int(uploadURLTTL.Seconds()),
 	}, nil
 }
@@ -150,7 +207,7 @@ func (c *Core) watchable(u *models.User, id string) (*models.Submission, error) 
 	return sub, nil
 }
 
-// Videos returns signed playback URLs for all of a submission's webcam
+// Videos returns the playback URLs of all of a submission's webcam
 // chunks, keyed by "<unix ms>-<suffix>", which the player sorts on. It is
 // empty when the exam records no video or no bucket is configured. The
 // live board uses VideosBatch.
@@ -178,8 +235,8 @@ type Screenshot struct {
 	URL      string `json:"url"`
 }
 
-// Screenshots returns a submission's screenshots, oldest first, with
-// signed URLs.
+// Screenshots returns a submission's screenshots, oldest first, with the
+// URLs they are served from.
 func (c *Core) Screenshots(ctx context.Context, u *models.User, id string) ([]Screenshot, error) {
 	sub, err := c.watchable(u, id)
 	if err != nil {
@@ -194,11 +251,7 @@ func (c *Core) Screenshots(ctx context.Context, u *models.User, id string) ([]Sc
 		return nil, err
 	}
 	for _, o := range objs {
-		url, err := c.mediaStore().PresignGet(ctx, o.Key, playbackURLTTL)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, Screenshot{Key: o.Key, Filename: path.Base(o.Key), Size: o.Size, URL: url})
+		out = append(out, Screenshot{Key: o.Key, Filename: path.Base(o.Key), Size: o.Size, URL: RecordingURL(o.Key)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out, nil
@@ -212,4 +265,179 @@ func (c *Core) deleteRecordings(ctx context.Context, submission string) error {
 	_, err := c.mediaStore().DeletePrefix(ctx, submission+"/")
 	c.cache.Delete("videos:" + submission)
 	return err
+}
+
+// StorageReport is Admin > Settings > Storage: the cluster's disks and the
+// bucket's size from Garage, and what the coming week's proctored exams
+// may record.
+type StorageReport struct {
+	// Usage is nil when Garage's admin API is not configured or did not
+	// answer; UsageError then says why.
+	Usage      *models.StorageUsage `json:"usage"`
+	UsageError string               `json:"usage_error,omitempty"`
+	// Upcoming is the next week's estimate.
+	Upcoming RecordingEstimate `json:"upcoming"`
+	// RetentionDays is how long recordings are kept.
+	RetentionDays int `json:"retention_days"`
+	// Warnings are reasons to act before the exams run.
+	Warnings []string `json:"warnings"`
+}
+
+// RecordingEstimate is what scheduled attempts are expected to record.
+type RecordingEstimate struct {
+	Days      int   `json:"days"`
+	Schedules int   `json:"schedules"`
+	Attempts  int   `json:"attempts"`
+	Bytes     int64 `json:"bytes"`
+}
+
+// usageReporter is a store that can report the cluster's disk usage
+// (media.Garage with the admin API configured).
+type usageReporter interface {
+	Usage(ctx context.Context) (*models.StorageUsage, error)
+}
+
+// estimateDays is how far ahead the capacity estimate looks.
+const estimateDays = 7
+
+// StorageReport reports the recordings cluster's usage and whether the
+// coming week's exams fit. Admins only.
+func (c *Core) StorageReport(ctx context.Context, u *models.User) (*StorageReport, error) {
+	if u == nil || !u.HasRole(models.RoleAdmin) {
+		return nil, Forbidden("")
+	}
+	settings, err := c.GetSettings()
+	if err != nil {
+		return nil, err
+	}
+	rep := &StorageReport{RetentionDays: settings.RetentionDays(), Warnings: []string{}}
+	est, err := c.estimateRecordings(estimateDays)
+	if err != nil {
+		return nil, err
+	}
+	rep.Upcoming = *est
+
+	store := c.mediaStore()
+	if store == nil {
+		rep.UsageError = "No recordings bucket is configured."
+		if est.Attempts > 0 {
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("%s in the next %d days record video or screens, but no recordings bucket is configured.", plural(est.Attempts, "attempt"), est.Days))
+		}
+		return rep, nil
+	}
+	ur, ok := store.(usageReporter)
+	if !ok {
+		rep.UsageError = "This storage does not report usage."
+		return rep, nil
+	}
+	usage, err := ur.Usage(ctx)
+	if err != nil {
+		// The cause (which may name the admin endpoint) is for the log.
+		rep.UsageError = "Garage's admin API did not answer. Check storage.admin_endpoint and storage.admin_token."
+		return rep, fmt.Errorf("%w: %v", errUsage, err)
+	}
+	rep.Usage = usage
+	rep.Warnings = append(rep.Warnings, capacityWarnings(usage, est)...)
+	return rep, nil
+}
+
+// errUsage marks a report whose usage part failed; the rest is still good.
+var errUsage = errors.New("core: storage usage")
+
+// IsUsageError reports whether StorageReport's error only concerns the
+// usage part, so the report can still be shown.
+func IsUsageError(err error) bool { return errors.Is(err, errUsage) }
+
+func (c *Core) estimateRecordings(days int) (*RecordingEstimate, error) {
+	var row struct {
+		VideoMinutes  int64 `db:"video_minutes"`
+		ScreenMinutes int64 `db:"screen_minutes"`
+		Schedules     int   `db:"schedules"`
+		Attempts      int   `db:"attempts"`
+	}
+	if err := c.q.UpcomingRecordingMinutes.Get(&row, c.now().AddDate(0, 0, days), c.now()); err != nil {
+		return nil, err
+	}
+	return &RecordingEstimate{
+		Days: days, Schedules: row.Schedules, Attempts: row.Attempts,
+		Bytes: row.VideoMinutes*videoBytesPerMinute + row.ScreenMinutes*screenshotBytesPerMinute,
+	}, nil
+}
+
+// Thresholds for capacity warnings.
+const (
+	warnFullFraction = 0.8
+	// warnHeadroom asks for this much more room than the estimate, as the
+	// estimate is an average.
+	warnHeadroom = 1.5
+)
+
+func capacityWarnings(u *models.StorageUsage, est *RecordingEstimate) []string {
+	var out []string
+	if u.Health != "" && u.Health != "healthy" {
+		out = append(out, fmt.Sprintf("The Garage cluster is %s: %d of %d storage nodes are up.", u.Health, u.StorageNodesUp, u.StorageNodes))
+	}
+	for _, n := range u.Nodes {
+		if n.Total > 0 && float64(n.Total-n.Available) >= warnFullFraction*float64(n.Total) {
+			out = append(out, fmt.Sprintf("Node %s's data disk is %d%% full.", n.ID, 100*(n.Total-n.Available)/n.Total))
+		}
+	}
+	if u.QuotaBytes != nil && *u.QuotaBytes > 0 && float64(u.BucketBytes) >= warnFullFraction*float64(*u.QuotaBytes) {
+		out = append(out, fmt.Sprintf("The bucket is at %d%% of its size limit.", 100*u.BucketBytes / *u.QuotaBytes))
+	}
+	need := int64(float64(est.Bytes) * warnHeadroom)
+	if est.Bytes > 0 && u.FreeBytes >= 0 && need > u.FreeBytes {
+		out = append(out, fmt.Sprintf("The next %d days' exams may record about %s, more than the %s free on the fullest disk.", est.Days, humanBytes(est.Bytes), humanBytes(u.FreeBytes)))
+	}
+	if est.Bytes > 0 && u.QuotaBytes != nil && *u.QuotaBytes > 0 && need > *u.QuotaBytes-u.BucketBytes {
+		out = append(out, fmt.Sprintf("The next %d days' exams may record about %s, more than the %s left under the bucket's size limit.", est.Days, humanBytes(est.Bytes), humanBytes(max(*u.QuotaBytes-u.BucketBytes, 0))))
+	}
+	return out
+}
+
+// humanBytes writes a size in binary units: 1.5 GiB.
+func humanBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit && exp < 4; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTP"[exp])
+}
+
+// PurgeRecordings deletes the recordings of up to limit attempts that
+// ended longer ago than the retention setting, oldest first, and returns
+// how many attempts it cleared. Without a bucket it does nothing, so
+// nothing is marked as deleted that was not.
+func (c *Core) PurgeRecordings(ctx context.Context, limit int) (int, error) {
+	if c.mediaStore() == nil {
+		return 0, nil
+	}
+	settings, err := c.GetSettings()
+	if err != nil {
+		return 0, err
+	}
+	cutoff := c.now().AddDate(0, 0, -settings.RetentionDays())
+	var ids []string
+	if err := c.q.ListRecordingsDue.Select(&ids, cutoff, limit); err != nil {
+		return 0, err
+	}
+	done := 0
+	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return done, err
+		}
+		if err := c.deleteRecordings(ctx, id); err != nil {
+			return done, fmt.Errorf("core: deleting recordings of %s: %w", id, err)
+		}
+		if _, err := c.q.MarkRecordingsPurged.Exec(id); err != nil {
+			return done, err
+		}
+		done++
+	}
+	return done, nil
 }

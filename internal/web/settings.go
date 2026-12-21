@@ -35,7 +35,8 @@ func (a *App) baselineSettings() models.Settings {
 	st := a.cfg.Storage
 	s.Storage = &models.StorageSettings{
 		Endpoint: st.Endpoint, Region: st.Region, Bucket: st.Bucket,
-		AccessKey: st.AccessKey, SecretKey: st.SecretKey, PathStyle: st.PathStyle,
+		AccessKey: st.AccessKey, SecretKey: st.SecretKey,
+		AdminEndpoint: st.AdminEndpoint, AdminToken: st.AdminToken,
 	}
 	oc := a.cfg.OIDC
 	s.OIDC = &models.OIDCSettings{
@@ -161,13 +162,14 @@ func emailConfigFromSettings(s models.Settings) mailer.EmailConfig {
 	return out
 }
 
-func storageConfigFromSettings(s models.Settings) media.S3Config {
+func storageConfigFromSettings(s models.Settings) media.GarageConfig {
 	if s.Storage == nil {
-		return media.S3Config{}
+		return media.GarageConfig{}
 	}
-	return media.S3Config{
-		Endpoint: s.Storage.Endpoint, Region: s.Storage.Region, Bucket: s.Storage.Bucket,
-		AccessKey: s.Storage.AccessKey, SecretKey: s.Storage.SecretKey, PathStyle: s.Storage.PathStyle,
+	return media.GarageConfig{
+		Endpoint: s.Storage.Endpoint, Region: s.Storage.Region,
+		Bucket: s.Storage.Bucket, AccessKey: s.Storage.AccessKey, SecretKey: s.Storage.SecretKey,
+		AdminEndpoint: s.Storage.AdminEndpoint, AdminToken: s.Storage.AdminToken,
 	}
 }
 
@@ -222,7 +224,8 @@ func configuredFromSettings(s models.Settings) map[string]bool {
 	ec := emailConfigFromSettings(s)
 	oc := oidcConfigFromSettings(s)
 	pc := paymentsConfigFromSettings(s)
-	storageOn := s.Storage != nil && s.Storage.Bucket != ""
+	sc := storageConfigFromSettings(s)
+	storageOn := sc.Enabled() && sc.HasKeys()
 	aiOn := s.AI != nil && s.AI.APIKey != ""
 	oidcOn := oc.Enabled && oc.ProviderURL != "" && oc.ClientID != "" && oc.ClientSecret != ""
 	payOn := pc.KeyID != "" && pc.KeySecret != ""
@@ -240,7 +243,7 @@ func settingsSecrets(s models.Settings) map[string]any {
 		"smtp":      map[string]bool{"password": false},
 		"gmail":     map[string]bool{"client_secret": false, "refresh_token": false},
 		"microsoft": map[string]bool{"client_secret": false},
-		"storage":   map[string]bool{"access_key": false, "secret_key": false},
+		"storage":   map[string]bool{"access_key": false, "secret_key": false, "admin_token": false},
 		"oidc":      map[string]bool{"client_secret": false},
 		"ai":        map[string]bool{"api_key": false},
 		"payments":  map[string]bool{"key_secret": false},
@@ -251,7 +254,7 @@ func settingsSecrets(s models.Settings) map[string]any {
 		out["microsoft"] = map[string]bool{"client_secret": s.Email.Microsoft.ClientSecret != ""}
 	}
 	if s.Storage != nil {
-		out["storage"] = map[string]bool{"access_key": s.Storage.AccessKey != "", "secret_key": s.Storage.SecretKey != ""}
+		out["storage"] = map[string]bool{"access_key": s.Storage.AccessKey != "", "secret_key": s.Storage.SecretKey != "", "admin_token": s.Storage.AdminToken != ""}
 	}
 	if s.OIDC != nil {
 		out["oidc"] = map[string]bool{"client_secret": s.OIDC.ClientSecret != ""}
@@ -275,6 +278,8 @@ func (a *App) settingsResponse(s models.Settings) map[string]any {
 		XShareText:          s.XShareText,
 		DefaultTextModel:    s.DefaultTextModel,
 		DefaultImageModel:   s.DefaultImageModel,
+		// The form shows the retention in effect, a year unless changed.
+		RecordingRetentionDays: s.RetentionDays(),
 	}
 	if s.Email != nil {
 		em := *s.Email
@@ -296,10 +301,11 @@ func (a *App) settingsResponse(s models.Settings) map[string]any {
 	if s.Storage != nil {
 		st := *s.Storage
 		if st.Region == "" {
-			st.Region = "auto"
+			st.Region = media.DefaultRegion
 		}
 		st.AccessKey = ""
 		st.SecretKey = ""
+		st.AdminToken = ""
 		payload.Storage = &st
 	}
 	if s.OIDC != nil {
@@ -356,12 +362,12 @@ func (a *App) applyStoredIntegrations() {
 	if st.Storage != nil {
 		sc := storageConfigFromSettings(st)
 		if sc.Enabled() {
-			bucket, err := media.NewS3(sc)
+			bucket, err := media.NewGarage(sc)
 			if err != nil {
 				a.lo.Printf("settings: storage: %v", err)
 			} else {
 				a.core.SetMedia(bucket)
-				if a.cfg.UploadsProvider == "s3" {
+				if a.cfg.UploadsProvider == "garage" {
 					a.core.SetUploads(bucket.Uploads())
 				}
 			}
@@ -424,6 +430,13 @@ func (a *App) adSaveSettings(c echo.Context) error {
 			return core.Invalid("A setting is too long")
 		}
 	}
+	if in.has("recording_retention_days") {
+		days, err := in.int("recording_retention_days", 0)
+		if err != nil || days < 1 || days > models.MaxRecordingRetentionDays {
+			return core.Invalid("Keep recordings for 1 to %d days", models.MaxRecordingRetentionDays)
+		}
+		next.RecordingRetentionDays = days
+	}
 
 	// Decode the integration sections that were actually sent, preserving
 	// stored secrets when a masked field comes back blank.
@@ -484,12 +497,18 @@ func (a *App) adSaveSettings(c echo.Context) error {
 		st.Bucket = strings.TrimSpace(st.Bucket)
 		st.AccessKey = strings.TrimSpace(st.AccessKey)
 		st.SecretKey = strings.TrimSpace(st.SecretKey)
+		st.AdminEndpoint = strings.TrimSpace(st.AdminEndpoint)
+		st.AdminToken = strings.TrimSpace(st.AdminToken)
 		if prev.Storage != nil {
 			if st.AccessKey == "" && st.Bucket == prev.Storage.Bucket && st.Endpoint == prev.Storage.Endpoint {
 				st.AccessKey = prev.Storage.AccessKey
 			}
 			if st.SecretKey == "" && st.AccessKey == prev.Storage.AccessKey {
 				st.SecretKey = prev.Storage.SecretKey
+			}
+			// A saved token is only reused for the admin API it was for.
+			if st.AdminToken == "" && st.AdminEndpoint == prev.Storage.AdminEndpoint {
+				st.AdminToken = prev.Storage.AdminToken
 			}
 		}
 		next.Storage = &st
@@ -546,7 +565,7 @@ func (a *App) adSaveSettings(c echo.Context) error {
 
 	// Validate every changed integration before writing anything.
 	var (
-		bucket       *media.S3
+		bucket       *media.Garage
 		newOIDC      *auth.OIDC
 		newGateway   *payments.Client
 		oidcChanged  bool
@@ -565,7 +584,7 @@ func (a *App) adSaveSettings(c echo.Context) error {
 			return core.Invalid("%s", err)
 		}
 		if sc.Enabled() {
-			b, err := media.NewS3(sc)
+			b, err := media.NewGarage(sc)
 			if err != nil {
 				return core.Invalid("%s", err)
 			}
@@ -612,12 +631,12 @@ func (a *App) adSaveSettings(c echo.Context) error {
 	if storageReady {
 		if bucket != nil {
 			a.core.SetMedia(bucket)
-			if a.cfg.UploadsProvider == "s3" {
+			if a.cfg.UploadsProvider == "garage" {
 				a.core.SetUploads(bucket.Uploads())
 			}
 		} else {
 			a.core.SetMedia(nil)
-			if a.cfg.UploadsProvider == "s3" {
+			if a.cfg.UploadsProvider == "garage" {
 				a.core.SetUploads(nil)
 			}
 		}

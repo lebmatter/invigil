@@ -51,6 +51,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_user_import", a.adUserImport)
 	o.POST("/get_settings", a.adSettings)
 	o.POST("/test_storage", a.adTestStorage)
+	o.POST("/get_storage_report", a.adStorageReport)
 	o.POST("/save_settings", a.adSaveSettings)
 	o.POST("/get_demo_exams", a.adDemoExams)
 	o.POST("/import_demo_exam", a.adImportDemoExam)
@@ -652,6 +653,23 @@ func (a *App) adTestStorage(c echo.Context) error {
 		return ok(c, map[string]any{"ok": false, "message": "The bucket could not be reached. The server log has the reason."})
 	}
 	return ok(c, map[string]any{"ok": true, "message": "The bucket is reachable."})
+}
+
+// adStorageReport shows the recordings cluster's disks, the bucket's size
+// and whether the coming week's exams fit. When Garage's admin API fails,
+// the rest of the report still comes back; the cause goes to the log.
+func (a *App) adStorageReport(c echo.Context) error {
+	ctx, cancel := context.WithTimeout(c.Request().Context(), 15*time.Second)
+	defer cancel()
+	rep, err := a.core.StorageReport(ctx, auth.User(c))
+	if core.IsUsageError(err) {
+		a.lo.Printf("error: storage usage: %v", err)
+		err = nil
+	}
+	if err != nil {
+		return err
+	}
+	return ok(c, rep)
 }
 
 // --- email templates -------------------------------------------------------

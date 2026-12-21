@@ -11,7 +11,7 @@ function proctorApp() {
   const videoEls = {};   // submission -> its card's <video>, registered by x-init
   const players = {};    // submission -> VideoPlayer on that element
   const videoStore = {}; // submission -> chunk URLs, oldest first
-  const videoChunks = {}; // submission -> { chunk name: signed URL }
+  const videoChunks = {}; // submission -> { chunk name: playback URL }
   const videoFullAt = {}; // submission -> when its chunks were last all re-signed
   // Signed URLs last 15 minutes; re-sign every chunk of a tile before then.
   const VIDEO_FULL_EVERY = 10 * 60 * 1000;

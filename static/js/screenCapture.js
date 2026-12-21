@@ -1,5 +1,5 @@
 // screenCapture.js — Mandatory screen recording via getDisplayMedia.
-// Captures periodic + event-driven screenshots, uploads to S3/R2.
+// Captures periodic + event-driven screenshots, uploads them through the server to the recordings store.
 
 class ScreenCapture {
   constructor(options) {
@@ -227,11 +227,12 @@ class ScreenCapture {
             resolve();
             return;
           }
+          // The upload goes to this site, which stores it.
           fetch(r.message.url, {
-            method: "PUT",
+            method: r.message.method || "PUT",
             body: blob,
-            headers: { "Content-Type": "image/jpeg" },
-            credentials: "omit",
+            headers: { "Content-Type": "image/jpeg", "X-CSRF-Token": frappe.csrf_token },
+            credentials: "same-origin",
           })
             .then(function () { resolve(); })
             .catch(function (e) {

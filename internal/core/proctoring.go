@@ -285,8 +285,8 @@ func chunkTime(name string) (int64, bool) {
 	return ms, err == nil && ms > 0
 }
 
-// listVideos signs the webcam chunks of a submission from cutoff (unix ms;
-// -1 for all) on. Chunks sit directly under the submission; screenshots
+// listVideos lists the webcam chunks of a submission from cutoff (unix ms;
+// -1 for all) on, with the application URLs they play from. Chunks sit directly under the submission; screenshots
 // are deeper.
 func listVideos(ctx context.Context, store MediaStore, id string, cutoff int64) (map[string]string, error) {
 	objs, err := store.List(ctx, id+"/")
@@ -303,11 +303,7 @@ func listVideos(ctx context.Context, store MediaStore, id string, cutoff int64) 
 		if ms, ok := chunkTime(name); ok && ms < cutoff {
 			continue
 		}
-		url, err := store.PresignGet(ctx, o.Key, playbackURLTTL)
-		if err != nil {
-			return nil, err
-		}
-		out[name] = url
+		out[name] = RecordingURL(o.Key)
 	}
 	return out, nil
 }

@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bufio"
+	"bytes"
 	"net/http"
 	"strings"
 	"testing"
@@ -138,14 +139,39 @@ func TestExamOverHTTP(t *testing.T) {
 		t.Fatalf("creation %q is not a timestamp", first["creation"])
 	}
 
-	// Recording uploads: a signed URL for exactly this chunk.
+	// Recording uploads: a ticket for exactly this chunk, to this server.
 	if r := s.cand.sub("get_video_upload_url", me); r.code != 400 || !strings.Contains(r.body, "chunk_size is required") {
 		t.Fatalf("no chunk_size: %d %s", r.code, r.body)
 	}
 	tk := obj(t, must(t, s.cand.sub("get_video_upload_url", map[string]any{"exam_submission": s.sub, "chunk_size": "2048"})))
 	if !strings.HasPrefix(tk["key"].(string), s.sub+"/") || tk["method"] != "PUT" || tk["expected_size"].(float64) != 2048 ||
-		tk["headers"].(map[string]any)["Content-Type"] != "video/webm" || !strings.Contains(tk["url"].(string), tk["key"].(string)) {
+		tk["headers"].(map[string]any)["Content-Type"] != "video/webm" || !strings.HasPrefix(tk["url"].(string), "/api/media/upload/") {
 		t.Fatalf("ticket: %v", tk)
+	}
+	chunk := append([]byte{0x1A, 0x45, 0xDF, 0xA3}, bytes.Repeat([]byte{7}, 2044)...)
+	put := func(b *browser, url string, body []byte, csrf string) resp {
+		req, _ := http.NewRequest(http.MethodPut, b.e.srv.URL+url, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "video/webm")
+		if csrf != "" {
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
+		return b.do(req)
+	}
+	// The page's CSRF token is required, and a signed-in user.
+	if r := put(s.cand, tk["url"].(string), chunk, ""); r.code != 400 && r.code != 403 {
+		t.Fatalf("upload without CSRF: %d %s", r.code, r.body)
+	}
+	if r := put(s.guest, tk["url"].(string), chunk, s.guest.csrf()); r.code != 401 {
+		t.Fatalf("upload by a guest: %d %s", r.code, r.body)
+	}
+	if r := put(s.cand, tk["url"].(string), chunk, s.cand.csrf()); r.code != 204 {
+		t.Fatalf("upload: %d %s", r.code, r.body)
+	}
+	if !bytes.Equal(s.bucket.Data[tk["key"].(string)], chunk) {
+		t.Fatal("the chunk did not reach the bucket")
+	}
+	if r := put(s.cand, tk["url"].(string), chunk, s.cand.csrf()); r.code != 410 {
+		t.Fatalf("second upload with one ticket: %d %s", r.code, r.body)
 	}
 	if r := s.cand.sub("get_video_upload_url", map[string]any{"exam_submission": s.sub, "chunk_size": 2048}); r.code != 429 {
 		t.Fatalf("second ticket at once: %d", r.code)
@@ -172,10 +198,36 @@ func TestExamOverHTTP(t *testing.T) {
 	}
 
 	// Recordings are for the proctor.
-	s.bucket.Add(s.sub+"/1700000000000-aaaaaaaa.webm", 10)
 	vids := obj(t, must(t, s.proctor.sub("exam_video_list", me)))["videos"].(map[string]any)
-	if len(vids) != 1 || !strings.Contains(vids["1700000000000-aaaaaaaa"].(string), "get-signature") {
+	name := strings.TrimSuffix(strings.TrimPrefix(tk["key"].(string), s.sub+"/"), ".webm")
+	url, _ := vids[name].(string)
+	if len(vids) != 1 || url != "/api/media/recording/"+tk["key"].(string) {
 		t.Fatalf("videos: %v", vids)
+	}
+	get := func(b *browser, rng string) resp {
+		req, _ := http.NewRequest(http.MethodGet, b.e.srv.URL+url, nil)
+		if rng != "" {
+			req.Header.Set("Range", rng)
+		}
+		return b.do(req)
+	}
+	r := get(s.proctor, "")
+	if r.code != 200 || r.body != string(chunk) || r.hdr.Get("Content-Type") != "video/webm" || r.hdr.Get("Accept-Ranges") != "bytes" ||
+		r.hdr.Get("Content-Length") != "2048" || !strings.Contains(r.hdr.Get("Cache-Control"), "private") ||
+		!strings.Contains(r.hdr.Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("playback: %d %v", r.code, r.hdr)
+	}
+	if r := get(s.proctor, "bytes=0-3"); r.code != 206 || r.body != string(chunk[:4]) || r.hdr.Get("Content-Range") != "bytes 0-3/2048" {
+		t.Fatalf("range playback: %d %q %v", r.code, r.body, r.hdr)
+	}
+	if r := get(s.proctor, "bytes=5000-6000"); r.code != 416 {
+		t.Fatalf("bad range: %d", r.code)
+	}
+	if r := get(s.cand, ""); r.code != 403 {
+		t.Fatalf("the candidate played their recording: %d", r.code)
+	}
+	if r := get(s.guest, ""); r.code != 401 {
+		t.Fatalf("a guest played a recording: %d", r.code)
 	}
 	if shots := arr(t, obj(t, must(t, s.proctor.sub("get_screenshot_list", me)))["screenshots"]); len(shots) != 0 {
 		t.Fatalf("screenshots: %v", shots)

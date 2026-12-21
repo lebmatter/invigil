@@ -1,8 +1,11 @@
 package testutil
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"io/fs"
 	"sort"
 	"strings"
 	"sync"
@@ -11,16 +14,17 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-// Media is an in-memory recordings bucket for tests. Signed URLs are fake
-// but carry what was signed, so tests can assert on it.
+// Media is an in-memory Garage recordings bucket for tests.
 type Media struct {
 	mu      sync.Mutex
 	Objects map[string]int64
-	// Puts records every upload that was signed, as "key type size ttl".
+	// Data holds what was uploaded with Put.
+	Data map[string][]byte
+	// Puts records every upload stored, as "key type size".
 	Puts []string
 	// Fail makes every call fail, to test error paths.
 	Fail bool
-	// Lists counts List calls; Gets counts signed downloads.
+	// Lists counts List calls; Gets counts reads.
 	Lists int
 	Gets  int
 	// ListDelay makes each List call take this long, outside the lock, so
@@ -29,10 +33,41 @@ type Media struct {
 	ListDelay time.Duration
 	PeakLists int
 	listing   int
+	// UsageReport is what Usage answers; UsageErr makes it fail.
+	UsageReport *models.StorageUsage
+	UsageErr    error
+}
+
+// Usage reports disk usage, as Garage's admin API would.
+func (m *Media) Usage(context.Context) (*models.StorageUsage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.UsageErr != nil {
+		return nil, m.UsageErr
+	}
+	if m.UsageReport == nil {
+		return nil, fmt.Errorf("testutil: no usage report set")
+	}
+	u := *m.UsageReport
+	return &u, nil
+}
+
+// Keys returns the keys in the bucket under a prefix.
+func (m *Media) Keys(prefix string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for k := range m.Objects {
+		if strings.HasPrefix(k, prefix) {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // NewMedia returns an empty bucket.
-func NewMedia() *Media { return &Media{Objects: map[string]int64{}} }
+func NewMedia() *Media { return &Media{Objects: map[string]int64{}, Data: map[string][]byte{}} }
 
 // Counts returns Lists, Gets and PeakLists under the lock.
 func (m *Media) Counts() (lists, gets, peak int) {
@@ -48,26 +83,54 @@ func (m *Media) Add(key string, size int64) {
 	m.Objects[key] = size
 }
 
-// PresignPut signs an upload.
-func (m *Media) PresignPut(_ context.Context, key, contentType string, size int64, ttl time.Duration) (string, error) {
+// Put stores an upload, as Garage would, after reading all of it.
+func (m *Media) Put(_ context.Context, key, contentType string, size int64, body io.Reader) error {
+	data, err := io.ReadAll(body)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.Fail {
-		return "", fmt.Errorf("testutil: storage is down")
+	if err != nil {
+		return err
 	}
-	m.Puts = append(m.Puts, fmt.Sprintf("%s %s %d %s", key, contentType, size, ttl))
-	return "https://bucket.test/" + key + "?put-signature", nil
+	if m.Fail {
+		return fmt.Errorf("testutil: storage is down")
+	}
+	if int64(len(data)) != size {
+		return fmt.Errorf("testutil: got %d bytes for %d", len(data), size)
+	}
+	m.Puts = append(m.Puts, fmt.Sprintf("%s %s %d", key, contentType, size))
+	m.Objects[key] = size
+	m.Data[key] = data
+	return nil
 }
 
-// PresignGet signs a download.
-func (m *Media) PresignGet(_ context.Context, key string, ttl time.Duration) (string, error) {
+// Get reads an object, or the "bytes=a-b" part of it.
+func (m *Media) Get(_ context.Context, key, byteRange string) (*models.MediaObject, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.Fail {
-		return "", fmt.Errorf("testutil: storage is down")
-	}
 	m.Gets++
-	return fmt.Sprintf("https://bucket.test/%s?get-signature&ttl=%s", key, ttl), nil
+	if m.Fail {
+		return nil, fmt.Errorf("testutil: storage is down")
+	}
+	size, ok := m.Objects[key]
+	if !ok {
+		return nil, fmt.Errorf("testutil: %s: %w", key, fs.ErrNotExist)
+	}
+	data := m.Data[key]
+	if data == nil {
+		data = make([]byte, size)
+	}
+	obj := &models.MediaObject{ContentType: "application/octet-stream"}
+	if byteRange != "" {
+		var from, to int64
+		if _, err := fmt.Sscanf(byteRange, "bytes=%d-%d", &from, &to); err != nil || from > to || from >= size {
+			return nil, models.ErrBadRange
+		}
+		to = min(to, size-1)
+		obj.ContentRange = fmt.Sprintf("bytes %d-%d/%d", from, to, size)
+		data = data[from : to+1]
+	}
+	obj.Body, obj.Length = io.NopCloser(bytes.NewReader(data)), int64(len(data))
+	return obj, nil
 }
 
 // List returns the objects under a prefix, in key order.

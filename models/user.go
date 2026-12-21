@@ -97,12 +97,24 @@ type Settings struct {
 	XShareText        string `json:"x_share_text"`
 	DefaultTextModel  string `json:"default_text_model"`
 	DefaultImageModel string `json:"default_image_model"`
+	// RecordingRetentionDays is how many days after an attempt its
+	// webcam and screen recordings are deleted. 0 means the default, a
+	// year (DefaultRecordingRetentionDays).
+	RecordingRetentionDays int `json:"recording_retention_days"`
 
 	Email    *EmailSettings    `json:"email,omitempty"`
 	Storage  *StorageSettings  `json:"storage,omitempty"`
 	OIDC     *OIDCSettings     `json:"oidc,omitempty"`
 	AI       *AISettings       `json:"ai,omitempty"`
 	Payments *PaymentsSettings `json:"payments,omitempty"`
+}
+
+// RetentionDays is the recording retention in effect.
+func (s Settings) RetentionDays() int {
+	if s.RecordingRetentionDays <= 0 {
+		return DefaultRecordingRetentionDays
+	}
+	return s.RecordingRetentionDays
 }
 
 // EmailSettings chooses how outgoing mail is delivered.
@@ -140,14 +152,52 @@ type MicrosoftGraphSettings struct {
 	From         string `json:"from"`
 }
 
-// StorageSettings configures the S3-compatible recordings bucket.
+// StorageSettings configures the Garage cluster that holds recordings.
 type StorageSettings struct {
-	Endpoint  string `json:"endpoint"`
-	Region    string `json:"region"`
-	Bucket    string `json:"bucket"`
-	AccessKey string `json:"access_key"`
-	SecretKey string `json:"secret_key"`
-	PathStyle bool   `json:"path_style"`
+	Endpoint      string `json:"endpoint"`
+	Region        string `json:"region"`
+	Bucket        string `json:"bucket"`
+	AccessKey     string `json:"access_key"`
+	SecretKey     string `json:"secret_key"`
+	AdminEndpoint string `json:"admin_endpoint"`
+	AdminToken    string `json:"admin_token"`
+}
+
+// DefaultRecordingRetentionDays is how long recordings are kept when no
+// retention is saved: a year.
+const DefaultRecordingRetentionDays = 365
+
+// MaxRecordingRetentionDays bounds the retention setting at ten years.
+const MaxRecordingRetentionDays = 3650
+
+// StorageUsage is the recordings cluster's size and free space, from
+// Garage's admin API.
+type StorageUsage struct {
+	// Health is "healthy", "degraded" or "unavailable".
+	Health         string `json:"health"`
+	StorageNodes   int    `json:"storage_nodes"`
+	StorageNodesUp int    `json:"storage_nodes_up"`
+	BucketBytes    int64  `json:"bucket_bytes"`
+	BucketObjects  int64  `json:"bucket_objects"`
+	// QuotaBytes and QuotaObjects are the bucket's hard limits; nil is none.
+	QuotaBytes   *int64 `json:"quota_bytes"`
+	QuotaObjects *int64 `json:"quota_objects"`
+	// FreeBytes is the free space on the fullest data disk of a node that
+	// is up, which is what limits new writes; -1 when unknown.
+	FreeBytes int64      `json:"free_bytes"`
+	Nodes     []NodeDisk `json:"nodes"`
+}
+
+// NodeDisk is one storage node's disks.
+type NodeDisk struct {
+	ID            string `json:"id"`
+	Hostname      string `json:"hostname"`
+	Zone          string `json:"zone"`
+	Up            bool   `json:"up"`
+	Available     int64  `json:"available"`
+	Total         int64  `json:"total"`
+	MetaAvailable int64  `json:"meta_available"`
+	MetaTotal     int64  `json:"meta_total"`
 }
 
 // OIDCSettings configures single sign-on.

@@ -86,3 +86,47 @@ func RunImports(ctx context.Context, im Importer, wake <-chan struct{}, interval
 		}
 	}
 }
+
+// Purger deletes recordings older than the retention setting. core.Core
+// implements it.
+type Purger interface {
+	PurgeRecordings(ctx context.Context, limit int) (int, error)
+}
+
+// purgeBatch is how many attempts' recordings one call deletes at most.
+const purgeBatch = 100
+
+// PurgeOnce deletes every attempt's recordings that are due and returns
+// how many attempts it cleared.
+func PurgeOnce(ctx context.Context, p Purger, lo *log.Logger) int {
+	total := 0
+	for ctx.Err() == nil {
+		n, err := p.PurgeRecordings(ctx, purgeBatch)
+		total += n
+		if err != nil {
+			lo.Printf("jobs: deleting expired recordings: %v", err)
+			return total
+		}
+		if n < purgeBatch {
+			break
+		}
+	}
+	return total
+}
+
+// RunRetention deletes expired recordings every interval until ctx is
+// cancelled.
+func RunRetention(ctx context.Context, p Purger, interval time.Duration, lo *log.Logger) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		if n := PurgeOnce(ctx, p, lo); n > 0 {
+			lo.Printf("jobs: deleted the recordings of %d attempt(s) past the retention period", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}

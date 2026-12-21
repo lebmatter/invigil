@@ -2,7 +2,9 @@ package web
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -57,6 +59,61 @@ func (a *App) submissionRoutes(g *echo.Group) {
 	post("exam_video_list", a.subVideos)
 	post("get_screenshot_list", a.subScreenshots)
 	s.POST("/post_tracking_info", a.subTracking)
+
+	// Recordings pass through here: Garage is never reachable from a
+	// browser.
+	g.PUT(core.UploadPath+":token", a.mediaUpload, login)
+	g.GET(core.RecordingPath+":sub/*", a.mediaRecording, login)
+}
+
+// mediaUpload takes one webcam chunk or screenshot, sent with the token of
+// an upload ticket, and streams it into the recordings bucket.
+func (a *App) mediaUpload(c echo.Context) error {
+	u := auth.User(c)
+	token := c.Param("token")
+	// An attempt taken in Safe Exam Browser uploads from it too.
+	if sub, ok := a.core.UploadSubmission(token); ok {
+		if err := a.requireSEB(c, u, sub); err != nil {
+			return err
+		}
+	}
+	r := c.Request()
+	if err := a.core.ReceiveUpload(r.Context(), u, token, r.Header.Get("Content-Type"), r.ContentLength, r.Body); err != nil {
+		return err
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
+// mediaRecording streams a recording, or the part a Range asks for, to
+// the submission's proctor or staff.
+func (a *App) mediaRecording(c echo.Context) error {
+	r := c.Request()
+	rec, err := a.core.OpenRecording(r.Context(), auth.User(c), c.Param("sub"), c.Param("*"), r.Header.Get("Range"))
+	if err != nil {
+		return err
+	}
+	defer rec.Close()
+	h := c.Response().Header()
+	h.Set("Content-Type", rec.ContentType)
+	h.Set("Content-Length", strconv.FormatInt(rec.Length, 10))
+	h.Set("Accept-Ranges", "bytes")
+	h.Set("Content-Disposition", "inline")
+	// A recording never changes, but who may see it can: keep it in this
+	// browser only, briefly.
+	h.Set("Cache-Control", "private, max-age=300")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	status := http.StatusOK
+	if rec.ContentRange != "" {
+		h.Set("Content-Range", rec.ContentRange)
+		status = http.StatusPartialContent
+	}
+	if !rec.Modified.IsZero() {
+		h.Set("Last-Modified", rec.Modified.UTC().Format(http.TimeFormat))
+	}
+	c.Response().WriteHeader(status)
+	// A viewer who stops watching ends the copy; nothing to report.
+	_, _ = io.Copy(c.Response(), rec.Body)
+	return nil
 }
 
 func (a *App) subStart(c echo.Context, u *models.User, _ args, id string) error {

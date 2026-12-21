@@ -2,7 +2,6 @@ package core_test
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -69,12 +68,13 @@ func TestUploadTickets(t *testing.T) {
 	keyRe := regexp.MustCompile(`^` + id + `/\d{13}-[0-9a-f]{8}\.webm$`)
 	if !keyRe.MatchString(tk.Key) || tk.Method != "PUT" || tk.Headers["Content-Type"] != "video/webm" ||
 		tk.ExpectedSize != core.MaxVideoChunkBytes || tk.MaxBytes != core.MaxVideoChunkBytes || tk.ExpiresIn != 60 ||
-		!strings.Contains(tk.URL, tk.Key) {
+		!regexp.MustCompile(`^`+core.UploadPath+`[0-9a-f]{64}$`).MatchString(tk.URL) {
 		t.Fatalf("video ticket: %+v", tk)
 	}
-	// What was signed: the server's key, the pinned type, the exact size, a minute.
-	if want := fmt.Sprintf("%s video/webm %d 1m0s", tk.Key, core.MaxVideoChunkBytes); bucket.Puts[0] != want {
-		t.Fatalf("signed %q, want %q", bucket.Puts[0], want)
+	// The ticket names this server, never the bucket, and nothing is
+	// stored until the file arrives.
+	if strings.Contains(tk.URL, "bucket") || len(bucket.Puts) != 0 {
+		t.Fatalf("ticket %s, puts %v", tk.URL, bucket.Puts)
 	}
 
 	// One video URL per five seconds per submission; screenshots have
@@ -103,11 +103,12 @@ func TestUploadTickets(t *testing.T) {
 		t.Fatal("two tickets share a key")
 	}
 
-	// Storage trouble is an error, not a panic or a fake URL.
+	// A ticket does not touch the bucket: storage trouble shows when the
+	// file arrives (TestReceiveUpload).
 	clock.Advance(10 * time.Second)
 	bucket.Fail = true
 	_, err = c.VideoUploadURL(ctx, u, id, 1000)
-	wantCode(t, err, 500)
+	noErr(t, err)
 	bucket.Fail = false
 
 	// Nothing more once the paper is in, or after time is up.
@@ -163,14 +164,14 @@ func TestRecordingsListing(t *testing.T) {
 	for _, who := range []*models.User{proctor, boss(t, c)} {
 		vids, err := c.Videos(ctx, who, id)
 		noErr(t, err)
-		if len(vids) != 2 || !strings.Contains(vids["1700000001000-aaaaaaaa"], id+"/1700000001000-aaaaaaaa.webm") ||
-			!strings.Contains(vids["1700000002000-bbbbbbbb"], "ttl=15m0s") {
+		if len(vids) != 2 || vids["1700000001000-aaaaaaaa"] != core.RecordingPath+id+"/1700000001000-aaaaaaaa.webm" ||
+			vids["1700000002000-bbbbbbbb"] != core.RecordingURL(id+"/1700000002000-bbbbbbbb.webm") {
 			t.Fatalf("videos: %v", vids)
 		}
 		shots, err := c.Screenshots(ctx, who, id)
 		noErr(t, err)
 		if len(shots) != 2 || shots[0].Filename != "1700000001500-dddddddd.jpg" || shots[0].Size != 20 ||
-			shots[1].Key != id+"/screenshots/1700000003000-cccccccc.jpg" || !strings.Contains(shots[1].URL, "get-signature") {
+			shots[1].Key != id+"/screenshots/1700000003000-cccccccc.jpg" || shots[1].URL != core.RecordingURL(shots[1].Key) {
 			t.Fatalf("screenshots: %+v", shots)
 		}
 	}

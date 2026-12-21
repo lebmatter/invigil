@@ -154,17 +154,27 @@ user = "u"
 database = "d"
 [uploads]
 provider = "ftp"`,
-		"s3 uploads without a bucket": `[db]
+		"garage uploads without a bucket": `[db]
+user = "u"
+database = "d"
+[uploads]
+provider = "garage"`,
+		"s3 uploads are gone": `[db]
 user = "u"
 database = "d"
 [uploads]
 provider = "s3"`,
-		"bucket without keys": `[db]
+		"bucket without endpoint": `[db]
+user = "u"
+database = "d"
+[storage]
+bucket = "recordings"`,
+		"plain http to a public host": `[db]
 user = "u"
 database = "d"
 [storage]
 bucket = "recordings"
-endpoint = "https://storage.example.com"`,
+endpoint = "http://garage.example.com:3900"`,
 		"bucket over plain http": `[db]
 user = "u"
 database = "d"
@@ -192,23 +202,37 @@ secure_cookies = true`)
 		t.Fatalf("valid https config rejected: %v", err)
 	}
 
-	// A bucket for recordings, also used for studio images. The keys come
-	// from the environment.
-	t.Setenv("INVIGIL_STORAGE__ACCESS_KEY", "placeholder-access")
-	t.Setenv("INVIGIL_STORAGE__SECRET_KEY", "placeholder-secret")
+	// A Garage bucket for recordings, also used for studio images. The
+	// keys may be missing: --setup-storage saves them in the database.
 	c, err := Load(write(t, `[db]
 user = "u"
 database = "d"
 [uploads]
-provider = "s3"
+provider = "garage"
 [storage]
 bucket = "recordings"
-endpoint = "https://account.r2.example.com"
-region = "auto"`))
+endpoint = "http://garage:3900"
+admin_endpoint = "http://garage:3903"
+admin_token = "placeholder-token"`))
+	if err != nil {
+		t.Fatalf("valid storage config without keys rejected: %v", err)
+	}
+	if !c.Storage.Enabled() || c.Storage.HasKeys() || c.Uploads.Provider != "garage" {
+		t.Fatalf("storage config: %+v", c.Storage)
+	}
+	// Or they come from the environment.
+	t.Setenv("INVIGIL_STORAGE__ACCESS_KEY", "placeholder-access")
+	t.Setenv("INVIGIL_STORAGE__SECRET_KEY", "placeholder-secret")
+	c, err = Load(write(t, `[db]
+user = "u"
+database = "d"
+[storage]
+bucket = "recordings"
+endpoint = "https://s3.garage.example.com"`))
 	if err != nil {
 		t.Fatalf("valid storage config rejected: %v", err)
 	}
-	if !c.Storage.Enabled() || c.Storage.SecretKey != "placeholder-secret" || c.Uploads.Provider != "s3" {
+	if c.Storage.SecretKey != "placeholder-secret" || c.Storage.Validate() != nil {
 		t.Fatalf("storage config: %+v", c.Storage)
 	}
 	t.Setenv("INVIGIL_STORAGE__ACCESS_KEY", "")

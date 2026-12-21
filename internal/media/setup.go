@@ -1,0 +1,231 @@
+package media
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+)
+
+// MonitorScope is all the running application may do with its admin API
+// token: read the cluster's status and health and the bucket's size.
+var MonitorScope = []string{"GetClusterStatus", "GetClusterHealth", "GetBucketInfo"}
+
+// SetupOptions says what `invigil --setup-storage` makes sure of.
+type SetupOptions struct {
+	// Bucket is the bucket's name (its global alias).
+	Bucket string
+	// MaxSize is the bucket's hard size limit in bytes, which Garage
+	// enforces on every upload. 0 leaves the current limit alone.
+	MaxSize int64
+	// SingleNode gives a cluster without a layout one: its only node, with
+	// all of its data disk. For a one-machine setup; a cluster of several
+	// nodes is laid out by its operator.
+	SingleNode bool
+	// AccessKeyID is the key the application already has. It is kept if
+	// Garage still knows it; otherwise a new key is made.
+	AccessKeyID string
+	// MonitorTokenName names the application's read-only admin token.
+	MonitorTokenName string
+	// NewMonitorToken makes a fresh read-only admin token, replacing any
+	// earlier one of that name.
+	NewMonitorToken bool
+	// Logf reports each step.
+	Logf func(format string, args ...any)
+}
+
+// SetupResult is what setup made. Secrets are only set when new.
+type SetupResult struct {
+	BucketID     string
+	AccessKeyID  string
+	SecretKey    string
+	MonitorToken string
+}
+
+// keyName names the application's access key in Garage.
+const keyName = "invigil"
+
+// abortUploadsAfterDays removes multipart uploads left unfinished. The
+// application never starts one, so any is someone else's doing.
+const abortUploadsAfterDays = 1
+
+// Setup makes the cluster ready for Invigil, with a full admin token: a
+// layout (SingleNode only), the bucket, an access key that may read and
+// write it but not change it, no CORS (browsers never reach Garage), the
+// size quota, and a read-only admin token for usage reports. It can run again:
+// what is already right is left as it is.
+func Setup(ctx context.Context, a *Admin, o SetupOptions) (*SetupResult, error) {
+	logf := o.Logf
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	if o.Bucket == "" {
+		return nil, errors.New("setup: no bucket name")
+	}
+	if err := ensureLayout(ctx, a, o.SingleNode, logf); err != nil {
+		return nil, err
+	}
+
+	bucket, err := a.BucketInfo(ctx, o.Bucket)
+	if isNotFound(err) {
+		bucket = &BucketInfo{}
+		if err := a.call(ctx, http.MethodPost, "CreateBucket", nil, map[string]any{"globalAlias": o.Bucket}, bucket); err != nil {
+			return nil, err
+		}
+		logf("storage setup: created bucket %s", o.Bucket)
+	} else if err != nil {
+		return nil, err
+	}
+	res := &SetupResult{BucketID: bucket.ID}
+
+	// The access key: the one we have, if Garage still knows it.
+	if o.AccessKeyID != "" {
+		err := a.call(ctx, http.MethodGet, "GetKeyInfo", url.Values{"id": {o.AccessKeyID}}, nil, nil)
+		switch {
+		case err == nil:
+			res.AccessKeyID = o.AccessKeyID
+		case isNotFound(err):
+			logf("storage setup: access key %s is unknown to Garage; making a new one", o.AccessKeyID)
+		default:
+			return nil, err
+		}
+	}
+	if res.AccessKeyID == "" {
+		var key struct {
+			AccessKeyID     string `json:"accessKeyId"`
+			SecretAccessKey string `json:"secretAccessKey"`
+		}
+		if err := a.call(ctx, http.MethodPost, "CreateKey", nil, map[string]any{"name": keyName}, &key); err != nil {
+			return nil, err
+		}
+		if key.AccessKeyID == "" || key.SecretAccessKey == "" {
+			return nil, errors.New("setup: Garage made a key without a secret")
+		}
+		res.AccessKeyID, res.SecretKey = key.AccessKeyID, key.SecretAccessKey
+		logf("storage setup: created access key %s", key.AccessKeyID)
+	}
+
+	// Read and write only. Owner would let the key delete the bucket or
+	// change its CORS, quota or website settings.
+	if err := a.call(ctx, http.MethodPost, "AllowBucketKey", nil, map[string]any{
+		"bucketId": bucket.ID, "accessKeyId": res.AccessKeyID,
+		"permissions": Perms{Read: true, Write: true},
+	}, nil); err != nil {
+		return nil, err
+	}
+	if err := a.call(ctx, http.MethodPost, "DenyBucketKey", nil, map[string]any{
+		"bucketId": bucket.ID, "accessKeyId": res.AccessKeyID,
+		"permissions": Perms{Owner: true},
+	}, nil); err != nil {
+		return nil, err
+	}
+
+	update := map[string]any{
+		// No CORS rule: no browser talks to Garage. Recordings pass
+		// through the application.
+		"corsRules": []CORSRule{},
+		"lifecycleRules": []map[string]any{{
+			"ID":                             "abort-unfinished-uploads",
+			"Status":                         "Enabled",
+			"Filter":                         map[string]any{"Prefix": ""},
+			"AbortIncompleteMultipartUpload": map[string]any{"DaysAfterInitiation": abortUploadsAfterDays},
+		}},
+	}
+	if o.MaxSize > 0 {
+		update["quotas"] = Quotas{MaxSize: &o.MaxSize}
+	}
+	if err := a.call(ctx, http.MethodPost, "UpdateBucket", url.Values{"id": {bucket.ID}}, update, nil); err != nil {
+		return nil, err
+	}
+	if o.MaxSize > 0 {
+		logf("storage setup: bucket %s: no browser access, size limit %d bytes", o.Bucket, o.MaxSize)
+	} else {
+		logf("storage setup: bucket %s: no browser access", o.Bucket)
+	}
+
+	if o.NewMonitorToken {
+		tok, err := newMonitorToken(ctx, a, o.MonitorTokenName)
+		if err != nil {
+			return nil, err
+		}
+		res.MonitorToken = tok
+		logf("storage setup: created read-only admin token %q (%v)", o.MonitorTokenName, MonitorScope)
+	}
+	return res, nil
+}
+
+// ensureLayout checks that the cluster has a layout, and with singleNode
+// gives a cluster of one node without one its first.
+func ensureLayout(ctx context.Context, a *Admin, singleNode bool, logf func(string, ...any)) error {
+	var layout struct {
+		Version int64 `json:"version"`
+		Roles   []struct {
+			ID string `json:"id"`
+		} `json:"roles"`
+	}
+	if err := a.call(ctx, http.MethodGet, "GetClusterLayout", nil, nil, &layout); err != nil {
+		return err
+	}
+	if len(layout.Roles) > 0 {
+		return nil
+	}
+	if !singleNode {
+		return errors.New("setup: the Garage cluster has no layout yet: assign its nodes with `garage layout assign` and `garage layout apply` first (or use --storage-single-node for a cluster of one machine)")
+	}
+	status, err := a.ClusterStatus(ctx)
+	if err != nil {
+		return err
+	}
+	if len(status.Nodes) != 1 {
+		return fmt.Errorf("setup: --storage-single-node needs a cluster of exactly one node, found %d", len(status.Nodes))
+	}
+	n := status.Nodes[0]
+	if n.DataPartition == nil || n.DataPartition.Total <= 0 {
+		return errors.New("setup: Garage did not report the node's data disk size")
+	}
+	if err := a.call(ctx, http.MethodPost, "UpdateClusterLayout", nil, map[string]any{
+		"roles": []map[string]any{{"id": n.ID, "zone": "dc1", "capacity": n.DataPartition.Total, "tags": []string{}}},
+	}, nil); err != nil {
+		return err
+	}
+	if err := a.call(ctx, http.MethodPost, "ApplyClusterLayout", nil, map[string]any{"version": layout.Version + 1}, nil); err != nil {
+		return err
+	}
+	logf("storage setup: laid out the cluster on node %s with %d bytes", shortID(n.ID), n.DataPartition.Total)
+	return nil
+}
+
+// newMonitorToken replaces the read-only admin token called name.
+func newMonitorToken(ctx context.Context, a *Admin, name string) (string, error) {
+	if name == "" {
+		return "", errors.New("setup: no name for the monitor token")
+	}
+	var tokens []struct {
+		ID   *string `json:"id"`
+		Name string  `json:"name"`
+	}
+	if err := a.call(ctx, http.MethodGet, "ListAdminTokens", nil, nil, &tokens); err != nil {
+		return "", err
+	}
+	for _, t := range tokens {
+		// The token from the config file has no ID and is never removed.
+		if t.Name == name && t.ID != nil {
+			if err := a.call(ctx, http.MethodPost, "DeleteAdminToken", url.Values{"id": {*t.ID}}, nil, nil); err != nil {
+				return "", err
+			}
+		}
+	}
+	var created struct {
+		SecretToken string `json:"secretToken"`
+	}
+	if err := a.call(ctx, http.MethodPost, "CreateAdminToken", nil, map[string]any{
+		"name": name, "scope": MonitorScope, "neverExpires": true,
+	}, &created); err != nil {
+		return "", err
+	}
+	if created.SecretToken == "" {
+		return "", errors.New("setup: Garage made an admin token without a secret")
+	}
+	return created.SecretToken, nil
+}

@@ -62,14 +62,14 @@ type Config struct {
 	OIDC auth.OIDCConfig `koanf:"oidc"`
 
 	Uploads struct {
-		// Provider is "filesystem" or "s3" (the [storage] bucket).
+		// Provider is "filesystem" or "garage" (the [storage] bucket).
 		Provider string `koanf:"provider"`
 		// Path is the directory uploaded images are kept in.
 		Path string `koanf:"path"`
 	} `koanf:"uploads"`
 
-	// Storage is the S3-compatible bucket for proctoring recordings.
-	Storage media.S3Config `koanf:"storage"`
+	// Storage is the Garage bucket for proctoring recordings.
+	Storage media.GarageConfig `koanf:"storage"`
 
 	AI ai.Config `koanf:"ai"`
 
@@ -201,14 +201,16 @@ func (c *Config) validate() error {
 	}
 	switch c.Uploads.Provider {
 	case "filesystem":
-	case "s3":
+	case "garage":
 		if !c.Storage.Enabled() {
-			return fmt.Errorf("uploads.provider \"s3\" needs the [storage] bucket to be configured")
+			return fmt.Errorf("uploads.provider \"garage\" needs the [storage] bucket to be configured")
 		}
 	default:
-		return fmt.Errorf("uploads.provider %q is not supported (use \"filesystem\" or \"s3\")", c.Uploads.Provider)
+		return fmt.Errorf("uploads.provider %q is not supported (use \"filesystem\" or \"garage\")", c.Uploads.Provider)
 	}
-	if err := c.Storage.Validate(); err != nil {
+	// The keys may be missing here: `invigil --setup-storage` makes them
+	// and saves them in the database.
+	if err := c.Storage.ValidateEndpoints(); err != nil {
 		return err
 	}
 	for name, d := range map[string]time.Duration{

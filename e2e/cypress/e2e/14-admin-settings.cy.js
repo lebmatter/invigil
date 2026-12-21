@@ -76,7 +76,7 @@ describe("admin: settings", () => {
     // The test server has the (fake) AI provider and nothing else.
     state("AI generation").invoke("text").should("match", /^\s*Set\s*$/);
     state("Outgoing email").should("contain.text", "Not set");
-    state("Recordings bucket (S3)").should("contain.text", "Not set");
+    state("Recordings (Garage)").should("contain.text", "Not set");
     state("Single sign-on (OIDC)").should("contain.text", "Not set");
     state("Online payments (Razorpay)").should("contain.text", "Not set");
 
@@ -87,6 +87,15 @@ describe("admin: settings", () => {
     cy.contains("button", "Connect Hugging Face").should("be.visible");
     cy.contains("button", "Bring your own API key").should("be.visible");
 
+    // Storage: no public endpoint (browsers never reach Garage), a year's
+    // retention by default, and a usage report that copes without Garage.
+    cy.get('[data-setting="storage"]').click();
+    cy.get("#set-st-endpoint").should("be.visible");
+    cy.get("#set-st-public").should("not.exist");
+    cy.get("#set-retention").should("have.value", "365");
+    cy.get("[data-storage-report]").should("contain.text", "No recordings bucket is configured.");
+    cy.get("[data-storage-report]").should("contain.text", "Recordings are kept 365 days.");
+
     cy.get('[data-setting="email"]').click();
     cy.contains("button", "SMTP").should("be.visible");
     cy.contains("button", "Gmail API").should("be.visible");
@@ -95,7 +104,24 @@ describe("admin: settings", () => {
     cy.api("admin.get_settings").then((r) => {
       expect(JSON.stringify(r)).not.to.contain("e2e-fake-key");
       expect(r.configured).to.deep.eq({ ai: true, smtp: false, storage: false, oidc: false, payments: false });
+      expect(r.settings.recording_retention_days).to.eq(365);
     });
+  });
+
+  it("keeps the recording retention it is given", () => {
+    cy.visit("/admin/settings");
+    cy.get('[data-setting="storage"]').click();
+    cy.get("#set-retention").clear().type("90");
+    cy.contains("button", "Save settings").click();
+    cy.api("admin.get_settings").its("settings.recording_retention_days").should("eq", 90);
+    cy.get("#set-retention").clear().type("0");
+    cy.contains("button", "Save settings").click();
+    cy.uiDialog().should("contain", "Keep recordings for 1 to 3650 days");
+    closeDialog();
+    // Back to the default for the other specs.
+    cy.get("#set-retention").clear().type("365");
+    cy.contains("button", "Save settings").click();
+    cy.api("admin.get_settings").its("settings.recording_retention_days").should("eq", 365);
   });
 });
 

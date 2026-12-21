@@ -23,8 +23,12 @@ type Core struct {
 	an    *analysis.Analysis
 	now   func() time.Time
 	cache *cache.Cache
-	limit *cache.Limiter
-	opt   Opt
+	// uploads and playbacks bound the recordings streaming through at
+	// once (transfer.go).
+	uploads   chan struct{}
+	playbacks chan struct{}
+	limit     *cache.Limiter
+	opt       Opt
 
 	// mu protects the integration clients in opt, which admin settings
 	// replace at runtime.
@@ -119,6 +123,8 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 		importWake: make(chan struct{}, 1),
 
 		passwordSlots: make(chan struct{}, opt.PasswordChecks),
+		uploads:       make(chan struct{}, maxUploads),
+		playbacks:     make(chan struct{}, maxPlaybacks),
 	}
 	// Made now, so the first unknown-email login is not the slow one.
 	go c.dummyHash()

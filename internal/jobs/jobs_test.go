@@ -222,3 +222,42 @@ func (s *syncBuffer) String() string {
 	defer s.mu.Unlock()
 	return s.b.String()
 }
+
+type fakePurger struct {
+	mu      sync.Mutex
+	backlog int
+	calls   int
+	fail    bool
+}
+
+func (f *fakePurger) PurgeRecordings(_ context.Context, limit int) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.fail {
+		return 0, errors.New("bucket down")
+	}
+	n := min(limit, f.backlog)
+	f.backlog -= n
+	return n, nil
+}
+
+func TestPurgeOnce(t *testing.T) {
+	var buf bytes.Buffer
+	lo := log.New(&buf, "", 0)
+	f := &fakePurger{backlog: 2*purgeBatch + 5}
+	if n := PurgeOnce(context.Background(), f, lo); n != 2*purgeBatch+5 || f.calls != 3 {
+		t.Fatalf("purged %d in %d calls", n, f.calls)
+	}
+	f = &fakePurger{fail: true}
+	if n := PurgeOnce(context.Background(), f, lo); n != 0 || !strings.Contains(buf.String(), "bucket down") {
+		t.Fatalf("failure: %d, log %q", n, buf.String())
+	}
+	// A cancelled context stops at once.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f = &fakePurger{backlog: 10}
+	if n := PurgeOnce(ctx, f, lo); n != 0 || f.calls != 0 {
+		t.Fatalf("cancelled: %d in %d calls", n, f.calls)
+	}
+}

@@ -350,6 +350,16 @@ CREATE TABLE IF NOT EXISTS submissions (
 -- When an evaluator finished marking the paper (for the overview's
 -- turnaround and backlog); NULL for papers that needed no evaluator.
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS evaluated_at TIMESTAMPTZ;
+-- Bytes of webcam video and screenshots the candidate has been allowed to
+-- upload for this attempt, counted as each upload URL is signed. It caps
+-- what one attempt can put in the recordings bucket.
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS media_bytes BIGINT NOT NULL DEFAULT 0;
+-- When the attempt's recordings were deleted under the retention setting.
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS recordings_purged_at TIMESTAMPTZ;
+-- The retention job's work list: attempts with recordings still kept, by age.
+CREATE INDEX IF NOT EXISTS idx_submissions_recordings_due
+    ON submissions ((COALESCE(exam_submitted_time, exam_started_time)))
+    WHERE recordings_purged_at IS NULL AND exam_started_time IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_submissions_schedule ON submissions (schedule_id, status);
 CREATE INDEX IF NOT EXISTS idx_submissions_candidate ON submissions (candidate_id, status);
 CREATE INDEX IF NOT EXISTS idx_submissions_exam ON submissions (exam_id);

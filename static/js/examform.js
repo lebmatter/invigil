@@ -256,14 +256,14 @@ async function refreshServerTimeOffset() {
 }
 
 async function sendVideoBlob(blob) {
-    // Two-step upload: mint a short-lived, key-bound presigned PUT from the
-    // server, then upload the chunk directly to S3/R2. The server never sees
-    // the bytes, which keeps gunicorn workers free during the exam.
+    // Two-step upload: get a single-use upload ticket from the server, then
+    // PUT the chunk to the URL it names, on this same site. The server
+    // checks the chunk against the ticket and streams it into the
+    // recordings store, which no browser can reach.
     //
-    // We declare blob.size to the mint endpoint so the server signs an exact
-    // Content-Length into the URL. The browser auto-sets Content-Length from
-    // the body, so a tampered client cannot smuggle a larger payload without
-    // breaking the signature.
+    // We declare blob.size up front: the ticket is good for exactly that
+    // many bytes. The browser sets Content-Length from the body, so a
+    // tampered client cannot send more.
     let mint;
     try {
         mint = await examCall({
@@ -295,20 +295,20 @@ async function sendVideoBlob(blob) {
     }
 
     try {
+        const headers = Object.assign({ "Content-Type": "video/webm" }, data.headers || {});
+        headers["X-CSRF-Token"] = frappe.csrf_token;
         const resp = await fetch(data.url, {
             method: data.method || "PUT",
             body: blob,
-            headers: data.headers || { "Content-Type": "video/webm" },
-            // Do not send cookies/credentials to the storage origin.
-            credentials: "omit",
-            mode: "cors",
+            headers: headers,
+            credentials: "same-origin",
         });
         if (!resp.ok) {
             const body = await resp.text().catch(() => "");
-            console.error("S3 upload failed", resp.status, body);
+            console.error("Video upload failed", resp.status, body);
         }
     } catch (err) {
-        console.error("S3 upload network error:", err);
+        console.error("Video upload network error:", err);
     }
 }
 

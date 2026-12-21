@@ -121,6 +121,10 @@ type Queries struct {
 	InsertSchedule                   *sqlx.Stmt `query:"insert-schedule"`
 	UpdateSchedule                   *sqlx.Stmt `query:"update-schedule"`
 	GetSchedule                      *sqlx.Stmt `query:"get-schedule"`
+	ReserveMediaBytes                *sqlx.Stmt `query:"reserve-media-bytes"`
+	ListRecordingsDue                *sqlx.Stmt `query:"list-recordings-due"`
+	MarkRecordingsPurged             *sqlx.Stmt `query:"mark-recordings-purged"`
+	UpcomingRecordingMinutes         *sqlx.Stmt `query:"upcoming-recording-minutes"`
 	GetScheduleByUUID                *sqlx.Stmt `query:"get-schedule-by-uuid"`
 	QuerySchedules                   *sqlx.Stmt `query:"query-schedules"`
 	DeleteSchedule                   *sqlx.Stmt `query:"delete-schedule"`

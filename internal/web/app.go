@@ -51,7 +51,7 @@ type Config struct {
 	// Baseline integration settings from the config file and environment.
 	// Admin settings saved in the database override them section by section.
 	SMTP            mailer.Config
-	Storage         media.S3Config
+	Storage         media.GarageConfig
 	OIDC            auth.OIDCConfig
 	Payments        payments.Config
 	UploadsProvider string

@@ -27,7 +27,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 
 // Calls of the admin API; all of them are for admins only.
 var adminCalls = []string{"get_exams", "get_exam_options", "get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
-	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "save_settings", "get_email_templates", "save_email_template",
+	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "get_storage_report", "save_settings", "get_email_templates", "save_email_template",
 	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
 	"get_teams", "save_team", "delete_team", "get_team_managers", "add_team_manager", "remove_team_manager",
@@ -286,17 +286,19 @@ func TestAdminSettingsAndEmail(t *testing.T) {
 	}
 	aiSec := map[string]any{"provider": "openai", "api_key": "sk-test-secret", "base_url": ""}
 	paySec := map[string]any{"key_id": "rzp_test_123", "key_secret": "rzp-secret"}
-	storageSec := map[string]any{"bucket": "invigil-test", "region": "us-east-1", "endpoint": "", "access_key": "ak", "secret_key": "sk", "path_style": false}
+	storageSec := map[string]any{"bucket": "invigil-test", "region": "garage", "endpoint": "http://garage:3900",
+		"public_endpoint": "https://media.example.com", "access_key": "ak", "secret_key": "storage-secret",
+		"admin_endpoint": "http://garage:3903", "admin_token": "garage-admin-secret"}
 	resp = obj(t, must(t, e.admin.ad("save_settings", map[string]any{
 		"allowed_email_domains": "example.com, example.org", "linkedin_share_text": "", "x_share_text": "", "default_text_model": "", "default_image_model": "",
-		"email": email, "ai": aiSec, "payments": paySec, "storage": storageSec,
+		"email": email, "ai": aiSec, "payments": paySec, "storage": storageSec, "recording_retention_days": 90,
 		"oidc": map[string]any{"enabled": false, "provider_url": "", "client_id": "", "client_secret": "", "provider_name": "SSO", "auto_create": false},
 	})))
 	if c := obj(t, resp["configured"]); c["smtp"] != true || c["storage"] != true || c["ai"] != true || c["payments"] != true || c["oidc"] != false {
 		t.Fatalf("configured after save: %v", c)
 	}
 	body := e.admin.ad("get_settings", map[string]any{}).body
-	for _, secret := range []string{"smtp-secret", "sk-test-secret", "rzp-secret"} {
+	for _, secret := range []string{"smtp-secret", "sk-test-secret", "rzp-secret", "storage-secret", "garage-admin-secret"} {
 		if strings.Contains(body, secret) {
 			t.Errorf("settings response leaked %q", secret)
 		}
@@ -312,13 +314,36 @@ func TestAdminSettingsAndEmail(t *testing.T) {
 	if err != nil || stored.Email == nil || stored.Email.SMTP.Password != "smtp-secret" {
 		t.Fatalf("blank password cleared the saved one: %+v %v", stored.Email, err)
 	}
+	// The retention was kept, and saving without it leaves it alone.
+	if stored.RecordingRetentionDays != 90 {
+		t.Fatalf("retention = %d, want 90", stored.RecordingRetentionDays)
+	}
+	// Blank storage secrets keep the saved ones too; the admin token only
+	// for the same admin API.
+	blank := map[string]any{}
+	for k, v := range storageSec {
+		blank[k] = v
+	}
+	blank["access_key"], blank["secret_key"], blank["admin_token"] = "", "", ""
+	must(t, e.admin.ad("save_settings", map[string]any{"allowed_email_domains": "example.com, example.org", "storage": blank}))
+	if stored, _ := e.core.GetSettings(); stored.Storage.SecretKey != "storage-secret" || stored.Storage.AdminToken != "garage-admin-secret" {
+		t.Fatalf("blank storage secrets cleared the saved ones: %+v", stored.Storage)
+	}
+	blank["admin_endpoint"] = "http://10.0.0.9:3903"
+	if r := e.admin.ad("save_settings", map[string]any{"allowed_email_domains": "example.com, example.org", "storage": blank}); r.code != 400 {
+		t.Fatalf("a saved admin token was reused for another admin API: %d %s", r.code, r.body)
+	}
 	// Invalid integration settings are refused.
 	for name, body := range map[string]map[string]any{
-		"smtp tls":     {"allowed_email_domains": "", "email": map[string]any{"adapter": "smtp", "smtp": map[string]any{"host": "h", "port": 587, "from": "a@b.c", "tls": "bogus"}}},
-		"storage keys": {"allowed_email_domains": "", "storage": map[string]any{"bucket": "b", "region": "us-east-1"}},
-		"oidc fields":  {"allowed_email_domains": "", "oidc": map[string]any{"enabled": true}},
-		"ai url":       {"allowed_email_domains": "", "ai": map[string]any{"provider": "custom", "base_url": "http://insecure.example"}},
-		"payments":     {"allowed_email_domains": "", "payments": map[string]any{"key_id": "only-one"}},
+		"smtp tls":                          {"allowed_email_domains": "", "email": map[string]any{"adapter": "smtp", "smtp": map[string]any{"host": "h", "port": 587, "from": "a@b.c", "tls": "bogus"}}},
+		"storage keys":                      {"allowed_email_domains": "", "storage": map[string]any{"bucket": "b", "endpoint": "http://127.0.0.1:3900"}},
+		"storage over http to the internet": {"allowed_email_domains": "", "storage": map[string]any{"bucket": "b", "endpoint": "http://s3.example.com", "access_key": "a", "secret_key": "b"}},
+		"retention zero":                    {"allowed_email_domains": "", "recording_retention_days": 0},
+		"retention too long":                {"allowed_email_domains": "", "recording_retention_days": 3651},
+		"retention not a number":            {"allowed_email_domains": "", "recording_retention_days": "a year"},
+		"oidc fields":                       {"allowed_email_domains": "", "oidc": map[string]any{"enabled": true}},
+		"ai url":                            {"allowed_email_domains": "", "ai": map[string]any{"provider": "custom", "base_url": "http://insecure.example"}},
+		"payments":                          {"allowed_email_domains": "", "payments": map[string]any{"key_id": "only-one"}},
 	} {
 		if r := e.admin.ad("save_settings", body); r.code != 400 {
 			t.Errorf("save_settings with %s: %d %s", name, r.code, r.body)

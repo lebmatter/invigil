@@ -551,6 +551,40 @@ UPDATE schedules SET badge = $2, start_date_time = $3, schedule_type = $4,
     schedule_expire_in_days = $5, auto_assign_batch_users = $6, updated_at = NOW()
 WHERE id = $1;
 
+-- name: reserve-media-bytes
+-- Counts an upload against the attempt's recording budget ($3 bytes in
+-- all). No row comes back when it would go over.
+UPDATE submissions SET media_bytes = media_bytes + $2
+WHERE id = $1 AND media_bytes + $2 <= $3
+RETURNING media_bytes;
+
+-- name: list-recordings-due
+-- Attempts over, started before $1, whose recordings are still kept.
+SELECT id FROM submissions
+WHERE recordings_purged_at IS NULL AND exam_started_time IS NOT NULL AND status <> 'Started'
+  AND COALESCE(exam_submitted_time, exam_started_time) < $1
+ORDER BY COALESCE(exam_submitted_time, exam_started_time)
+LIMIT $2;
+
+-- name: mark-recordings-purged
+UPDATE submissions SET recordings_purged_at = NOW() WHERE id = $1;
+
+-- name: upcoming-recording-minutes
+-- Minutes of webcam video and of screen capture that the attempts of
+-- schedules starting before $1, and not over at $2 (now), may record.
+SELECT COALESCE(SUM(e.duration + sub.additional_time_given) FILTER (WHERE e.enable_video_proctoring), 0) AS video_minutes,
+       COALESCE(SUM(e.duration + sub.additional_time_given) FILTER (WHERE e.enable_screen_recording), 0) AS screen_minutes,
+       COUNT(DISTINCT s.id) AS schedules,
+       COUNT(*) AS attempts
+FROM submissions sub
+JOIN schedules s ON s.id = sub.schedule_id
+JOIN exams e ON e.id = sub.exam_id
+WHERE sub.status IN ('Registered', 'Started')
+  AND (e.enable_video_proctoring OR e.enable_screen_recording)
+  AND s.start_date_time < $1
+  AND s.start_date_time + make_interval(mins => e.duration)
+      + CASE WHEN s.schedule_type = 'Flexible' THEN make_interval(days => s.schedule_expire_in_days) ELSE INTERVAL '0' END > $2;
+
 -- name: get-schedule
 SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
        (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
