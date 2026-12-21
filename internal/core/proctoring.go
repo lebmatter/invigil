@@ -400,9 +400,7 @@ func (c *Core) ProctorArchive(u *models.User, schedule string) (*ProctorArchive,
 	}
 	// Papers whose time ran out are closed before they are listed, in case
 	// the background sweep has not reached them yet.
-	if _, err := c.Sweep(1000); err != nil {
-		return nil, err
-	}
+	c.sweepBeforeShowing()
 	only := u.ID
 	if staffOf(u, s.TeamID) {
 		only = 0

@@ -131,6 +131,11 @@ func (c *Core) ownSubmission(u *models.User, id string) (*models.Submission, *mo
 // paper. It reports false when the submission was already closed by someone
 // else (the candidate, the sweeper and a proctor can all race here).
 func (c *Core) close(sub *models.Submission, status string) (bool, error) {
+	if c.closeFault != nil {
+		if err := c.closeFault(sub.ID); err != nil {
+			return false, err
+		}
+	}
 	var from []string
 	switch status {
 	case models.SubSubmitted:
@@ -229,34 +234,66 @@ func (c *Core) expire(sub *models.Submission, s *models.Schedule) (bool, error) 
 	return true, nil
 }
 
-// Sweep closes every open submission whose time is up, at most limit per
-// call, and returns how many it closed. The background job runs it; nothing
-// depends on a candidate coming back to the site.
+// Sweep closes submissions whose time is up, up to limit of them, in id
+// order. A submission that fails to close is skipped, not retried in this
+// call, so one bad row cannot hold up the rest; the failures come back
+// together as the error, alongside how many were closed.
 func (c *Core) Sweep(limit int) (int, error) {
-	var ids []string
-	if err := c.q.QueryDueSubmissionIDs.Select(&ids, c.now(), limit); err != nil {
-		return 0, err
+	closed, failed, after := 0, 0, ""
+	var first error
+	for closed < limit {
+		var ids []string
+		if err := c.q.QueryDueSubmissionIDs.Select(&ids, c.now(), limit, after); err != nil {
+			return closed, err
+		}
+		for _, id := range ids {
+			after = id
+			ok, err := c.sweepOne(id)
+			if err != nil {
+				if failed++; first == nil {
+					first = fmt.Errorf("%s: %w", id, err)
+				}
+				continue
+			}
+			if ok {
+				if closed++; closed == limit {
+					break
+				}
+			}
+		}
+		if len(ids) < limit {
+			break
+		}
 	}
-	closed := 0
-	for _, id := range ids {
-		sub, err := c.getSubmission(id)
-		if err != nil {
-			return closed, err
-		}
-		s, err := c.getSchedule(sub.ScheduleID)
-		if err != nil {
-			return closed, err
-		}
-		was := sub.Open()
-		done, err := c.expire(sub, s)
-		if err != nil {
-			return closed, err
-		}
-		if was && done {
-			closed++
-		}
+	if failed > 0 {
+		return closed, fmt.Errorf("core: %d submission(s) could not be closed, first %w", failed, first)
 	}
 	return closed, nil
+}
+
+// sweepOne closes one due submission and reports whether it did.
+func (c *Core) sweepOne(id string) (bool, error) {
+	sub, err := c.getSubmission(id)
+	if err != nil {
+		return false, err
+	}
+	s, err := c.getSchedule(sub.ScheduleID)
+	if err != nil {
+		return false, err
+	}
+	was := sub.Open()
+	done, err := c.expire(sub, s)
+	if err != nil {
+		return false, err
+	}
+	return was && done, nil
+}
+
+// sweepBeforeShowing closes due papers before a page lists a schedule. A
+// paper that will not close is the background sweeper's to report; it does
+// not stop this page.
+func (c *Core) sweepBeforeShowing() {
+	_, _ = c.Sweep(1000)
 }
 
 // prepareAnswers lays out the candidate's paper: one answer row per exam

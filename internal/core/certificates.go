@@ -258,9 +258,7 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (IssueResult, error)
 		return res, Invalid("Choose a certificate template for this exam first")
 	}
 	// Papers whose time ran out are closed and scored before we look.
-	if _, err := c.Sweep(1000); err != nil {
-		return res, err
-	}
+	c.sweepBeforeShowing()
 	partnerName, partnerLogo := "", ""
 	if exam.PartnerID != nil {
 		if p, err := c.GetPartner(*exam.PartnerID); err == nil {

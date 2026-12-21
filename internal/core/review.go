@@ -285,9 +285,7 @@ func (c *Core) ExportResults(u *models.User, schedule string) ([][]string, error
 	if !seesResultsOf(u, s.TeamID) {
 		return nil, Forbidden("")
 	}
-	if _, err := c.Sweep(1000); err != nil {
-		return nil, err
-	}
+	c.sweepBeforeShowing()
 	rows := [][]string{{"Submission", "Candidate", "Email", "Status", "Marks", "Out of", "Result", "Evaluation",
 		"Warnings", "Attention score", "Extra minutes", "Started", "Submitted", "Proctor", "Evaluator"}}
 	const page = 200
@@ -407,9 +405,7 @@ func (c *Core) ScheduleBoard(u *models.User, schedule string) (*ScheduleBoard, e
 		return nil, Forbidden("")
 	}
 	// Attempts whose time ran out show as closed, not as still running.
-	if _, err := c.Sweep(1000); err != nil {
-		return nil, err
-	}
+	c.sweepBeforeShowing()
 	const limit = 200
 	list, total, err := c.QuerySubmissions(u, SubmissionFilter{Schedule: s.ID, Limit: limit})
 	if err != nil {

@@ -2,7 +2,9 @@ package core_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1162,4 +1164,65 @@ func TestAnswerDuringCloseIsCountedOrRefused(t *testing.T) {
 	case late != nil && got.TotalMarks != 1:
 		t.Fatalf("total after a refused answer: %v", got.TotalMarks)
 	}
+}
+
+// A submission that fails to close every time does not stop the sweeper
+// from closing the others, nor break the pages that sweep before they show.
+func TestSweepSkipsAFailingPaper(t *testing.T) {
+	c := setup(t)
+	e := paper(t, c, "Net", nil)
+	s := mkSchedule(t, c, "sched", e.ID, 1)
+	var ids []string
+	for i := range 6 {
+		_, id := enrol(t, c, s.ID, fmt.Sprintf("n%d@example.com", i))
+		ids = append(ids, id)
+	}
+	// The due list is in id order: break the first, so every other paper
+	// comes after it.
+	slices.Sort(ids)
+	bad := ids[0]
+	c.SetCloseFault(func(id string) error {
+		if id == bad {
+			return errors.New("broken row")
+		}
+		return nil
+	})
+	clock.Advance(3 * time.Hour) // the schedule is long over; nobody came
+
+	n, err := c.Sweep(100)
+	if n != 5 {
+		t.Fatalf("closed %d, want the 5 good papers", n)
+	}
+	if err == nil || !strings.Contains(err.Error(), bad) {
+		t.Fatalf("error %v does not name the failing paper %s", err, bad)
+	}
+	for _, id := range ids[1:] {
+		if st := sub(t, c, id).Status; st != models.SubNotAttempted {
+			t.Errorf("%s: %s, want Not Attempted", id, st)
+		}
+	}
+	if st := sub(t, c, bad).Status; st != models.SubRegistered {
+		t.Fatalf("failing paper: %s", st)
+	}
+
+	// A small batch still gets past it: the failure does not take a slot.
+	for _, id := range ids[1:] {
+		_, err := tdb.DB.Exec(`UPDATE submissions SET status = 'Registered' WHERE id = $1`, id)
+		noErr(t, err)
+	}
+	if n, _ := c.Sweep(2); n != 2 {
+		t.Fatalf("batch of 2 closed %d", n)
+	}
+
+	// Pages that sweep before they show still work.
+	admin := mkUser(t, c, "root@example.com", models.RoleAdmin)
+	rows, err := c.ExportResults(admin, s.ID)
+	noErr(t, err)
+	if len(rows) != 7 {
+		t.Fatalf("export: %d rows, want a header and 6 papers", len(rows))
+	}
+	_, err = c.ScheduleBoard(admin, s.ID)
+	noErr(t, err)
+	_, err = c.ProctorArchive(admin, s.ID)
+	noErr(t, err)
 }

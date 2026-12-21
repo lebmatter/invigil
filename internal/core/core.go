@@ -52,6 +52,10 @@ type Core struct {
 	// every password compare.
 	onPasswordCompare func(cost int)
 
+	// closeFault, when set (tests only), can make close fail for a
+	// submission before it does anything.
+	closeFault func(submission string) error
+
 	// afterScore, when set (tests only), runs in close between reading a
 	// paper's answers and closing it.
 	afterScore func(submission string)

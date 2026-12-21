@@ -787,7 +787,8 @@ ORDER BY sub.created_at, sub.id;
 -- name: query-due-submission-ids
 -- Open submissions whose time is up at $1. This is only a prefilter for the
 -- sweeper: the rule itself lives in core (submissionEnd), which re-checks
--- every row before closing it.
+-- every row before closing it. $3 is the last id already seen: the sweeper
+-- pages by id, past papers that failed to close.
 SELECT sub.id FROM submissions sub
 JOIN schedules s ON s.id = sub.schedule_id
 JOIN exams e ON e.id = sub.exam_id
@@ -796,6 +797,7 @@ WHERE sub.status IN ('Registered', 'Started')
             WHEN s.schedule_type = 'Flexible' THEN s.start_date_time + make_interval(days => s.schedule_expire_in_days)
             ELSE s.start_date_time END)
       + make_interval(mins => e.duration + sub.additional_time_given) <= $1
+  AND sub.id > $3
 ORDER BY sub.id
 LIMIT $2;
 

@@ -26,8 +26,9 @@ func SweepOnce(s Sweeper, lo *log.Logger) int {
 		total += n
 		if err != nil {
 			lo.Printf("jobs: sweeping submissions: %v", err)
-			return total
 		}
+		// A full batch means more may be due. Papers that failed to close
+		// do not count toward it, so this always ends.
 		if n < sweepBatch {
 			return total
 		}

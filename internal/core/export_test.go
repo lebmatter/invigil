@@ -56,3 +56,6 @@ func SetVideoListers(n int) (restore func()) {
 	videoListers = n
 	return func() { videoListers = old }
 }
+
+// SetCloseFault sets a function that can make closing a submission fail.
+func (c *Core) SetCloseFault(f func(submission string) error) { c.closeFault = f }

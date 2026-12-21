@@ -17,6 +17,9 @@ type fakeSweeper struct {
 	backlog int
 	calls   int
 	failAt  int // fail on this call number (1-based); 0 never
+	// skipped makes every call also report a paper it could not close,
+	// alongside the ones it did.
+	skipped bool
 }
 
 func (f *fakeSweeper) Sweep(limit int) (int, error) {
@@ -28,6 +31,9 @@ func (f *fakeSweeper) Sweep(limit int) (int, error) {
 	}
 	n := min(limit, f.backlog)
 	f.backlog -= n
+	if f.skipped {
+		return n, errors.New("1 submission(s) could not be closed")
+	}
 	return n, nil
 }
 
@@ -61,6 +67,16 @@ func TestSweepOnce(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "database is down") {
 		t.Fatalf("error not logged: %q", buf.String())
+	}
+	// A paper that will not close is logged, but full batches go on: the
+	// rest of the backlog is not left for later passes.
+	buf.Reset()
+	f = &fakeSweeper{backlog: 2*sweepBatch + 5, skipped: true}
+	if n := SweepOnce(f, lo); n != 2*sweepBatch+5 {
+		t.Fatalf("closed %d with a skipped paper, want the whole backlog", n)
+	}
+	if !strings.Contains(buf.String(), "could not be closed") {
+		t.Fatalf("skipped paper not logged: %q", buf.String())
 	}
 }
 
