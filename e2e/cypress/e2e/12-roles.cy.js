@@ -135,7 +135,7 @@ describe("roles", () => {
         cy.get("#authoring").should(runs ? "exist" : "not.exist");
         cy.get("#proctoring").should(role === "proctor" ? "exist" : "not.exist");
         cy.get("#evaluation").should(role === "evaluator" ? "exist" : "not.exist");
-        cy.get("#activity").should("exist");
+        cy.get("#analysis").should("exist");
       });
     });
   });

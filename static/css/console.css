@@ -796,15 +796,15 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: #1b1a3a45; }
 /* Overview charts and lists (drawn by static/js/studio-overview.js) */
 .overview { --c-pass: #65cfad; --c-fail: #ff9986; --c-wait: #ffcf48; --c-term: #9a99b3; --c-other: #dcdbe8; }
 :root[style*="dark"] .overview { --c-other: #3a3950; }
-.ov-cards { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-5); }
-.ov-card { grid-column: span 12; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
-           padding: var(--space-5) var(--space-6); background: var(--card); border: 1px solid var(--border); border-radius: var(--round); }
-.ov-card.w8 { grid-column: span 8; } .ov-card.w7 { grid-column: span 7; } .ov-card.w6 { grid-column: span 6; }
-.ov-card.w5 { grid-column: span 5; } .ov-card.w4 { grid-column: span 4; }
-@media (max-width: 1000px) { .ov-card.w8, .ov-card.w7, .ov-card.w6, .ov-card.w5, .ov-card.w4 { grid-column: span 12; } }
-.ov-card h3, .ov-chart h3 { margin: 0; font-size: var(--text-6); font-weight: 600; letter-spacing: -0.02em; }
-.ov-card h3.ov-gap { margin-top: var(--space-3); }
-.ov-card .sub { margin: -6px 0 0; color: var(--muted-foreground); font-size: var(--text-7); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* Cards three to a row on a wide screen; a wide card takes two. Charts
+   are drawn about as wide as a card, so they stay small. */
+.ov-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--space-4); align-items: start; }
+.ov-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
+           padding: var(--space-4) var(--space-5); background: var(--card); border: 1px solid var(--border); border-radius: var(--round); }
+.ov-card.wide { grid-column: span 2; }
+@media (max-width: 760px) { .ov-card.wide { grid-column: auto; } }
+.ov-card h3, .ov-chart h3 { margin: 0; font-size: var(--text-7); font-weight: 600; letter-spacing: -0.01em; }
+.ov-card .sub { margin: -2px 0 0; color: var(--muted-foreground); font-size: var(--text-7); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ov-card .sub select { font-size: var(--text-8); padding: 2px 8px; max-width: 100%; }
 .ov-card .foot, .ov-card .ov-none { margin: 0; color: var(--muted-foreground); font-size: var(--text-8); }
 .ov-card .ov-none { font-size: var(--text-7); padding: var(--space-4) 0; }
@@ -852,11 +852,12 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: #1b1a3a45; }
 
 /* A big number with a note */
 .overview .ov-big { display: flex; align-items: baseline; gap: var(--space-3); }
-.overview .ov-big strong { font-size: var(--text-2); font-weight: 700; letter-spacing: -0.045em; line-height: 1.1; }
+.overview .ov-big strong { font-size: var(--text-3); font-weight: 700; letter-spacing: -0.045em; line-height: 1.1; }
 .overview .ov-big small { color: var(--muted-foreground); font-size: var(--text-7); }
 .overview .delta.good { color: #12805c; } .overview .delta.bad { color: #c2412d; }
 
 /* Rows with an action: the evaluator's queue */
+.overview .ov-queue { display: flex; flex-direction: column; }
 .overview .ov-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .overview .ov-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3);
                         padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: 10px; font-size: var(--text-7); }

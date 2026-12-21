@@ -127,7 +127,7 @@ describe("studio overview", () => {
       cy.contains(".page-head p", "Your assigned candidates");
       cy.get(".studio-tabs a").should("have.length", 1);
       cy.get("#proctoring").should("exist");
-      cy.get("#alertTypes, #noisySessions").should("exist");
+      cy.get("#analysis #alertTypes, #analysis #noisySessions").should("have.length", 2);
       cy.get("#topExams, #funnel, #ahead, #backlog, #load").should("not.exist");
       cy.get("#admin, #authoring, #evaluation").should("not.exist");
 

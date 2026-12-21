@@ -265,7 +265,7 @@ func TestStudioOverviewByRole(t *testing.T) {
 		proctor = `id="proctoring"`
 		eval    = `id="evaluation"`
 		live    = `id="live"`
-		act     = `id="activity"`
+		act     = `id="analysis"`
 		tabs    = `href="/studio/exams"`
 	)
 	all := []string{`id="admin"`, author, proctor, eval, tabs}
@@ -296,7 +296,7 @@ func TestStudioOverviewByRole(t *testing.T) {
 				t.Errorf("%s: %q shown = %v, want %v", tc.name, block, !has[block], has[block])
 			}
 		}
-		// Activity is for everyone; nothing is live yet. Studio is home.
+		// Analysis is for everyone; nothing is live yet. Studio is home.
 		if tc.scope == "" {
 			if head, _, _ := strings.Cut(r.body, `class="studio-tabs"`); strings.Contains(head[strings.Index(head, "<h1>"):], "<p>") {
 				t.Errorf("%s: a scope line under the title", tc.name)

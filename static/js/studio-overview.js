@@ -5,7 +5,7 @@
 (function (window) {
   "use strict";
 
-  var W = 460; // chart width in SVG units; charts scale to their card
+  var W = 360; // chart width in SVG units, about a card's width in pixels
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -68,7 +68,7 @@
 
   // hbars draws labelled horizontal bars of [label, value] rows.
   function hbars(rows, cls, label) {
-    var rowH = 30, lw = 150;
+    var rowH = 24, lw = 130;
     var max = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([1]));
     var s = "";
     rows.forEach(function (r, i) {
@@ -165,7 +165,7 @@
               parts: [[b.passed, "c-pass"], [b.failed, "c-fail"], [b.awaiting, "c-wait"], [b.terminated, "c-term"], [b.other, "c-other"]],
             };
           });
-          return bars(items, 640, 170, this.chartTitle());
+          return bars(items, 720, 130, this.chartTitle());
         },
 
         // ---- authoring ----
@@ -194,7 +194,7 @@
         histSvg: function () {
           var e = this.scoreExam();
           if (!e) return "";
-          var h = 150, pad = 12, cw = (W - 34) / 10;
+          var h = 110, pad = 12, cw = (W - 34) / 10;
           var max = niceMax(Math.max.apply(null, e.bins.concat([1])));
           var y = function (v) { return pad + (h - pad * 2) * (1 - v / max); };
           var s = grid(max, W, h, pad);
@@ -213,7 +213,7 @@
           var f = this.act().funnel;
           if (!f || !f.registered) return "";
           var steps = [["Registered", f.registered], ["Started", f.started], ["Submitted", f.submitted], ["Passed", f.passed]];
-          var w = 320, rowH = 40, s = "";
+          var w = W, rowH = 32, s = "";
           steps.forEach(function (st, i) {
             var bw = Math.max(70, ((w - 10) * st[1]) / steps[0][1]), x = (w - bw) / 2, y = i * rowH;
             s += '<rect class="c-primary step' + i + '" x="' + x + '" y="' + (y + 4) + '" width="' + bw + '" height="' + (rowH - 12) + '" rx="6"/>';
@@ -232,12 +232,12 @@
           var items = (d.ahead || []).map(function (x, i) {
             var day = new Date(x.day);
             return {
-              label: i % 2 === 0 ? DAY[day.getUTCDay()] + " " + day.getUTCDate() : "",
+              label: i % 3 === 0 ? DAY[day.getUTCDay()] + " " + day.getUTCDate() : "",
               title: day.toUTCString().slice(0, 11) + ": " + x.candidates + " candidates in " + x.schedules + " schedule" + (x.schedules === 1 ? "" : "s"),
               parts: [[x.candidates, "c-primary"]],
             };
           });
-          return bars(items, W, 150, "Candidates scheduled for the next 14 days");
+          return bars(items, W, 110, "Candidates scheduled for the next 14 days");
         },
         backlog: function () {
           return d.backlog || { waiting: 0, trend: [] };
@@ -249,7 +249,7 @@
           var t = this.backlog().trend || [];
           if (!t.length) return "";
           var labels = t.map(function (_, i) { return i === 0 ? t.length - 1 + " days ago" : i === t.length - 1 ? "now" : ""; });
-          return lines([{ data: t, cls: "c-wait", fill: true }], labels, 70, "Papers waiting for evaluation, last 14 days").svg;
+          return lines([{ data: t, cls: "c-wait", fill: true }], labels, 50, "Papers waiting for evaluation, last 14 days").svg;
         },
 
         // ---- admin ----
@@ -257,7 +257,7 @@
           var load = d.load || [];
           if (!load.length) return "";
           var labels = load.map(function (_, h) { return h % 6 === 0 || h === 23 ? String(h).padStart(2, "0") + ":00" : ""; });
-          var ch = lines([{ data: load, cls: "c-primary", fill: true }], labels, 150, "Most candidates in an exam at once, by hour of day");
+          var ch = lines([{ data: load, cls: "c-primary", fill: true }], labels, 110, "Most candidates in an exam at once, by hour of day");
           var peak = load.indexOf(Math.max.apply(null, load));
           var s = ch.svg;
           if (load[peak]) {
@@ -324,7 +324,7 @@
           return lines([
             { data: t.map(function (x) { return x.arrived; }), cls: "c-wait" },
             { data: t.map(function (x) { return x.done; }), cls: "c-primary" },
-          ], labels, 120, "Papers marked and papers arrived, last 14 days").svg;
+          ], labels, 100, "Papers marked and papers arrived, last 14 days").svg;
         },
       };
     });
