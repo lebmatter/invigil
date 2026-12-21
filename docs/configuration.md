@@ -33,6 +33,7 @@ Keep credentials in the environment or a secret store, not in the file.
 | `[smtp]` | Outgoing email. Without it, mail is written to the log. |
 | `[uploads]` | Where studio images go: `filesystem` or `garage`. |
 | `[storage]` | The Garage cluster for webcam video and screenshots. |
+| `[recordings]` | How many recording uploads and playbacks stream at once, and how long one may take. |
 | `[oidc]` | Single sign-on next to password login. |
 | `[payments]` | Razorpay, for paid public exams. |
 | `[ai]` | AI generation in the studio. |

@@ -76,7 +76,31 @@ Set every credential from the environment: `INVIGIL_DB__PASSWORD`,
 - Allow request bodies up to 25 MB (image uploads, exam imports).
 - `GET /api/ping` answers `{"message":"pong"}` for health checks.
 
-A minimal nginx server block:
+A minimal nginx setup. The first part goes in the `http` block:
+
+```nginx
+# Recording uploads are limited per signed-in session, not per address: a
+# whole exam hall often shares one public address. Requests without a
+# session fall back to their address (Invigil answers them 401 anyway).
+map $cookie_invigil_session $invigil_media_key {
+    ""      $binary_remote_addr;
+    default $cookie_invigil_session;
+}
+# One candidate sends a chunk every 10 s and a screenshot every 30-120 s;
+# after a reconnect the page catches up at under 1 request a second.
+limit_req_zone  $invigil_media_key  zone=invigil_upload:20m rate=2r/s;
+limit_conn_zone $invigil_media_key  zone=invigil_upload_conn:20m;
+# A coarse outer limit per address, generous enough for a hall of 500.
+limit_req_zone  $binary_remote_addr zone=invigil_media_ip:20m rate=100r/s;
+limit_req_status  429;
+limit_conn_status 429;
+
+# Static files (about 16 MB of face-tracking models per proctored
+# candidate) are kept by nginx, so exam start does not hit the app for them.
+proxy_cache_path /var/cache/nginx/invigil keys_zone=invigil_static:10m max_size=1g inactive=7d;
+```
+
+and the server block:
 
 ```nginx
 server {
@@ -93,14 +117,40 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
-    # Recordings stream through to Garage as they arrive.
-    location /api/media/ {
+    # Recording uploads stream through to Garage as they arrive.
+    location /api/media/upload/ {
+        limit_req  zone=invigil_upload burst=20 nodelay;
+        limit_req  zone=invigil_media_ip burst=500 nodelay;
+        limit_conn invigil_upload_conn 4;
+        client_max_body_size 11m;      # a chunk is at most 10 MiB
+        client_body_timeout 30s;       # longest pause between two reads
         proxy_pass http://127.0.0.1:9000;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_http_version 1.1;
         proxy_request_buffering off;
+    }
+    # Proctors' players fetch many recordings at once: only the per-address
+    # limit applies.
+    location /api/media/recording/ {
+        limit_req zone=invigil_media_ip burst=500 nodelay;
+        proxy_pass http://127.0.0.1:9000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+    }
+    location /static/ {
+        proxy_pass http://127.0.0.1:9000;
+        proxy_set_header Host $host;
+        proxy_cache invigil_static;
+        proxy_cache_valid 200 1h;
+        proxy_cache_use_stale updating error timeout;
+        proxy_cache_lock on;
+        gzip on;
+        gzip_types application/javascript application/wasm text/css application/octet-stream;
     }
     location /api/events {
         proxy_pass http://127.0.0.1:9000;
@@ -114,6 +164,16 @@ server {
 }
 ```
 
+Invigil applies its own limits behind these (upload tickets per attempt,
+each attempt's allowance, transfers at once); nginx only stops a flood
+before it reaches the app. With 429 from nginx the exam page keeps the file
+and tries again later.
+
+For many concurrent candidates, raise the open-file limit of nginx and
+Invigil (`LimitNOFILE=65536` in their systemd units) and nginx's
+`worker_connections` (8192): each candidate holds an event stream and one
+or two other connections.
+
 ### Recordings storage (Garage)
 
 Webcam video and screenshots are kept in [Garage](https://garagehq.deuxfleurs.fr),
@@ -122,20 +182,38 @@ network: **no browser ever reaches it**. The exam page uploads each file to
 Invigil, which checks it and streams it into Garage; proctors play
 recordings from Invigil, which checks their access on every request.
 
+The exam page records the webcam at up to 480 pixels wide, 10 frames a
+second and 100 kbps (about 45 KB a second), cut into 10-second chunks. Each
+candidate's first chunk is 2 to 10 seconds long, at random, so candidates
+who start together do not upload in the same second. Screenshots are taken
+every 30 to 120 seconds and on events.
+
 How an upload works:
 
-1. The exam page asks for an upload ticket for a file of a given size.
-   Invigil checks that the attempt is the candidate's own and under way, that
-   the exam records that kind of media, the rate limit (one video chunk per
-   5 seconds, one screenshot per 2) and the attempt's recording allowance
-   (below). It picks the file's name itself.
-2. The ticket is a single-use link to Invigil, good for one minute, for that
-   user, name, size and type.
-3. The page PUTs the file to it with its session and CSRF token. Invigil
+1. The page saves each chunk or screenshot in the browser (IndexedDB) as
+   soon as it is recorded, and uploads them oldest first. A file leaves the
+   browser only once Invigil has stored it, or when Invigil says it never
+   will (the attempt is over, its allowance is used up, the file is
+   refused). A dropped connection, a busy server or a reload only delays
+   it: the page tries again after 1, 2, 4 ... up to 30 seconds, with a
+   random extra, and a reloaded exam page carries on where it was. At most
+   200 MB wait in the browser; past that the oldest go. When the candidate
+   submits, the page spends up to 20 seconds sending what is left.
+2. For each file the page asks for an upload ticket for its size. Invigil
+   checks that the attempt is the candidate's own and under way (or ended
+   less than 10 minutes ago, for what was recorded before the end), that
+   the exam records that kind of media, the rate limit (one video ticket
+   per 5 seconds, one screenshot ticket per 2) and the attempt's recording
+   allowance (below). It picks the file's name itself.
+3. The ticket is a link to Invigil, good for one minute, for that user,
+   name, size and type, signed with a key Invigil keeps in its database
+   (`app_secrets`), so any Invigil server of the site can take the upload.
+   It works once: the first upload that is stored uses it up
+   (`upload_claims`). An upload that fails on the way may try the same
+   ticket again.
+4. The page PUTs the file to it with its session and CSRF token. Invigil
    takes exactly the declared number of bytes, checks that the file starts
-   like a WebM video or a JPEG, and streams it into Garage. At most 128
-   uploads and 64 playbacks stream at once; more wait up to 5 seconds, then
-   get a 503 and the page drops that chunk.
+   like a WebM video or a JPEG, and streams it into Garage.
 
 What Garage enforces, as `invigil --setup-storage` sets it up:
 
@@ -151,15 +229,32 @@ What Garage enforces, as `invigil --setup-storage` sets it up:
 **Each attempt's recording allowance.** What one attempt may upload is capped
 at 16 MiB plus, per minute of the exam (with extra time and 10 minutes of
 grace), 3 MiB of video and 1 MiB of screenshots. That is about three times
-what the exam page sends (150 kbps video). A tampered page that asks for the
+what the exam page sent before its recordings were made smaller (150 kbps
+video), and over four times what it sends now. A tampered page that asks for the
 largest chunk as often as it may hits the cap; other candidates are not
 affected.
 
-**Bandwidth.** Recordings now pass through Invigil: about 19 MB/s of
-uploads for 1,000 candidates at once, plus whatever proctors watch. Size the
-server's network and the reverse proxy for it: the nginx block above
-passes uploads on as they arrive (`proxy_request_buffering off` on
-`/api/media/`) instead of writing each one to disk first.
+**Bandwidth.** Recordings pass through Invigil: about 13 MB/s of uploads
+(100 Mbps) for 1,000 candidates at once, plus whatever proctors watch, and
+the same again from Invigil to Garage. Size the server's network and the
+reverse proxy for it: the nginx block above passes uploads on as they
+arrive (`proxy_request_buffering off` on `/api/media/`) instead of writing
+each one to disk first.
+
+**Transfers at once.** `[recordings]` in `config.toml` sets how many uploads
+(`max_uploads`, 1,024 by default) and playbacks (`max_playbacks`, 256) one
+server streams at once, and how long one may take (`transfer_timeout`, a
+minute), so a stalled connection gives its slot back. More wait up to 5
+seconds, then get a 503 and the page tries again later. A slot is held only
+while a file arrives: at about a second per chunk, 1,024 slots carry some
+10,000 candidates. Each costs about 32 KB of memory.
+
+**One server.** Invigil runs as a single instance (see
+[Running it](#running-it)). Upload tickets are already signed with a key
+kept in the database and used up there, so they would work across several
+servers, but live updates, rate limits and the background jobs do not yet.
+To carry more candidates, give the one server more room, and move
+PostgreSQL and Garage to their own machines ([Sizing](#sizing-how-many-candidates-at-once)).
 
 #### Setting it up
 
@@ -267,6 +362,102 @@ it on only if that is acceptable for your question content.
   one that a newer version has upgraded. `--install` only creates what is
   missing and never runs a migration; `--install --upgrade` does whichever
   the database needs, which suits a deploy script.
+
+## Sizing: how many candidates at once
+
+::: warning Estimates, not measurements
+No end-to-end load test has been run at these sizes yet, and the load test
+does not send recordings yet. The figures below are worked out from the
+measured cost of each piece (requests, queries, sign-ins) and the bytes a
+proctored candidate sends. Run the load test on a staging copy at your
+size before relying on them.
+:::
+
+### What one live candidate costs
+
+For a candidate with video proctoring and screen recording on:
+
+| | Per candidate | Per 1,000 at once |
+|---|---|---|
+| API requests (answers, tracking, tickets, messages) | about 0.26 a second | about 260 a second, about 1,300 SQL statements a second |
+| Recordings in (webcam 100 kbps, screenshots about 30 kbps) | about 16 KB a second | about 130 Mbps in, and the same again into Garage |
+| Recording storage | about 58 MB an hour | about 115 GB for a two-hour exam |
+| Open connections | 2 to 3 | 2,000 to 3,000 |
+| At exam start: sign-in | one bcrypt check, 40 ms of CPU | 40 CPU-seconds, spread over however long sign-in takes |
+| At exam start: page and face-tracking files | about 16 MB, once per browser | about 16 GB, in the first minutes |
+| Proctors watching | about 130 kbps per candidate watched | |
+
+Exams without video proctoring or screen recording send no recordings:
+only the API load applies, and the same server carries several times as
+many candidates.
+
+What runs out first, in order: CPU at exam start (sign-ins and the file
+downloads), then outbound bandwidth at exam start (16 MB per candidate),
+then disk space for recordings over the retention period. Steady-state CPU
+and memory are not tight at these sizes.
+
+### Starting points
+
+All on one machine (Invigil, PostgreSQL, Garage and nginx), with dedicated
+CPUs. Shared-CPU sizes (DigitalOcean Basic droplets, EC2 `t3`/`t4g`) run
+out of CPU credit or get throttled under a long, steady load: use them for
+trials, not for exams.
+
+| Size | DigitalOcean | AWS EC2 | Railway | Proctored candidates at once |
+|---|---|---|---|---|
+| 2 vCPU, 4 GB | CPU-Optimized 2 vCPU / 4 GB | `c7i.large` | invigil 2 vCPU / 2 GB, Postgres 1 vCPU / 1 GB, Garage 1 vCPU / 1 GB | about 300 |
+| 4 vCPU, 8 GB | CPU-Optimized 4 vCPU / 8 GB | `c7i.xlarge` | invigil 4 vCPU / 4 GB, Postgres 2 vCPU / 2 GB, Garage 1 vCPU / 2 GB | about 1,000 |
+| 8 vCPU, 16 GB | CPU-Optimized 8 vCPU / 16 GB | `c7i.2xlarge` | invigil 8 vCPU / 8 GB, Postgres 4 vCPU / 4 GB, Garage 2 vCPU / 2 GB | about 2,000 |
+| 8-16 vCPU for Invigil, PostgreSQL and Garage on their own machines | CPU-Optimized + Managed PostgreSQL + droplets for Garage | `c7i.2xlarge`-`c7i.4xlarge` + RDS + Garage instances | | about 3,000 to 4,000, then the single-instance limit |
+
+Memory-heavier equivalents (DigitalOcean General Purpose, EC2 `m7i`) work
+as well and leave PostgreSQL more cache. A 2 vCPU size is enough only if
+candidates sign in over several minutes (open the exam's doors early).
+
+Disk: put Garage's data on its own volume (DigitalOcean Volumes, EBS
+`gp3`, a Railway volume), sized for your exams over the retention period:
+for example, four two-hour exams of 1,000 candidates a month, kept a year,
+is about 5.5 TB. Garage's metadata wants an SSD.
+
+Network: inbound traffic (the recordings) is not charged on DigitalOcean
+or EC2; outbound (pages, files, proctors watching) counts against the
+plan's transfer allowance or is billed. Railway bills egress. Check your
+plan.
+
+### Settings for each size
+
+| Setting | 2 vCPU | 4 vCPU | 8 vCPU and up |
+|---|---|---|---|
+| `[recordings] max_uploads` | 512 | 1024 (default) | 2048 |
+| `[recordings] max_playbacks` | 128 | 256 (default) | 512 |
+| `[recordings] transfer_timeout` | 60s | 60s | 60s |
+| `[db] max_open` | 15 | 25 (default) | 40 |
+| PostgreSQL `max_connections` | 50 | 100 | 100 |
+| PostgreSQL `shared_buffers` (same machine) | 512MB | 2GB | 4GB |
+| nginx `worker_connections`, `LimitNOFILE` | 4096, 65536 | 8192, 65536 | 16384, 65536 |
+| `--storage-max-size` | the Garage volume less 10% | | |
+
+Sign-in checks run at most half the CPUs at once, so a sign-in rush queues
+instead of starving candidates already writing.
+
+### Provider notes
+
+- **DigitalOcean.** Use the droplet's VPC address for Garage when it runs
+  on another droplet (`http://10.x.x.x:3900` is accepted); keep its ports
+  closed to the internet with a cloud firewall. Spaces is not needed.
+- **EC2.** Keep Garage's ports to the security group of the Invigil
+  instance, not `0.0.0.0/0`. The smaller sizes' network is "up to" a burst
+  figure with a lower baseline; 1,000 candidates (about 130 Mbps in) is
+  within the baseline of the sizes above. Put a CDN (CloudFront) in front
+  of `/static/` for exams over about 1,000 candidates, to take the
+  exam-start download off the instance.
+- **Railway.** Run Invigil, PostgreSQL and Garage as three services, with
+  a volume on Garage and Garage reached over the private network
+  (`http://garage.railway.internal:3900` is accepted). Railway's own proxy
+  stands in for nginx, so the nginx limits above do not apply and Invigil's
+  own limits are the only ones; check its limits on request size and
+  duration against 10 MB uploads and hour-long event streams. Service and
+  volume sizes are capped by your plan.
 
 ## Before an exam with many candidates
 

@@ -52,8 +52,10 @@ still prints the table.
 - Signing in costs a bcrypt check per candidate by design, so a short
   `--ramp` with many users measures mostly that. Use a ramp that matches how
   an exam really starts.
-- Recording uploads are not simulated: in production the browser sends
-  video straight to the storage bucket, not through Invigil.
+- Recording uploads are not simulated yet. In production every webcam chunk
+  and screenshot passes through Invigil (about 16 KB a second per
+  proctored candidate), so a run without them understates the load of a
+  proctored exam.
 - Everything runs in one process on one machine. For very large runs, start
   the tool on several machines with different slices of the candidate file.
 - To clean up afterwards, drop the test database, or delete the exam and

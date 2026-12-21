@@ -209,6 +209,14 @@ Decided 2026-12-21: recordings move from S3/R2 to a self-hosted Garage cluster (
 - [x] Development compose: `garage` (no published ports, `dev/garage.toml`) and a `storage-setup` step before `app`
 - [x] Tests: media unit tests against a fake S3 and admin API, `TestGarageLive` against a real Garage (streamed put, quota, Range, no anonymous access, no CORS, app key cannot change the bucket, read-only token cannot write; skipped without `INVIGIL_TEST_GARAGE_*`), core (tickets, receive, playback, allowance, retention, report), web (upload and playback over HTTP), e2e settings spec
 - [x] Docs: deployment (how it works, setup, allowance, bandwidth, retention, monitoring, nginx `/api/media/`), proctoring, configuration, sample config
+- [x] Signed upload tickets (HMAC-SHA256, key made once in `app_secrets`, shared by every server), single use through `upload_claims` (released when storing fails, so the same ticket may be tried again; expired claims deleted by the retention job): uploads may land on any server
+- [x] `[recordings]` config: `max_uploads` (1024), `max_playbacks` (256), `transfer_timeout` (1 min, read/write deadline on the connection and the storage call)
+- [x] An attempt takes recordings for 10 minutes after it ends (from its deadline if closed late), for what the page recorded before the end
+- [x] Exam page: recording queue in IndexedDB (`static/js/recordingQueue.js`; memory where unavailable): oldest first, separate video and screenshot lanes paced to the ticket rate, retries with randomised backoff up to 30 s, same ticket after a failed PUT, survives a reload, drops only what the server will never take, 200 MB cap; up to 20 s flush on submit; last partial chunk queued; first chunk 2–10 s at random; recording at most 480 px wide, 10 fps, 100 kbps; e2e spec for busy server and reload
+- [x] Connection pool to Garage kept open for as many uploads as run at once (Go's default kept 2 per host, so nearly every upload opened a new connection)
+- [x] Plain http to Garage also allowed to `*.internal` names (Railway, EC2 private DNS)
+- [x] Deployment docs: nginx rate limits per session and per address for `/api/media/`, static file cache, open-file limits; sizing per candidate and starting sizes for DigitalOcean, EC2 and Railway with settings (estimates until the load test sends recordings)
+- [ ] Load test: simulate recording uploads (ticket + PUT of a 125 KB chunk every 10 s), then replace the sizing estimates with measurements
 - [ ] Watch a real exam's recordings go through the development stack in a browser (webcam upload and proctor playback); only HTTP and unit level so far
 - [ ] Prometheus alerting on Garage's `/metrics` and node disks in the real deployment
 
