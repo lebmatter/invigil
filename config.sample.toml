@@ -66,9 +66,11 @@ tls = "starttls"
 # upload. Garage stays on the private network: browsers upload to and play
 # from Invigil, which streams to and from Garage.
 #
-# `invigil --setup-storage` makes the bucket, an access key that can only
-# read and write it, the size limit and a read-only admin token, and saves
-# the key and token in the database. See docs/deployment.md.
+# `invigil --install` (and --upgrade) set Garage up when run with Garage's
+# admin token in INVIGIL_STORAGE_SETUP_TOKEN: the layout of a one-node
+# cluster, the bucket, an access key that can only read and write it, the
+# size limit and a read-only admin token, saved in the database. See
+# docs/deployment.md.
 bucket = ""
 # Garage's S3 API. http is allowed only to this machine or a private
 # address or name (http://garage:3900, http://10.0.0.5:3900,
@@ -76,7 +78,7 @@ bucket = ""
 endpoint = ""
 # Garage's s3_region.
 region = "garage"
-# Set by --setup-storage, or with INVIGIL_STORAGE__ACCESS_KEY and
+# Set by --install, or with INVIGIL_STORAGE__ACCESS_KEY and
 # INVIGIL_STORAGE__SECRET_KEY. The key needs read and write on this bucket
 # only, never owner.
 access_key = ""
@@ -85,8 +87,11 @@ secret_key = ""
 # (same http rule as endpoint). Keep it off the internet.
 admin_endpoint = ""
 # A token scoped to GetClusterStatus, GetClusterHealth and GetBucketInfo;
-# --setup-storage makes one. Never the full admin token.
+# --install makes one. Never the full admin token.
 admin_token = ""
+# The bucket's hard size limit, such as "500GiB". Empty: a new bucket gets
+# 90% of the smallest Garage data disk; a limit set later is kept.
+max_size = ""
 
 [recordings]
 # Webcam chunks and screenshots stream through this server to and from

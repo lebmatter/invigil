@@ -15,7 +15,7 @@ import (
 
 // Admin is a client for Garage's admin API (v2). The running application
 // only reads with it (cluster status and health, bucket usage); the calls
-// that change the cluster are made by `invigil --setup-storage` alone, with
+// that change the cluster are made by setup (`invigil --install`) alone, with
 // a token that never reaches the running server.
 type Admin struct {
 	base  string

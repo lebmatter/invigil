@@ -207,7 +207,7 @@ secure_cookies = true`)
 	}
 
 	// A Garage bucket for recordings, also used for studio images. The
-	// keys may be missing: --setup-storage saves them in the database.
+	// keys may be missing: --install saves them in the database.
 	c, err := Load(write(t, `[db]
 user = "u"
 database = "d"

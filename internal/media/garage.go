@@ -46,6 +46,10 @@ type GarageConfig struct {
 	// it: give it a token scoped to GetClusterStatus, GetClusterHealth and
 	// GetBucketInfo (see docs/deployment.md), never the full admin token.
 	AdminToken string `koanf:"admin_token"`
+	// MaxSize is the bucket's hard size limit, such as "500GiB", set by
+	// setup. Empty gives a new bucket 90% of the smallest data disk and
+	// leaves an existing limit alone.
+	MaxSize string `koanf:"max_size"`
 }
 
 // DefaultRegion is Garage's default s3_region.
@@ -79,7 +83,7 @@ func (c GarageConfig) Validate() error {
 func (c GarageConfig) HasKeys() bool { return c.AccessKey != "" && c.SecretKey != "" }
 
 // ValidateEndpoints checks everything but the access key and admin token,
-// which may come later, from Admin > Settings or `invigil --setup-storage`.
+// which may come later, from Admin > Settings or `invigil --install`.
 //
 // Garage's endpoints may use plain http only on a private network: this
 // machine, a private IP address, or a one-word host name such as a
@@ -101,6 +105,9 @@ func (c GarageConfig) ValidateEndpoints() error {
 		if err := checkURL("storage.admin_endpoint", c.AdminEndpoint, true); err != nil {
 			return err
 		}
+	}
+	if _, err := ParseSize(c.MaxSize); err != nil {
+		return fmt.Errorf("storage.max_size: %w", err)
 	}
 	return nil
 }

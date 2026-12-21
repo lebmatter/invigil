@@ -6,23 +6,23 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 // MonitorScope is all the running application may do with its admin API
 // token: read the cluster's status and health and the bucket's size.
 var MonitorScope = []string{"GetClusterStatus", "GetClusterHealth", "GetBucketInfo"}
 
-// SetupOptions says what `invigil --setup-storage` makes sure of.
+// SetupOptions says what setup (`invigil --install`, `--upgrade` or
+// `--setup-storage`) makes sure of.
 type SetupOptions struct {
 	// Bucket is the bucket's name (its global alias).
 	Bucket string
 	// MaxSize is the bucket's hard size limit in bytes, which Garage
-	// enforces on every upload. 0 leaves the current limit alone.
+	// enforces on every upload. 0 sets DefaultQuotaShare of the smallest
+	// data disk when the bucket has no limit yet, and otherwise leaves the
+	// limit as it is.
 	MaxSize int64
-	// SingleNode gives a cluster without a layout one: its only node, with
-	// all of its data disk. For a one-machine setup; a cluster of several
-	// nodes is laid out by its operator.
-	SingleNode bool
 	// AccessKeyID is the key the application already has. It is kept if
 	// Garage still knows it; otherwise a new key is made.
 	AccessKeyID string
@@ -50,8 +50,13 @@ const keyName = "invigil"
 // application never starts one, so any is someone else's doing.
 const abortUploadsAfterDays = 1
 
+// DefaultQuotaShare is the share of the smallest storage node's data disk a
+// new bucket may fill, unless told otherwise: room is left for Garage's
+// own files and for the disk filling unevenly.
+const DefaultQuotaShare = 0.9
+
 // Setup makes the cluster ready for Invigil, with a full admin token: a
-// layout (SingleNode only), the bucket, an access key that may read and
+// layout (for a cluster of one node that has none), the bucket, an access key that may read and
 // write it but not change it, no CORS (browsers never reach Garage), the
 // size quota, and a read-only admin token for usage reports. It can run again:
 // what is already right is left as it is.
@@ -63,7 +68,7 @@ func Setup(ctx context.Context, a *Admin, o SetupOptions) (*SetupResult, error) 
 	if o.Bucket == "" {
 		return nil, errors.New("setup: no bucket name")
 	}
-	if err := ensureLayout(ctx, a, o.SingleNode, logf); err != nil {
+	if err := ensureLayout(ctx, a, logf); err != nil {
 		return nil, err
 	}
 
@@ -132,16 +137,25 @@ func Setup(ctx context.Context, a *Admin, o SetupOptions) (*SetupResult, error) 
 			"AbortIncompleteMultipartUpload": map[string]any{"DaysAfterInitiation": abortUploadsAfterDays},
 		}},
 	}
-	if o.MaxSize > 0 {
-		update["quotas"] = Quotas{MaxSize: &o.MaxSize}
+	limit := o.MaxSize
+	if limit <= 0 && bucket.Quotas.MaxSize == nil {
+		// A bucket without a limit gets one, so recordings can never fill
+		// the disks.
+		if limit, err = defaultQuota(ctx, a); err != nil {
+			return nil, err
+		}
+	}
+	if limit > 0 {
+		update["quotas"] = Quotas{MaxSize: &limit}
 	}
 	if err := a.call(ctx, http.MethodPost, "UpdateBucket", url.Values{"id": {bucket.ID}}, update, nil); err != nil {
 		return nil, err
 	}
-	if o.MaxSize > 0 {
-		logf("storage setup: bucket %s: no browser access, size limit %d bytes", o.Bucket, o.MaxSize)
-	} else {
-		logf("storage setup: bucket %s: no browser access", o.Bucket)
+	switch {
+	case limit > 0:
+		logf("storage setup: bucket %s: no browser access, size limit %d bytes", o.Bucket, limit)
+	case bucket.Quotas.MaxSize != nil:
+		logf("storage setup: bucket %s: no browser access, size limit %d bytes (kept)", o.Bucket, *bucket.Quotas.MaxSize)
 	}
 
 	if o.NewMonitorToken {
@@ -155,9 +169,11 @@ func Setup(ctx context.Context, a *Admin, o SetupOptions) (*SetupResult, error) 
 	return res, nil
 }
 
-// ensureLayout checks that the cluster has a layout, and with singleNode
-// gives a cluster of one node without one its first.
-func ensureLayout(ctx context.Context, a *Admin, singleNode bool, logf func(string, ...any)) error {
+// ensureLayout checks that the cluster has a layout, and gives a cluster
+// of one node without one a layout with all of that node's data disk. A
+// cluster of several nodes is laid out by its operator, who decides zones
+// and capacities.
+func ensureLayout(ctx context.Context, a *Admin, logf func(string, ...any)) error {
 	var layout struct {
 		Version int64 `json:"version"`
 		Roles   []struct {
@@ -170,15 +186,12 @@ func ensureLayout(ctx context.Context, a *Admin, singleNode bool, logf func(stri
 	if len(layout.Roles) > 0 {
 		return nil
 	}
-	if !singleNode {
-		return errors.New("setup: the Garage cluster has no layout yet: assign its nodes with `garage layout assign` and `garage layout apply` first (or use --storage-single-node for a cluster of one machine)")
-	}
 	status, err := a.ClusterStatus(ctx)
 	if err != nil {
 		return err
 	}
 	if len(status.Nodes) != 1 {
-		return fmt.Errorf("setup: --storage-single-node needs a cluster of exactly one node, found %d", len(status.Nodes))
+		return fmt.Errorf("setup: the Garage cluster of %d nodes has no layout yet: assign its nodes with `garage layout assign` and `garage layout apply`, then run this again", len(status.Nodes))
 	}
 	n := status.Nodes[0]
 	if n.DataPartition == nil || n.DataPartition.Total <= 0 {
@@ -192,8 +205,57 @@ func ensureLayout(ctx context.Context, a *Admin, singleNode bool, logf func(stri
 	if err := a.call(ctx, http.MethodPost, "ApplyClusterLayout", nil, map[string]any{"version": layout.Version + 1}, nil); err != nil {
 		return err
 	}
-	logf("storage setup: laid out the cluster on node %s with %d bytes", shortID(n.ID), n.DataPartition.Total)
+	logf("storage setup: laid out the one-node cluster on node %s with %d bytes", shortID(n.ID), n.DataPartition.Total)
 	return nil
+}
+
+// defaultQuota is DefaultQuotaShare of the smallest data disk among the
+// nodes that store data. With every node holding a copy (one node, or
+// three with replication factor 3) that is what fits.
+func defaultQuota(ctx context.Context, a *Admin) (int64, error) {
+	status, err := a.ClusterStatus(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var smallest int64
+	for _, n := range status.Nodes {
+		if n.Role == nil || n.Role.Capacity == nil || n.DataPartition == nil || n.DataPartition.Total <= 0 {
+			continue
+		}
+		if smallest == 0 || n.DataPartition.Total < smallest {
+			smallest = n.DataPartition.Total
+		}
+	}
+	if smallest == 0 {
+		return 0, errors.New("setup: Garage reported no data disk to size the bucket by: set storage.max_size")
+	}
+	return int64(float64(smallest) * DefaultQuotaShare), nil
+}
+
+// waitStep is how often WaitReady asks.
+var waitStep = 2 * time.Second
+
+// WaitReady waits until Garage's admin API answers, for a Garage that is
+// still starting. A token Garage refuses ends the wait at once.
+func WaitReady(ctx context.Context, a *Admin, logf func(string, ...any)) error {
+	for first := true; ; first = false {
+		_, err := a.ClusterHealth(ctx)
+		var ae *AdminError
+		switch {
+		case err == nil:
+			return nil
+		case errors.As(err, &ae) && (ae.Status == http.StatusUnauthorized || ae.Status == http.StatusForbidden):
+			return errors.New("setup: Garage refused the admin token: give the admin_token from Garage's config")
+		}
+		if first && logf != nil {
+			logf("storage setup: waiting for Garage's admin API (%v)", err)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("setup: Garage's admin API did not answer: %w", err)
+		case <-time.After(waitStep):
+		}
+	}
 }
 
 // newMonitorToken replaces the read-only admin token called name.

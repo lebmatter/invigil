@@ -10,9 +10,9 @@
 # log (podman compose logs -f app) because SMTP is not configured.
 #
 # Garage publishes no port: browsers upload recordings to Invigil, which
-# stores them in Garage over the compose network. storage-setup makes the
-# bucket, a read-write access key and a read-only admin token on every
-# start (it is idempotent) and saves them in the database.
+# stores them in Garage over the compose network. install also sets Garage
+# up on every start (it is idempotent): the layout, the bucket, a
+# read-write access key and a read-only admin token, saved in the database.
 #
 # This file is for development. The database password and the Garage
 # secrets below are throwaway defaults and the ports are bound to 127.0.0.1. For a real deployment see
@@ -23,7 +23,8 @@
 #   INVIGIL_ADMIN_EMAIL=admin@example.com
 #   INVIGIL_DB_PASSWORD=...
 #   INVIGIL_AI__API_KEY=...
-#   INVIGIL_STORAGE_MAX_SIZE=20GiB      the recordings bucket's hard limit
+#   INVIGIL_STORAGE__MAX_SIZE=20GiB     the recordings bucket's hard limit
+#                                       (default: 90% of Garage's data disk)
 
 name: invigil
 
@@ -68,9 +69,10 @@ services:
     restart: unless-stopped
 
   # Creates the tables, the default templates and the first admin, or
-  # upgrades the database of an earlier build, then exits. Safe to run on
-  # every start; each run prints a fresh one-time link for the admin to set
-  # a password.
+  # upgrades the database of an earlier build; sets Garage up (waiting for
+  # it to start); then exits. Safe to run on every start; each run prints a
+  # fresh one-time link for the admin to set a password. The full Garage
+  # admin token is given to this step only, never to the app.
   install:
     image: localhost/invigil:dev
     build:
@@ -78,10 +80,15 @@ services:
       args:
         VERSION: dev
     command: ["--install", "--upgrade", "--admin-email", "${INVIGIL_ADMIN_EMAIL:-admin@example.com}"]
-    environment: *invigil-env
+    environment:
+      <<: *invigil-env
+      INVIGIL_STORAGE_SETUP_TOKEN: *garage-admin-token
+      INVIGIL_STORAGE__MAX_SIZE: ${INVIGIL_STORAGE__MAX_SIZE:-}
     depends_on:
       db:
         condition: service_healthy
+      garage:
+        condition: service_started
     restart: "no"
 
   # Garage for recordings. No ports are published: only Invigil reaches it.
@@ -101,23 +108,6 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # Gives Garage its layout (one node), the bucket, Invigil's access key
-  # (read and write, never owner), the size limit and a read-only admin
-  # token, and saves the key and token in the database; then exits. The
-  # full admin token is given to this step only.
-  storage-setup:
-    image: localhost/invigil:dev
-    command: ["--setup-storage", "--storage-single-node", "--storage-max-size", "${INVIGIL_STORAGE_MAX_SIZE:-20GiB}"]
-    environment:
-      <<: *invigil-env
-      INVIGIL_STORAGE_SETUP_TOKEN: *garage-admin-token
-    depends_on:
-      garage:
-        condition: service_healthy
-      install:
-        condition: service_completed_successfully
-    restart: "no"
-
   app:
     image: localhost/invigil:dev
     environment: *invigil-env
@@ -129,8 +119,6 @@ services:
       db:
         condition: service_healthy
       install:
-        condition: service_completed_successfully
-      storage-setup:
         condition: service_completed_successfully
     restart: unless-stopped
 

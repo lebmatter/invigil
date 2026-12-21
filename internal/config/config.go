@@ -229,7 +229,7 @@ func (c *Config) validate() error {
 	default:
 		return fmt.Errorf("uploads.provider %q is not supported (use \"filesystem\" or \"garage\")", c.Uploads.Provider)
 	}
-	// The keys may be missing here: `invigil --setup-storage` makes them
+	// The keys may be missing here: `invigil --install` makes them
 	// and saves them in the database.
 	if err := c.Storage.ValidateEndpoints(); err != nil {
 		return err

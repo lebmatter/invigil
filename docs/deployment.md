@@ -35,6 +35,10 @@ runs as an unprivileged user. Configure it with `INVIGIL_*` variables; a
 config file mounted at `/etc/invigil/config.toml` is read if present. Pin
 the base images in the `Dockerfile` by digest for release builds.
 
+With `INVIGIL_STORAGE_SETUP_TOKEN` set and a bucket configured,
+`--install` (and `--upgrade`) also set up Garage for recordings: see
+[Recordings storage](#setting-it-up).
+
 `--install` prints a one-time link for the first admin to set a password.
 The link is valid for 7 days and is the only thing in that output that
 needs care: treat it like a password until it is used.
@@ -215,11 +219,12 @@ How an upload works:
    takes exactly the declared number of bytes, checks that the file starts
    like a WebM video or a JPEG, and streams it into Garage.
 
-What Garage enforces, as `invigil --setup-storage` sets it up:
+What Garage enforces, as `invigil --install` sets it up:
 
 - Invigil's access key can read and write the one bucket and nothing else:
   not delete or reconfigure it, not see other buckets.
-- The bucket has a hard size limit (`--storage-max-size`). Garage refuses
+- The bucket has a hard size limit (`storage.max_size`, or 90% of the
+  smallest data disk). Garage refuses
   uploads beyond it, so recordings can never fill its disks.
 - No CORS rule and no anonymous access.
 - Invigil's admin token can only read the cluster's status and health and
@@ -258,26 +263,38 @@ PostgreSQL and Garage to their own machines ([Sizing](#sizing-how-many-candidate
 
 #### Setting it up
 
-1. Run Garage (one node or more) on the private network, with an
-   `admin_token` in its config. Expose its ports (3900 S3, 3901 RPC, 3903
-   admin) to Invigil and the other Garage nodes only. For one machine,
-   `dev/garage.toml` is a starting point; for several, lay the cluster out
-   with `garage layout assign` and `garage layout apply` first.
+`invigil --install` and `invigil --upgrade` set Garage up themselves, every
+time they run, when a bucket is configured and they are given Garage's
+admin token. Nothing else needs doing.
+
+1. Run Garage on the private network, with an `admin_token` in its config.
+   Expose its ports (3900 S3, 3901 RPC, 3903 admin) to Invigil and the
+   other Garage nodes only. For one machine, `dev/garage.toml` is a
+   starting point. A cluster of several nodes needs its layout first
+   (`garage layout assign`, `garage layout apply`); a single node is laid
+   out by Invigil.
 2. Set `storage.bucket`, `storage.endpoint` (Garage's S3 API, e.g.
    `http://10.0.0.5:3900`) and `storage.admin_endpoint` (e.g.
    `http://10.0.0.5:3903`) in `config.toml`. Plain http is accepted only to
-   this machine or a private address.
-3. Run, once and after any change:
+   this machine, a private address or a `.internal` name.
+   `storage.max_size` (e.g. `500GiB`) is the bucket's size limit; without
+   it a new bucket gets 90% of the smallest Garage data disk, and a limit
+   set later is kept.
+3. Give the install step Garage's admin token in the environment:
 
    ```sh
-   INVIGIL_STORAGE_SETUP_TOKEN=<garage admin_token> ./invigil --setup-storage --storage-max-size 500GiB
+   INVIGIL_STORAGE_SETUP_TOKEN=<garage admin_token> ./invigil --install --upgrade --admin-email admin@example.com
    ```
 
-   Add `--storage-single-node` for a one-node cluster without a layout. It
-   makes the bucket, the access key and the read-only admin token, sets the
-   size limit, removes any CORS rule, and saves the key and token in the
-   database (Admin > Settings > Storage). Running it again keeps the key.
-   The full admin token is read from the environment only and never stored.
+   It waits up to two minutes for Garage to answer, then lays out a
+   one-node cluster that has no layout, makes the bucket, the access key
+   and the read-only admin token, sets the size limit, removes any CORS
+   rule, and saves the key and token in the database. Run again, it checks
+   all of that and repairs what is wrong, keeping the key. The full admin
+   token is read from the environment only, never stored, and the running
+   server never has it: give it to the install or upgrade step alone.
+   Without it, install says whether the bucket is already set up and goes
+   on. `invigil --setup-storage` does only this step.
 4. Start (or restart) Invigil, and check **Admin > Settings > Storage**: it
    tests the bucket and shows the disks, the bucket against its limit, and
    whether the next week's proctored exams fit.
@@ -435,7 +452,7 @@ plan.
 | PostgreSQL `max_connections` | 50 | 100 | 100 |
 | PostgreSQL `shared_buffers` (same machine) | 512MB | 2GB | 4GB |
 | nginx `worker_connections`, `LimitNOFILE` | 4096, 65536 | 8192, 65536 | 16384, 65536 |
-| `--storage-max-size` | the Garage volume less 10% | | |
+| `storage.max_size` | empty: 90% of the Garage volume | | |
 
 Sign-in checks run at most half the CPUs at once, so a sign-in rush queues
 instead of starving candidates already writing.

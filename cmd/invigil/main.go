@@ -44,9 +44,7 @@ func main() {
 		upgrade    = flag.Bool("upgrade", false, "bring the database of an earlier version up to this one, then exit (back it up first)")
 		adminEmail = flag.String("admin-email", "", "email of the admin to create with --install")
 		newConfig  = flag.Bool("new-config", false, "write a sample config.toml and exit")
-		setupStore = flag.Bool("setup-storage", false, "make the Garage bucket, its access key, CORS and size limit ready, save the key in the database, then exit (needs INVIGIL_STORAGE_SETUP_TOKEN, a full Garage admin token)")
-		singleNode = flag.Bool("storage-single-node", false, "with --setup-storage: give a one-node Garage cluster without a layout all of its data disk")
-		maxSize    = flag.String("storage-max-size", "", "with --setup-storage: the bucket's hard size limit, such as 500GiB; empty leaves it as it is")
+		setupStore = flag.Bool("setup-storage", false, "only set up Garage, as --install and --upgrade do, then exit (needs INVIGIL_STORAGE_SETUP_TOKEN, Garage's admin token)")
 		showVer    = flag.Bool("version", false, "print the version and exit")
 	)
 	flag.Parse()
@@ -127,9 +125,11 @@ func main() {
 			opt.Uploads = bucket.Uploads()
 		}
 	} else if cfg.Storage.Enabled() {
-		// --setup-storage saves the keys in the database; they are
-		// picked up from there below (web.New).
-		lo.Println("storage: no access key in the config; using the one saved by --setup-storage or in Admin > Settings, if any")
+		// --install saves the keys in the database; they are picked up
+		// from there below (web.New).
+		if !*install && !*upgrade && !*setupStore {
+			lo.Println("storage: no access key in the config; using the one --install saved, if any")
+		}
 	} else {
 		lo.Println("storage: no bucket configured; video proctoring and screen recording uploads are off")
 	}
@@ -146,10 +146,13 @@ func main() {
 		if err := runInstall(co, cfg, *adminEmail, lo); err != nil {
 			lo.Fatal(err)
 		}
+		if err := setupStorage(co, cfg, false, lo); err != nil {
+			lo.Fatalf("storage setup: %v", err)
+		}
 		return
 	}
 	if *setupStore {
-		if err := runSetupStorage(co, cfg, *singleNode, *maxSize, lo); err != nil {
+		if err := setupStorage(co, cfg, true, lo); err != nil {
 			lo.Fatalf("storage setup: %v", err)
 		}
 		return
@@ -160,6 +163,9 @@ func main() {
 			lo.Fatal(err)
 		}
 		lo.Println("the database is up to date")
+		if err := setupStorage(co, cfg, false, lo); err != nil {
+			lo.Fatalf("storage setup: %v", err)
+		}
 		return
 	}
 

@@ -44,7 +44,7 @@ func TestGarageLive(t *testing.T) {
 	setup := func(key string) *SetupResult {
 		t.Helper()
 		res, err := Setup(ctx, admin, SetupOptions{
-			Bucket: bucketName, MaxSize: limit, SingleNode: true,
+			Bucket: bucketName, MaxSize: limit,
 			AccessKeyID: key, MonitorTokenName: "invigil-live-monitor", NewMonitorToken: key == "",
 			Logf: t.Logf,
 		})
