@@ -244,7 +244,7 @@ printf '<svg>'; cat "$root/main.typ"`)
 	const mine = "#let d = json(\"data.json\")\n= #d.student_name\n#d.exam_title #d.certificate_id\n"
 	_, err = c.SaveCertificateTemplate(ctx, x.passed, "Mine", mine, true)
 	wantCode(t, err, 403)
-	_, err = c.PreviewCertificateTemplate(ctx, x.passed, mine)
+	_, err = c.PreviewCertificateTemplate(ctx, x.passed, mine, nil)
 	wantCode(t, err, 403)
 	_, err = c.CertificateTemplateImage(ctx, x.passed, core.DefaultCertificateTemplate)
 	wantCode(t, err, 403)
@@ -272,7 +272,7 @@ printf '<svg>'; cat "$root/main.typ"`)
 	wantCode(t, err, 409)
 	_, err = c.SaveCertificateTemplate(ctx, x.admin, "Mine", mine, false)
 	noErr(t, err)
-	p, err := c.PreviewCertificateTemplate(ctx, x.mgr, mine)
+	p, err := c.PreviewCertificateTemplate(ctx, x.mgr, mine, nil)
 	noErr(t, err)
 	if !strings.HasPrefix(p.Image, "data:image/svg+xml;base64,") || len(p.Errors) != 0 {
 		t.Fatalf("preview: %+v", p)
@@ -329,7 +329,7 @@ func TestSampleDrawingsAreKept(t *testing.T) {
 		return strings.Count(string(b), "run")
 	}
 	for range 3 {
-		p, err := x.c.PreviewCertificateTemplate(ctx, x.admin, "one")
+		p, err := x.c.PreviewCertificateTemplate(ctx, x.admin, "one", nil)
 		noErr(t, err)
 		if p.Image == "" {
 			t.Fatalf("preview: %+v", p)
@@ -347,7 +347,7 @@ func TestSampleDrawingsAreKept(t *testing.T) {
 	noErr(t, err)
 	st.Site.Name = "Renamed"
 	noErr(t, x.c.SaveSettings(st))
-	_, err = x.c.PreviewCertificateTemplate(ctx, x.admin, "one")
+	_, err = x.c.PreviewCertificateTemplate(ctx, x.admin, "one", nil)
 	noErr(t, err)
 	if n := count(); n != 3 {
 		t.Fatalf("typst ran %d times, want 3", n)

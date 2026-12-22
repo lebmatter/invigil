@@ -156,18 +156,58 @@ type TemplatePreview struct {
 	Warnings []Diagnostic `json:"warnings"`
 }
 
-// PreviewCertificateTemplate compiles a template with sample values. A
-// template that does not compile is not an error here: the preview lists
-// what Typst found, with lines and columns, for the editor to show. Staff
-// write templates, so only they preview unsaved ones.
-func (c *Core) PreviewCertificateTemplate(ctx context.Context, u *models.User, source string) (*TemplatePreview, error) {
+// CertificateSample is the data.json templates are previewed with: the
+// sample values, with the site's logo if it has one. The editor shows it
+// for staff to change.
+func (c *Core) CertificateSample(u *models.User) (map[string]string, error) {
+	if err := staffOnly(u); err != nil {
+		return nil, err
+	}
+	values, _ := c.certificateInputs(c.sampleCertificate())
+	return values, nil
+}
+
+// maxSampleValue is how long a value given for a preview may be.
+const maxSampleValue = 2000
+
+// sampleInputs are the values and files a preview is drawn with: the
+// sample, with the values given in data in place of its own. data may only
+// change values a certificate has, and the logos only to "" (none): they
+// are files, which come from the site's settings and the partner.
+func (c *Core) sampleInputs(data map[string]string) (map[string]string, map[string][]byte, error) {
+	values, files := c.certificateInputs(c.sampleCertificate())
+	for k, v := range data {
+		old, ok := values[k]
+		switch {
+		case !ok:
+			return nil, nil, Invalid("data.json has no value %q. Its values are: %s", k, strings.Join(CertificateFields, ", "))
+		case (k == "site_logo" || k == "partner_logo") && v != "" && v != old:
+			return nil, nil, Invalid("%s is the logo's file, from the site's settings or the partner: keep it, or make it \"\" for no logo", k)
+		case len(v) > maxSampleValue:
+			return nil, nil, Invalid("%s is too long", k)
+		}
+		values[k] = v
+	}
+	return values, files, nil
+}
+
+// PreviewCertificateTemplate compiles a template with sample values, or
+// with data in place of some of them (sampleInputs). A template that does
+// not compile is not an error here: the preview lists what Typst found,
+// with lines and columns, for the editor to show. Staff write templates,
+// so only they preview unsaved ones.
+func (c *Core) PreviewCertificateTemplate(ctx context.Context, u *models.User, source string, data map[string]string) (*TemplatePreview, error) {
 	if err := staffOnly(u); err != nil {
 		return nil, err
 	}
 	if len(source) > maxCertificateTemplateLen {
 		return nil, Invalid("The template is too long")
 	}
-	s, err := c.sampleDrawing(ctx, source)
+	values, files, err := c.sampleInputs(data)
+	if err != nil {
+		return nil, err
+	}
+	s, err := c.sampleDrawing(ctx, source, values, files)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +238,11 @@ func (c *Core) CertificateTemplateImage(ctx context.Context, u *models.User, id 
 	if err := c.q.GetCertificateTemplate.Get(&t, id); err != nil {
 		return nil, notFoundOr(err, "Certificate template")
 	}
-	s, err := c.sampleDrawing(ctx, t.Source)
+	values, files, err := c.sampleInputs(nil)
+	if err != nil {
+		return nil, err
+	}
+	s, err := c.sampleDrawing(ctx, t.Source, values, files)
 	if err != nil {
 		return nil, err
 	}
@@ -220,10 +264,9 @@ type sampleDrawing struct {
 // and the editor do not compile the same source again and again.
 const maxSampleDrawings = 64
 
-// sampleDrawing compiles a template with sample values, or finds it among
-// the ones drawn before with the same source and values.
-func (c *Core) sampleDrawing(ctx context.Context, source string) (*sampleDrawing, error) {
-	values, files := c.certificateInputs(c.sampleCertificate())
+// sampleDrawing compiles a template with the given values, or finds it
+// among the ones drawn before with the same source, values and files.
+func (c *Core) sampleDrawing(ctx context.Context, source string, values map[string]string, files map[string][]byte) (*sampleDrawing, error) {
 	h := sha256.New()
 	raw, _ := json.Marshal(values)
 	for _, part := range [][]byte{[]byte(source), raw} {

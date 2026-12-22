@@ -149,6 +149,16 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 			{Title: "Question bank", Text: "Categories and questions, written by hand or generated with AI.", Art: "bank", Tint: "mint",
 				Href: "/studio/questions", Count: h.Questions, Noun: "question"},
 		}
+		// Certificate templates are the site's, for staff to design.
+		if u.IsStaff() {
+			ids, err := a.core.CertificateTemplateIDs()
+			if err != nil {
+				return err
+			}
+			p.Author = append(p.Author, featureCard{Title: "Certificates",
+				Text: "Design the certificates candidates get, and try them with any name.", Art: "certificates", Tint: "sky",
+				Href: "/studio/certificates", Count: len(ids), Noun: "template"})
+		}
 	}
 	return a.render(c, http.StatusOK, "studio_overview", p)
 }

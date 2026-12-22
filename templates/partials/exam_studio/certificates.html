@@ -9,7 +9,7 @@
     <div class="page-head">
       <div>
         <h2>Certificates</h2>
-        <p>The layouts certificates are drawn from, shown with sample values. Choose one for an exam under Exams; click one to see it full size.</p>
+        <p>The layouts certificates are drawn from, shown with sample values. Choose one for an exam under Exams. Click one to see it large and try it with your own values.</p>
       </div>
       <button @click="newTemplate()">+ New template</button>
     </div>
@@ -58,23 +58,46 @@
     </article>
   </div>
 
-  <!-- The viewer: one template, full size; arrows step through them. -->
+  <!-- The viewer: one template drawn with the values in data.json, which
+       can be changed here; the arrows step through the templates. -->
   <dialog aria-labelledby="certViewer-title" x-ref="certViewer" class="wide cert-viewer"
-          @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
+          @keydown.left="if ($event.target.tagName !== 'TEXTAREA') { $event.preventDefault(); step(-1) }"
+          @keydown.right="if ($event.target.tagName !== 'TEXTAREA') { $event.preventDefault(); step(1) }">
     <div class="dlg-head">
       <h3 id="certViewer-title" x-text="viewing ? viewing.name : ''"></h3>
       <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
     </div>
-    <div class="dlg-body">
-      <template x-if="viewing">
-        <img :src="imageURL(viewing)" :alt="viewing.name + ', drawn with sample values'">
-      </template>
+    <div class="dlg-body cert-viewer-body">
+      <div data-field>
+        {{ template "cert-data" "viewer" }}
+      </div>
+      <div class="cert-preview">
+        <div class="cert-preview-head">
+          <strong>Certificate</strong>
+          <span class="muted small-text" x-show="viewerCheck.image && viewerStale && !viewerChecking">Changed since this preview</span>
+          <span class="muted small-text" x-show="viewerChecking">Compiling…</span>
+        </div>
+        <img x-show="viewerCheck.image" :src="viewerCheck.image" :alt="(viewing ? viewing.name : '') + ', drawn with the values in data.json'" :class="{ stale: viewerStale }">
+        <div class="cert-preview-empty" x-show="!viewerCheck.image">
+          <p x-show="certDataError" x-text="certDataError"></p>
+          <p x-show="!certDataError && viewerChecking">Compiling…</p>
+          <template x-for="(d, i) in viewerCheck.errors" :key="i">
+            <p><strong>Error</strong> <span x-show="d.line" x-text="'line ' + d.line + ': '"></span><span x-text="d.message"></span></p>
+          </template>
+        </div>
+        <ul class="cert-diagnostics" x-show="viewerCheck.warnings.length">
+          <template x-for="(d, i) in viewerCheck.warnings" :key="i">
+            <li class="warning"><button type="button" disabled><strong>Warning</strong> <span x-text="d.message"></span></button></li>
+          </template>
+        </ul>
+      </div>
     </div>
     <div class="dlg-foot">
       <button type="button" class="outline" @click="step(-1)" :disabled="templates.length < 2" aria-label="Previous template">←</button>
       <button type="button" class="outline" @click="step(1)" :disabled="templates.length < 2" aria-label="Next template">→</button>
       <span class="muted small-text" x-text="viewing ? usedBy(viewing) : ''"></span>
       <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+      <button type="button" class="outline" @click="viewerPreview()" :disabled="viewerChecking">Preview</button>
       <button type="button" @click="edit(viewing)">Edit</button>
     </div>
   </dialog>

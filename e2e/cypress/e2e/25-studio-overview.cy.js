@@ -86,6 +86,7 @@ describe("studio overview", () => {
       cy.get("#authoring").should("exist");
       cy.get("#admin, #proctoring, #evaluation").should("not.exist");
       cy.get("#authoring").should("not.contain", "New exam");
+      // A partner has no Certificates card: templates are the site's.
       cy.get("#authoring .feature-card").should("have.length", 4);
       cy.contains("#authoring .feature-card", "Exams").find(".feature-count").should("have.text", "1 exam");
 
@@ -160,6 +161,13 @@ describe("studio overview", () => {
     cy.get("#authoring").should("exist");
 
     cy.contains("#authoring .feature-card", "Question bank").should("have.attr", "href", "/studio/questions");
+    // Staff design the certificates: a fifth card, with the templates' count.
+    cy.get("#authoring .feature-card").should("have.length", 5);
+    cy.contains("#authoring .feature-card", "Certificates")
+      .should("have.attr", "href", "/studio/certificates")
+      .find(".feature-count")
+      .invoke("text")
+      .should("match", /^\d+ templates$/);
     cy.contains("#authoring a", "New exam").click();
     cy.location("pathname").should("eq", "/studio/exams");
     cy.location("search").should("eq", "");

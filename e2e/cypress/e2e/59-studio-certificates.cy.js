@@ -1,11 +1,13 @@
 // Studio > Certificates, for managers: the gallery of templates drawn with
-// sample values, the viewer, and the editor with its live preview.
+// sample values, the viewer with its data.json, and the editor with its live
+// preview.
 import { email, uid } from "../support/commands";
 
 const manager = email("certmgr");
 const STOCK = ["Default Certificate", "Modern Landscape", "Elegant Portrait"];
 const SOURCE = "#cert-tpl-source-studio";
 const NAME = "#cert-tpl-name-studio";
+const VIEWER_DATA = "#cert-data-viewer";
 
 const tab = () => cy.get("section.view:visible");
 const card = (name) => tab().contains(".cert-card", name);
@@ -40,7 +42,7 @@ describe("studio certificates", () => {
     // One click opens it full size; the arrows step to the next.
     card("Modern Landscape").find(".cert-thumb").click();
     viewer().contains("h3", "Modern Landscape");
-    viewer().find(".dlg-body img").should(($img) => expect($img[0].naturalWidth).to.be.greaterThan(0));
+    viewer().find(".cert-preview img").should(($img) => expect($img[0].naturalWidth).to.be.greaterThan(0));
     viewer().find('button[aria-label="Next template"]').click();
     viewer().find("h3").invoke("text").should("not.eq", "Modern Landscape");
     viewer().find('button[aria-label="Previous template"]').click();
@@ -55,6 +57,61 @@ describe("studio certificates", () => {
     tab().contains("button", "Delete").should("not.be.visible");
     tab().contains("button", "All templates").click();
     card("Elegant Portrait").should("be.visible");
+  });
+
+  it("draws a template with values changed in data.json", () => {
+    cy.visit("/studio/certificates");
+    card("Elegant Portrait").find(".cert-thumb").click();
+    viewer().contains("h3", "Elegant Portrait");
+
+    // data.json comes filled in with the sample values.
+    viewer()
+      .find(VIEWER_DATA)
+      .should("be.visible")
+      .invoke("val")
+      .then((text) => {
+        const data = JSON.parse(text);
+        expect(data).to.include({ student_name: "Asha Example", partner_name: "" });
+        expect(data).to.have.property("verify_url");
+      });
+    viewer().find(".cert-preview img").invoke("attr", "src").should("match", /^data:image\/svg\+xml;base64,/).as("before");
+
+    // Change the name and add a partner; Preview draws it with them.
+    viewer()
+      .find(VIEWER_DATA)
+      .invoke("val")
+      .then((text) => {
+        const data = JSON.parse(text);
+        data.student_name = "Venkata Lakshmi Narasimha Subramaniam";
+        data.partner_name = "Acme Learning";
+        cy.intercept("POST", "/api/studio/preview_certificate_template").as("preview");
+        viewer().find(VIEWER_DATA).clear().type(JSON.stringify(data, null, 2), { parseSpecialCharSequences: false, delay: 0 });
+      });
+    viewer().contains("button", "Preview").click();
+    cy.wait("@preview").then(({ request, response }) => {
+      expect(request.body.template).to.include("of Excellence");
+      expect(request.body.data).to.include({ student_name: "Venkata Lakshmi Narasimha Subramaniam", partner_name: "Acme Learning" });
+      expect(response.body.message.errors).to.have.length(0);
+    });
+    cy.get("@before").then((before) => {
+      viewer().find(".cert-preview img").invoke("attr", "src").should("not.eq", before);
+    });
+
+    // The values stay for the next template, and for the editor.
+    viewer().find('button[aria-label="Next template"]').click();
+    cy.wait("@preview").its("request.body.data.partner_name").should("eq", "Acme Learning");
+    viewer().contains("button", "Edit").click();
+    tab().contains("button", "data.json").click();
+    tab().find("#cert-data-studio").invoke("val").should("include", "Acme Learning");
+
+    // Broken JSON is pointed out, not sent; Reset brings the sample back.
+    tab().find("#cert-data-studio").type("{moveToEnd}oops", { delay: 0 });
+    tab().find(".cert-data-error").should("be.visible").and("contain", "not valid JSON");
+    tab().contains("button", "Reset to the sample").click();
+    tab().find(".cert-data-error").should("not.be.visible");
+    tab().find("#cert-data-studio").invoke("val").should("include", "Asha Example").and("not.include", "Acme Learning");
+    tab().contains("button", "Template").click();
+    tab().find(SOURCE).should("be.visible");
   });
 
   it("makes a copy, edits it live, saves it and deletes it", () => {

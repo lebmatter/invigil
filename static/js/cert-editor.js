@@ -17,6 +17,15 @@ function certEditor(call) {
     certLive: true,
     certTimer: null,
     certAgain: false,
+    // certTab is the left panel's tab: the template ("source") or the
+    // values it is previewed with ("data").
+    certTab: "source",
+    // certSample is the data.json previews start from; certDataText is
+    // that, as changed in the editor. It is kept while the page is open, so
+    // every template is previewed with the same values.
+    certSample: null,
+    certDataText: "",
+    certDataError: "",
     // certFields are the values in a certificate's data.json.
     certFields: ["student_name", "exam_title", "score", "marks_obtained", "total_marks", "pass_percentage",
       "completion_date", "exam_duration", "certificate_id", "issue_date", "expiry_date",
@@ -25,14 +34,69 @@ function certEditor(call) {
     // certOpen loads a template into the editor, or a new one started from
     // the given source, and previews it.
     certOpen: function (t, source) {
-      clearTimeout(this.certTimer);
-      this.certForm = t
+      var self = this;
+      clearTimeout(self.certTimer);
+      self.certForm = t
         ? { name: t.name, template: t.template, isNew: false, stock: !!t.stock }
         : { name: "", template: source || "", isNew: true, stock: false };
-      this.certOriginal = this.certForm.template;
-      this.certCheck = { image: "", errors: [], warnings: [] };
-      this.certStale = false;
-      if (this.certForm.template.trim()) this.previewCertTemplate();
+      self.certOriginal = self.certForm.template;
+      self.certCheck = { image: "", errors: [], warnings: [] };
+      self.certStale = false;
+      self.certTab = "source";
+      self.certLoadSample().finally(function () {
+        if (self.certForm.template.trim()) self.previewCertTemplate();
+      });
+    },
+
+    // certLoadSample fetches the sample data.json, once.
+    certLoadSample: function () {
+      var self = this;
+      if (self.certSample) return Promise.resolve(self.certSample);
+      return call("get_certificate_sample").then(function (v) {
+        // In the order of certFields (the name first), not the server's.
+        v = v || {};
+        var ordered = {};
+        self.certFields.forEach(function (f) { if (f in v) ordered[f] = v[f]; });
+        Object.keys(v).forEach(function (f) { if (!(f in ordered)) ordered[f] = v[f]; });
+        self.certSample = ordered;
+        if (!self.certDataText) self.certDataText = JSON.stringify(self.certSample, null, 2);
+        return self.certSample;
+      }, function () {
+        // Previews then use the sample the server has.
+        return {};
+      });
+    },
+
+    // certResetData puts the sample values back.
+    certResetData: function () {
+      this.certDataText = JSON.stringify(this.certSample || {}, null, 2);
+      this.certDataError = "";
+      this.certEdited();
+    },
+
+    // certData reads the values to preview with, or returns null and says
+    // what is wrong with them. Empty means the sample's.
+    certData: function () {
+      this.certDataError = "";
+      if (!this.certDataText.trim()) return {};
+      var v;
+      try {
+        v = JSON.parse(this.certDataText);
+      } catch (e) {
+        this.certDataError = "data.json is not valid JSON: " + e.message;
+        return null;
+      }
+      if (!v || typeof v !== "object" || Array.isArray(v)) {
+        this.certDataError = "data.json must be an object: { \"student_name\": \"…\", … }";
+        return null;
+      }
+      for (var k in v) {
+        if (typeof v[k] !== "string") {
+          this.certDataError = "data.json: " + k + " must be text, in quotes";
+          return null;
+        }
+      }
+      return v;
     },
 
     certDirty: function () {
@@ -44,7 +108,13 @@ function certEditor(call) {
       self.certStale = true;
       clearTimeout(self.certTimer);
       if (!self.certLive) return;
-      self.certTimer = setTimeout(function () { self.previewCertTemplate(); }, 700);
+      self.certTimer = setTimeout(function () { self.certRefresh(); }, 700);
+    },
+
+    // certRefresh draws the preview again. A page that shows the values
+    // elsewhere too (the studio's viewer) points it at what is on screen.
+    certRefresh: function () {
+      this.previewCertTemplate();
     },
 
     // previewCertTemplate compiles the template with sample values on the
@@ -57,10 +127,16 @@ function certEditor(call) {
         self.certAgain = true;
         return;
       }
+      var data = self.certData();
+      if (data === null) {
+        self.certStale = true;
+        return;
+      }
       self.certChecking = true;
       self.certStale = false;
       var source = self.certForm.template;
-      call("preview_certificate_template", { template: source })
+      var dataText = self.certDataText;
+      call("preview_certificate_template", { template: source, data: data })
         .then(function (r) {
           self.certCheck = { image: r.image || "", errors: r.errors || [], warnings: r.warnings || [] };
         })
@@ -69,7 +145,7 @@ function certEditor(call) {
         })
         .finally(function () {
           self.certChecking = false;
-          if (self.certForm.template !== source) self.certStale = true;
+          if (self.certForm.template !== source || self.certDataText !== dataText) self.certStale = true;
           if (self.certAgain) {
             self.certAgain = false;
             self.previewCertTemplate();
@@ -125,6 +201,12 @@ function certEditor(call) {
     // goToCertLine selects the line of a diagnostic in the editor, with the
     // cursor at its column.
     goToCertLine: function (d) {
+      var self = this;
+      if (self.certTab !== "source") {
+        self.certTab = "source";
+        self.$nextTick(function () { self.goToCertLine(d); });
+        return;
+      }
       var ta = this.$refs.certSource;
       var lines = this.certForm.template.split("\n");
       var start = 0;

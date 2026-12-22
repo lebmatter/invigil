@@ -524,6 +524,16 @@ dialog.cert-editor-dialog { width: min(100% - 2rem, 80rem); }
 .cert-source-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; justify-content: space-between; }
 .cert-source-head .cert-live { display: inline-flex; gap: var(--space-1); align-items: center; font-size: 0.8125rem; font-weight: normal; color: var(--muted-foreground); }
 .cert-source-head .cert-live input { margin: 0; }
+.cert-source-head { margin-bottom: var(--space-3); }
+.cert-source-head .seg button { text-transform: none; }
+dialog.cert-viewer { width: min(100% - 2rem, 90rem); }
+.cert-viewer-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 5fr); gap: var(--space-5); align-items: start; }
+.cert-viewer-body > div { min-width: 0; }
+.cert-viewer-body textarea.cert-data { min-height: 24rem; font-size: 0.8125rem; }
+.cert-viewer-body .cert-preview img { max-height: 70vh; }
+@media (max-width: 900px) { .cert-viewer-body { grid-template-columns: 1fr; } }
+.cert-editor textarea.cert-data, .cert-viewer textarea.cert-data { white-space: pre; tab-size: 2; }
+.cert-data-error { margin: var(--space-2) 0 0; color: var(--danger); font-size: 0.8125rem; }
 /* The studio's gallery of templates. */
 .cert-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
 .cert-card { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--card, var(--background)); overflow: hidden; transition: box-shadow 0.15s, border-color 0.15s; }
@@ -534,9 +544,6 @@ dialog.cert-editor-dialog { width: min(100% - 2rem, 80rem); }
 .cert-card-body { flex: 1; padding: var(--space-3) var(--space-4) 0; }
 .cert-card-title { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; }
 .cert-card-actions { display: flex; gap: var(--space-2); justify-content: flex-end; padding: var(--space-3) var(--space-4); }
-dialog.cert-viewer { width: min(100% - 2rem, 72rem); }
-.cert-viewer .dlg-body { display: grid; place-items: center; background: var(--faint); }
-.cert-viewer .dlg-body img { display: block; max-width: 100%; max-height: 74vh; background: #fff; box-shadow: 0 2px 12px rgb(0 0 0 / 0.12); }
 
 /* ---------- Studio ---------- */
 
@@ -758,7 +765,7 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 /* ---- New for the overview ----
    The website's look, kept quiet: soft pastel tints, round cards, small
    two-tone drawings, a gentle lift on hover. One tint per role. */
-.overview { --lav: #f0efff; --lav-ink: #aaa8ff; --sun: #fff6dc; --sun-ink: #ffcf48; --coral: #ffefeb; --coral-ink: #ff9986; --mint: #e5f8f1; --mint-ink: #65cfad;
+.overview { --sky: #e7f3ff; --lav: #f0efff; --lav-ink: #aaa8ff; --sun: #fff6dc; --sun-ink: #ffcf48; --coral: #ffefeb; --coral-ink: #ff9986; --mint: #e5f8f1; --mint-ink: #65cfad;
             --soft-shadow: 0 16px 50px -14px #36357838; --round: 18px; gap: var(--space-10); }
 .overview > .view { gap: var(--space-6); }
 .ov-section { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -836,7 +843,7 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: #1b1a3a45; }
 @media (max-width: 1100px) { .ov-stats { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
 
 /* In the dark theme the pastels turn into quiet tints. */
-:root[style*="dark"] .overview { --lav: #2a2950; --sun: #3a3220; --coral: #3d2724; --mint: #1d3530; }
+:root[style*="dark"] .overview { --sky: #1f3148; --lav: #2a2950; --sun: #3a3220; --coral: #3d2724; --mint: #1d3530; }
 
 /* Overview charts and lists (drawn by static/js/studio-overview.js) */
 .overview { --c-pass: #65cfad; --c-fail: #ff9986; --c-wait: #ffcf48; --c-term: #9a99b3; --c-other: #dcdbe8; }
@@ -926,10 +933,15 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: #1b1a3a45; }
 .ov-head-actions .button { display: inline-flex; align-items: center; gap: var(--space-2); }
 .ov-head-actions .count { padding: 0 6px; border-radius: 999px; background: var(--sun); color: var(--foreground); font-size: 12px; font-weight: 600; }
 .feature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5); }
+/* Staff have a fifth card, Certificates: five across where there is room,
+   else three and two rather than four and one. */
+@media (min-width: 1101px) { .feature-grid:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1500px) { .feature-grid:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .feature-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 26px 24px 24px; border: 1px solid #1b1a3a0e; border-radius: var(--round); background: var(--lav); color: var(--muted-foreground); text-decoration: none; transition: transform .2s, border-color .2s; }
 .feature-card.tint-sun { background: var(--sun); }
 .feature-card.tint-coral { background: var(--coral); }
 .feature-card.tint-mint { background: var(--mint); }
+.feature-card.tint-sky { background: var(--sky); }
 .feature-card:hover { transform: translateY(-5px); border-color: #1b1a3a45; color: var(--muted-foreground); }
 .feature-card::after { content: "↗"; position: absolute; top: 16px; right: 22px; font-size: 23px; color: var(--foreground); }
 .feature-card svg { width: 70px; height: 70px; margin-bottom: 12px; stroke: var(--foreground); stroke-width: 2.8; fill: white; stroke-linejoin: round; stroke-linecap: round; }

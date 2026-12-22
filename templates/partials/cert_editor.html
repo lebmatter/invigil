@@ -9,11 +9,15 @@
       <label for="cert-tpl-name-{{ . }}" class="req">Name</label>
       <input id="cert-tpl-name-{{ . }}" type="text" x-model="certForm.name" maxlength="140">
     </div>
-    <div data-field>
-      <div class="cert-source-head">
-        <label for="cert-tpl-source-{{ . }}">Template, in Typst (reference: typst.app/docs)</label>
-        <label class="cert-live"><input type="checkbox" x-model="certLive"> Live preview</label>
+    <div class="cert-source-head">
+      <div class="seg" role="tablist" aria-label="Edit">
+        <button type="button" role="tab" :aria-selected="certTab === 'source'" :aria-pressed="certTab === 'source'" @click="certTab = 'source'">Template</button>
+        <button type="button" role="tab" :aria-selected="certTab === 'data'" :aria-pressed="certTab === 'data'" @click="certTab = 'data'">data.json</button>
       </div>
+      <label class="cert-live"><input type="checkbox" x-model="certLive"> Live preview</label>
+    </div>
+    <div data-field x-show="certTab === 'source'">
+      <label for="cert-tpl-source-{{ . }}">Template, in Typst (reference: typst.app/docs)</label>
       <textarea id="cert-tpl-source-{{ . }}" x-ref="certSource" class="code" rows="22" spellcheck="false"
                 x-model="certForm.template" @input="certEdited()"
                 @keydown.ctrl.enter.prevent="previewCertTemplate()" @keydown.meta.enter.prevent="previewCertTemplate()"></textarea>
@@ -26,6 +30,9 @@
           <button type="button" class="chip-button" @click="insertCertField(f)" x-text="f"></button>
         </template>
       </div>
+    </div>
+    <div data-field x-show="certTab === 'data'">
+      {{ template "cert-data" . }}
     </div>
     <ul class="cert-diagnostics" x-show="certCheck.errors.length || certCheck.warnings.length">
       <template x-for="(d, i) in certCheck.errors.concat(certCheck.warnings)" :key="i">
@@ -48,9 +55,27 @@
     <!-- An image, so nothing in the drawing can run or reach this page. -->
     <img x-show="certCheck.image" :src="certCheck.image" alt="Certificate preview with sample values" :class="{ stale: certStale }">
     <div class="cert-preview-empty" x-show="!certCheck.image">
-      <p x-show="certCheck.errors.length">The template does not compile. Fix the errors on the left, then preview again.</p>
-      <p x-show="!certCheck.errors.length">Click Preview to compile the template with sample values.</p>
+      <p x-show="certDataError" x-text="certDataError"></p>
+      <p x-show="!certDataError && certCheck.errors.length">The template does not compile. Fix the errors on the left, then preview again.</p>
+      <p x-show="!certDataError && !certCheck.errors.length">Click Preview to compile the template with sample values.</p>
     </div>
   </div>
 </div>
+{{ end }}
+
+{{- /* The values previews are drawn with, as data.json, to change. The
+       editor and the studio's viewer both show it. The argument makes the
+       ids unique. */ -}}
+{{ define "cert-data" }}
+<label for="cert-data-{{ . }}">data.json, the values the preview is drawn with</label>
+<textarea id="cert-data-{{ . }}" class="code cert-data" rows="22" spellcheck="false"
+          x-model="certDataText" @input="certEdited()"
+          @keydown.ctrl.enter.prevent="certRefresh()" @keydown.meta.enter.prevent="certRefresh()"></textarea>
+<p class="cert-data-error" role="alert" x-show="certDataError" x-text="certDataError"></p>
+<small data-hint>
+  Change a value to see how the certificate looks with it: a long name, a partner, no expiry (<code>""</code>).
+  A value left out keeps the sample's. Logos are files from the site's settings: <code>""</code> leaves one out.
+  Real certificates get their own values when they are issued.
+</small>
+<div><button type="button" class="outline small" @click="certResetData()">Reset to the sample</button></div>
 {{ end }}

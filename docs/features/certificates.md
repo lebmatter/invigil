@@ -73,8 +73,25 @@ deleted once no exam uses it.
 ### The gallery
 
 **Studio > Certificates** shows every template drawn with sample values.
-Click one to see it full size, and use the arrows (or the arrow keys) to step
-through them. **Edit** opens it in the editor.
+Click one to open it in the viewer: `data.json` on the left, the certificate
+on the right. Change any value, such as a very long name, a partner or no
+expiry date, and the certificate is drawn again with it (or press
+**Preview**). The arrows (or the arrow keys) step through the templates with
+the same values. **Edit** opens the template in the editor. The **Overview**
+page links here from a Certificates card, for staff.
+
+### data.json
+
+Invigil writes `data.json` itself, each time it draws a certificate, from the
+certificate's values; nobody edits the real one. To change what a
+certificate says, edit the template (wording, layout), the exam (title,
+validity), the candidate's name, or the site's or partner's name and logo.
+
+The `data.json` in the viewer and in the editor's **data.json** tab is only
+for previews. It starts as the sample, keeps your changes while the page is
+open, and **Reset to the sample** puts the sample back. A value left out
+keeps the sample's, and a logo can only be left out (`""`), as logos are
+files from the settings.
 
 ### Editing and previewing
 

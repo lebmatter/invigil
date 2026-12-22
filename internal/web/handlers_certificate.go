@@ -35,6 +35,7 @@ func (a *App) certificateRoutes(g *echo.Group) {
 	o.POST("/send_certificates", a.adSendCertificates)
 	o.POST("/save_certificate_template", a.adSaveCertTemplate)
 	o.POST("/preview_certificate_template", a.adPreviewCertTemplate)
+	o.POST("/get_certificate_sample", a.adCertSample)
 	o.POST("/delete_certificate_template", a.adDeleteCertTemplate)
 
 	// The certificates tab of the studio: the same templates, for staff
@@ -43,6 +44,7 @@ func (a *App) certificateRoutes(g *echo.Group) {
 	st.POST("/get_certificate_templates", a.adCertTemplates)
 	st.POST("/save_certificate_template", a.adSaveCertTemplate)
 	st.POST("/preview_certificate_template", a.adPreviewCertTemplate)
+	st.POST("/get_certificate_sample", a.adCertSample)
 	st.POST("/delete_certificate_template", a.adDeleteCertTemplate)
 	g.GET("/studio/certificate-template.svg", a.certTemplateImage, login)
 }
@@ -161,11 +163,28 @@ func (a *App) adPreviewCertTemplate(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	p, err := a.core.PreviewCertificateTemplate(c.Request().Context(), auth.User(c), in.str("template"))
+	// data: values to draw it with in place of the sample's, all text.
+	var data map[string]string
+	if in.has("data") {
+		if err := in.decode("data", &data); err != nil {
+			return core.Invalid("data.json must be an object whose values are all text, in quotes")
+		}
+	}
+	p, err := a.core.PreviewCertificateTemplate(c.Request().Context(), auth.User(c), in.str("template"), data)
 	if err != nil {
 		return err
 	}
 	return ok(c, p)
+}
+
+// adCertSample is the data.json previews are drawn with, for the editor
+// to show and change.
+func (a *App) adCertSample(c echo.Context) error {
+	v, err := a.core.CertificateSample(auth.User(c))
+	if err != nil {
+		return err
+	}
+	return ok(c, v)
 }
 
 func (a *App) adDeleteCertTemplate(c echo.Context) error {

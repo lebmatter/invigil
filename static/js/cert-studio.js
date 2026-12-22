@@ -16,6 +16,11 @@ function certStudioApp() {
     viewing: null,
     // broken are the templates whose drawing did not load.
     broken: {},
+    // The viewer's drawing, with the values in data.json.
+    viewerCheck: { image: "", errors: [], warnings: [] },
+    viewerChecking: false,
+    viewerStale: false,
+    viewerRun: 0,
 
     // load fetches the templates the first time the tab is shown.
     load: function () {
@@ -51,8 +56,48 @@ function certStudioApp() {
     },
 
     view: function (t) {
-      this.viewing = t;
-      if (!this.$refs.certViewer.open) this.$refs.certViewer.showModal();
+      var self = this;
+      self.viewing = t;
+      self.viewerCheck = { image: "", errors: [], warnings: [] };
+      if (!self.$refs.certViewer.open) self.$refs.certViewer.showModal();
+      self.certLoadSample().then(function () { self.viewerPreview(); });
+    },
+
+    // viewerPreview draws the viewed template with the values in data.json.
+    // An answer that a later preview overtook is dropped.
+    viewerPreview: function () {
+      var self = this;
+      clearTimeout(self.certTimer);
+      if (!self.viewing) return;
+      var data = self.certData();
+      if (data === null) {
+        self.viewerStale = true;
+        return;
+      }
+      var run = ++self.viewerRun;
+      var dataText = self.certDataText;
+      self.viewerChecking = true;
+      self.viewerStale = false;
+      call("preview_certificate_template", { template: self.viewing.template, data: data })
+        .then(function (r) {
+          if (run !== self.viewerRun) return;
+          self.viewerCheck = { image: r.image || "", errors: r.errors || [], warnings: r.warnings || [] };
+        }, function (err) {
+          if (run !== self.viewerRun) return;
+          self.viewerCheck = { image: "", errors: [{ severity: "error", line: 0, column: 0, message: err.message }], warnings: [] };
+        })
+        .finally(function () {
+          if (run !== self.viewerRun) return;
+          self.viewerChecking = false;
+          if (self.certDataText !== dataText) self.viewerStale = true;
+        });
+    },
+
+    // certRefresh draws what is on screen: the viewer's template while it
+    // is open, else the editor's.
+    certRefresh: function () {
+      if (this.$refs.certViewer.open) this.viewerPreview();
+      else this.previewCertTemplate();
     },
 
     // step shows the next (1) or previous (-1) template in the viewer.
@@ -62,6 +107,7 @@ function certStudioApp() {
       var self = this;
       var i = this.templates.findIndex(function (t) { return t.name === self.viewing.name; });
       this.viewing = this.templates[(i + by + n) % n];
+      this.viewerPreview();
     },
 
     edit: function (t) {

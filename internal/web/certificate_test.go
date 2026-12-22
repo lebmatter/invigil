@@ -156,6 +156,21 @@ func TestCertificateTemplatesAPI(t *testing.T) {
 	if got := arr(t, must(t, e.mgr.st("get_certificate_templates", map[string]any{}))); len(got) != 3 {
 		t.Fatalf("studio templates: %v", got)
 	}
+	// The sample data.json, for the editor and the viewer.
+	if s := obj(t, must(t, e.mgr.st("get_certificate_sample", map[string]any{}))); s["student_name"] != "Asha Example" {
+		t.Fatalf("sample: %v", s)
+	}
+	for name, b := range map[string]*browser{"partner": e.acme, "candidate": e.cand} {
+		if r := b.st("get_certificate_sample", map[string]any{}); r.code != 403 {
+			t.Errorf("%s gets the sample: %d", name, r.code)
+		}
+	}
+	// Values for a preview must be text.
+	for _, bad := range []any{map[string]any{"score": 85}, []string{"x"}, "nope"} {
+		if r := e.mgr.st("preview_certificate_template", map[string]any{"template": "x", "data": bad}); r.code != 400 {
+			t.Errorf("preview with data %v: %d %s", bad, r.code, r.body)
+		}
+	}
 	for name, b := range map[string]*browser{"partner": e.acme, "candidate": e.cand} {
 		if r := b.get("/studio/certificate-template.svg?name=" + url.QueryEscape(core.DefaultCertificateTemplate)); r.code != 403 && r.code != 302 {
 			t.Errorf("%s gets a template drawing: %d", name, r.code)
@@ -225,6 +240,11 @@ func TestCertificateTemplatesAPI(t *testing.T) {
 	}
 	if r := e.acme.get("/studio/exams"); strings.Contains(r.body, "/studio/certificates") || strings.Contains(r.body, "cert-studio.js") {
 		t.Error("a partner sees the studio's Certificates")
+	}
+	// The overview has a Certificates card for staff, with the count.
+	wantPage(t, "overview", e.mgr.get("/studio"), `class="feature-card tint-sky" href="/studio/certificates"`, "3 templates")
+	if r := e.acme.get("/studio"); strings.Contains(r.body, `href="/studio/certificates"`) {
+		t.Error("a partner's overview has the Certificates card")
 	}
 }
 
