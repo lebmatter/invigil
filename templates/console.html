@@ -66,6 +66,7 @@
   <a class="site-logo" href="{{ if .IsCandidate }}/my-exams{{ else if .User }}/studio{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
     {{ template "logo" . }}
   </a>
+  {{ with .Demo }}<a class="demo-chip" href="/login" title="Everyone shares this demo site. Do not enter real data.">Demo<span>, resets in {{ .Left }}. Switch role</span></a>{{ end }}
 {{ end }}
 {{ define "header-account" }}
   {{ if .User }}

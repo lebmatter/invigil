@@ -1,0 +1,53 @@
+# A public demo site (docs/deployment.md, "A demo site"): Invigil in demo
+# mode with a database of its own. The server empties the database and
+# fills it with samples at every start, and starts over once a day.
+#
+#   podman compose -f dev/docker-compose.demo.yml up --build -d
+#
+# The site is at http://localhost:9001. On a public host, put a TLS proxy in
+# front and set INVIGIL_DEMO_URL=https://... and INVIGIL_DEMO_SECURE=true.
+
+name: invigil-demo
+
+services:
+  db:
+    image: docker.io/library/postgres:16
+    environment:
+      POSTGRES_USER: invigil
+      POSTGRES_PASSWORD: ${INVIGIL_DEMO_DB_PASSWORD:-invigil}
+      POSTGRES_DB: invigil_demo
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invigil -d invigil_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  app:
+    image: localhost/invigil:demo
+    build:
+      context: ..
+      args:
+        VERSION: demo
+    environment:
+      INVIGIL_DEMO__ENABLED: "true"
+      INVIGIL_DEMO__RESET_EVERY: ${INVIGIL_DEMO_RESET_EVERY:-24h}
+      INVIGIL_APP__ROOT_URL: ${INVIGIL_DEMO_URL:-http://localhost:${INVIGIL_DEMO_PORT:-9001}}
+      INVIGIL_SESSION__SECURE_COOKIES: ${INVIGIL_DEMO_SECURE:-false}
+      INVIGIL_DB__HOST: db
+      INVIGIL_DB__USER: invigil
+      INVIGIL_DB__PASSWORD: ${INVIGIL_DEMO_DB_PASSWORD:-invigil}
+      INVIGIL_DB__DATABASE: invigil_demo
+      INVIGIL_DB__SSL_MODE: disable
+      TZ: ${TZ:-UTC}
+    ports:
+      - "127.0.0.1:${INVIGIL_DEMO_PORT:-9001}:9000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:

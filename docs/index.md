@@ -46,7 +46,8 @@ It is one Go binary and a PostgreSQL database.
 
 ## Try it
 
-A demo runs at [demo.invigil.app](https://demo.invigil.app). On your own site,
+A demo runs at [demo.invigil.app](https://demo.invigil.app); you can also
+[run your own](/deployment#a-demo-site). On your own site,
 **Admin > Settings** can import ready-made demo exams and quizzes.
 
 ## License

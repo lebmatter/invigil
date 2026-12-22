@@ -680,6 +680,12 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 .auth-note { margin: var(--space-5) 0; padding: var(--space-4); border-radius: var(--radius-medium); background: var(--brand-tint); }
 .auth-note p { margin: 0; overflow-wrap: anywhere; }
 .auth-foot { margin: var(--space-6) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: var(--text-7); text-align: center; }
+/* A public demo site: the roles on its login page, and the note in the header. */
+.demo-roles { display: grid; gap: var(--space-3); margin-top: var(--space-5); }
+.demo-roles button { display: grid; justify-content: start; justify-items: start; gap: var(--space-1); padding: var(--space-3) var(--space-4); text-align: start; white-space: normal; height: auto; }
+.demo-roles button span { color: var(--muted-foreground); font-size: var(--text-7); font-weight: var(--font-normal); }
+.demo-chip { margin-inline-start: var(--space-3); padding: var(--space-1) var(--space-3); border-radius: 999px; background: var(--brand-tint); color: var(--foreground); font-size: var(--text-7); text-decoration: none; white-space: nowrap; }
+@media (max-width: 768px) { .demo-chip span { display: none; } }
 [x-cloak] { display: none !important; }
 /* /open-exams: the page title, then the exams by month, or a note
    that there are none. */

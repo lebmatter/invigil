@@ -338,3 +338,55 @@ func TestTypstOff(t *testing.T) {
 		t.Fatalf("typst: %q", c.Certificates.Typst)
 	}
 }
+
+func TestDemo(t *testing.T) {
+	body := `
+[app]
+root_url = "https://demo.test"
+[session]
+secure_cookies = true
+[db]
+user = "u"
+database = "d"
+[smtp]
+host = "smtp.test"
+from = "x@example.com"
+[uploads]
+provider = "garage"
+[storage]
+bucket = "b"
+endpoint = "http://127.0.0.1:3900"
+[ai]
+api_key = "placeholder"
+[payments]
+key_id = "placeholder"
+key_secret = "placeholder"
+[mcp]
+enabled = true
+[api]
+enabled = true
+[demo]
+`
+	c, err := Load(write(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Demo.Enabled || !c.SMTP.Enabled() || !c.MCP.Enabled || c.AI.APIKey == "" {
+		t.Fatalf("an ordinary site was closed: %+v", c)
+	}
+	// Whatever else is configured, a demo reaches nothing outside itself.
+	c, err = Load(write(t, body+"enabled = true\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.SMTP.Enabled() || c.Storage.Enabled() || c.OIDC.Enabled || c.AI.APIKey != "" || c.Payments.KeyID != "" ||
+		c.MCP.Enabled || c.API.Enabled || c.Uploads.Provider != "filesystem" {
+		t.Fatalf("left on in a demo: %+v", c)
+	}
+	if c.Demo.ResetEvery != 24*time.Hour {
+		t.Fatalf("reset_every: %s", c.Demo.ResetEvery)
+	}
+	if _, err := Load(write(t, body+"enabled = true\nreset_every = \"5s\"\n")); err == nil || !strings.Contains(err.Error(), "reset_every") {
+		t.Fatalf("a reset every 5 seconds: %v", err)
+	}
+}

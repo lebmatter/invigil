@@ -108,6 +108,7 @@
         <a class="navbar-brand me-3 py-0" href="{{ if .IsCandidate }}/my-exams{{ else if .User }}/studio{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
           <img src="{{ if .Site.Logo }}{{ .Site.Logo }}{{ else }}{{ asset "/static/img/invigil-logo.svg" }}{{ end }}" alt="{{ .SiteName }}">
         </a>
+        {{ with .Demo }}<a class="badge bg-secondary text-decoration-none me-3" href="/login" title="Everyone shares this demo site. Do not enter real data.">Demo, resets in {{ .Left }}. Switch role</a>{{ end }}
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
           <span class="navbar-toggler-icon"></span>
         </button>

@@ -21,6 +21,7 @@ import (
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/config"
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/demo"
 	"github.com/lebmatter/invigil/internal/jobs"
 	"github.com/lebmatter/invigil/internal/mailer"
 	"github.com/lebmatter/invigil/internal/media"
@@ -73,6 +74,18 @@ func main() {
 		lo.Fatalf("config: %v", err)
 	}
 
+	var demoUntil time.Time
+	if cfg.Demo.Enabled {
+		if *install || *upgrade || *setupStore {
+			lo.Fatal("demo.enabled is on: a demo site sets itself up when it starts; run it without --install, --upgrade or --setup-storage")
+		}
+		demoUntil = time.Now().Add(cfg.Demo.ResetEvery)
+		if err := startDemo(cfg, fs); err != nil {
+			lo.Fatal(err)
+		}
+		lo.Printf("demo mode: the database was emptied and filled with samples; it starts over at %s", demoUntil.Format(time.RFC3339))
+	}
+
 	// Migrations may run longer than the site's statement timeout, so
 	// --install and --upgrade get a connection of their own without it.
 	if *install || *upgrade {
@@ -121,6 +134,7 @@ func main() {
 		RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub, Payments: gateway,
 		Typst: typst, TypstFonts: cfg.Certificates.Fonts,
 		MaxUploads: cfg.Recordings.MaxUploads, MaxPlaybacks: cfg.Recordings.MaxPlaybacks, Log: lo,
+		NoRecording: cfg.Demo.Enabled,
 	}
 	if cfg.Storage.Enabled() && cfg.Storage.HasKeys() {
 		bucket, err := media.NewGarage(cfg.Storage)
@@ -182,6 +196,11 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if cfg.Demo.Enabled {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, demoUntil)
+		defer cancel()
+	}
 
 	if cfg.OIDC.Enabled {
 		o, err := auth.NewOIDC(ctx, cfg.OIDC, cfg.App.RootURL)
@@ -198,6 +217,8 @@ func main() {
 			lo.Fatalf("smtp: %v", err)
 		}
 		sender = s
+	} else if cfg.Demo.Enabled {
+		sender = mailer.DiscardSender{}
 	} else {
 		lo.Println("smtp is not configured: outgoing mail will be written to this log")
 	}
@@ -250,6 +271,7 @@ func main() {
 			RatePerMinute: cfg.API.RatePerMinute,
 			Version:       version,
 		},
+		Demo: web.DemoConfig{Enabled: cfg.Demo.Enabled, Until: demoUntil},
 	}, lo)
 	if err != nil {
 		lo.Fatalf("templates: %v", err)
@@ -280,6 +302,36 @@ func main() {
 	}
 	// Reset and sign-up mails are queued after the response.
 	app.Wait()
+
+	if cfg.Demo.Enabled && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		// The same program again, in the same process: it starts by
+		// emptying the database.
+		db.Close()
+		exe, err := os.Executable()
+		if err == nil {
+			err = syscall.Exec(exe, os.Args, os.Environ())
+		}
+		lo.Fatalf("demo mode: starting over: %v", err)
+	}
+}
+
+// startDemo empties the demo database and fills it with samples. Like
+// --install it uses a connection without the site's statement timeout.
+func startDemo(cfg *config.Config, fs stuffbin.FileSystem) error {
+	db, err := store.Connect(cfg.DSN(), 4, 4)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := demo.Reset(db, fs); err != nil {
+		return fmt.Errorf("demo mode: %w", err)
+	}
+	q, err := store.LoadQueries(db, fs)
+	if err != nil {
+		return err
+	}
+	clock := &demo.Clock{}
+	return demo.Seed(core.New(db, q, core.Opt{RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Now: clock.Now}), clock, time.Now())
 }
 
 // initFS returns the assets stuffed into the binary, or the same paths from

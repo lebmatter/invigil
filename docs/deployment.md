@@ -538,3 +538,39 @@ instead of starving candidates already writing.
 Run the load test against a staging copy with the expected number of
 candidates: see [the load test guide](https://github.com/lebmatter/invigil/blob/main/loadtest/README.md). Signing in
 is deliberately expensive (bcrypt), so the start of an exam is the peak.
+
+## A demo site
+
+Demo mode runs the same program as a public site for people to try:
+
+```toml
+[demo]
+enabled = true
+reset_every = "24h"   # at least 10m
+```
+
+Give it an empty database of its own and start the server, without
+`--install`. At every start it **empties that database** and fills it with
+sample exams, candidates, results and certificates, dated around today. After
+`reset_every` it starts over by itself, and everyone is signed out. It refuses
+a database holding tables it did not make, so it cannot empty a real site.
+Run one server per demo database.
+
+Visitors pick a role on the login page, with no password: candidate, examiner,
+exam manager or administrator. Each candidate gets an account of their own,
+registered for an exam that is open. The other three are shared.
+
+On a demo site:
+
+- Email is dropped, and recordings, AI, payments, single sign-on, `/mcp` and
+  the REST API are off, whatever the rest of the configuration says. An exam
+  with video proctoring shows the candidate their camera and records nothing.
+- Settings, passwords, profiles, existing users and their roles, API tokens,
+  uploads and CSV user imports cannot be changed or made.
+- Pages ask search engines not to list them.
+
+Everything else can be changed, and visitors see what others enter until the
+next reset; the pages say so.
+
+`dev/docker-compose.demo.yml` runs one with its database on
+`http://localhost:9001`.

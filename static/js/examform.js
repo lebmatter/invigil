@@ -420,7 +420,7 @@ function examCore() {
                     this.startRecording();
                 }
             }
-            if (exam.submission_status === "Started" && window.recordingQueue &&
+            if (exam.submission_status === "Started" && !exam.no_recording && window.recordingQueue &&
                 (exam.enable_video_proctoring || exam.enable_screen_recording)) {
                 // Also sends what an earlier load of this page left waiting.
                 window.recordingQueue.start(exam.exam_submission);
@@ -766,7 +766,8 @@ function examCore() {
                         }
                     }
 
-                    if (exam["submission_status"] === "Started") {
+                    // A demo site shows the camera but records nothing.
+                    if (exam["submission_status"] === "Started" && !exam.no_recording) {
                         // 100 kbps at 480 pixels and 10 frames a second keeps the
                         // watermark text legible after VP8 encoding (8 kbps smeared
                         // it to noise) at about two thirds of the earlier 150 kbps.

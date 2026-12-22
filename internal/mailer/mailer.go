@@ -195,6 +195,13 @@ func (l LogSender) Send(m models.OutboxMail) error {
 	return nil
 }
 
+// DiscardSender drops every mail: a demo site writes to nobody, and its
+// visitors' addresses do not end up in the log.
+type DiscardSender struct{}
+
+// Send does nothing.
+func (DiscardSender) Send(models.OutboxMail) error { return nil }
+
 // Run drains the outbox whenever wake fires, and every interval regardless
 // (for retries that have come due and mail queued by another process), until
 // ctx is cancelled. A nil wake leaves only the timed passes.

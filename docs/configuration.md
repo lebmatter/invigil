@@ -41,6 +41,7 @@ Keep credentials in the environment or a secret store, not in the file.
 | `[mcp]` | The `/mcp` endpoint for AI agents ([AI Agents](/features/mcp)). |
 | `[api]` | The REST API at `/api/v1` for integrations ([REST API](/features/api)). |
 | `[audit]` | How long the [audit log](/features/audit-log) keeps changes and access entries. |
+| `[demo]` | A public [demo site](/deployment#a-demo-site) that empties and refills its own database. |
 
 Everything below `[uploads]` is optional and off until configured.
 

@@ -117,6 +117,9 @@ type Opt struct {
 	// DefaultMaxPlaybacks.
 	MaxUploads   int
 	MaxPlaybacks int
+	// NoRecording is for a demo site: exams show the candidate's camera
+	// but record nothing, and never ask to share the screen.
+	NoRecording bool
 	// Log takes the errors core logs rather than returns (a change made
 	// but not recorded in the audit log). Defaults to the standard logger.
 	Log *log.Logger

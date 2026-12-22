@@ -64,6 +64,8 @@ type Config struct {
 	MCP MCPConfig
 	// API configures the REST API at /api/v1.
 	API APIConfig
+	// Demo is set on a public demo site.
+	Demo DemoConfig
 }
 
 // APIConfig configures the REST API for integrations.
@@ -230,6 +232,10 @@ func (a *App) Echo() *echo.Echo {
 		CookieSameSite: http.SameSiteLaxMode,
 	}))
 	g.Use(a.auth.Load)
+	if a.cfg.Demo.Enabled {
+		g.Use(demoGuard)
+		g.POST("/api/auth/demo_login", a.apiDemoLogin)
+	}
 
 	a.routes(g)
 	return e
@@ -339,6 +345,8 @@ type pageData struct {
 	IsCandidate bool
 	Boot        map[string]any
 	Data        any
+	// Demo is nil but on a public demo site.
+	Demo *demoInfo
 
 	// adminCounts is run only if the page asks for AdminCounts (the
 	// console sidebar, for an admin).
@@ -375,6 +383,7 @@ func (a *App) render(c echo.Context, code int, page string, data any) error {
 			"siteName": site.Name, "timezone": site.Timezone, "theme": site.DefaultTheme,
 		},
 		Data: data,
+		Demo: a.demoInfo(),
 	}
 	if u != nil {
 		pd.Boot["user"] = u.Email

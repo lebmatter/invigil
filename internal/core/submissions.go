@@ -883,6 +883,8 @@ type LiveExam struct {
 	ScheduleStatus   string `json:"schedule_status"`
 	ScheduleType     string `json:"schedule_type"`
 	CurrentQs        int    `json:"current_qs"`
+	// NoRecording: the page shows the camera but records nothing.
+	NoRecording bool `json:"no_recording,omitempty"`
 }
 
 // LiveExam picks the exam to show a candidate, or nil when they have none.
@@ -957,7 +959,10 @@ func (c *Core) LiveExam(u *models.User) (*LiveExam, error) {
 		EnableScreenRecording: exam.EnableScreenRecording, EnableChat: exam.EnableChat,
 		DisableCopyPaste: exam.DisableCopyPaste, ExamMode: exam.ExamMode, RequireSEB: exam.RequireSEB,
 		ScheduleStatus: pick.s.StatusAt(now, pick.sub.AdditionalTimeGiven), ScheduleType: pick.s.ScheduleType,
-		CurrentQs: 1,
+		CurrentQs: 1, NoRecording: c.opt.NoRecording,
+	}
+	if le.NoRecording {
+		le.EnableScreenRecording = false
 	}
 	if pick.sub.Status == models.SubStarted {
 		end := submissionEnd(pick.sub, pick.s)

@@ -4,6 +4,29 @@
 {{ define "content" }}
 <div class="auth">
   <section class="auth-card">
+    {{ if .Demo }}
+    <h1>Try {{ .SiteName }}</h1>
+    <p class="auth-sub">Pick a role to look around as. No password needed; come back here to try another.</p>
+    <div class="demo-roles" data-next="{{ .Data.Next }}"
+         x-data="{
+           error: '', busy: false,
+           enter(as) {
+             this.error = '';
+             this.busy = true;
+             frappe.call({ method: 'auth.demo_login', silent: true, args: { as: as, next: this.$root.dataset.next } })
+               .then(r => { window.location.href = r.message.redirect; })
+               .catch(e => { this.error = (e.responseJSON && e.responseJSON.message) || 'Login failed'; this.busy = false; });
+           },
+         }">
+      {{ range .Demo.Accounts }}
+      <button type="button" class="outline" data-demo-role="{{ .Key }}" @click="enter($el.dataset.demoRole)" :disabled="busy">
+        <strong>{{ .Label }}</strong><span>{{ .About }}</span>
+      </button>
+      {{ end }}
+      <div role="alert" data-variant="danger" x-show="error" x-text="error" x-cloak></div>
+    </div>
+    <p class="auth-foot">Everyone shares this site and can see what you enter, so use no real data. It resets in {{ .Demo.Left }}. No email is sent and no video is recorded.</p>
+    {{ else }}
     <h1>Log in</h1>
     <p class="auth-sub">Welcome back. Enter your email and password.</p>
 
@@ -41,6 +64,7 @@
 
     {{ if .Data.Signup }}
     <p class="auth-foot">New here? <a href="/signup">Create an account</a></p>
+    {{ end }}
     {{ end }}
   </section>
 </div>

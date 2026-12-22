@@ -14,3 +14,6 @@ func (a *App) HoldBackground() (release func()) {
 		close(gate)
 	}
 }
+
+// DemoLocked are the paths a demo site refuses.
+func DemoLocked() map[string]bool { return demoLocked }

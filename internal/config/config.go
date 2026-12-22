@@ -124,6 +124,15 @@ type Config struct {
 		ChangeDays int `koanf:"change_days"`
 		AccessDays int `koanf:"access_days"`
 	} `koanf:"audit"`
+
+	// Demo turns the server into a public demo site (internal/demo): its
+	// database is emptied and filled with samples at every start, and
+	// everything that reaches outside the server is off.
+	Demo struct {
+		Enabled bool `koanf:"enabled"`
+		// ResetEvery is how long the site runs before it starts over.
+		ResetEvery time.Duration `koanf:"reset_every"`
+	} `koanf:"demo"`
 }
 
 const envPrefix = "INVIGIL_"
@@ -156,6 +165,9 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
 	c.defaults()
+	if c.Demo.Enabled {
+		c.closeForDemo()
+	}
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
@@ -226,6 +238,23 @@ func (c *Config) defaults() {
 	if c.Audit.AccessDays <= 0 {
 		c.Audit.AccessDays = 90
 	}
+	if c.Demo.ResetEvery == 0 {
+		c.Demo.ResetEvery = 24 * time.Hour
+	}
+}
+
+// closeForDemo turns off what a demo site must not do for strangers,
+// whatever the rest of the configuration says: send mail, keep recordings
+// of visitors, spend money on AI, take payments, or hand out API access.
+func (c *Config) closeForDemo() {
+	c.SMTP = mailer.Config{}
+	c.OIDC = auth.OIDCConfig{}
+	c.Storage = media.GarageConfig{}
+	c.Uploads.Provider = "filesystem"
+	c.AI.APIKey = ""
+	c.Payments = payments.Config{}
+	c.MCP.Enabled = false
+	c.API.Enabled = false
 }
 
 func (c *Config) validate() error {
@@ -268,6 +297,9 @@ func (c *Config) validate() error {
 	}
 	if _, err := c.ProxyNets(); err != nil {
 		return err
+	}
+	if d := c.Demo.ResetEvery; c.Demo.Enabled && d < 10*time.Minute {
+		return fmt.Errorf("demo.reset_every must be at least 10m, got %s", d)
 	}
 	if f := c.Certificates.Fonts; f != "" {
 		if st, err := os.Stat(f); err != nil || !st.IsDir() {

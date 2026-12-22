@@ -256,3 +256,15 @@ Plan: `~/.claude/plans/invigil-audit-log.md`. Decided 2026-12-21: one row per bu
 
 - [x] Admin > Teams: the team dialog has tabs (Details, Sharing, Managers, MCP access, API access, Tokens); the last four wait until a new team is saved; permissions show only while access is on; what is not saved on one tab survives saving another
 - [x] API tokens moved into the team's Tokens tab (its team and personal tokens, new team token, revoke; `get_tokens` takes `team`); the API tokens page and sidebar link are gone and `/admin/tokens` leads to `/admin/teams`
+
+
+## Demo mode
+
+Decided 2026-12-22: a public demo is the ordinary program with `[demo] enabled`, not a separate build; it replaces the practice exam.
+
+- [x] `internal/demo`: `Reset` empties a database it made itself (marker table `invigil_demo`; any other database with tables is refused) and installs the schema; `Seed` makes users, a team, a batch, both demo exams and quizzes, a finished sitting with certificates, one waiting to be marked, two open exams and an upcoming one, through the core on a movable clock
+- [x] The server resets and seeds at every start, and restarts itself in place after `demo.reset_every` (default 24h, at least 10m); `--install`, `--upgrade` and `--setup-storage` are refused
+- [x] Login page with one click per role (`auth.demo_login`); each candidate is a new account registered for the open exam; "Demo, resets in ..." in the header leads back to it
+- [x] Email dropped; storage, AI, payments, OIDC, MCP and API forced off; the exam page shows the camera and records nothing (`no_recording`); calls that would lock others out or change how the site runs are refused (`demoLocked`)
+- [x] `dev/docker-compose.demo.yml` (port 9001), docs (deployment, configuration), tests (config, reset and seed, pages and locked calls)
+- [ ] Put demo.invigil.app on demo mode

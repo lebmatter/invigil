@@ -16,7 +16,8 @@ import (
 
 func (a *App) pageLogin(c echo.Context) error {
 	next := auth.SafeNext(c.QueryParam("redirect-to"))
-	if auth.User(c) != nil {
+	// On a demo site this is also where a visitor changes role.
+	if auth.User(c) != nil && !a.cfg.Demo.Enabled {
 		return c.Redirect(http.StatusFound, next)
 	}
 	return a.render(c, http.StatusOK, "login", map[string]any{

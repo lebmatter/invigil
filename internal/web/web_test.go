@@ -66,6 +66,9 @@ var transferTimeout time.Duration
 
 var mcpConfig = web.MCPConfig{Enabled: true, MaxBodySize: 1 << 20, RatePerMinute: 120}
 
+// demoConfig is the demo setting of the next env; off in tests.
+var demoConfig web.DemoConfig
+
 // apiConfig is the REST API setting of the next env; the API is on in tests.
 var apiConfig = web.APIConfig{Enabled: true, MaxBodySize: 1 << 20, RatePerMinute: 120}
 
@@ -91,7 +94,8 @@ func newEnv(t *testing.T) *env {
 	e.bucket, e.hub, e.gateway = testutil.NewMedia(), realtime.New(), testutil.NewGateway()
 	t.Cleanup(e.hub.Close)
 	co := core.New(tdb.DB, tdb.Queries, core.Opt{RootURL: "http://invigil.test", Now: clock.Now, BcryptCost: bcrypt.MinCost,
-		Uploads: e.files, Media: e.bucket, Notify: e.hub, Payments: e.gateway, Typst: testutil.Typst()})
+		Uploads: e.files, Media: e.bucket, Notify: e.hub, Payments: e.gateway, Typst: testutil.Typst(),
+		NoRecording: demoConfig.Enabled})
 	if err := co.InstallDefaultEmailTemplates(); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +105,7 @@ func newEnv(t *testing.T) *env {
 	}
 	logs := &bytes.Buffer{}
 	app, err := web.New(co, au, tdb.FS, web.Config{RootURL: "http://invigil.test", AI: aiClient,
-		Hub: e.hub, EventPing: 20 * time.Millisecond, Configured: map[string]bool{"ai": true, "smtp": false}, MCP: mcpConfig, API: apiConfig, TransferTimeout: transferTimeout}, log.New(logs, "", 0))
+		Hub: e.hub, EventPing: 20 * time.Millisecond, Configured: map[string]bool{"ai": true, "smtp": false}, MCP: mcpConfig, API: apiConfig, TransferTimeout: transferTimeout, Demo: demoConfig}, log.New(logs, "", 0))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -182,3 +182,12 @@ rate_per_minute = 300
 # token calls after access_days.
 change_days = 730
 access_days = 90
+
+# A public demo site. The server empties its database and fills it with
+# sample exams, people and results at every start, and starts over by itself
+# every reset_every. Visitors sign in with one click. Email, recordings, AI,
+# payments, single sign-on, MCP and the API are off whatever is set above.
+# It needs an empty database of its own and refuses any other.
+[demo]
+enabled = false
+reset_every = "24h"
