@@ -31,8 +31,12 @@ func TestLeaderboardPage(t *testing.T) {
 	r = s.cand.get(path)
 	wantPage(t, "leaderboard", r, "Rankings", "Your Performance", "Finals", "user-rank-highlight", "rank-gold", "#1",
 		"/static/css/leaderboard.css", "/static/js/leaderboard.js", "50.0")
-	// Names only: nobody else's email address.
-	wantNot(t, "leaderboard", r, "other@example.com", "proctor@example.com", "cand@example.com<")
+	// Names only: nobody else's email address, and the viewer's own only in
+	// the header's account menu.
+	wantNot(t, "leaderboard", r, "other@example.com", "proctor@example.com")
+	if _, page, ok := strings.Cut(r.body, "<main"); !ok || strings.Contains(page, "cand@example.com") {
+		t.Error("the leaderboard shows the viewer's email address")
+	}
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("leaderboard is cacheable")
 	}

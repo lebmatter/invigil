@@ -91,7 +91,7 @@ describe("joining a quiz", () => {
     publish({ theme: "Fun Neon" }).then((quiz) => {
       cy.visit(`/quiz/${quiz.short_uuid}`);
       cy.contains(".quiz-title", quiz.title);
-      cy.get("[data-theme]").should("have.attr", "data-theme", "fun-neon");
+      cy.get(".quiz-stage").should("have.attr", "data-theme", "fun-neon");
     });
   });
 

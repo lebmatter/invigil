@@ -184,7 +184,7 @@ describe("partner: an exam's questions", () => {
         bank(t, 2);
 
         cy.visit(`/partner/exam/${encodeURIComponent(t.exam.name)}`);
-        cy.contains("h2", t.exam.title);
+        cy.contains("h1", t.exam.title);
         cy.contains("p", "Manage questions for this exam.").should("contain", "Type: Choices");
         cy.get("#question-total").should("have.text", "0");
         cy.contains("#no-questions-msg", "No questions added yet.");
@@ -289,9 +289,9 @@ describe("partner: a schedule", () => {
       people("cand", 3).then(([a, b, c]) => {
         cy.login(t.member.email);
         cy.visit(`/partner/schedule/${encodeURIComponent(t.schedule)}`);
-        cy.contains("h2", t.exam.title);
+        cy.contains("h1", t.exam.title);
         cy.contains(".badge", "Ongoing");
-        cy.contains("span.text-muted", t.schedule);
+        cy.contains("span.muted", t.schedule);
         cy.contains(".score-card", "Total").find(".score-card-value").should("have.text", "0");
         cy.contains("No candidates registered yet.");
         cy.get("#btn-send-certs").should("not.exist");
@@ -300,13 +300,13 @@ describe("partner: a schedule", () => {
         // third is named, and the page waits for it to be corrected.
         cy.get("#email-list").type(`${a.email}, ${b.email}\n${unknown}`);
         cy.get("#btn-add-candidates").click();
-        cy.contains("#add-result .alert-warning", `2 added · no account for: ${unknown}`);
+        cy.contains("#add-result [data-variant=warning]", `2 added · no account for: ${unknown}`);
         cy.sql("SELECT COUNT(*)::int AS n FROM submissions WHERE schedule_id = $1", [t.schedule]).its("0.n").should("eq", 2);
 
         // One already there and one new: the page reloads with all three.
         cy.get("#email-list").clear().type(`${a.email}\n${c.email}`);
         cy.get("#btn-add-candidates").click();
-        cy.contains("#add-result .alert-success", "1 added · 1 already registered");
+        cy.contains("#add-result [data-variant=success]", "1 added · 1 already registered");
         cy.get("table tbody tr", { timeout: 10000 }).should("have.length", 3);
         [a, b, c].forEach((who) => {
           cy.contains("table tbody tr", who.email).should("contain", who.name).and("contain", "Registered");
@@ -344,8 +344,8 @@ describe("partner: a schedule", () => {
         cells(a).should("deep.equal", [a.name, a.email, "Submitted", "Passed", "2 / 2", "—"]);
         cells(b).should("deep.equal", [b.name, b.email, "Submitted", "Failed", "0 / 2", "—"]);
         cells(c).should("deep.equal", [c.name, c.email, "Registered", "—", "—", "—"]);
-        cy.contains("table tbody tr", a.email).contains(".badge-success", "Passed");
-        cy.contains("table tbody tr", b.email).contains(".badge-danger", "Failed");
+        cy.contains("table tbody tr", a.email).contains(".badge[data-variant=success]", "Passed");
+        cy.contains("table tbody tr", b.email).contains(".badge[data-variant=danger]", "Failed");
         // Certificates wait for the end of the schedule.
         cy.get("#btn-send-certs").should("not.exist");
 
@@ -382,7 +382,7 @@ describe("partner: a schedule", () => {
           cy.reload();
           card("Passed").should("have.text", "1");
           cy.contains("table tbody tr", a.email)
-            .contains("a.badge-success", "Issued")
+            .contains("a.badge[data-variant=success]", "Issued")
             .should("have.attr", "href", `/certificate/${cert}`);
           cy.contains("table tbody tr", b.email).find("a").should("not.exist");
 
@@ -435,7 +435,7 @@ describe("partner: the wall between partners", () => {
               cy.contains(".empty-state", "No exam selected");
               cy.get("body").should("not.contain", theirs.exam.title);
               cy.visit(`/exam-analytics?exam=${encodeURIComponent(mine.exam.name)}`);
-              cy.contains("h4", mine.exam.title);
+              cy.contains("h1", mine.exam.title);
 
               // Their own pages open.
               pageStatus(`/partner/exam/${encodeURIComponent(mine.exam.name)}`, 200);
@@ -455,10 +455,10 @@ describe("partner: the wall between partners", () => {
   it("lets staff open a partner's pages", () => {
     tenant().then((t) => {
       cy.visit(`/partner/exam/${encodeURIComponent(t.exam.name)}`);
-      cy.contains("h2", t.exam.title);
+      cy.contains("h1", t.exam.title);
       cy.visit(`/partner/schedule/${encodeURIComponent(t.schedule)}`);
-      cy.contains("h2", t.exam.title);
-      cy.contains("span.text-muted", t.schedule);
+      cy.contains("h1", t.exam.title);
+      cy.contains("span.muted", t.schedule);
     });
   });
 });

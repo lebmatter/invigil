@@ -51,7 +51,7 @@ before(() => {
     });
 });
 
-const tab = (name) => cy.contains(".studio-tabs .nav-link", name);
+const tab = (name) => cy.contains(".studio-tabs [role=tab]", name);
 const metric = (pane, label) => cy.contains(`${pane} .ea-metric-card`, label).find(".ea-metric-value");
 // The text a reader sees in each cell of a row.
 const cells = ($tr) => [...$tr[0].querySelectorAll("td")].map((td) => td.innerText.replace(/\s+/g, " ").trim());
@@ -65,14 +65,14 @@ describe("exam analytics: the whole exam", () => {
   });
 
   it("names the exam and covers every schedule", () => {
-    cy.contains("h4", s.exam.title);
-    cy.contains("p.text-muted", "All Schedules");
+    cy.contains("h1", s.exam.title);
+    cy.contains(".page-head p", "All Schedules");
     cy.title().should("include", s.exam.title);
     tab("Schedules").should("be.visible");
   });
 
   it("gives attempts and success rate for each question", () => {
-    tab("Questions").should("have.class", "active").find(".tab-count").should("have.text", "3");
+    tab("Questions").should("have.attr", "aria-selected", "true").find(".count").should("have.text", "3");
     cy.get("#ea-tab-questions tbody tr").should("have.length", 3);
     const row = (i) => cy.contains("#ea-tab-questions tbody tr", s.questions[i]);
 
@@ -138,7 +138,7 @@ describe("exam analytics: the whole exam", () => {
 
   it("counts proctoring incidents per candidate and exports them", () => {
     tab("Incidents").click();
-    tab("Incidents").find(".tab-count").should("have.text", "2");
+    tab("Incidents").find(".count").should("have.text", "2");
     metric("#ea-tab-incidents", "Total Incidents").should("have.text", "4");
     metric("#ea-tab-incidents", "Candidates Affected").should("have.text", "2");
     metric("#ea-tab-incidents", "Most Common").should("have.text", "Tab Switch");
@@ -200,8 +200,8 @@ describe("exam analytics: one schedule", () => {
 
   it("narrows every figure to the schedule in the address", () => {
     cy.visit(analytics(s.first));
-    cy.contains("h4", s.exam.title);
-    cy.contains("p.text-muted", s.first).should("not.contain", "All Schedules");
+    cy.contains("h1", s.exam.title);
+    cy.contains(".page-head p", s.first).should("not.contain", "All Schedules");
     // Nothing to compare one schedule with.
     tab("Schedules").should("not.be.visible");
 
@@ -231,7 +231,7 @@ describe("exam analytics: one schedule", () => {
 
   it("shows the other schedule's own figures", () => {
     cy.visit(analytics(s.second));
-    cy.contains("p.text-muted", s.second);
+    cy.contains(".page-head p", s.second);
     // c right; d attempted nothing.
     cy.contains("#ea-tab-questions tbody tr", s.questions[1]).then(($tr) => expect(cells($tr).slice(3, 5)).to.deep.equal(["1", "100%"]));
     tab("Summary").click();
@@ -245,8 +245,8 @@ describe("exam analytics: one schedule", () => {
     choiceExam(1).then(({ exam }) => {
       cy.seedSchedule(exam.name).then((other) => {
         cy.visit(analytics(other.name));
-        cy.contains("h4", s.exam.title);
-        cy.contains("p.text-muted", "All Schedules");
+        cy.contains("h1", s.exam.title);
+        cy.contains(".page-head p", "All Schedules");
         tab("Summary").click();
         metric("#ea-tab-summary", "Total Submitted").should("have.text", "4");
       });

@@ -5,6 +5,11 @@ function examAnalyticsApp() {
     examName: data.examName || '',
     scopeSchedule: data.scheduleName || '',
 
+    // The pane on show: questions, summary, schedules or incidents.
+    tab: 'questions',
+    // Charts waiting for their pane to be shown, by pane.
+    _pendingCharts: {},
+
     questionStats: [],
     questionStatsLoaded: false,
 
@@ -92,7 +97,7 @@ function examAnalyticsApp() {
           if (!r.exc && r.message) {
             this.summaryData = r.message;
             this.$nextTick(() => {
-              this.whenPaneShown('ea-tab-summary', () => this.renderSummaryCharts());
+              this.whenPaneShown('summary', () => this.renderSummaryCharts());
             });
           }
           this.summaryLoaded = true;
@@ -109,7 +114,7 @@ function examAnalyticsApp() {
           if (!r.exc && r.message) {
             this.scheduleComparison = r.message;
             this.$nextTick(() => {
-              this.whenPaneShown('ea-tab-schedules', () => this.renderScheduleChart());
+              this.whenPaneShown('schedules', () => this.renderScheduleChart());
             });
           }
           this.scheduleComparisonLoaded = true;
@@ -117,21 +122,23 @@ function examAnalyticsApp() {
       });
     },
 
-    // A chart drawn into a tab pane that is not on screen yet has no width,
-    // and is redrawn (mid-animation, with a script error) when the pane
-    // appears. So draw once the pane is showing.
-    whenPaneShown(id, draw) {
-      const pane = document.getElementById(id);
-      if (!pane || pane.offsetWidth > 0) {
-        draw();
-        return;
+    showTab(name) {
+      this.tab = name;
+      if (name === 'summary') this.loadSummary();
+      if (name === 'schedules') this.loadScheduleComparison();
+      if (name === 'incidents') this.loadIncidents();
+      const draw = this._pendingCharts[name];
+      if (draw) {
+        delete this._pendingCharts[name];
+        this.$nextTick(draw);
       }
-      const onShown = () => {
-        if (pane.offsetWidth === 0) return;
-        document.removeEventListener('shown.bs.tab', onShown);
-        draw();
-      };
-      document.addEventListener('shown.bs.tab', onShown);
+    },
+
+    // A chart drawn into a pane that is not on screen has no width, so draw
+    // once the pane is showing.
+    whenPaneShown(name, draw) {
+      if (this.tab === name) this.$nextTick(draw);
+      else this._pendingCharts[name] = draw;
     },
 
     // The chart library swaps its svg for a copy for the 250ms of an
@@ -223,7 +230,7 @@ function examAnalyticsApp() {
             this.incidentSummary = r.message.summary;
             this.incidentCandidates = r.message.candidates;
             this.$nextTick(() => {
-              this.whenPaneShown('ea-tab-incidents', () => this.renderIncidentChart());
+              this.whenPaneShown('incidents', () => this.renderIncidentChart());
             });
           }
           this.incidentsLoaded = true;
@@ -284,22 +291,27 @@ function examAnalyticsApp() {
       return labels[type] || type;
     },
 
-    attentionClass(score) {
-      if (score >= 80) return 'badge-simple';
-      if (score >= 60) return 'badge-medium';
-      return 'badge-hard';
+    difficultyVariant(level) {
+      return { Simple: 'success', Medium: 'warning', Hard: 'danger' }[level] || 'secondary';
     },
 
-    successRateClass(rate) {
-      if (rate >= 70) return 'badge-simple';
-      if (rate >= 40) return 'badge-medium';
-      return 'badge-hard';
+    // The badge colour (data-variant) for a figure.
+    attentionVariant(score) {
+      if (score >= 80) return 'success';
+      if (score >= 60) return 'warning';
+      return 'danger';
     },
 
-    dIndexClass(d) {
-      if (d >= 0.3) return 'badge-simple';
-      if (d >= 0.1) return 'badge-medium';
-      return 'badge-hard';
+    successRateVariant(rate) {
+      if (rate >= 70) return 'success';
+      if (rate >= 40) return 'warning';
+      return 'danger';
+    },
+
+    dIndexVariant(d) {
+      if (d >= 0.3) return 'success';
+      if (d >= 0.1) return 'warning';
+      return 'danger';
     },
 
     dIndexTooltip(d) {

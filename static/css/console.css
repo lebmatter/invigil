@@ -64,6 +64,7 @@ aside[data-sidebar] nav h6:first-child { margin-top: var(--space-1); }
 aside[data-sidebar] nav { font-size: var(--text-6); }
 aside[data-sidebar] nav a { align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
 .icon { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+:is(button, .button) > .icon { width: 1rem; height: 1rem; }
 aside[data-sidebar] nav a .icon { color: var(--muted-foreground); }
 aside[data-sidebar] nav a[aria-current] .icon { color: inherit; }
 aside[data-sidebar] nav a[aria-current] { color: var(--primary); font-weight: var(--font-medium); }
@@ -87,6 +88,9 @@ main.page { padding: var(--space-8); padding-bottom: calc(var(--space-8) + env(s
   .studio > .view { grid-column: 1 / -1; min-width: 0; }
   .studio > .page-head { padding-inline-end: var(--space-4); }
 }
+.back-link { display: inline-flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-2); color: var(--muted-foreground); font-size: var(--text-7); text-decoration: none; }
+.back-link:hover { color: var(--foreground); }
+.back-link .icon { width: 1rem; height: 1rem; }
 .selection-path { overflow-wrap: anywhere; }
 .selection-path span:first-child { color: var(--foreground); font-weight: var(--font-medium); }
 .empty-art { display: block; margin: 0 auto var(--space-3); width: 3.5rem; height: 3.5rem; padding: var(--space-2); background: var(--brand-tint); border-radius: var(--radius-large); }
@@ -97,8 +101,14 @@ main.page { padding: var(--space-8); padding-bottom: calc(var(--space-8) + env(s
   color: var(--muted-foreground); font-weight: var(--font-medium); text-decoration: none;
   border-bottom: 2px solid transparent;
 }
+/* The same tabs as buttons, on a page that switches panes in place */
+.studio-tabs button { flex: none; height: auto; padding: var(--space-3) var(--space-4); margin-bottom: -1px; gap: var(--space-2); color: var(--muted-foreground); font-weight: var(--font-medium); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; }
+.studio-tabs button:hover:not(:disabled) { background: none; color: var(--foreground); }
+.studio-tabs button[aria-selected=true] { background: none; box-shadow: none; color: var(--foreground); border-bottom-color: var(--primary); }
+.studio-tabs[role=tablist] { padding: 0; border-radius: 0; background: none; }
+.studio-tabs .icon { width: 1rem; height: 1rem; }
 .studio-tabs a:hover { color: var(--foreground); }
-.studio-tabs a:focus-visible { outline-offset: -3px; }
+.studio-tabs :is(a, button):focus-visible { outline-offset: -3px; }
 .studio-tabs a[aria-current] { color: var(--foreground); border-bottom-color: var(--primary); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .push { margin-inline-start: auto; }
@@ -394,6 +404,9 @@ label + .seg, label + .line { margin-top: var(--space-1); }
 .menu > .off { opacity: 0.5; pointer-events: none; }
 
 /* Forms */
+/* Fields side by side with a button at the end */
+.field-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.field-row > [data-field] { flex: 1 1 16rem; min-width: 0; margin: 0; }
 .line { display: flex; align-items: center; gap: var(--space-2); }
 .line > :is(input, select, textarea) { margin: 0; flex: 1; min-width: 0; }
 .line > .fixed { flex: 0 0 auto; width: auto; }
@@ -637,7 +650,7 @@ dialog.cert-viewer { width: min(100% - 2rem, 90rem); }
   .template-editor.with-preview, .cert-editor, .q-options { grid-template-columns: 1fr; }
   .cal-day { min-height: 3.75rem; }
   .exam-columns .list-back { display: flex; align-self: start; margin: var(--space-2) var(--space-2) 0; }
-  .studio-tabs a { padding-inline: var(--space-2); font-size: var(--text-7); }
+  .studio-tabs :is(a, button) { padding-inline: var(--space-2); font-size: var(--text-7); }
   .panel-head button, .panel-foot button, .menu-wrap > button, .dlg-head button, .seg button { min-height: 2.5rem; }
   .menu-wrap > button, .dlg-head button { min-width: 2.5rem; }
   .dlg-foot { gap: var(--space-2); }

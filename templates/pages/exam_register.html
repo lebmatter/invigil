@@ -1,21 +1,16 @@
+{{ define "layout" }}public{{ end }}
 {{ define "title" }}Register{{ if .Data.Offer.Valid }} — {{ .Data.Offer.Exam.Title }}{{ end }} - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
 <link rel="stylesheet" href="{{ asset "/static/css/exam-result.css" }}" />
-<link rel="stylesheet" href="{{ asset "/static/css/exam-invite.css" }}" />
-<link rel="stylesheet" href="{{ asset "/static/css/public-exams.css" }}" />
 {{ end }}
 
 {{ define "content" }}
 {{ $o := .Data.Offer }}
-<div class="container dashboard-page">
   {{ if $o.Valid }}
   {{ $s := $o.Schedule }}
-  <div class="result-card result-scorecard invite-card register-card">
-    <div class="result-card-title">
-      <i data-feather="clipboard"></i>Exam Registration
-    </div>
+  <div class="result-card result-scorecard invite-card">
+    <h1 class="result-card-title">{{ template "icon" "clipboard-list" }} Exam Registration</h1>
     <div class="result-card-subtitle">{{ $o.Exam.Title }}</div>
 
     <div class="result-meta">
@@ -35,15 +30,14 @@
       <div class="meta-row">
         <span class="meta-label">Type</span>
         <span class="meta-value">
-          <span class="schedule-pill schedule-flexible">Flexible</span>
-          — {{ $s.ScheduleExpireInDays }} days
+          <span class="badge outline">Flexible</span> {{ $s.ScheduleExpireInDays }} days
         </span>
       </div>
       {{ end }}
       <div class="meta-row">
         <span class="meta-label">Status</span>
         <span class="meta-value">
-          <span class="status-pill {{ if eq $o.Status "Ongoing" }}status-passed{{ else }}status-pending{{ end }}">{{ $o.Status }}</span>
+          <span class="badge status-pill {{ if eq $o.Status "Ongoing" }}status-passed{{ else }}status-pending{{ end }}" data-variant="{{ if eq $o.Status "Ongoing" }}success{{ else }}warning{{ end }}">{{ $o.Status }}</span>
         </span>
       </div>
       <div class="meta-row">
@@ -60,62 +54,58 @@
 
     {{ if $o.Registered }}
     <div class="result-message">
-      <p class="mb-0">You are already registered for this exam.</p>
+      <p>You are already registered for this exam.</p>
     </div>
-    <div class="result-actions register-actions">
-      <a href="/my-exams#upcoming" class="btn btn-primary">
-        <i data-feather="arrow-left"></i>My exams
+    <div class="result-actions">
+      <a href="/my-exams#upcoming" class="button">
+        {{ template "icon" "arrow-left" }} My exams
       </a>
-      <a href="/open-exams" class="btn btn-outline-secondary">
-        <i data-feather="list"></i>Browse Exams
+      <a href="/open-exams" class="button outline">
+        {{ template "icon" "list" }} Browse Exams
       </a>
     </div>
     {{ else }}
     {{ if and .Data.Paid (not .Data.PayEnabled) }}
     <div class="result-message">
-      <p class="mb-0">Online payment is not available on this site yet. Please contact the organiser to register.</p>
+      <p>Online payment is not available on this site yet. Please contact the organiser to register.</p>
     </div>
     {{ end }}
-    <div class="result-actions register-actions">
+    <div class="result-actions">
       {{ if not .Data.Paid }}
-      <button id="register-btn" class="btn btn-primary" data-schedule-id="{{ $s.ShortUUID }}"
+      <button id="register-btn" data-schedule-id="{{ $s.ShortUUID }}"
               x-data="examRegister()" :disabled="progress !== ''" @click="register()">
-        <i data-feather="check-circle"></i><span x-text="progress || 'Register'">Register</span>
+        {{ template "icon" "circle-check" }} <span x-text="progress || 'Register'">Register</span>
       </button>
       {{ else if .Data.PayEnabled }}
-      <button id="pay-btn" class="btn btn-primary" data-schedule-id="{{ $s.ShortUUID }}"
+      <button id="pay-btn" data-schedule-id="{{ $s.ShortUUID }}"
               x-data="examRegister()" :disabled="progress !== ''" @click="pay()">
-        <i data-feather="credit-card"></i><span x-text="progress || $el.dataset.label" data-label="Pay ₹{{ printf "%.0f" $o.Exam.Price }}">Pay ₹{{ printf "%.0f" $o.Exam.Price }}</span>
+        {{ template "icon" "credit-card" }} <span x-text="progress || $el.dataset.label" data-label="Pay ₹{{ printf "%.0f" $o.Exam.Price }}">Pay ₹{{ printf "%.0f" $o.Exam.Price }}</span>
       </button>
       {{ end }}
-      <a href="/open-exams" class="btn btn-outline-secondary">
-        <i data-feather="arrow-left"></i>Back
+      <a href="/open-exams" class="button outline">
+        {{ template "icon" "arrow-left" }} Back
       </a>
     </div>
     {{ end }}
   </div>
 
   {{ else }}
-  <div class="result-card result-terminated register-card">
-    <div class="result-card-title">
-      <i data-feather="alert-triangle"></i>Registration Unavailable
-    </div>
+  <div class="result-card result-terminated">
+    <h1 class="result-card-title">{{ template "icon" "alert-triangle" }} Registration Unavailable</h1>
     <div class="result-hero">
       <div class="hero-icon hero-icon-failed">
-        <i data-feather="alert-triangle"></i>
-      </div>
+        {{ template "icon" "alert-triangle" }} </div>
     </div>
     <div class="result-message">
-      <p class="mb-0">{{ $o.Message }}</p>
+      <p>{{ $o.Message }}</p>
     </div>
-    <div class="result-actions register-actions">
-      <a href="/open-exams" class="btn btn-primary">
-        <i data-feather="arrow-left"></i>Browse Exams
+    <div class="result-actions">
+      <a href="/open-exams" class="button">
+        {{ template "icon" "arrow-left" }} Browse Exams
       </a>
     </div>
   </div>
   {{ end }}
-</div>
 {{ end }}
 
 {{ define "scripts" }}

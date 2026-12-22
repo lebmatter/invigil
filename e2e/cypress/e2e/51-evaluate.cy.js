@@ -93,7 +93,7 @@ describe("evaluate: the list", () => {
 
       cy.login(s.one.email);
       cy.visit("/evaluate");
-      cy.contains("h4", "Evaluate Exams");
+      cy.contains("h1", "Evaluate Exams");
       cy.get(".eval-sidebar-list .eval-exam-item").should("have.length", 1).within(() => {
         cy.contains(".exam-title", s.exam.title);
         cy.contains(".exam-candidate", /^Candidate 1$/);
