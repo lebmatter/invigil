@@ -212,7 +212,7 @@ describe("admin submissions: one attempt", () => {
       cy.get("#tab-live .video-card .candidate-name").should("have.length", 1).and("have.text", s.b.name);
       cy.login(s.one.email);
       cy.visit("/proctor");
-      cy.contains(".proctor-tabs .nav-link", "Live").find(".tab-count").should("have.text", "0");
+      cy.contains(".proctor-tabs [role=tab]", "Live").find(".count").should("have.text", "0");
       cy.get("body").should("not.contain", s.b.name);
 
       // Someone who is not an examiner of the schedule is refused.

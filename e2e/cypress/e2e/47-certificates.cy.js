@@ -129,7 +129,7 @@ describe("certificate: verification", () => {
   it("asks a guest to log in first", () => {
     cy.logout();
     cy.visit("/verify-certificate");
-    cy.contains("h3", "Certificate Verification");
+    cy.contains("h1", "Certificate Verification");
     cy.contains("a", "Log in to Verify").should("have.attr", "href", "/login?redirect-to=/verify-certificate");
     cy.get("#verify-form").should("not.exist");
   });

@@ -22,8 +22,8 @@ Subresource Integrity, so a changed file is refused rather than run.
 |---|---|---|---|---|
 | MediaPipe camera utils, face detection, face mesh: loader scripts | `npm/@mediapipe/camera_utils@0.3.1675466862`, `npm/@mediapipe/face_detection@0.4.1646425229`, `npm/@mediapipe/face_mesh@0.4.1633559619` | as listed | Apache-2.0 | `integrity` on the three tags in `templates/pages/exam.html` |
 | MediaPipe WebAssembly (`*_wasm_bin.js`, `*_wasm_bin.wasm`, SIMD and plain) | the same two solution packages | as listed | Apache-2.0 | none: MediaPipe's loader fetches them itself, so they are pinned by version only |
-| Inter variable font, latin and latin-ext (console pages) | `npm/@fontsource-variable/inter@5.3.2` | 5.3.2 | OFL-1.1 | none (fonts in CSS cannot carry it) |
-| Inter static and variable fonts (website pages, `frappe-website.css`) | `gh/rsms/inter@v4.0/docs/font-files` | v4.0 | OFL-1.1 | none |
+| Chart.js, UMD build (`dist/chart.umd.min.js`), on the exam analytics page | `npm/chart.js@4.6.3` | 4.6.3 | MIT | SRI in `templates/pages/exam_analytics.html`; the file was compared byte for byte with the npm package (tarball sha256 `669713ee97fa3712f2d7442a69e2c5f63216bbd246e45ad7009c71f0364e6db9`) |
+| Inter variable font, latin and latin-ext | `npm/@fontsource-variable/inter@5.3.2` | 5.3.2 | OFL-1.1 | none (fonts in CSS cannot carry it) |
 
 Notes:
 
@@ -45,14 +45,13 @@ Notes:
 - Exam devices, exam-hall networks and Safe Exam Browser URL filters must
   allow `cdn.jsdelivr.net`.
 
-## Studio and admin pages
+## Styles and icons
 
 | Files | Source | Version | Licence | Check |
 |---|---|---|---|---|
 | `oat-1.1.0.min.css`, `oat-1.1.0.min.js` | Oat UI (`knadh/oat`) | 1.1.0 | MIT | copied from the design demo the theme was made with; compare with the upstream 1.1.0 release when updating |
-| `tabler-icons-3.59.0.svg` | Tabler Icons (`tabler/tabler-icons`), outline set | 3.59.0 | MIT | 24 icons copied from `icons/outline/` at tag `v3.59.0` into one sprite of `<symbol>`s (paths unchanged); used by the `icon` template in `templates/console.html` |
+| `tabler-icons-3.59.0.svg` | Tabler Icons (`tabler/tabler-icons`), outline set | 3.59.0 | MIT | 84 icons copied from `icons/outline/` of the package `@tabler/icons` 3.59.0 (npm tarball sha256 `040d31c8f0ac051ac70973ce76e2c643b73aba5a19d94949ae8182a662c23164`) into one sprite of `<symbol>`s (paths unchanged); used by the `icon` template in `templates/console.html` |
 
-- Oat styles plain HTML elements, so it cannot share a page with Bootstrap.
-  Only the pages on the `console` layout (`templates/console.html`) load it,
-  with `static/css/invigil-oat-theme.css` and `static/css/console.css` on top.
+- Every page loads Oat, through the `console` layout (`templates/console.html`)
+  or the `public` one (`templates/public.html`), with `static/css/invigil-oat-theme.css` and `static/css/console.css` on top.
 - Inter comes from jsDelivr (see above), latin and latin-ext only.

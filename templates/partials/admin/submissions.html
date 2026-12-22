@@ -99,7 +99,7 @@
             </template>
           </div>
           <div id="admin-gaze-caption" class="muted small-text mt-2" x-text="gaze ? gaze.caption : ''"></div>
-          <div class="actions mt-4" style="gap:var(--space-6)">
+          <div class="actions gap-wide mt-4">
             <canvas id="admin-gaze-pie" class="gaze-pie" x-ref="gazePie" width="240" height="240"></canvas>
             <div class="gaze-detail">
               <div id="admin-gaze-score">
@@ -140,7 +140,7 @@
         <h4>Recordings</h4>
         <p class="muted" x-show="detailMediaNote" x-text="detailMediaNote"></p>
         <div x-show="detailVideos.length > 0">
-          <video controls preload="none" style="width:100%;max-height:360px;background:#000;" :src="currentVideo"></video>
+          <video controls preload="none" class="recording" :src="currentVideo"></video>
           <div class="actions mt-2 mb-4">
             <template x-for="(v, i) in detailVideos" :key="v.name">
               <button class="small" :class="{ outline: currentVideo !== v.url }" @click="currentVideo = v.url" x-text="'Part ' + (i + 1)" :title="v.name"></button>

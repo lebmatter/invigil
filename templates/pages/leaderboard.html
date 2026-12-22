@@ -1,7 +1,7 @@
+{{ define "layout" }}public{{ end }}
 {{ define "title" }}Leaderboard - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
 <link rel="stylesheet" href="{{ asset "/static/css/leaderboard.css" }}" />
 {{ end }}
 
@@ -12,37 +12,30 @@
     <div class="confetti-piece" :class="'confetti-' + p.shape" :style="p.style"></div>
   </template>
 </div>
-<div class="container dashboard-page">
-
+<div class="leaderboard">
   {{ if $lb.Unavailable }}
-  <div class="row mb-4">
-    <div class="col">
-      <h4 class="bold-heading"><i data-feather="alert-triangle" style="width:20px;height:20px;margin-right:6px;"></i> Leaderboard</h4>
-      <p class="text-muted mb-0">{{ $lb.ExamTitle }}</p>
-    </div>
+  <div class="open-head">
+    <h1>{{ template "icon" "award" }} Leaderboard</h1>
+    <p>{{ $lb.ExamTitle }}</p>
   </div>
-  <div class="empty-state">
-    <i data-feather="lock"></i>
-    <h5>Not Available</h5>
-    <p class="text-muted mb-0">{{ $lb.Unavailable }}</p>
+  <div class="empty empty-state">
+    {{ template "icon" "lock" }}
+    <strong>Not Available</strong>
+    {{ $lb.Unavailable }}
   </div>
 
   {{ else }}
-  <div class="row mb-4 align-items-end">
-    <div class="col">
-      <h4 class="bold-heading"><i data-feather="award" style="width:20px;height:20px;margin-right:6px;"></i> Leaderboard</h4>
-      <p class="text-muted mb-0">{{ $lb.ExamTitle }}</p>
-    </div>
+  <div class="open-head">
+    <h1>{{ template "icon" "award" }} Leaderboard</h1>
+    <p>{{ $lb.ExamTitle }}</p>
   </div>
 
   {{ if $lb.ExamDescription }}
   <p class="leaderboard-desc">{{ $lb.ExamDescription }}</p>
   {{ end }}
 
-  <div class="leaderboard-section user-stats">
-    <div class="section-header">
-      <i data-feather="user"></i>Your Performance
-    </div>
+  <section class="panel user-stats">
+    <div class="panel-head"><h2>Your Performance</h2></div>
     <div class="stat-grid">
       <div class="stat-cell">
         <div class="stat-value">{{ $lb.TotalMarks }}<span class="stat-suffix">/{{ $lb.ExamTotalMarks }}</span></div>
@@ -53,63 +46,49 @@
         <div class="stat-label">Percentage</div>
       </div>
       <div class="stat-cell">
-        <span class="status-pill {{ if eq $lb.ResultStatus "Passed" }}status-passed{{ else }}status-failed{{ end }}">
+        <span class="badge status-pill {{ if eq $lb.ResultStatus "Passed" }}status-passed{{ else }}status-failed{{ end }}" data-variant="{{ if eq $lb.ResultStatus "Passed" }}success{{ else }}danger{{ end }}">
           {{ $lb.ResultStatus }}
         </span>
-        <div class="stat-label mt-2">Result</div>
+        <div class="stat-label">Result</div>
       </div>
       <div class="stat-cell">
         <div class="stat-value">{{ if $lb.MyRank }}#{{ $lb.MyRank }}{{ else }}—{{ end }}</div>
         <div class="stat-label">Your Rank</div>
       </div>
     </div>
-  </div>
+  </section>
 
-  <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
-      <div class="kpi-card">
-        <i data-feather="users"></i>
-        <div class="kpi-value">{{ $lb.Stats.Participants }}</div>
-        <div class="kpi-label">Participants</div>
-      </div>
+  <div class="kpis">
+    <div class="kpi-card">
+      {{ template "icon" "users" }} <div class="kpi-value">{{ $lb.Stats.Participants }}</div>
+      <div class="kpi-label">Participants</div>
     </div>
-    <div class="col-6 col-md-3">
-      <div class="kpi-card">
-        <i data-feather="trending-up"></i>
-        <div class="kpi-value">{{ printf "%.1f" $lb.Stats.Average }}%</div>
-        <div class="kpi-label">Average</div>
-      </div>
+    <div class="kpi-card">
+      {{ template "icon" "trending-up" }} <div class="kpi-value">{{ printf "%.1f" $lb.Stats.Average }}%</div>
+      <div class="kpi-label">Average</div>
     </div>
-    <div class="col-6 col-md-3">
-      <div class="kpi-card">
-        <i data-feather="award"></i>
-        <div class="kpi-value">{{ printf "%.1f" $lb.Stats.Highest }}%</div>
-        <div class="kpi-label">Highest</div>
-      </div>
+    <div class="kpi-card">
+      {{ template "icon" "award" }} <div class="kpi-value">{{ printf "%.1f" $lb.Stats.Highest }}%</div>
+      <div class="kpi-label">Highest</div>
     </div>
-    <div class="col-6 col-md-3">
-      <div class="kpi-card">
-        <i data-feather="check-circle"></i>
-        <div class="kpi-value">{{ printf "%.1f" $lb.Stats.PassRate }}%</div>
-        <div class="kpi-label">Pass Rate</div>
-      </div>
+    <div class="kpi-card">
+      {{ template "icon" "circle-check" }} <div class="kpi-value">{{ printf "%.1f" $lb.Stats.PassRate }}%</div>
+      <div class="kpi-label">Pass Rate</div>
     </div>
   </div>
 
-  <div class="leaderboard-section">
-    <div class="section-header">
-      <i data-feather="award"></i>Rankings
-    </div>
+  <section class="panel">
+    <div class="panel-head"><h2>Rankings</h2></div>
     {{ if $lb.Rows }}
-    <div class="table-responsive">
-      <table class="table leaderboard-table mb-0">
+    <div class="leaderboard-scroll">
+      <table class="leaderboard-table">
         <thead>
           <tr>
-            <th width="80">Rank</th>
+            <th>Rank</th>
             <th>Candidate</th>
-            <th width="120">Score</th>
-            <th width="120">Percentage</th>
-            <th width="150">Time</th>
+            <th>Score</th>
+            <th>Percentage</th>
+            <th>Time</th>
           </tr>
         </thead>
         <tbody>
@@ -128,33 +107,32 @@
             </td>
             <td>
               <div class="candidate-info">
-                <div class="candidate-avatar">{{ initials .CandidateName }}</div>
+                <figure data-variant="avatar" class="small" aria-hidden="true">{{ initials .CandidateName }}</figure>
                 <span class="candidate-name">
                   {{ .CandidateName }}
                   {{ if .Me }}
-                  <i data-feather="star" title="You"></i>
-                  {{ end }}
+                  <span title="You">{{ template "icon" "star" }}</span> {{ end }}
                 </span>
               </div>
             </td>
-            <td class="text-muted">{{ .TotalMarks }}/{{ $lb.ExamTotalMarks }}</td>
+            <td class="muted">{{ .TotalMarks }}/{{ $lb.ExamTotalMarks }}</td>
             <td>
-              <span class="status-pill {{ .Pill }}">{{ printf "%.1f" .Percentage }}%</span>
+              <span class="badge status-pill {{ .Pill }}" data-variant="{{ if eq .Pill "status-passed" }}success{{ else if eq .Pill "status-failed" }}danger{{ else }}warning{{ end }}">{{ printf "%.1f" .Percentage }}%</span>
             </td>
-            <td class="text-muted">{{ .Time }}</td>
+            <td class="muted">{{ .Time }}</td>
           </tr>
           {{ end }}
         </tbody>
       </table>
     </div>
     {{ else }}
-    <div class="empty-state border-0">
-      <i data-feather="bar-chart-2"></i>
-      <h5>No Leaderboard Data</h5>
-      <p class="text-muted mb-0">No valid submissions found for this exam leaderboard.</p>
-    </div>
-    {{ end }}
+    <div class="empty empty-state">
+    {{ template "icon" "chart-bar" }}
+    <strong>No Leaderboard Data</strong>
+    No valid submissions found for this exam leaderboard.
   </div>
+    {{ end }}
+  </section>
   {{ end }}
 </div>
 {{ end }}

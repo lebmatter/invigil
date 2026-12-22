@@ -22,6 +22,8 @@ describe("admin: users", () => {
     cy.ensureUser({ email: proc, first_name: "Pat", last_name: tag, roles: ["proctor", "evaluator"] });
     cy.reload();
 
+    // Searched for: the table shows 20 accounts, and other specs add more.
+    searchFor(Cypress.expose("adminEmail"));
     row(Cypress.expose("adminEmail")).within(() => {
       cy.contains(".badge", "admin");
       cy.contains(".badge", "Active");

@@ -1,196 +1,151 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}studio{{ end }}
 {{ define "title" }}Exam Evaluation - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
+{{ if .Data.Alert }}<link rel="stylesheet" href="{{ asset "/static/css/exam-result.css" }}" />{{ end }}
 <link rel="stylesheet" href="{{ asset "/static/css/evaluate-page.css" }}" />
 {{ end }}
 
 {{ define "content" }}
-<div x-data="evaluationApp()">
+<div class="view" x-data="evaluationApp()">
   {{ if .Data.Alert }}
-  <div class="container mt-4 mb-4">
-    <div class="alert-card">
-      <div class="alert-card-header">
-        <h4 class="mb-0">
-          <i data-feather="alert-triangle"></i>Upcoming Evaluation
-        </h4>
-      </div>
-      <div class="alert-card-body">
-        <div class="alert-icon-section">
-          <i data-feather="clock"></i>
-        </div>
-        <div class="alert-status">{{ .Data.Alert.Title }}</div>
-        <div class="alert-message-box">
-          <p>{{ .Data.Alert.Text }}</p>
-        </div>
-        <div class="alert-actions">
-          <a href="/studio" class="alert-button alert-button-primary">
-            <i data-feather="arrow-left"></i>Studio
-          </a>
-        </div>
-      </div>
+  <div class="alert-card">
+    <div class="alert-card-header">
+      <h1>{{ template "icon" "clipboard-list" }} Evaluation</h1>
+    </div>
+    <div class="alert-status">{{ .Data.Alert.Title }}</div>
+    <div class="alert-message-box">
+      <p>{{ .Data.Alert.Text }}</p>
+    </div>
+    <div class="alert-actions">
+      <a href="/studio" class="button">{{ template "icon" "arrow-left" }} Studio</a>
     </div>
   </div>
   {{ else }}
-  <div class="container dashboard-page">
-    <!-- Page Header -->
-    <div class="row mb-4">
-      <div class="col">
-        <h4 class="bold-heading">
-          <i data-feather="check-square" style="width:20px;height:20px;margin-right:6px;"></i>
-          Evaluate Exams
-        </h4>
-        <p class="text-muted mb-0">Review and score candidate submissions</p>
-      </div>
-    </div>
-
-    <div class="row">
-      {{ if .Data.Pending }}
-      <!-- Sidebar: Assigned Exams -->
-      <div class="col-md-3">
-        <div class="eval-sidebar">
-          <div class="eval-sidebar-header">
-            <h6><i data-feather="clipboard" style="width:14px;height:14px;"></i> Assigned Exams</h6>
-          </div>
-          <div class="eval-sidebar-list">
-            <template x-for="submission in assignedExams" :key="submission.submission_id">
-              <a
-                href="#"
-                class="eval-exam-item"
-                :class="{ 'active': currentSubmissionId === submission.submission_id }"
-                @click.prevent="loadExamSubmission(submission.name, submission.submission_id)"
-              >
-                <div class="d-flex justify-content-between align-items-center">
-                  <div>
-                    <div class="exam-title" x-text="submission.title"></div>
-                    <div class="exam-candidate" x-text="submission.candidate_name"></div>
-                  </div>
-                  <span
-                    class="eval-status-pill"
-                    :class="submission.status === 'Submitted' ? 'eval-status-submitted' : 'eval-status-finished'"
-                    x-text="submission.status"
-                  ></span>
-                </div>
-              </a>
-            </template>
-          </div>
-        </div>
-      </div>
-
-      <!-- Main Content -->
-      <div class="col-md-9">
-        <!-- Question Navigation -->
-        <div class="eval-question-nav mb-3" id="question-nav-panel" x-show="showQuestionNavPanel">
-          <div class="eval-question-nav-header">
-            <h6><i data-feather="grid" style="width:14px;height:14px;"></i> Questions</h6>
-            <button
-              id="finish-evaluation-btn"
-              class="btn btn-primary btn-sm eval-finish-btn"
-              x-show="showFinishButton"
-              @click="finishEvaluation()"
-            >
-              <i data-feather="check-circle" style="width:14px;height:14px;"></i>
-              Finish Evaluation
-            </button>
-          </div>
-          <div class="eval-question-nav-body">
-            <div class="question-nav-grid" id="question-nav-buttons">
-              <template x-for="(answer, index) in answers" :key="answer.exam_question">
-                <button
-                  class="question-nav-btn"
-                  :class="{
-                    'q-done': answer.evaluation_status === 'Done',
-                    'q-auto': answer.evaluation_status === 'Auto',
-                    'q-pending': answer.evaluation_status === 'Pending',
-                    'q-choices': answer.question_type === 'Choices',
-                    'active': currentQuestionSeqNo === answer.seq_no
-                  }"
-                  :disabled="answer.question_type === 'Choices'"
-                  @click="showQuestion(answer.seq_no)"
-                  x-text="answer.seq_no"
-                ></button>
-              </template>
-            </div>
-            <div class="nav-legend">
-              <span class="nav-legend-item"><span class="nav-legend-dot" style="background:#e8f5e9;border:1px solid rgba(27,94,32,0.15)"></span> Evaluated</span>
-              <span class="nav-legend-item"><span class="nav-legend-dot" style="background:#e7f1ff;border:1px solid rgba(13,110,253,0.15)"></span> Auto</span>
-              <span class="nav-legend-item"><span class="nav-legend-dot" style="background:#fff3cd;border:1px solid rgba(138,97,0,0.15)"></span> Pending</span>
-              <span class="nav-legend-item"><span class="nav-legend-dot" style="background:#f1f3f5;border:1px solid rgba(0,0,0,0.06)"></span> Choices</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Evaluation Area -->
-        <div id="evaluation-area">
-          <div class="eval-select-placeholder" x-show="loading" x-cloak>
-            <i data-feather="loader" style="width:24px;height:24px;"></i>
-            <p class="mb-0 mt-2" style="font-size:0.85rem">Loading...</p>
-          </div>
-
-          <template x-if="current">
-            <div class="eval-card">
-              <div class="eval-card-header">
-                <h6>Question <span x-text="current.seq_no"></span></h6>
-                <span class="eval-score-display"><span x-text="current.mark || 0"></span> <span class="score-total">/ <span x-text="current.max_marks"></span></span></span>
-              </div>
-              <div class="eval-card-body">
-                {{/* The question is HTML the server has sanitised; what the candidate typed is text. */}}
-                <div class="eval-question-text" x-html="current.question"></div>
-                <div class="eval-answer-label">Candidate's Answer</div>
-                <div class="eval-answer-block">
-                  <span x-show="current.answer" x-text="current.answer"></span>
-                  <span x-show="!current.answer" style="color:#adb5bd;font-style:italic">No answer provided</span>
-                </div>
-
-                <div class="eval-info-banner info-auto" x-show="isChoices(current)">
-                  <svg x-feather="'info'" style="width:15px;height:15px;"></svg>
-                  Auto-evaluated choices question
-                </div>
-                <div class="eval-info-banner info-done" x-show="!isChoices(current) && isDone(current)">
-                  <svg x-feather="'check-circle'" style="width:15px;height:15px;"></svg>
-                  This answer has been evaluated
-                </div>
-
-                <template x-if="!isChoices(current)">
-                  <div>
-                    <div class="eval-form-group">
-                      <label class="eval-form-label">Mark (max: <span x-text="current.max_marks"></span>)</label>
-                      <select class="form-select form-select-sm mark-select" style="max-width:120px"
-                              x-model="form.mark" @change="unsavedChanges = true">
-                        <template x-for="value in markOptions(current.max_marks)" :key="value">
-                          <option :value="value" :selected="value === form.mark" x-text="value"></option>
-                        </template>
-                      </select>
-                    </div>
-                    <div class="eval-form-group">
-                      <label class="eval-form-label">Feedback (optional)</label>
-                      <textarea class="form-control form-control-sm feedback-input" rows="3"
-                                x-model="form.feedback" @input="unsavedChanges = true"></textarea>
-                    </div>
-                    <button class="btn btn-primary btn-sm eval-save-btn" @click="saveMark()">
-                      <svg x-feather="'save'" style="width:13px;height:13px;"></svg>
-                      <span x-text="isDone(current) ? 'Update Score' : 'Save Score'"></span>
-                    </button>
-                  </div>
-                </template>
-              </div>
-            </div>
-          </template>
-        </div>
-      </div>
-      {{ else }}
-      <!-- Empty State -->
-      <div class="col-12">
-        <div class="eval-empty-state">
-          <i data-feather="clipboard" style="width:2.5rem;height:2.5rem;"></i>
-          <h5>No Exams to Evaluate</h5>
-          <p>There are currently no exam submissions assigned to you for evaluation. New submissions will appear here when they become available.</p>
-        </div>
-      </div>
-      {{ end }}
+  <div class="page-head">
+    <div>
+      <h1>Evaluate Exams</h1>
+      <p>Review and score candidate submissions</p>
     </div>
   </div>
 
+  <div class="eval-layout">
+    <!-- Assigned exams -->
+    <section class="panel eval-sidebar">
+      <div class="panel-head"><h2>Assigned Exams</h2></div>
+      <div class="panel-body eval-sidebar-list">
+        <template x-for="submission in assignedExams" :key="submission.submission_id">
+          <a
+            href="#"
+            class="item eval-exam-item"
+            :class="{ 'active': currentSubmissionId === submission.submission_id }"
+            @click.prevent="loadExamSubmission(submission.name, submission.submission_id)"
+          >
+            <span class="item-main">
+              <span class="item-title exam-title" x-text="submission.title"></span>
+              <span class="item-sub exam-candidate" x-text="submission.candidate_name"></span>
+            </span>
+            <span
+              class="badge eval-status-pill"
+              :data-variant="submission.status === 'Submitted' ? 'warning' : 'success'"
+              x-text="submission.status"
+            ></span>
+          </a>
+        </template>
+      </div>
+    </section>
+
+    <div class="eval-main">
+      <!-- Question navigation -->
+      <section class="panel" id="question-nav-panel" x-show="showQuestionNavPanel" x-cloak>
+        <div class="panel-head">
+          <h2>Questions</h2>
+          <button
+            id="finish-evaluation-btn"
+            class="small"
+            x-show="showFinishButton"
+            @click="finishEvaluation()"
+          >{{ template "icon" "circle-check" }} Finish Evaluation</button>
+        </div>
+        <div class="panel-pad">
+          <div class="question-nav-grid" id="question-nav-buttons">
+            <template x-for="(answer, index) in answers" :key="answer.exam_question">
+              <button
+                class="question-nav-btn"
+                :class="{
+                  'q-done': answer.evaluation_status === 'Done',
+                  'q-auto': answer.evaluation_status === 'Auto',
+                  'q-pending': answer.evaluation_status === 'Pending',
+                  'q-choices': answer.question_type === 'Choices',
+                  'active': currentQuestionSeqNo === answer.seq_no
+                }"
+                :aria-current="currentQuestionSeqNo === answer.seq_no"
+                :disabled="answer.question_type === 'Choices'"
+                @click="showQuestion(answer.seq_no)"
+                x-text="answer.seq_no"
+              ></button>
+            </template>
+          </div>
+          <div class="nav-legend">
+            <span><i class="q-done"></i> Evaluated</span>
+            <span><i class="q-auto"></i> Auto</span>
+            <span><i class="q-pending"></i> Pending</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Evaluation area -->
+      <div id="evaluation-area">
+        <p class="empty" x-show="!loading && !current">Select an exam to start marking.</p>
+        <div class="empty" aria-busy="true" x-show="loading" x-cloak>Loading...</div>
+
+        <template x-if="current">
+          <section class="panel eval-card">
+            <div class="panel-head eval-card-header">
+              <h2>Question <span x-text="current.seq_no"></span></h2>
+              <span class="eval-score-display"><span x-text="current.mark || 0"></span> <span class="muted">/ <span x-text="current.max_marks"></span></span></span>
+            </div>
+            <div class="panel-pad eval-card-body">
+              {{/* The question is HTML the server has sanitised; what the candidate typed is text. */}}
+              <div class="eval-question-text" x-html="current.question"></div>
+              <div>
+                <div class="muted small-text">Candidate's Answer</div>
+                <div class="eval-answer-block"><span x-show="current.answer" x-text="current.answer"></span><em class="muted" x-show="!current.answer">No answer provided</em></div>
+              </div>
+
+              <div role="alert" class="info-auto" x-show="isChoices(current)">
+                {{ template "icon" "info-circle" }} Auto-evaluated choices question
+              </div>
+              <div role="alert" data-variant="success" class="info-done" x-show="!isChoices(current) && isDone(current)">
+                {{ template "icon" "circle-check" }} This answer has been evaluated
+              </div>
+
+              <template x-if="!isChoices(current)">
+                <div class="eval-form">
+                  <label data-field><span class="eval-form-label">Mark (max: <span x-text="current.max_marks"></span>)</span>
+                    <select class="mark-select" x-model="form.mark" @change="unsavedChanges = true">
+                      <template x-for="value in markOptions(current.max_marks)" :key="value">
+                        <option :value="value" :selected="value === form.mark" x-text="value"></option>
+                      </template>
+                    </select>
+                  </label>
+                  <label data-field><span class="eval-form-label">Feedback (optional)</span>
+                    <textarea class="feedback-input" rows="3"
+                              x-model="form.feedback" @input="unsavedChanges = true"></textarea>
+                  </label>
+                  <button class="eval-save-btn" @click="saveMark()">
+                    {{ template "icon" "device-floppy" }}
+                    <span x-text="isDone(current) ? 'Update Score' : 'Save Score'"></span>
+                  </button>
+                </div>
+              </template>
+            </div>
+          </section>
+        </template>
+      </div>
+    </div>
+  </div>
   {{ end }}
 </div>
 {{ end }}

@@ -1,9 +1,29 @@
+// The charts on the page, by canvas id. Kept out of the component: Alpine
+// would wrap them in proxies, which Chart.js cannot work with.
+const eaCharts = {};
+
+// The value of a theme colour (a CSS custom property) as a plain colour a
+// canvas can use, in the theme on show.
+function eaColour(token) {
+  const probe = document.createElement('span');
+  probe.style.color = `var(${token})`;
+  document.body.append(probe);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+}
+
 function examAnalyticsApp() {
   const data = window.examAnalyticsData || {};
 
   return {
     examName: data.examName || '',
     scopeSchedule: data.scheduleName || '',
+
+    // The pane on show: questions, summary, schedules or incidents.
+    tab: 'questions',
+    // Charts waiting for their pane to be shown, by pane.
+    _pendingCharts: {},
 
     questionStats: [],
     questionStatsLoaded: false,
@@ -14,13 +34,9 @@ function examAnalyticsApp() {
     scheduleComparison: [],
     scheduleComparisonLoaded: false,
 
-    _summaryChartRendered: false,
-    _schedulesChartRendered: false,
-
     incidentSummary: null,
     incidentCandidates: [],
     incidentsLoaded: false,
-    _incidentChartRendered: false,
 
     questionSort: { key: '', asc: true },
     scheduleSort: { key: '', asc: true },
@@ -68,6 +84,8 @@ function examAnalyticsApp() {
     },
 
     init() {
+      // Charts are painted in the theme's colours: again when it changes.
+      this.$watch('$store.theme.dark', () => this.$nextTick(() => this.redrawCharts()));
       this.loadQuestionStats();
     },
 
@@ -92,7 +110,7 @@ function examAnalyticsApp() {
           if (!r.exc && r.message) {
             this.summaryData = r.message;
             this.$nextTick(() => {
-              this.whenPaneShown('ea-tab-summary', () => this.renderSummaryCharts());
+              this.whenPaneShown('summary', () => this.renderSummaryCharts());
             });
           }
           this.summaryLoaded = true;
@@ -109,7 +127,7 @@ function examAnalyticsApp() {
           if (!r.exc && r.message) {
             this.scheduleComparison = r.message;
             this.$nextTick(() => {
-              this.whenPaneShown('ea-tab-schedules', () => this.renderScheduleChart());
+              this.whenPaneShown('schedules', () => this.renderScheduleChart());
             });
           }
           this.scheduleComparisonLoaded = true;
@@ -117,100 +135,100 @@ function examAnalyticsApp() {
       });
     },
 
-    // A chart drawn into a tab pane that is not on screen yet has no width,
-    // and is redrawn (mid-animation, with a script error) when the pane
-    // appears. So draw once the pane is showing.
-    whenPaneShown(id, draw) {
-      const pane = document.getElementById(id);
-      if (!pane || pane.offsetWidth > 0) {
-        draw();
-        return;
+    showTab(name) {
+      this.tab = name;
+      if (name === 'summary') this.loadSummary();
+      if (name === 'schedules') this.loadScheduleComparison();
+      if (name === 'incidents') this.loadIncidents();
+      const draw = this._pendingCharts[name];
+      if (draw) {
+        delete this._pendingCharts[name];
+        this.$nextTick(draw);
       }
-      const onShown = () => {
-        if (pane.offsetWidth === 0) return;
-        document.removeEventListener('shown.bs.tab', onShown);
-        draw();
-      };
-      document.addEventListener('shown.bs.tab', onShown);
     },
 
-    // The chart library swaps its svg for a copy for the 250ms of an
-    // animation. A redraw in that time (its ResizeObserver, when the pane
-    // changes size) tries to remove the svg that is not there and throws.
-    // This clears whatever is on show first, so the redraw starts clean.
-    makeChart(el, options) {
-      const chart = new window["frappe-charts"].Chart(el, options);
-      const makeChartArea = chart.makeChartArea;
-      chart.makeChartArea = function () {
-        if (this.svg && this.svg.parentNode !== this.container) {
-          this.container.querySelectorAll('svg.frappe-chart').forEach((svg) => svg.remove());
-          this.svg = null;
-        }
-        return makeChartArea.call(this);
-      };
-      return chart;
+    // A chart drawn into a pane that is not on screen has no width, so draw
+    // once the pane is showing.
+    whenPaneShown(name, draw) {
+      if (this.tab === name) this.$nextTick(draw);
+      else this._pendingCharts[name] = draw;
+    },
+
+    // drawChart puts a Chart.js chart on a canvas, in place of the one there.
+    // `config` is a function, so that a redraw reads the colours again.
+    drawChart(canvas, config) {
+      if (!canvas) return;
+      if (!window.Chart) {
+        // jsDelivr is blocked on this network; the figures are in the tables.
+        canvas.parentNode.textContent = 'The chart could not be loaded.';
+        return;
+      }
+      if (eaCharts[canvas.id]) eaCharts[canvas.id].chart.destroy();
+      const { options, ...rest } = config();
+      window.Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+      const text = eaColour('--muted-foreground');
+      const grid = eaColour('--border');
+      const axis = { ticks: { color: text, precision: 0 }, grid: { color: grid }, border: { color: grid } };
+      const chart = new window.Chart(canvas, {
+        ...rest,
+        options: {
+          maintainAspectRatio: false,
+          animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 300 },
+          color: text,
+          ...(rest.type === 'pie' ? {} : { scales: { x: { ...axis, grid: { display: false } }, y: { ...axis, beginAtZero: true } } }),
+          ...options,
+        },
+      });
+      eaCharts[canvas.id] = { chart, canvas, config };
+    },
+
+    redrawCharts() {
+      Object.values(eaCharts).forEach((c) => this.drawChart(c.canvas, c.config));
+    },
+
+    // A bar chart of one series.
+    drawBars(canvas, name, labels, values, token) {
+      this.drawChart(canvas, () => ({
+        type: 'bar',
+        data: { labels, datasets: [{ label: name, data: values, backgroundColor: eaColour(token), borderRadius: 4, maxBarThickness: 56 }] },
+        options: { plugins: { legend: { display: false } } },
+      }));
     },
 
     renderSummaryCharts() {
-      if (this._summaryChartRendered || !this.summaryData) return;
-      this._summaryChartRendered = true;
-
-      const distEl = this.$refs.eaScoreDistChart;
-      if (distEl && this.summaryData.score_distribution) {
-        distEl.innerHTML = '';
-        this.makeChart(distEl, {
-          data: {
-            labels: ['0–20%', '20–40%', '40–60%', '60–80%', '80–100%'],
-            datasets: [{ name: 'Candidates', values: this.summaryData.score_distribution }],
-          },
-          type: 'bar',
-          colors: ['#f5c344'],
-          height: 220,
-        });
+      const d = this.summaryData;
+      if (!d) return;
+      if (d.score_distribution) {
+        this.drawBars(this.$refs.eaScoreDistChart, 'Candidates', ['0–20%', '20–40%', '40–60%', '60–80%', '80–100%'], [...d.score_distribution], '--primary');
       }
-
-      const pfEl = this.$refs.eaPassFailChart;
-      if (pfEl) {
-        const allLabels = ['Passed', 'Failed', 'Pending Eval'];
-        const allValues = [
-          this.summaryData.passed || 0,
-          this.summaryData.failed || 0,
-          this.summaryData.pending_eval || 0,
-        ];
-        const labels = allLabels.filter((_, i) => allValues[i] > 0);
-        const values = allValues.filter(v => v > 0);
-        if (values.length > 0) {
-          pfEl.innerHTML = '';
-          this.makeChart(pfEl, {
-            data: { labels, datasets: [{ values }] },
-            type: 'pie',
-            colors: ['#1b5e20', '#b71c1c', '#e67700'],
-            height: 220,
-          });
-        }
-      }
+      const parts = [
+        ['Passed', d.passed || 0, '--success'],
+        ['Failed', d.failed || 0, '--danger'],
+        ['Pending Eval', d.pending_eval || 0, '--warning'],
+      ].filter(([, n]) => n > 0);
+      if (!parts.length) return;
+      this.drawChart(this.$refs.eaPassFailChart, () => ({
+        type: 'pie',
+        data: {
+          labels: parts.map(([label, n]) => `${label}: ${n}`),
+          datasets: [{ data: parts.map(([, n]) => n), backgroundColor: parts.map(([, , token]) => eaColour(token)), borderColor: eaColour('--card') }],
+        },
+        options: { plugins: { legend: { position: 'bottom' } } },
+      }));
     },
 
     renderScheduleChart() {
-      if (this._schedulesChartRendered || this.scheduleComparison.length < 2) return;
-      this._schedulesChartRendered = true;
-
-      const el = this.$refs.eaScheduleTrendChart;
-      if (!el) return;
-
-      el.innerHTML = '';
-      this.makeChart(el, {
-        data: {
-          labels: this.scheduleComparison.map(s => s.start_date_time.substring(0, 10)),
-          datasets: [
-            { name: 'Pass Rate (%)', values: this.scheduleComparison.map(s => s.pass_rate) },
-            { name: 'Avg Score', values: this.scheduleComparison.map(s => s.avg_score) },
-          ],
-        },
+      const list = this.scheduleComparison;
+      if (list.length < 2) return;
+      const line = (label, key, token) => ({ label, data: list.map((s) => s[key]), borderColor: eaColour(token), backgroundColor: eaColour(token), borderWidth: 2, tension: 0.2 });
+      this.drawChart(this.$refs.eaScheduleTrendChart, () => ({
         type: 'line',
-        colors: ['#1b5e20', '#0c63e4'],
-        height: 240,
-      });
+        data: {
+          labels: list.map((s) => s.start_date_time.substring(0, 10)),
+          datasets: [line('Pass Rate (%)', 'pass_rate', '--success'), line('Avg Score', 'avg_score', '--primary')],
+        },
+        options: { plugins: { legend: { position: 'bottom' } } },
+      }));
     },
 
     loadIncidents() {
@@ -223,7 +241,7 @@ function examAnalyticsApp() {
             this.incidentSummary = r.message.summary;
             this.incidentCandidates = r.message.candidates;
             this.$nextTick(() => {
-              this.whenPaneShown('ea-tab-incidents', () => this.renderIncidentChart());
+              this.whenPaneShown('incidents', () => this.renderIncidentChart());
             });
           }
           this.incidentsLoaded = true;
@@ -232,11 +250,7 @@ function examAnalyticsApp() {
     },
 
     renderIncidentChart() {
-      if (this._incidentChartRendered || !this.incidentSummary) return;
-      this._incidentChartRendered = true;
-
-      const el = this.$refs.eaIncidentTypeChart;
-      if (!el) return;
+      if (!this.incidentSummary) return;
 
       const labelMap = {
         tabchange: 'Tab Switch',
@@ -252,16 +266,7 @@ function examAnalyticsApp() {
       const entries = Object.entries(byType).filter(([, v]) => v > 0);
       if (!entries.length) return;
 
-      el.innerHTML = '';
-      this.makeChart(el, {
-        data: {
-          labels: entries.map(([k]) => labelMap[k] || k),
-          datasets: [{ name: 'Incidents', values: entries.map(([, v]) => v) }],
-        },
-        type: 'bar',
-        colors: ['#e67700'],
-        height: 220,
-      });
+      this.drawBars(this.$refs.eaIncidentTypeChart, 'Incidents', entries.map(([k]) => labelMap[k] || k), entries.map(([, v]) => v), '--warning');
     },
 
     exportIncidentsCsv() {
@@ -284,22 +289,27 @@ function examAnalyticsApp() {
       return labels[type] || type;
     },
 
-    attentionClass(score) {
-      if (score >= 80) return 'badge-simple';
-      if (score >= 60) return 'badge-medium';
-      return 'badge-hard';
+    difficultyVariant(level) {
+      return { Simple: 'success', Medium: 'warning', Hard: 'danger' }[level] || 'secondary';
     },
 
-    successRateClass(rate) {
-      if (rate >= 70) return 'badge-simple';
-      if (rate >= 40) return 'badge-medium';
-      return 'badge-hard';
+    // The badge colour (data-variant) for a figure.
+    attentionVariant(score) {
+      if (score >= 80) return 'success';
+      if (score >= 60) return 'warning';
+      return 'danger';
     },
 
-    dIndexClass(d) {
-      if (d >= 0.3) return 'badge-simple';
-      if (d >= 0.1) return 'badge-medium';
-      return 'badge-hard';
+    successRateVariant(rate) {
+      if (rate >= 70) return 'success';
+      if (rate >= 40) return 'warning';
+      return 'danger';
+    },
+
+    dIndexVariant(d) {
+      if (d >= 0.3) return 'success';
+      if (d >= 0.1) return 'warning';
+      return 'danger';
     },
 
     dIndexTooltip(d) {

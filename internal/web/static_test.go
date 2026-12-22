@@ -46,7 +46,7 @@ func TestStaticCaching(t *testing.T) {
 	e := newEnv(t)
 	b := e.browser()
 	ver := staticRef.FindStringSubmatch(b.get("/login").body)[2]
-	const file = "/static/vendor/frappe-website.css"
+	const file = "/static/vendor/oat-1.1.0.min.css"
 	for _, tc := range []struct {
 		url       string
 		immutable bool
@@ -113,7 +113,7 @@ func TestExternalResourcesArePinned(t *testing.T) {
 	pinned := regexp.MustCompile(`^https://cdn\.jsdelivr\.net/(npm/(@[a-z0-9_-]+/)?[a-z0-9._-]+@\d+\.\d+\.\d+|gh/[a-z0-9-]+/[a-z0-9-]+@v\d+\.\d+(\.\d+)?)/`)
 	tag := regexp.MustCompile(`<(script|link)\b[^>]*\b(src|href)="https://[^"]*"[^>]*>`)
 	files := []string{}
-	for _, glob := range []string{"templates/*.html", "templates/*/*.html", "templates/*/*/*.html", "static/js/*.js", "static/css/*.css", "static/vendor/frappe-website.css"} {
+	for _, glob := range []string{"templates/*.html", "templates/*/*.html", "templates/*/*/*.html", "static/js/*.js", "static/css/*.css"} {
 		m, _ := filepath.Glob(filepath.Join(root, glob))
 		files = append(files, m...)
 	}

@@ -47,11 +47,10 @@ function session(examOver, scheduleOver) {
 }
 
 // openChat opens the chat of the one live candidate and waits until the
-// dialog has finished opening (Bootstrap then moves the focus to it).
+// dialog is open.
 function openChat() {
   cy.get('#tab-live .video-card button[title="Chat"]').click();
-  cy.get("#chatModal.show").should("be.visible");
-  cy.focused().should("have.id", "chatModal");
+  cy.get("#chatModal[open]").should("be.visible");
 }
 
 describe("proctor: nothing to watch", () => {
@@ -60,7 +59,7 @@ describe("proctor: nothing to watch", () => {
     person("proctor", ["proctor"]).then((p) => {
       cy.login(p.email);
       cy.visit("/proctor");
-      cy.contains("h4", "Proctor Dashboard");
+      cy.contains("h1", "Proctor Dashboard");
       cy.contains(".proctor-empty-state", "No Exams to Proctor");
       cy.get(".proctor-tabs").should("not.exist");
 
@@ -117,14 +116,14 @@ describe("proctor: live board", () => {
       cy.visit("/proctor");
 
       // a is live, b has not started, nobody is terminated.
-      cy.contains(".proctor-tabs .nav-link", "Live").find(".tab-count").should("have.text", "1");
-      cy.contains(".proctor-tabs .nav-link", "Pending").find(".tab-count").should("have.text", "1");
-      cy.contains(".proctor-tabs .nav-link", "Terminated").find(".tab-count").should("have.text", "0");
+      cy.contains(".proctor-tabs [role=tab]", "Live").find(".count").should("have.text", "1");
+      cy.contains(".proctor-tabs [role=tab]", "Pending").find(".count").should("have.text", "1");
+      cy.contains(".proctor-tabs [role=tab]", "Terminated").find(".count").should("have.text", "0");
 
       cy.get("#tab-live .video-card").should("have.length", 1);
       cy.get("#tab-live .video-card .candidate-name").should("have.text", s.a.name);
       cy.get("#tab-live .messages-sidebar .message-card").should("have.length", 1).within(() => {
-        cy.contains(".card-subtitle", s.a.name);
+        cy.contains(".message-name", s.a.name);
         cy.contains(".status-pill", "Started");
         cy.contains(".message-text", "Exam started");
       });
@@ -137,11 +136,11 @@ describe("proctor: live board", () => {
         cy.get('button[title="Chat"]').should("be.enabled");
       });
 
-      cy.contains(".proctor-tabs .nav-link", "Pending").click();
+      cy.contains(".proctor-tabs [role=tab]", "Pending").click();
       cy.get("#tab-pending .message-card").should("have.length", 1);
       cy.contains("#tab-pending .message-card", s.b.name).contains(".status-pill", "Registered");
 
-      cy.contains(".proctor-tabs .nav-link", "Terminated").click();
+      cy.contains(".proctor-tabs [role=tab]", "Terminated").click();
       cy.contains("#tab-terminated", "No Terminated Candidates").should("be.visible");
 
       // The other proctor's candidate is nowhere on the page.
@@ -163,7 +162,7 @@ describe("proctor: live board", () => {
       cy.login(s.two.email);
       cy.visit("/proctor");
       cy.get("#tab-live .video-card .candidate-name").should("have.length", 1).and("have.text", s.c.name);
-      cy.contains(".proctor-tabs .nav-link", "Pending").find(".tab-count").should("have.text", "0");
+      cy.contains(".proctor-tabs [role=tab]", "Pending").find(".count").should("have.text", "0");
       cy.get("body").should("not.contain", s.a.name).and("not.contain", s.b.name);
 
       // And the API refuses them a submission that is not theirs.
@@ -195,8 +194,8 @@ describe("proctor: live board", () => {
 
       // Opening the chat shows the whole exchange, the candidate's side on the left.
       cy.get(`#tab-live .message-card[data-submission="${s.a.submission}"]`).click();
-      cy.get("#chatModal.show").within(() => {
-        cy.contains(".modal-title", s.a.name);
+      cy.get("#chatModal[open]").within(() => {
+        cy.contains(".dlg-head", s.a.name);
         cy.contains(".chat-bubble.chat-left", "Candidate left the exam tab");
         cy.contains(".chat-bubble.chat-left", "My screen froze for a moment");
       });
@@ -254,16 +253,16 @@ describe("proctor: live board", () => {
       cy.login(s.one.email);
       cy.visit("/proctor");
       openChat();
-      cy.get("#chatModal.show").within(() => {
+      cy.get("#chatModal[open]").within(() => {
         cy.get("#modal-player-index").should("have.text", "0/0");
-        cy.contains(".modal-media-tabs a", "Screenshots").click();
+        cy.contains("[role=tab]", "Screenshots").click();
         cy.contains("#modal-screenshot-empty", "No screenshots available").should("be.visible");
         cy.get("#modal-ss-index").should("have.text", "0/0");
-        cy.contains(".modal-media-tabs a", "Gaze Metrics").click();
-        cy.get("#modal-tab-gaze").should("have.class", "active");
+        cy.contains("[role=tab]", "Gaze Metrics").click();
+        cy.get("#modal-tab-gaze").should("be.visible");
       });
       // Nothing above raised an error alert.
-      cy.get(".desk-alert").should("not.exist");
+      cy.get("output.toast").should("not.exist");
     });
   });
 
@@ -273,7 +272,7 @@ describe("proctor: live board", () => {
       cy.login(s.one.email);
       cy.visit("/proctor");
       openChat();
-      cy.get("#chatModal.show").contains(".modal-media-tabs a", "Gaze Metrics").click();
+      cy.get("#chatModal[open]").contains("[role=tab]", "Gaze Metrics").click();
       cy.contains("#modal-gaze-empty", "No gaze data available").should("be.visible");
     });
   });
@@ -299,9 +298,9 @@ describe("proctor: live board", () => {
       // under Terminated.
       cy.get("@prompt").then((prompt) => prompt.returns("Terminate Exam"));
       cy.contains("#chatModal button", "Terminate Exam").click();
-      cy.contains(".proctor-tabs .nav-link", "Terminated").find(".tab-count").should("have.text", "1");
-      cy.contains(".proctor-tabs .nav-link", "Live").find(".tab-count").should("have.text", "0");
-      cy.contains(".proctor-tabs .nav-link", "Terminated").click();
+      cy.contains(".proctor-tabs [role=tab]", "Terminated").find(".count").should("have.text", "1");
+      cy.contains(".proctor-tabs [role=tab]", "Live").find(".count").should("have.text", "0");
+      cy.contains(".proctor-tabs [role=tab]", "Terminated").click();
       cy.contains("#tab-terminated .message-card", s.a.name).contains(".status-pill", "Terminated");
 
       cy.sql("SELECT status FROM submissions WHERE id = $1", [s.a.submission]).its("0.status").should("eq", "Terminated");
@@ -334,19 +333,19 @@ describe("proctor: archive", () => {
 
       cy.shiftSchedule(s.schedule, -180);
       cy.visit(`/proctor-archive?exam_schedule=${encodeURIComponent(s.schedule)}`);
-      cy.contains("h4", "Proctor Archive");
-      cy.contains(".proctor-page p.text-muted", s.exam.title);
+      cy.contains("h1", "Proctor Archive");
+      cy.contains(".proctor-page .page-head p", s.exam.title);
 
       // Proctor one: a (submitted, one warning) and b (never started).
       cy.get(".messages-sidebar .message-card").should("have.length", 2);
       cy.get(`.message-card[data-submission="${s.a.submission}"]`).within(() => {
-        cy.contains(".card-subtitle", s.a.name);
+        cy.contains(".message-name", s.a.name);
         cy.contains(".status-pill", "Submitted");
         cy.contains(".message-text", "Candidate left full screen");
         cy.get(".warning-count-badge").should("be.visible").and("contain", "1");
       });
       cy.get(`.message-card[data-submission="${s.b.submission}"]`).within(() => {
-        cy.contains(".card-subtitle", s.b.name);
+        cy.contains(".message-name", s.b.name);
         cy.contains(".status-pill", "Not Attempted");
         cy.contains(".message-text", "No messages");
       });
@@ -356,13 +355,13 @@ describe("proctor: archive", () => {
       // The chat history of a finished exam opens read-only; with no bucket
       // there is nothing to play.
       cy.get(`.message-card[data-submission="${s.a.submission}"]`).click();
-      cy.get("#archiveModal.show").within(() => {
-        cy.contains(".modal-title", s.a.name);
-        cy.contains(".modal-title", "Submitted");
+      cy.get("#archiveModal[open]").within(() => {
+        cy.contains(".dlg-head", s.a.name);
+        cy.contains(".dlg-head", "Submitted");
         cy.contains(".chat-bubble.chat-left", "Candidate left full screen");
         cy.get("#archive-player-index").should("have.text", "0/0");
         cy.get("input, textarea").should("not.exist");
-        cy.contains("a", "Screenshots").click();
+        cy.contains("[role=tab]", "Screenshots").click();
         cy.contains("#archive-screenshot-empty", "No screenshots available").should("be.visible");
       });
 
@@ -379,7 +378,7 @@ describe("proctor: archive", () => {
       cy.loginAdmin();
       cy.visit(`/proctor-archive?exam_schedule=${encodeURIComponent(s.schedule)}`);
       cy.get(".messages-sidebar .message-card").should("have.length", 3);
-      [s.a, s.b, s.c].forEach((c) => cy.contains(".messages-sidebar .card-subtitle", c.name));
+      [s.a, s.b, s.c].forEach((c) => cy.contains(".messages-sidebar .message-name", c.name));
     });
   });
 

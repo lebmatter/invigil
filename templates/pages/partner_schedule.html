@@ -1,129 +1,91 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}studio{{ end }}
 {{ define "title" }}{{ .Data.Exam.Title }} — Schedule - {{ .SiteName }}{{ end }}
-
-{{ define "head" }}
-<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
-<link rel="stylesheet" href="{{ asset "/static/css/exam-result.css" }}" />
-{{ end }}
 
 {{ define "content" }}
 {{ $s := .Data.Schedule }}
 {{ $e := .Data.Exam }}
-<div class="container mt-4 mb-5" id="partner-schedule" data-schedule="{{ $s.ID }}" x-data="partnerSchedule()">
-
-  <nav class="mb-3">
-    <a href="/studio/exams" class="text-muted">
-      <i data-feather="arrow-left"></i> Exam Studio
-    </a>
-  </nav>
-
-  <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+<div class="view" id="partner-schedule" data-schedule="{{ $s.ID }}" x-data="partnerSchedule()">
+  <div class="page-head">
     <div>
-      <h2 class="mb-1">{{ $e.Title }}</h2>
-      <div class="d-flex gap-2 align-items-center flex-wrap">
-        <span class="badge badge-{{ if eq $s.Status "Ongoing" }}warning{{ else if eq $s.Status "Completed" }}success{{ else }}secondary{{ end }}">
-          {{ $s.Status }}
-        </span>
-        <span class="text-muted">{{ $s.ID }}</span>
-        <span class="text-muted">·</span>
-        <span class="text-muted">{{ .Data.Start }}</span>
-        <span class="text-muted">·</span>
-        <span class="text-muted">{{ $s.Duration }} min</span>
-      </div>
+      <a class="back-link" href="/studio/exams">{{ template "icon" "arrow-left" }} Exam Studio</a>
+      <h1>{{ $e.Title }}</h1>
+      <p>
+        <span class="badge" data-variant="{{ if eq $s.Status "Ongoing" }}warning{{ else if eq $s.Status "Completed" }}success{{ else }}secondary{{ end }}">{{ $s.Status }}</span>
+        <span class="muted">{{ $s.ID }}</span> · {{ .Data.Start }} · {{ $s.Duration }} min
+      </p>
     </div>
     {{ if .Data.CanCertify }}
-    <button class="btn btn-primary" id="btn-send-certs" :disabled="sending" @click="sendCertificates()">
-      <i data-feather="award"></i> Send Certificates
-    </button>
+    <button id="btn-send-certs" :disabled="sending" @click="sendCertificates()">{{ template "icon" "certificate" }} Send Certificates</button>
     {{ end }}
   </div>
 
-  <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
-      <div class="score-card">
-        <div class="score-card-value">{{ len .Data.Candidates }}</div>
-        <div class="score-card-label">Total</div>
-      </div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="score-card">
-        <div class="score-card-value">{{ .Data.Passed }}</div>
-        <div class="score-card-label">Passed</div>
-      </div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="score-card">
-        <div class="score-card-value">{{ .Data.Failed }}</div>
-        <div class="score-card-label">Failed</div>
-      </div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="score-card">
-        <div class="score-card-value">{{ .Data.Pending }}</div>
-        <div class="score-card-label">Pending</div>
-      </div>
-    </div>
+  <div class="stats">
+    <div class="card stat score-card"><small>Total</small><strong class="score-card-value">{{ len .Data.Candidates }}</strong></div>
+    <div class="card stat score-card"><small>Passed</small><strong class="score-card-value">{{ .Data.Passed }}</strong></div>
+    <div class="card stat score-card"><small>Failed</small><strong class="score-card-value">{{ .Data.Failed }}</strong></div>
+    <div class="card stat score-card"><small>Pending</small><strong class="score-card-value">{{ .Data.Pending }}</strong></div>
   </div>
 
   {{ if .Data.CanAdd }}
-  <div class="card mb-4">
-    <div class="card-body">
-      <h5 class="card-title mb-3">
-        <i data-feather="user-plus"></i> Add Candidates
-      </h5>
-      <p class="text-muted mb-2">Enter email addresses, one per line or comma-separated. People without an account are skipped.</p>
-      <textarea id="email-list" class="form-control mb-2" rows="4" x-model="emails" aria-label="Email addresses" placeholder="user@example.com&#10;another@example.com"></textarea>
-      <button class="btn btn-primary" id="btn-add-candidates" :disabled="adding" @click="addCandidates()">
-        <i data-feather="plus"></i> Add Candidates
-      </button>
-      <div id="add-result" class="mt-2">
+  <section class="panel">
+    <div class="panel-head"><h2>Add Candidates</h2></div>
+    <div class="panel-pad">
+      <label data-field>Email addresses
+        <textarea id="email-list" rows="4" x-model="emails" aria-describedby="email-list-hint" placeholder="user@example.com&#10;another@example.com"></textarea>
+        <small id="email-list-hint" data-hint>One per line or comma-separated. People without an account are skipped.</small>
+      </label>
+      <button id="btn-add-candidates" :disabled="adding" @click="addCandidates()">{{ template "icon" "user-plus" }} Add Candidates</button>
+      <div id="add-result" aria-live="polite">
         <template x-if="added">
-          <div class="alert" :class="added.warning ? 'alert-warning' : 'alert-success'" x-text="added.text"></div>
+          <div role="alert" class="mt-4" :data-variant="added.warning ? 'warning' : 'success'" x-text="added.text"></div>
         </template>
       </div>
     </div>
-  </div>
+  </section>
   {{ end }}
 
-  <h4 class="mb-3"><i data-feather="users"></i> Candidates</h4>
-  {{ if .Data.Candidates }}
-  <div class="table-responsive">
-    <table class="table">
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Email</th>
-          <th>Status</th>
-          <th>Result</th>
-          <th>Score</th>
-          <th>Certificate</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range .Data.Candidates }}
-        <tr>
-          <td>{{ if .CandidateName }}{{ .CandidateName }}{{ else }}—{{ end }}</td>
-          <td>{{ .Candidate }}</td>
-          <td>{{ .Status }}</td>
-          <td>
-            {{ if or (eq .ResultStatus "Passed") (eq .ResultStatus "Failed") }}
-            <span class="badge badge-{{ if eq .ResultStatus "Passed" }}success{{ else }}danger{{ end }}">{{ .ResultStatus }}</span>
-            {{ else }}—{{ end }}
-          </td>
-          <td>{{ if or (eq .Status "Submitted") (eq .Status "Terminated") }}{{ .TotalMarks }} / {{ .ExamTotalMarks }}{{ else }}—{{ end }}</td>
-          <td>
-            {{ if .IssuedCertificate }}
-            <a class="badge badge-success" href="/certificate/{{ .IssuedCertificate }}" target="_blank" rel="noopener">Issued</a>
-            {{ else }}—{{ end }}
-          </td>
-        </tr>
-        {{ end }}
-      </tbody>
-    </table>
-  </div>
-  {{ else }}
-  <p class="text-muted">No candidates registered yet.</p>
-  {{ end }}
-
+  <section class="panel">
+    <div class="panel-head"><h2>Candidates</h2></div>
+    {{ if .Data.Candidates }}
+    <div class="table schedule-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Status</th>
+            <th>Result</th>
+            <th>Score</th>
+            <th>Certificate</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{ range .Data.Candidates }}
+          <tr>
+            <td>{{ if .CandidateName }}{{ .CandidateName }}{{ else }}—{{ end }}</td>
+            <td>{{ .Candidate }}</td>
+            <td>{{ .Status }}</td>
+            <td>
+              {{ if or (eq .ResultStatus "Passed") (eq .ResultStatus "Failed") }}
+              <span class="badge" data-variant="{{ if eq .ResultStatus "Passed" }}success{{ else }}danger{{ end }}">{{ .ResultStatus }}</span>
+              {{ else }}—{{ end }}
+            </td>
+            <td>{{ if or (eq .Status "Submitted") (eq .Status "Terminated") }}{{ .TotalMarks }} / {{ .ExamTotalMarks }}{{ else }}—{{ end }}</td>
+            <td>
+              {{ if .IssuedCertificate }}
+              <a class="badge" data-variant="success" href="/certificate/{{ .IssuedCertificate }}" target="_blank" rel="noopener">Issued</a>
+              {{ else }}—{{ end }}
+            </td>
+          </tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
+    {{ else }}
+    <p class="empty">No candidates registered yet.</p>
+    {{ end }}
+  </section>
 </div>
 {{ end }}
 

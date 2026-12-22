@@ -42,7 +42,7 @@ type resultPage struct {
 
 var dashboardActions = []alertAction{
 	{Label: "My exams", Icon: "list", Href: "/my-exams", Primary: true},
-	{Label: "Open exams", Icon: "globe", Href: "/open-exams"},
+	{Label: "Open exams", Icon: "world", Href: "/open-exams"},
 }
 
 func (a *App) examRoutes(g *echo.Group) {
@@ -310,7 +310,7 @@ func (a *App) withSEBQuit(c echo.Context, actions []alertAction) []alertAction {
 		return actions
 	}
 	out := append([]alertAction{}, actions...)
-	return append(out, alertAction{Label: "Quit Safe Exam Browser", Icon: "log-out", Href: core.SEBQuitPath})
+	return append(out, alertAction{Label: "Quit Safe Exam Browser", Icon: "logout", Href: core.SEBQuitPath})
 }
 
 // pageLeaderboard shows the ranking for one of the candidate's own

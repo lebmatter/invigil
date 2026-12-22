@@ -1,23 +1,15 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}studio{{ end }}
 {{ define "title" }}Questions — {{ .Data.Exam.Title }} - {{ .SiteName }}{{ end }}
-
-{{ define "head" }}
-<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
-{{ end }}
 
 {{ define "content" }}
 {{ $e := .Data.Exam }}
-<div class="container mt-4 mb-5" id="partner-exam" data-exam="{{ $e.ID }}" data-total="{{ len .Data.Questions }}" x-data="partnerExam()">
-
-  <nav class="mb-3">
-    <a href="/studio/exams" class="text-muted">
-      <i data-feather="arrow-left"></i> Exam Studio
-    </a>
-  </nav>
-
-  <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+<div class="view" id="partner-exam" data-exam="{{ $e.ID }}" data-total="{{ len .Data.Questions }}" x-data="partnerExam()">
+  <div class="page-head">
     <div>
-      <h2 class="mb-1">{{ $e.Title }}</h2>
-      <p class="text-muted mb-0">
+      <a class="back-link" href="/studio/exams">{{ template "icon" "arrow-left" }} Exam Studio</a>
+      <h1>{{ $e.Title }}</h1>
+      <p>
         Manage questions for this exam. Total: <strong x-text="total" id="question-total">{{ len .Data.Questions }}</strong>
         &nbsp;·&nbsp; Pass: {{ $e.PassPercentage }}%
         &nbsp;·&nbsp; Duration: {{ $e.Duration }} min
@@ -26,72 +18,63 @@
     </div>
   </div>
 
-  <div class="card mb-4">
-    <div class="card-body">
-      <h5 class="card-title mb-3"><i data-feather="plus-circle"></i> Add Question</h5>
-      <div class="row g-2 align-items-end">
-        <div class="col-12 col-md-5">
-          <label class="form-label" for="question-category">Category</label>
-          <select id="question-category" class="form-control" x-model="category" @change="loadQuestions()">
-            <option value="">— Select category —</option>
-            {{ range .Data.Categories }}
-            <option value="{{ .ID }}">{{ .ID }}</option>
-            {{ end }}
-          </select>
-        </div>
-        <div class="col-12 col-md-5">
-          <label class="form-label" for="question-select">Question</label>
-          <select id="question-select" class="form-control" x-model="question" :disabled="!questions.length">
-            <option value="" x-text="placeholder">— Select question —</option>
-            <template x-for="q in questions" :key="q.name">
-              <option :value="q.name" x-text="label(q)"></option>
-            </template>
-          </select>
-        </div>
-        <div class="col-12 col-md-2">
-          <button id="btn-add-question" class="btn btn-primary w-100" :disabled="!question || adding" @click="add()">
-            <i data-feather="plus"></i> Add
-          </button>
-        </div>
-      </div>
+  <section class="panel">
+    <div class="panel-head"><h2>Add Question</h2></div>
+    <div class="panel-pad field-row">
+      <label data-field>Category
+        <select id="question-category" x-model="category" @change="loadQuestions()">
+          <option value="">— Select category —</option>
+          {{ range .Data.Categories }}
+          <option value="{{ .ID }}">{{ .ID }}</option>
+          {{ end }}
+        </select>
+      </label>
+      <label data-field>Question
+        <select id="question-select" x-model="question" :disabled="!questions.length">
+          <option value="" x-text="placeholder">— Select question —</option>
+          <template x-for="q in questions" :key="q.name">
+            <option :value="q.name" x-text="label(q)"></option>
+          </template>
+        </select>
+      </label>
+      <button id="btn-add-question" :disabled="!question || adding" @click="add()">{{ template "icon" "plus" }} Add</button>
     </div>
-  </div>
+  </section>
 
-  <h4 class="mb-3"><i data-feather="list"></i> Current Questions</h4>
-  {{ if .Data.Questions }}
-  <div class="table-responsive">
-    <table class="table" id="questions-table">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Question</th>
-          <th>Category</th>
-          <th>Marks</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range $i, $q := .Data.Questions }}
-        <tr data-name="{{ $q.QuestionID }}" x-show="!removed.includes($el.dataset.name)">
-          <td>{{ add $i 1 }}</td>
-          <td>{{ $q.Question }}</td>
-          <td>{{ $q.CategoryID }}</td>
-          <td>{{ $q.Mark }}</td>
-          <td>
-            <button class="btn btn-sm btn-outline-danger btn-remove-question" data-name="{{ $q.QuestionID }}" aria-label="Remove question"
-                    :disabled="removing === $el.dataset.name" @click="remove($el.dataset.name)">
-              <i data-feather="trash-2"></i>
-            </button>
-          </td>
-        </tr>
-        {{ end }}
-      </tbody>
-    </table>
-  </div>
-  {{ else }}
-  <p class="text-muted" id="no-questions-msg">No questions added yet.</p>
-  {{ end }}
-
+  <section class="panel">
+    <div class="panel-head"><h2>Current Questions</h2></div>
+    {{ if .Data.Questions }}
+    <div class="table schedule-table">
+      <table id="questions-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Question</th>
+            <th>Category</th>
+            <th>Marks</th>
+            <th><span class="visually-hidden">Remove</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{ range $i, $q := .Data.Questions }}
+          <tr data-name="{{ $q.QuestionID }}" x-show="!removed.includes($el.dataset.name)">
+            <td>{{ add $i 1 }}</td>
+            <td>{{ $q.Question }}</td>
+            <td>{{ $q.CategoryID }}</td>
+            <td>{{ $q.Mark }}</td>
+            <td class="num">
+              <button class="ghost small icon btn-remove-question" data-variant="danger" data-name="{{ $q.QuestionID }}" aria-label="Remove question"
+                      :disabled="removing === $el.dataset.name" @click="remove($el.dataset.name)">{{ template "icon" "trash" }}</button>
+            </td>
+          </tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
+    {{ else }}
+    <p class="empty" id="no-questions-msg">No questions added yet.</p>
+    {{ end }}
+  </section>
 </div>
 {{ end }}
 

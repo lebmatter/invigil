@@ -43,6 +43,19 @@ describe("profile", () => {
     cy.get("#last_name").should("have.value", "After");
   });
 
+  it("fits a small phone, with the header's links on one line", () => {
+    cy.viewport(360, 740);
+    person("Small", "Screen");
+    cy.visit("/profile");
+    cy.contains(".profile-head h1", "Small Screen");
+    cy.get(".site-nav a").should(($a) => {
+      expect($a.length).to.equal(2);
+      expect($a[0].getBoundingClientRect().height, "one line").to.be.lessThan(45);
+      const d = $a[0].ownerDocument.documentElement;
+      expect(d.scrollWidth, "nothing wider than the screen").to.be.at.most(d.clientWidth);
+    });
+  });
+
   it("refuses an empty first name", () => {
     const who = person("Keep", "Me");
     cy.visit("/profile");

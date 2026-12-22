@@ -1,21 +1,16 @@
+{{ define "layout" }}public{{ end }}
 {{ define "title" }}Exam Invitation - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="{{ asset "/static/css/dashboard.css" }}" />
 <link rel="stylesheet" href="{{ asset "/static/css/exam-result.css" }}" />
-<link rel="stylesheet" href="{{ asset "/static/css/exam-invite.css" }}" />
 {{ end }}
 
 {{ define "content" }}
 {{ $o := .Data.Offer }}
-<div class="container dashboard-page">
-
   {{ if $o.Valid }}
   {{ $s := $o.Schedule }}
   <div class="result-card result-scorecard invite-card">
-    <div class="result-card-title">
-      <i data-feather="mail"></i>Exam Invitation
-    </div>
+    <h1 class="result-card-title">{{ template "icon" "mail" }} Exam Invitation</h1>
     <div class="result-card-subtitle">You are invited to take an exam.</div>
 
     <div class="result-meta">
@@ -45,42 +40,42 @@
       <div class="meta-row">
         <span class="meta-label">Schedule Status</span>
         <span class="meta-value">
-          <span class="status-pill {{ if eq $o.Status "Ongoing" }}status-passed{{ else }}status-pending{{ end }}">{{ $o.Status }}</span>
+          <span class="badge status-pill {{ if eq $o.Status "Ongoing" }}status-passed{{ else }}status-pending{{ end }}" data-variant="{{ if eq $o.Status "Ongoing" }}success{{ else }}warning{{ end }}">{{ $o.Status }}</span>
         </span>
       </div>
     </div>
 
     {{ if $o.Registered }}
     <div class="result-message">
-      <p class="mb-0">You have already accepted this invitation.</p>
+      <p>You have already accepted this invitation.</p>
     </div>
     <div class="result-actions">
-      <a href="/my-exams#upcoming" class="btn btn-primary">
-        <i data-feather="arrow-left"></i>My exams
+      <a href="/my-exams#upcoming" class="button">
+        {{ template "icon" "arrow-left" }} My exams
       </a>
-      <a href="/open-exams" class="btn btn-outline-secondary">
-        <i data-feather="globe"></i>Open exams
+      <a href="/open-exams" class="button outline">
+        {{ template "icon" "world" }} Open exams
       </a>
     </div>
     {{ else if .Data.Paid }}
     <div class="result-message">
-      <p class="mb-0">This exam requires payment to register.</p>
+      <p>This exam requires payment to register.</p>
     </div>
     <div class="result-actions">
       {{ if $o.Exam.IsPublic }}
-      <a href="/exams/register/{{ $s.ShortUUID }}" class="btn btn-primary">
-        <i data-feather="credit-card"></i>Register
+      <a href="/exams/register/{{ $s.ShortUUID }}" class="button">
+        {{ template "icon" "credit-card" }} Register
       </a>
       {{ end }}
-      <a href="/my-exams" class="btn btn-outline-secondary">
-        <i data-feather="arrow-left"></i>My exams
+      <a href="/my-exams" class="button outline">
+        {{ template "icon" "arrow-left" }} My exams
       </a>
     </div>
     {{ else }}
     <div class="result-actions">
-      <button id="accept-invite" class="btn btn-primary" data-invite-code="{{ $s.ShortUUID }}"
+      <button id="accept-invite" data-invite-code="{{ $s.ShortUUID }}"
               x-data="examInvite()" :disabled="busy" @click="accept()">
-        <i data-feather="check-circle"></i><span x-text="busy ? 'Processing...' : 'Accept Invitation'">Accept Invitation</span>
+        {{ template "icon" "circle-check" }} <span x-text="busy ? 'Processing...' : 'Accept Invitation'">Accept Invitation</span>
       </button>
     </div>
     {{ end }}
@@ -88,26 +83,22 @@
 
   {{ else }}
   <div class="result-card result-terminated">
-    <div class="result-card-title">
-      <i data-feather="alert-triangle"></i>Invalid Invitation
-    </div>
+    <h1 class="result-card-title">{{ template "icon" "alert-triangle" }} Invalid Invitation</h1>
     <div class="result-hero">
       <div class="hero-icon hero-icon-failed">
-        <i data-feather="alert-triangle"></i>
-      </div>
-      <span class="status-pill status-failed">Invalid</span>
+        {{ template "icon" "alert-triangle" }} </div>
+      <span class="badge status-pill status-failed" data-variant="danger">Invalid</span>
     </div>
     <div class="result-message">
-      <p class="mb-0">{{ $o.Message }}</p>
+      <p>{{ $o.Message }}</p>
     </div>
     <div class="result-actions">
-      <a href="/my-exams" class="btn btn-primary">
-        <i data-feather="arrow-left"></i>My exams
+      <a href="/my-exams" class="button">
+        {{ template "icon" "arrow-left" }} My exams
       </a>
     </div>
   </div>
   {{ end }}
-</div>
 {{ end }}
 
 {{ define "scripts" }}

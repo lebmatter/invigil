@@ -233,7 +233,7 @@ func TestStaticAndPing(t *testing.T) {
 		}
 	}
 
-	for _, p := range []string{"/static/js/invigil.js", "/static/css/dashboard.css", "/static/vendor/frappe-website.css", "/static/img/favicon.svg"} {
+	for _, p := range []string{"/static/js/invigil.js", "/static/css/exam-result.css", "/static/vendor/oat-1.1.0.min.css", "/static/img/favicon.svg"} {
 		if r := b.get(p); r.code != 200 || len(r.body) == 0 {
 			t.Errorf("static %s: %d", p, r.code)
 		}

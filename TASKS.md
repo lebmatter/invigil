@@ -233,6 +233,20 @@ Decided 2026-12-21: recordings move from S3/R2 to a self-hosted Garage cluster (
 - [ ] Watch a real exam's recordings go through the development stack in a browser (webcam upload and proctor playback); only HTTP and unit level so far
 - [ ] Prometheus alerting on Garage's `/metrics` and node disks in the real deployment
 
+## Phase: One design system (Oat), no Bootstrap (decided 2026-12-22)
+
+Every page on the Oat layouts (`public.html`, `console.html`) with our own CSS on its tokens; CSS and templates first, then the scripts.
+
+- [x] Result, leaderboard, certificate, verify, invitation, registration and error pages on the public layout
+- [x] Quick Quiz pages on the public layout; a quiz's theme only changes colour tokens
+- [x] Evaluate, analytics and partner pages on the console layout
+- [x] Proctor dashboard and archive (native dialogs; the review of one candidate is one shared partial)
+- [x] Exam page and practice (native dialogs; high contrast only changes tokens; e2e for text size and contrast)
+- [x] Remove `base.html`, Bootstrap, Feather, flatpickr and `frappe-website.css`, and the code that served them
+- [x] Chart.js 4.6.3 (jsDelivr, pinned, SRI) instead of frappe-charts; charts use the theme's colours and follow light/dark
+- [x] `bootstrap-calculator.js` renamed to `calculator.js`
+- [x] CSS clean-up: dark mode, contrast and phone widths checked on every page; the pastel tints are theme tokens; no one-off inline styles; `.icon` only sizes drawings, not buttons
+- [ ] Dead scripts removed
 
 ## Audit log of changes
 

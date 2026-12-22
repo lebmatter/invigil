@@ -76,7 +76,7 @@ describe("my exams: a live exam", () => {
 
         card("live", exam.title).contains("a", "Start Exam").click();
         cy.location("pathname").should("eq", "/exam");
-        cy.contains(".bold-heading", exam.title);
+        cy.contains(".exam-bar h1", exam.title);
       });
     });
   });

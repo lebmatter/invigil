@@ -88,7 +88,7 @@ is not cut short.
 |---|---|
 | App: site name | Page titles, header, footer, emails and certificates. Overrides `app.site_name`. |
 | App: logo and favicon | Uploaded images that replace the Invigil logo (with an optional one for dark mode) and tab icon. |
-| App: contact email | Shown in the footer and on error pages; `{{ .ContactEmail }}` in email templates. |
+| App: contact email | Shown in the footer and on error pages; <span v-pre>`{{ .ContactEmail }}`</span> in email templates. |
 | App: time zone | An IANA zone such as `Asia/Kolkata`. Schedule times typed in the studio are read in it; emails, certificates, schedule cards, API dates and recording watermarks are written in it. Empty means the server's zone (`TZ`). |
 | App: theme | An accent colour for buttons and links, and whether pages open light, dark or as the visitor's system is set. |
 | Allowed email domains | New accounts must use one of these. Empty allows any. |

@@ -266,7 +266,7 @@
 
             <div data-field>
               <div class="line">
-                <label style="flex:1">Quick quiz (optional, up to 3)</label>
+                <label class="grow">Quick quiz (optional, up to 3)</label>
                 <button type="button" class="outline small" @click="addHelpQuiz()" x-show="(currentQ().help_quiz || []).length < 3">+ Add</button>
               </div>
               <p class="muted" x-show="!currentQ().help_quiz || currentQ().help_quiz.length === 0">No quiz questions added.</p>
@@ -297,7 +297,7 @@
       <!-- Images -->
       <div class="dlg-body" x-show="modalTab === 'images'">
         <div class="line mb-2" x-show="aiConfigured">
-          <div class="seg" role="group" aria-label="Image style" style="flex:1">
+          <div class="seg grow" role="group" aria-label="Image style">
             <template x-for="s in imageStyles" :key="'seg-' + s.key">
               <button type="button" :aria-pressed="imageStyle === s.key" @click="imageStyle = s.key" x-text="s.label"></button>
             </template>
@@ -392,7 +392,7 @@
         </template>
       </div>
       <input type="file" x-ref="fileInput" accept=".txt,.csv,text/plain,text/csv" @change="handleFileSelect($event)" hidden>
-      <small data-hint x-show="fileError" x-text="fileError" style="color:var(--danger)"></small>
+      <small data-hint x-show="fileError" x-text="fileError" class="error-text"></small>
     </div>
   </div>
   <div class="dlg-foot">

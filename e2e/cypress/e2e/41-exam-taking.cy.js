@@ -48,7 +48,7 @@ describe("exam page: start screen", () => {
   it("shows the instructions, then starts the exam and its timer", () => {
     seedSitting(["choice", "choice"], { instructions: "<p>Keep calm and answer all of them.</p>" }).then(({ exam, sub }) => {
       openExam();
-      cy.contains(".bold-heading", exam.title);
+      cy.contains(".exam-bar h1", exam.title);
       cy.contains("#instruction", "Keep calm and answer all of them.");
       // Not started: no question, no timer, no palette.
       cy.get("#quiz-form").should("not.be.visible");
@@ -60,7 +60,7 @@ describe("exam page: start screen", () => {
       onQuestion(1);
       // The schedule opened a minute ago and runs for 30: about 29 left.
       cy.get("#exam-timer").invoke("text").should("match", /^2[89]:[0-5]\d$/);
-      cy.get(".navbar").should("not.be.visible");
+      cy.get("[data-topnav]").should("not.be.visible");
       cy.sql("SELECT status, exam_started_time FROM submissions WHERE id = $1", [sub]).then((rows) => {
         expect(rows[0].status).to.eq("Started");
         expect(rows[0].exam_started_time).to.be.a("string");
@@ -86,9 +86,9 @@ describe("exam page: start screen", () => {
             expect(seconds($t.text())).to.be.lessThan(seconds(first));
           });
         });
-      cy.get("#timerdiv button.btn-warning").click();
+      cy.get("#timerdiv button.timer-toggle").click();
       cy.get("#exam-timer").should("not.be.visible");
-      cy.contains("#timerdiv button.btn-warning", "Show Timer").click();
+      cy.contains("#timerdiv button.timer-toggle", "Show Timer").click();
       cy.get("#exam-timer").should("be.visible");
     });
   });

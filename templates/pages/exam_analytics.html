@@ -1,23 +1,20 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}studio{{ end }}
 {{ define "title" }}Analytics — {{ if .Data.ExamTitle }}{{ .Data.ExamTitle }}{{ else }}Exam Analytics{{ end }} - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
-<link rel="stylesheet" href="{{ asset "/static/css/exam-studio.css" }}" />
 <link rel="stylesheet" href="{{ asset "/static/css/exam-analytics.css" }}" />
-<script src="{{ asset "/static/vendor/frappe-charts-2.0.0-rc27.umd.js" }}"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
 {{ end }}
 
 {{ define "content" }}
-<div x-data="examAnalyticsApp()">
-  <div class="container-fluid dashboard-page" style="max-width:1400px">
-
+<div class="view" x-data="examAnalyticsApp()">
     {{ if not .Data.ExamName }}
-    <div class="empty-state" style="min-height:300px;padding-top:4rem;">
-      <svg x-feather="'bar-chart-2'" style="width:2.5rem;height:2.5rem;"></svg>
-      <h6>No exam selected</h6>
-      <p class="text-muted mb-0">Open this page from an exam or schedule in Studio.</p>
-      <a href="/studio/exams" class="btn-generate mt-3" style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.5rem 1rem;border-radius:4px;text-decoration:none;">
-        <svg x-feather="'cpu'" style="width:14px;height:14px;"></svg> Go to Studio
-      </a>
+    <div class="empty empty-state">
+      {{ template "icon" "chart-bar" }}
+      <strong>No exam selected</strong>
+      <p>Open this page from an exam or schedule in Studio.</p>
+      <a href="/studio/exams" class="button small">Go to Studio</a>
     </div>
     {{ else }}
 
@@ -29,95 +26,63 @@
     </script>
 
     <!-- Header -->
-    <div class="row mb-3">
-      <div class="col">
-        <h4 class="bold-heading mb-1">
-          <svg x-feather="'bar-chart-2'" style="width:20px;height:20px;"></svg>
-          {{ .Data.ExamTitle }}
-        </h4>
-        <p class="text-muted mb-0" style="font-size:0.85rem;">
-          <a href="/studio" style="color:inherit;text-decoration:none;">Studio</a>
-          <span class="mx-1">/</span>
-          Analytics
-          <span class="mx-1">/</span>
-          {{ if .Data.ScheduleName }}
-            {{ .Data.ScheduleName }}
-          {{ else }}
-            All Schedules
-          {{ end }}
-        </p>
+    <div class="page-head">
+      <div>
+        <h1>{{ .Data.ExamTitle }}</h1>
+        <p><a href="/studio">Studio</a> / Analytics / {{ if .Data.ScheduleName }}{{ .Data.ScheduleName }}{{ else }}All Schedules{{ end }}</p>
       </div>
     </div>
 
     <!-- Tabs -->
-    <ul class="nav nav-tabs studio-tabs mb-0">
-      <li class="nav-item">
-        <button class="nav-link active" id="ea-tab-questions-btn" data-bs-toggle="tab" data-bs-target="#ea-tab-questions">
-          <svg x-feather="'list'" style="width:14px;height:14px;"></svg>
-          Questions
-          <span class="tab-count" x-text="questionStats.length" x-show="questionStats.length > 0"></span>
-        </button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#ea-tab-summary" @click="loadSummary()">
-          <svg x-feather="'pie-chart'" style="width:14px;height:14px;"></svg>
-          Summary
-        </button>
-      </li>
-      <li class="nav-item" x-show="!scopeSchedule">
-        <button class="nav-link" id="ea-tab-schedules-btn" data-bs-toggle="tab" data-bs-target="#ea-tab-schedules" @click="loadScheduleComparison()">
-          <svg x-feather="'trending-up'" style="width:14px;height:14px;"></svg>
-          Schedules
-        </button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#ea-tab-incidents" @click="loadIncidents()">
-          <svg x-feather="'alert-triangle'" style="width:14px;height:14px;"></svg>
-          Incidents
-          <span class="tab-count" x-text="incidentCandidates.length" x-show="incidentsLoaded && incidentCandidates.length > 0"></span>
-        </button>
-      </li>
-    </ul>
+    <div class="studio-tabs" role="tablist" aria-label="Analytics">
+      <button type="button" role="tab" id="ea-tab-questions-btn" aria-controls="ea-tab-questions" :aria-selected="tab === 'questions'" @click="showTab('questions')">
+        {{ template "icon" "list" }} Questions
+        <span class="count" x-text="questionStats.length" x-show="questionStats.length > 0"></span>
+      </button>
+      <button type="button" role="tab" id="ea-tab-summary-btn" aria-controls="ea-tab-summary" :aria-selected="tab === 'summary'" @click="showTab('summary')">
+        {{ template "icon" "chart-pie" }} Summary
+      </button>
+      <button type="button" role="tab" id="ea-tab-schedules-btn" aria-controls="ea-tab-schedules" :aria-selected="tab === 'schedules'" @click="showTab('schedules')" x-show="!scopeSchedule">
+        {{ template "icon" "trending-up" }} Schedules
+      </button>
+      <button type="button" role="tab" id="ea-tab-incidents-btn" aria-controls="ea-tab-incidents" :aria-selected="tab === 'incidents'" @click="showTab('incidents')">
+        {{ template "icon" "alert-triangle" }} Incidents
+        <span class="count" x-text="incidentCandidates.length" x-show="incidentsLoaded && incidentCandidates.length > 0"></span>
+      </button>
+    </div>
 
-    <div class="tab-content pt-4">
 
       <!-- Questions Tab -->
-      <div class="tab-pane fade show active" id="ea-tab-questions">
-        <div class="question-list-card">
-          <div class="question-list-header">
-            <h6>
-              <svg x-feather="'list'" style="width:14px;height:14px;"></svg>
-              Per-Question Statistics
-            </h6>
-            <span class="text-muted" style="font-size:0.75rem;">D-index ≥0.3 good · 0.1–0.3 fair · &lt;0.1 poor</span>
+      <div class="ea-pane" role="tabpanel" id="ea-tab-questions" aria-labelledby="ea-tab-questions-btn" x-show="tab === 'questions'">
+        <div class="panel">
+          <div class="panel-head">
+              <h2>Per-Question Statistics</h2>
+            <span class="muted small-text">D-index ≥0.3 good · 0.1–0.3 fair · &lt;0.1 poor</span>
           </div>
-          <div style="overflow-x:auto;">
+          <div class="table schedule-table">
 
             <template x-if="!questionStatsLoaded">
-              <div class="empty-state">
-                <span class="spinner-border text-muted mb-2" style="width:1.5rem;height:1.5rem;"></span>
-                <p class="text-muted mb-0" style="font-size:0.82rem;">Loading question stats...</p>
-              </div>
+              <div class="empty empty-state" aria-busy="true">Loading question stats...</div>
             </template>
 
             <template x-if="questionStatsLoaded && questionStats.length === 0">
-              <div class="empty-state">
-                <svg x-feather="'help-circle'" style="width:2rem;height:2rem;"></svg>
-                <h6>No data yet</h6>
-                <p class="text-muted mb-0">Question statistics appear once candidates submit answers</p>
+              <div class="empty empty-state">
+            {{ template "icon" "help-circle" }}
+            <strong>No data yet</strong>
+            Question statistics appear once candidates submit answers
               </div>
             </template>
 
             <template x-if="questionStatsLoaded && questionStats.length > 0">
-              <table class="table ea-stats-table ea-sortable-table">
+              <table class="ea-stats-table">
                 <thead>
                   <tr>
-                    <th @click="setSort(questionSort, 'question')" style="cursor:pointer">Question<span x-text="sortIcon(questionSort, 'question')"></span></th>
-                    <th @click="setSort(questionSort, 'category')" style="cursor:pointer">Category<span x-text="sortIcon(questionSort, 'category')"></span></th>
-                    <th @click="setSort(questionSort, 'difficulty')" style="cursor:pointer">Difficulty<span x-text="sortIcon(questionSort, 'difficulty')"></span></th>
-                    <th @click="setSort(questionSort, 'total_attempts')" style="cursor:pointer">Attempts<span x-text="sortIcon(questionSort, 'total_attempts')"></span></th>
-                    <th @click="setSort(questionSort, 'success_rate')" style="cursor:pointer">Success Rate<span x-text="sortIcon(questionSort, 'success_rate')"></span></th>
-                    <th @click="setSort(questionSort, 'd_index')" style="cursor:pointer">D-Index<span x-text="sortIcon(questionSort, 'd_index')"></span></th>
+                    <th @click="setSort(questionSort, 'question')"><button type="button">Question<span x-text="sortIcon(questionSort, 'question')"></span></button></th>
+                    <th @click="setSort(questionSort, 'category')"><button type="button">Category<span x-text="sortIcon(questionSort, 'category')"></span></button></th>
+                    <th @click="setSort(questionSort, 'difficulty')"><button type="button">Difficulty<span x-text="sortIcon(questionSort, 'difficulty')"></span></button></th>
+                    <th @click="setSort(questionSort, 'total_attempts')"><button type="button">Attempts<span x-text="sortIcon(questionSort, 'total_attempts')"></span></button></th>
+                    <th @click="setSort(questionSort, 'success_rate')"><button type="button">Success Rate<span x-text="sortIcon(questionSort, 'success_rate')"></span></button></th>
+                    <th @click="setSort(questionSort, 'd_index')"><button type="button">D-Index<span x-text="sortIcon(questionSort, 'd_index')"></span></button></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -127,28 +92,28 @@
                         <div class="ea-question-preview" x-text="q.question || '(No preview)'"></div>
                       </td>
                       <td>
-                        <span class="badge-cat" x-show="q.category" x-text="q.category"></span>
-                        <span x-show="!q.category" class="text-muted">—</span>
+                        <span class="badge outline" x-show="q.category" x-text="q.category"></span>
+                        <span x-show="!q.category" class="muted">—</span>
                       </td>
                       <td>
-                        <span x-show="q.difficulty" :class="'badge-' + (q.difficulty || '').toLowerCase()" x-text="q.difficulty"></span>
-                        <span x-show="!q.difficulty" class="text-muted">—</span>
+                        <span x-show="q.difficulty" class="badge" :data-variant="difficultyVariant(q.difficulty)" x-text="q.difficulty"></span>
+                        <span x-show="!q.difficulty" class="muted">—</span>
                       </td>
                       <td x-text="q.total_attempts"></td>
                       <td>
                         <template x-if="q.success_rate !== null && q.success_rate !== undefined">
-                          <span :class="successRateClass(q.success_rate)" x-text="q.success_rate + '%'"></span>
+                          <span class="badge" :data-variant="successRateVariant(q.success_rate)" x-text="q.success_rate + '%'"></span>
                         </template>
                         <template x-if="q.success_rate === null || q.success_rate === undefined">
-                          <span class="text-muted">—</span>
+                          <span class="muted">—</span>
                         </template>
                       </td>
                       <td>
                         <template x-if="q.d_index !== null && q.d_index !== undefined">
-                          <span :class="dIndexClass(q.d_index)" :title="dIndexTooltip(q.d_index)" x-text="q.d_index"></span>
+                          <span class="badge" :data-variant="dIndexVariant(q.d_index)" :title="dIndexTooltip(q.d_index)" x-text="q.d_index"></span>
                         </template>
                         <template x-if="q.d_index === null || q.d_index === undefined">
-                          <span class="text-muted" title="Need more submissions for D-index">—</span>
+                          <span class="muted" title="Need more submissions for D-index">—</span>
                         </template>
                       </td>
                     </tr>
@@ -162,68 +127,65 @@
       </div>
 
       <!-- Summary Tab -->
-      <div class="tab-pane fade" id="ea-tab-summary">
+      <div class="ea-pane" role="tabpanel" id="ea-tab-summary" aria-labelledby="ea-tab-summary-btn" x-show="tab === 'summary'" x-cloak>
 
         <template x-if="!summaryLoaded">
-          <div class="empty-state" style="min-height:200px;">
-            <span class="spinner-border text-muted mb-2" style="width:1.5rem;height:1.5rem;"></span>
-            <p class="text-muted mb-0" style="font-size:0.82rem;">Loading summary...</p>
-          </div>
+          <div class="empty empty-state" aria-busy="true">Loading summary...</div>
         </template>
 
         <template x-if="summaryLoaded && summaryData && summaryData.total_submissions === 0">
-          <div class="empty-state" style="min-height:200px;">
-            <svg x-feather="'pie-chart'" style="width:2rem;height:2rem;"></svg>
-            <h6>No submissions yet</h6>
-            <p class="text-muted mb-0">Summary will appear once candidates submit</p>
+          <div class="empty empty-state">
+            {{ template "icon" "chart-pie" }}
+            <strong>No submissions yet</strong>
+            Summary will appear once candidates submit
           </div>
         </template>
 
         <template x-if="summaryLoaded && summaryData && summaryData.total_submissions > 0">
-          <div>
+          <div class="ea-stack">
             <!-- Metric cards -->
-            <div class="d-flex flex-wrap gap-3 mb-4">
+            <div class="ea-metrics">
               <div class="ea-metric-card">
                 <div class="ea-metric-label">
-                  <svg x-feather="'users'" style="width:12px;height:12px;"></svg> Total Submitted
+                  {{ template "icon" "users" }} Total Submitted
                 </div>
                 <div class="ea-metric-value" x-text="summaryData.total_submissions"></div>
               </div>
               <div class="ea-metric-card">
                 <div class="ea-metric-label">
-                  <svg x-feather="'check-circle'" style="width:12px;height:12px;"></svg> Pass Rate
+                  {{ template "icon" "circle-check" }} Pass Rate
                 </div>
                 <div class="ea-metric-value" x-text="summaryData.pass_rate + '%'"></div>
               </div>
               <div class="ea-metric-card">
                 <div class="ea-metric-label">
-                  <svg x-feather="'bar-chart-2'" style="width:12px;height:12px;"></svg> Avg Score
+                  {{ template "icon" "chart-bar" }} Avg Score
                 </div>
                 <div class="ea-metric-value" x-text="summaryData.avg_score"></div>
               </div>
               <div class="ea-metric-card">
                 <div class="ea-metric-label">
-                  <svg x-feather="'clock'" style="width:12px;height:12px;"></svg> Avg Time
+                  {{ template "icon" "clock" }} Avg Time
                 </div>
                 <div class="ea-metric-value" x-text="summaryData.avg_completion_time + ' min'"></div>
               </div>
               <div class="ea-metric-card" x-show="summaryData.pending_eval > 0">
                 <div class="ea-metric-label">
-                  <svg x-feather="'edit'" style="width:12px;height:12px;"></svg> Pending Eval
+                  {{ template "icon" "edit" }} Pending Eval
                 </div>
                 <div class="ea-metric-value" x-text="summaryData.pending_eval"></div>
               </div>
             </div>
 
             <!-- Charts -->
-            <div class="d-flex flex-wrap gap-3">
+            <div class="ea-charts">
               <div class="ea-chart-card">
-                <h6>Score Distribution</h6>
-                <div id="ea-score-dist-chart" x-ref="eaScoreDistChart"></div>
+                <h2>Score Distribution</h2>
+                <div class="ea-chart"><canvas id="ea-score-dist-chart" x-ref="eaScoreDistChart" role="img" aria-label="Candidates by score band"></canvas></div>
               </div>
               <div class="ea-chart-card">
-                <h6>Pass / Fail Breakdown</h6>
-                <div id="ea-pass-fail-chart" x-ref="eaPassFailChart"></div>
+                <h2>Pass / Fail Breakdown</h2>
+                <div class="ea-chart"><canvas id="ea-pass-fail-chart" x-ref="eaPassFailChart" role="img" aria-label="Passed, failed and pending candidates"></canvas></div>
               </div>
             </div>
           </div>
@@ -232,101 +194,95 @@
       </div>
 
       <!-- Incidents Tab -->
-      <div class="tab-pane fade" id="ea-tab-incidents">
+      <div class="ea-pane" role="tabpanel" id="ea-tab-incidents" aria-labelledby="ea-tab-incidents-btn" x-show="tab === 'incidents'" x-cloak>
 
         <template x-if="!incidentsLoaded">
-          <div class="empty-state" style="min-height:200px;">
-            <span class="spinner-border text-muted mb-2" style="width:1.5rem;height:1.5rem;"></span>
-            <p class="text-muted mb-0" style="font-size:0.82rem;">Loading incidents...</p>
-          </div>
+          <div class="empty empty-state" aria-busy="true">Loading incidents...</div>
         </template>
 
         <template x-if="incidentsLoaded && incidentCandidates.length === 0">
-          <div class="empty-state" style="min-height:200px;">
-            <svg x-feather="'check-circle'" style="width:2rem;height:2rem;"></svg>
-            <h6>No incidents</h6>
-            <p class="text-muted mb-0">No proctoring incidents were recorded for this exam</p>
+          <div class="empty empty-state">
+            {{ template "icon" "circle-check" }}
+            <strong>No incidents</strong>
+            No proctoring incidents were recorded for this exam
           </div>
         </template>
 
         <template x-if="incidentsLoaded && incidentCandidates.length > 0">
-          <div>
+          <div class="ea-stack">
             <!-- Summary cards -->
-            <div class="d-flex flex-wrap gap-3 mb-4">
+            <div class="ea-metrics">
               <div class="ea-metric-card">
                 <div class="ea-metric-label">
-                  <svg x-feather="'alert-triangle'" style="width:12px;height:12px;"></svg> Total Incidents
+                  {{ template "icon" "alert-triangle" }} Total Incidents
                 </div>
                 <div class="ea-metric-value" x-text="incidentSummary.total_incidents"></div>
               </div>
               <div class="ea-metric-card">
                 <div class="ea-metric-label">
-                  <svg x-feather="'users'" style="width:12px;height:12px;"></svg> Candidates Affected
+                  {{ template "icon" "users" }} Candidates Affected
                 </div>
                 <div class="ea-metric-value" x-text="incidentSummary.candidates_affected"></div>
               </div>
               <div class="ea-metric-card" x-show="incidentSummary.most_common">
                 <div class="ea-metric-label">
-                  <svg x-feather="'trending-up'" style="width:12px;height:12px;"></svg> Most Common
+                  {{ template "icon" "trending-up" }} Most Common
                 </div>
-                <div class="ea-metric-value" style="font-size:1rem;" x-text="incidentTypeLabel(incidentSummary.most_common)"></div>
+                <div class="ea-metric-value ea-metric-word" x-text="incidentTypeLabel(incidentSummary.most_common)"></div>
               </div>
             </div>
 
             <!-- Chart + Export -->
-            <div class="d-flex flex-wrap align-items-start gap-3 mb-4">
-              <div class="ea-chart-card" style="flex:1;min-width:320px;">
-                <h6>Incidents by Type</h6>
-                <div id="ea-incident-type-chart" x-ref="eaIncidentTypeChart"></div>
+            <div class="ea-charts">
+              <div class="ea-chart-card">
+                <h2>Incidents by Type</h2>
+                <div class="ea-chart"><canvas id="ea-incident-type-chart" x-ref="eaIncidentTypeChart" role="img" aria-label="Incidents by type"></canvas></div>
               </div>
-              <div style="padding-top:0.25rem;">
-                <button class="btn btn-outline-secondary btn-sm" @click="exportIncidentsCsv()" style="display:inline-flex;align-items:center;gap:0.4rem;">
-                  <svg x-feather="'download'" style="width:13px;height:13px;"></svg>
+              <div>
+                <button class="outline small" @click="exportIncidentsCsv()">
+                  {{ template "icon" "download" }}
                   Export CSV
                 </button>
               </div>
             </div>
 
             <!-- Per-candidate table -->
-            <div class="question-list-card">
-              <div class="question-list-header">
-                <h6>
-                  <svg x-feather="'user'" style="width:14px;height:14px;"></svg>
-                  Per-Candidate Breakdown
-                </h6>
+            <div class="panel">
+              <div class="panel-head">
+              <h2>Per-Candidate Breakdown</h2>
               </div>
-              <div style="overflow-x:auto;">
-                <table class="table ea-stats-table ea-sortable-table">
+              <div class="table schedule-table">
+                <table class="ea-stats-table">
                   <thead>
                     <tr>
-                      <th @click="setSort(incidentSort, 'candidate_name')" style="cursor:pointer">Candidate<span x-text="sortIcon(incidentSort, 'candidate_name')"></span></th>
-                      <template x-if="!scopeSchedule"><th @click="setSort(incidentSort, 'schedule')" style="cursor:pointer">Schedule<span x-text="sortIcon(incidentSort, 'schedule')"></span></th></template>
-                      <th @click="setSort(incidentSort, 'attention_score')" style="cursor:pointer">Attention<span x-text="sortIcon(incidentSort, 'attention_score')"></span></th>
-                      <th title="Tab Changes" @click="setSort(incidentSort, 'tabchange')" style="cursor:pointer">Tab<span x-text="sortIcon(incidentSort, 'tabchange')"></span></th>
-                      <th title="Monitor Changes" @click="setSort(incidentSort, 'monitorchange')" style="cursor:pointer">Monitor<span x-text="sortIcon(incidentSort, 'monitorchange')"></span></th>
-                      <th title="No Webcam" @click="setSort(incidentSort, 'webcam')" style="cursor:pointer">Webcam<span x-text="sortIcon(incidentSort, 'webcam')"></span></th>
-                      <th title="No Face" @click="setSort(incidentSort, 'face')" style="cursor:pointer">Face<span x-text="sortIcon(incidentSort, 'face')"></span></th>
-                      <th title="Fullscreen Exit" @click="setSort(incidentSort, 'fullscreenexit')" style="cursor:pointer">Fullscreen<span x-text="sortIcon(incidentSort, 'fullscreenexit')"></span></th>
-                      <th title="Other" @click="setSort(incidentSort, 'other')" style="cursor:pointer">Other<span x-text="sortIcon(incidentSort, 'other')"></span></th>
-                      <th @click="setSort(incidentSort, 'total')" style="cursor:pointer">Total<span x-text="sortIcon(incidentSort, 'total')"></span></th>
+                      <th @click="setSort(incidentSort, 'candidate_name')"><button type="button">Candidate<span x-text="sortIcon(incidentSort, 'candidate_name')"></span></button></th>
+                      <template x-if="!scopeSchedule"><th @click="setSort(incidentSort, 'schedule')"><button type="button">Schedule<span x-text="sortIcon(incidentSort, 'schedule')"></span></button></th></template>
+                      <th @click="setSort(incidentSort, 'attention_score')"><button type="button">Attention<span x-text="sortIcon(incidentSort, 'attention_score')"></span></button></th>
+                      <th title="Tab Changes" @click="setSort(incidentSort, 'tabchange')"><button type="button">Tab<span x-text="sortIcon(incidentSort, 'tabchange')"></span></button></th>
+                      <th title="Monitor Changes" @click="setSort(incidentSort, 'monitorchange')"><button type="button">Monitor<span x-text="sortIcon(incidentSort, 'monitorchange')"></span></button></th>
+                      <th title="No Webcam" @click="setSort(incidentSort, 'webcam')"><button type="button">Webcam<span x-text="sortIcon(incidentSort, 'webcam')"></span></button></th>
+                      <th title="No Face" @click="setSort(incidentSort, 'face')"><button type="button">Face<span x-text="sortIcon(incidentSort, 'face')"></span></button></th>
+                      <th title="Fullscreen Exit" @click="setSort(incidentSort, 'fullscreenexit')"><button type="button">Fullscreen<span x-text="sortIcon(incidentSort, 'fullscreenexit')"></span></button></th>
+                      <th title="Other" @click="setSort(incidentSort, 'other')"><button type="button">Other<span x-text="sortIcon(incidentSort, 'other')"></span></button></th>
+                      <th @click="setSort(incidentSort, 'total')"><button type="button">Total<span x-text="sortIcon(incidentSort, 'total')"></span></button></th>
                     </tr>
                   </thead>
                   <tbody>
                     <template x-for="c in sortedIncidents" :key="c.candidate">
                       <tr>
                         <td>
-                          <div style="font-size:0.85rem;" x-text="c.candidate_name || c.candidate"></div>
-                          <div class="text-muted" style="font-size:0.75rem;" x-text="c.candidate"></div>
+                          <div x-text="c.candidate_name || c.candidate"></div>
+                          <div class="muted small-text" x-text="c.candidate"></div>
                         </td>
                         <template x-if="!scopeSchedule">
-                          <td><span class="badge-cat" x-text="c.schedule"></span></td>
+                          <td><span class="badge outline" x-text="c.schedule"></span></td>
                         </template>
                         <td>
                           <template x-if="c.attention_score !== null && c.attention_score !== undefined">
-                            <span :class="attentionClass(c.attention_score)" x-text="c.attention_score"></span>
+                            <span class="badge" :data-variant="attentionVariant(c.attention_score)" x-text="c.attention_score"></span>
                           </template>
                           <template x-if="c.attention_score === null || c.attention_score === undefined">
-                            <span class="text-muted">—</span>
+                            <span class="muted">—</span>
                           </template>
                         </td>
                         <td x-text="c.tabchange || 0"></td>
@@ -348,61 +304,55 @@
       </div>
 
       <!-- Schedules Tab -->
-      <div class="tab-pane fade" id="ea-tab-schedules">
+      <div class="ea-pane" role="tabpanel" id="ea-tab-schedules" aria-labelledby="ea-tab-schedules-btn" x-show="tab === 'schedules'" x-cloak>
 
         <template x-if="!scheduleComparisonLoaded">
-          <div class="empty-state" style="min-height:200px;">
-            <span class="spinner-border text-muted mb-2" style="width:1.5rem;height:1.5rem;"></span>
-            <p class="text-muted mb-0" style="font-size:0.82rem;">Loading schedule comparison...</p>
-          </div>
+          <div class="empty empty-state" aria-busy="true">Loading schedule comparison...</div>
         </template>
 
         <template x-if="scheduleComparisonLoaded && scheduleComparison.length < 2">
-          <div class="empty-state" style="min-height:200px;">
-            <svg x-feather="'trending-up'" style="width:2rem;height:2rem;"></svg>
-            <h6>Need more data</h6>
-            <p class="text-muted mb-0">Trend comparison requires at least 2 completed schedules with submissions</p>
+          <div class="empty empty-state">
+            {{ template "icon" "trending-up" }}
+            <strong>Need more data</strong>
+            Trend comparison requires at least 2 completed schedules with submissions
           </div>
         </template>
 
         <template x-if="scheduleComparisonLoaded && scheduleComparison.length >= 2">
-          <div>
+          <div class="ea-stack">
             <!-- Trend chart -->
-            <div class="ea-chart-card mb-4" style="max-width:760px;">
-              <h6>Performance Trends Across Schedules</h6>
-              <div id="ea-schedule-trend-chart" x-ref="eaScheduleTrendChart"></div>
+            <div class="ea-chart-card ea-chart-wide">
+              <h2>Performance Trends Across Schedules</h2>
+              <div class="ea-chart"><canvas id="ea-schedule-trend-chart" x-ref="eaScheduleTrendChart" role="img" aria-label="Pass rate and average score of each schedule"></canvas></div>
             </div>
 
             <!-- Table -->
-            <div class="question-list-card">
-              <div class="question-list-header">
-                <h6>
-                  <svg x-feather="'calendar'" style="width:14px;height:14px;"></svg>
-                  Schedule Breakdown
-                </h6>
+            <div class="panel">
+              <div class="panel-head">
+              <h2>Schedule Breakdown</h2>
               </div>
-              <div style="overflow-x:auto;">
-                <table class="table ea-stats-table ea-sortable-table">
+              <div class="table schedule-table">
+                <table class="ea-stats-table">
                   <thead>
                     <tr>
-                      <th @click="setSort(scheduleSort, 'badge')" style="cursor:pointer">Schedule<span x-text="sortIcon(scheduleSort, 'badge')"></span></th>
-                      <th @click="setSort(scheduleSort, 'start_date_time')" style="cursor:pointer">Date<span x-text="sortIcon(scheduleSort, 'start_date_time')"></span></th>
-                      <th @click="setSort(scheduleSort, 'candidate_count')" style="cursor:pointer">Candidates<span x-text="sortIcon(scheduleSort, 'candidate_count')"></span></th>
-                      <th @click="setSort(scheduleSort, 'pass_rate')" style="cursor:pointer">Pass Rate<span x-text="sortIcon(scheduleSort, 'pass_rate')"></span></th>
-                      <th @click="setSort(scheduleSort, 'avg_score')" style="cursor:pointer">Avg Score<span x-text="sortIcon(scheduleSort, 'avg_score')"></span></th>
-                      <th @click="setSort(scheduleSort, 'avg_completion_time')" style="cursor:pointer">Avg Time<span x-text="sortIcon(scheduleSort, 'avg_completion_time')"></span></th>
+                      <th @click="setSort(scheduleSort, 'badge')"><button type="button">Schedule<span x-text="sortIcon(scheduleSort, 'badge')"></span></button></th>
+                      <th @click="setSort(scheduleSort, 'start_date_time')"><button type="button">Date<span x-text="sortIcon(scheduleSort, 'start_date_time')"></span></button></th>
+                      <th @click="setSort(scheduleSort, 'candidate_count')"><button type="button">Candidates<span x-text="sortIcon(scheduleSort, 'candidate_count')"></span></button></th>
+                      <th @click="setSort(scheduleSort, 'pass_rate')"><button type="button">Pass Rate<span x-text="sortIcon(scheduleSort, 'pass_rate')"></span></button></th>
+                      <th @click="setSort(scheduleSort, 'avg_score')"><button type="button">Avg Score<span x-text="sortIcon(scheduleSort, 'avg_score')"></span></button></th>
+                      <th @click="setSort(scheduleSort, 'avg_completion_time')"><button type="button">Avg Time<span x-text="sortIcon(scheduleSort, 'avg_completion_time')"></span></button></th>
                     </tr>
                   </thead>
                   <tbody>
                     <template x-for="s in sortedSchedules" :key="s.schedule_name">
                       <tr>
                         <td>
-                          <span class="badge-cat" x-text="s.badge || s.schedule_name"></span>
+                          <span class="badge outline" x-text="s.badge || s.schedule_name"></span>
                         </td>
                         <td x-text="s.start_date_time.substring(0, 10)"></td>
                         <td x-text="s.candidate_count"></td>
                         <td>
-                          <span :class="successRateClass(s.pass_rate)" x-text="s.pass_rate + '%'"></span>
+                          <span class="badge" :data-variant="successRateVariant(s.pass_rate)" x-text="s.pass_rate + '%'"></span>
                         </td>
                         <td x-text="s.avg_score"></td>
                         <td x-text="s.avg_completion_time + ' min'"></td>
@@ -417,10 +367,7 @@
 
       </div>
 
-    </div>
-
     {{ end }}
-  </div>
 </div>
 {{ end }}
 

@@ -218,13 +218,14 @@ files off the server. With Cloudflare's proxy on the domain:
 ### Files from jsDelivr
 
 MediaPipe's code (its loader scripts and WebAssembly, the bulk of the face
-tracking download) and the Inter fonts come from `cdn.jsdelivr.net`, at
+tracking download), Chart.js (exam analytics) and the Inter fonts come from `cdn.jsdelivr.net`, at
 exact versions; the face tracking models and everything else come from
 Invigil. So:
 
 - Exam devices, exam-hall networks and Safe Exam Browser URL filters must
   allow `https://cdn.jsdelivr.net`. Without it, the exam still runs but face
-  tracking does not, and pages fall back to system fonts.
+  tracking does not, the analytics page shows its tables without charts,
+  and pages fall back to system fonts.
 - Candidates' browsers contact jsDelivr, which sees their IP addresses.
   Mention it where you tell candidates who processes their data.
 - Script tags carry Subresource Integrity. The WebAssembly and fonts are

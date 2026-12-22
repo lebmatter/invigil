@@ -401,7 +401,7 @@ describe("admin certificates: verification", () => {
   it("asks a visitor to sign in before verifying", () => {
     cy.logout();
     cy.visit("/verify-certificate");
-    cy.contains("h3", "Certificate Verification");
+    cy.contains("h1", "Certificate Verification");
     cy.contains("a", "Log in to Verify").should("have.attr", "href", "/login?redirect-to=/verify-certificate");
     cy.get("#verify-form").should("not.exist");
   });
@@ -429,7 +429,7 @@ describe("admin certificates: verification", () => {
         // An id nobody issued.
         cy.get("#cert-id-input").clear().type(bogus);
         cy.get("#verify-btn").click();
-        cy.contains("#verify-result .text-danger", "No certificate found with this ID.");
+        cy.contains("#verify-result [role=alert]", "No certificate found with this ID.");
         cy.get("#verify-result .status-pill").should("not.exist");
 
         // A link with the id in it verifies on arrival; a lapsed

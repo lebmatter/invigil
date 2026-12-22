@@ -88,7 +88,7 @@ describe("invite link", () => {
       cy.location("pathname").should("eq", "/my-exams");
       cy.get("#live .count").should("have.text", "1");
       cy.visit("/exam");
-      cy.contains(".bold-heading", exam.title);
+      cy.contains(".exam-bar h1", exam.title);
       cy.get("#quiz-btn").should("be.visible");
     });
   });

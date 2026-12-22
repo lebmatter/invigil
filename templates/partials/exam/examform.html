@@ -1,743 +1,175 @@
 {{- /* The question column of the exam page. Everything here is bound to
        examApp() (static/js/examform.js); `show` says which panel is up. */ -}}
-<div class="col-md-12">
-    <!-- Exam summary (hidden by default, shown when the candidate wants to submit) -->
-    <div id="exam-summary" class="common-card-style column-card hide" :class="{ hide: !show.summary }">
-        <div class="my-10" id="quiz-box">
-            <div class="d-flex justify-content-center">
-                <div class="card" style="max-width: 30rem;">
-                    <div class="card-body">
-                        <div class="d-flex align-items-center mb-3">
-                            <h6 class="mb-0">Time Remaining: <span class="ml-10 timer" x-text="timerText">--:--</span></h6>
-                        </div>
-                        <ul class="list-group list-group-flush">
-                            <li class="list-group-item d-flex justify-content-between align-items-center">
-                                <span class="mr-10">Total Questions</span>
-                                <span x-text="summary.total"></span>
-                            </li>
-                            <li class="list-group-item d-flex justify-content-between align-items-center">
-                                <span class="mr-10">Total Answered</span>
-                                <span x-text="summary.answered"></span>
-                            </li>
-                            <li class="list-group-item d-flex justify-content-between align-items-center">
-                                <span class="mr-10">Marked for Review</span>
-                                <span x-text="summary.marked"></span>
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="card-footer">
-                        <button class="btn btn-primary w-100" id="quizSubmit" @click="endExam()">Submit Exam</button>
-                        <button type="button" class="btn btn-link w-100 mt-2" id="quizGoBack" @click="closeSubmitConfirmPage()">Go back</button>
-                    </div>
-                </div>
+
+<!-- Exam summary (hidden by default, shown when the candidate wants to submit) -->
+<section id="exam-summary" class="panel hide" :class="{ hide: !show.summary }" aria-label="Exam summary">
+  <div class="panel-head"><h2>Time Remaining: <span class="timer" x-text="timerText">--:--</span></h2></div>
+  <ul class="summary-list">
+    <li><span>Total Questions</span> <span x-text="summary.total"></span></li>
+    <li><span>Total Answered</span> <span x-text="summary.answered"></span></li>
+    <li><span>Marked for Review</span> <span x-text="summary.marked"></span></li>
+  </ul>
+  <div class="panel-pad summary-actions">
+    <button type="button" id="quizSubmit" @click="endExam()">Submit Exam</button>
+    <button type="button" class="ghost" id="quizGoBack" @click="closeSubmitConfirmPage()">Go back</button>
+  </div>
+</section>
+
+<section id="help-panel" class="panel help-card hide" :class="{ hide: !show.help }" aria-label="Study material">
+  <div class="panel-head">
+    {{ template "icon" "info-circle" }}
+    <h2 id="help-panel-title" x-text="help.title">Read before next question</h2>
+    <span id="help-panel-step" class="help-panel-step" x-text="help.step"></span>
+  </div>
+  <div class="panel-pad help-panel-body">
+    <!-- Help text is content written by the exam's author. -->
+    <div id="help-text-content" class="help-text-content" x-html="help.html"></div>
+    <div id="help-text-image" class="help-text-image">
+      <template x-if="help.imageSrc">
+        <img :src="help.imageSrc" class="exam-image" alt="Helper text image" x-show="!help.imageFailed" @error="help.imageFailed = true">
+      </template>
+    </div>
+    <div id="help-embed-content" class="help-embed-content hide" :class="{ hide: !help.embedUrl }">
+      <template x-if="help.embedUrl">
+        <iframe
+          class="help-embed"
+          :src="help.embedUrl"
+          :title="help.embedTitle"
+          allowfullscreen
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          loading="lazy"
+        ></iframe>
+      </template>
+    </div>
+  </div>
+  <div class="quiz-footer">
+    <span id="help-timer-text" class="muted small-text" x-text="help.timerText"></span>
+    <button type="button" class="push" id="helpContinueBtn" disabled :disabled="!help.canContinue" @click="helpContinue()">Continue {{ template "icon" "arrow-right" }}</button>
+  </div>
+</section>
+
+<section id="help-quiz-panel" class="panel help-card hide" :class="{ hide: !show.helpQuiz }" aria-label="Comprehension quiz">
+  <div class="panel-head">
+    {{ template "icon" "info-circle" }}
+    <h2 id="help-quiz-panel-title" x-text="help.title">Read before next question</h2>
+    <span id="help-quiz-panel-step" class="help-panel-step" x-text="hq.step"></span>
+  </div>
+  <div class="panel-pad help-panel-body" id="help-quiz-content">
+    <div class="help-quiz-question" x-text="hq.question"></div>
+    <template x-for="c in hq.choices" :key="hq.step + '-' + c.n">
+      <label class="option-item" :class="{ selected: String(hq.picked) === String(c.n) }">
+        <input type="radio" name="hq_current" :value="c.n" x-model="hq.picked">
+        <span x-text="c.text"></span>
+      </label>
+    </template>
+    <div class="help-quiz-feedback" :class="hq.feedbackClass" x-text="hq.feedback" aria-live="polite"></div>
+  </div>
+  <div class="quiz-footer">
+    <button type="button" class="push" :class="{ hide: hq.answered }" id="helpQuizSubmitBtn" @click="helpQuizSubmit()">Submit</button>
+    <button type="button" class="push hide" :class="{ hide: !hq.answered }" id="helpQuizContinueBtn" @click="helpQuizContinue()">Continue {{ template "icon" "arrow-right" }}</button>
+  </div>
+</section>
+
+<form id="quiz-form" class="panel hide" :class="{ hide: !show.form }" aria-label="Current question">
+  <div
+    class="question panel-pad"
+    id="question"
+    data-name=""
+    data-type=""
+    data-multi=""
+    :data-name="q ? q.name : ''"
+    :data-type="q ? q.type : ''"
+    :data-multi="q ? String(q.multiple) : ''"
+  >
+    <div class="question-number" id="question-number" aria-live="polite" aria-atomic="true">
+      <template x-if="q">
+        <span>
+          <span class="question-number-text" x-text="'Question ' + q.no"></span>
+          <span class="question-instruction" x-text="questionInstruction()"></span>
+        </span>
+      </template>
+    </div>
+    <div class="question-text" id="question-text" aria-live="polite">
+      <template x-if="q">
+        <div class="question-content">
+          <!-- The question is content written by the exam's author. -->
+          <div class="question-text-content" x-html="q.question"></div>
+          <template x-if="descriptionImageSrc">
+            <div class="question-description-image">
+              <img :src="descriptionImageSrc" class="exam-image" :alt="'Image for question ' + q.no"
+                   x-show="!imgFailed.description" @error="imageFailed('description', 'question description')">
             </div>
+          </template>
         </div>
+      </template>
     </div>
 
-    <div
-        id="help-panel"
-        class="common-card-style column-card help-card hide"
-        :class="{ hide: !show.help }"
-        role="region"
-        aria-label="Study material"
-    >
-        <div class="help-panel-header">
-            <i data-feather="info" aria-hidden="true"></i>
-            <span id="help-panel-title" class="help-panel-title" x-text="help.title"
-                >Read before next question</span
-            >
-            <span
-                id="help-panel-step"
-                class="help-panel-step ms-auto"
-                x-text="help.step"
-            ></span>
-        </div>
-        <div class="help-panel-body">
-            <!-- Help text is content written by the exam's author. -->
-            <div id="help-text-content" class="help-text-content" x-html="help.html"></div>
-            <div id="help-text-image" class="help-text-image mt-3">
-                <template x-if="help.imageSrc">
-                    <img
-                        :src="help.imageSrc"
-                        class="img-fluid"
-                        alt="Helper text image"
-                        style="max-width: 70%; height: auto; border-radius: 8px;"
-                        x-show="!help.imageFailed"
-                        @error="help.imageFailed = true"
-                    >
-                </template>
-            </div>
-            <div id="help-embed-content" class="help-embed-content hide" :class="{ hide: !help.embedUrl }">
-                <template x-if="help.embedUrl">
-                    <div class="help-embed-wrapper">
-                        <iframe
-                            :src="help.embedUrl"
-                            :title="help.embedTitle"
-                            frameborder="0"
-                            allowfullscreen
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            loading="lazy"
-                        ></iframe>
-                    </div>
-                </template>
-            </div>
-        </div>
-        <div class="quiz-footer">
-            <div
-                class="d-flex justify-content-between align-items-center w-100"
-            >
-                <span id="help-timer-text" class="text-muted small" x-text="help.timerText"></span>
-                <button
-                    class="btn btn-primary"
-                    id="helpContinueBtn"
-                    disabled
-                    :disabled="!help.canContinue"
-                    @click="helpContinue()"
-                >
-                    <span class="d-flex align-items-center">
-                        Continue
-                        <i data-feather="arrow-right"></i>
-                    </span>
-                </button>
-            </div>
-        </div>
+    <div id="choices" role="group" aria-labelledby="question-text" x-show="!q || q.type === 'Choices'">
+      <template x-for="opt in options" :key="opt.id">
+        <label :for="opt.id" class="option-item" :class="{ selected: isSelected(opt.key) }">
+          <input
+            class="option"
+            :type="q.multiple ? 'checkbox' : 'radio'"
+            :value="opt.key"
+            :name="'qs_' + q.key"
+            :checked="isSelected(opt.key)"
+            :id="opt.id"
+            @change="toggleOption(opt, $event.target.checked)"
+          >
+          <span class="option-content">
+            <!-- Options are content written by the exam's author. -->
+            <span class="option-text" x-html="opt.html"></span>
+            <template x-if="opt.imageSrc">
+              <img :src="opt.imageSrc" class="option-image" :alt="opt.alt" x-show="!imgFailed[opt.key]" @error="imageFailed(opt.key, 'option')">
+            </template>
+          </span>
+        </label>
+      </template>
     </div>
 
-    <div
-        id="help-quiz-panel"
-        class="common-card-style column-card help-card hide"
-        :class="{ hide: !show.helpQuiz }"
-        role="region"
-        aria-label="Comprehension quiz"
-    >
-        <div class="help-panel-header">
-            <i data-feather="info" aria-hidden="true"></i>
-            <span id="help-quiz-panel-title" class="help-panel-title" x-text="help.title"
-                >Read before next question</span
-            >
-            <span
-                id="help-quiz-panel-step"
-                class="help-panel-step ms-auto"
-                x-text="hq.step"
-            ></span>
-        </div>
-        <div class="help-panel-body">
-            <div id="help-quiz-content">
-                <div class="help-quiz-row">
-                    <div class="help-quiz-question" x-text="hq.question"></div>
-                    <template x-for="c in hq.choices" :key="hq.step + '-' + c.n">
-                        <label>
-                            <input type="radio" name="hq_current" :value="c.n" x-model="hq.picked">
-                            <span x-text="c.text"></span>
-                        </label>
-                    </template>
-                    <div class="help-quiz-feedback" :class="hq.feedbackClass" x-text="hq.feedback"></div>
-                </div>
-            </div>
-        </div>
-        <div class="quiz-footer">
-            <div class="d-flex justify-content-end align-items-center w-100">
-                <button
-                    class="btn btn-primary"
-                    :class="{ hide: hq.answered }"
-                    id="helpQuizSubmitBtn"
-                    @click="helpQuizSubmit()"
-                >
-                    <span class="d-flex align-items-center">Submit</span>
-                </button>
-                <button
-                    class="btn btn-success ms-2 hide"
-                    :class="{ hide: !hq.answered }"
-                    id="helpQuizContinueBtn"
-                    @click="helpQuizContinue()"
-                >
-                    <span class="d-flex align-items-center">
-                        Continue
-                        <i data-feather="arrow-right"></i>
-                    </span>
-                </button>
-            </div>
-        </div>
+    <div id="examTextInput" x-show="q && q.type !== 'Choices'" x-cloak>
+      <textarea
+        autocomplete="off"
+        class="possibility"
+        rows="6"
+        spellcheck="false"
+        aria-label="Your answer"
+        placeholder="Enter your answer here"
+        x-model="textAnswer"
+        @paste="onPasteCut($event)"
+        @cut="onPasteCut($event)"
+      ></textarea>
     </div>
+  </div>
+  <div class="quiz-footer">
+    <label class="review-later">
+      <input type="checkbox" role="switch" id="markedForLater" x-model="markedForLater" @change="onMarkedChange()" />
+      Review later
+    </label>
+    <button type="button" class="outline push exam-navigation-btn" id="prevQs" aria-label="Previous question" x-show="navButtons.prev" x-cloak
+            :disabled="helpLocked" @click.prevent="previousQuestion()">{{ template "icon" "arrow-left" }} Previous</button>
+    <button type="button" class="exam-navigation-btn" id="nextQs" aria-label="Next question" x-show="navButtons.next" x-cloak
+            :disabled="helpLocked" @click.prevent="submitAnswer(true)">Next {{ template "icon" "arrow-right" }}</button>
+    <button type="button" id="finish" aria-label="Submit exam" x-show="navButtons.finish" x-cloak @click.prevent="submitAnswer(true)">Submit</button>
+  </div>
+</form>
 
-    <form
-        id="quiz-form"
-        class="common-card-style column-card hide"
-        :class="{ hide: !show.form }"
-        role="region"
-        aria-label="Current question"
-    >
-        <div
-            class="question"
-            id="question"
-            data-name=""
-            data-type=""
-            data-multi=""
-            :data-name="q ? q.name : ''"
-            :data-type="q ? q.type : ''"
-            :data-multi="q ? String(q.multiple) : ''"
-        >
-            <div>
-                <div class="question-number" id="question-number" aria-live="polite" aria-atomic="true">
-                    <template x-if="q">
-                        <span>
-                            <span class="question-number-text" x-text="'Question ' + q.no"></span>
-                            <span class="question-instruction" x-text="questionInstruction()"></span>
-                        </span>
-                    </template>
-                </div>
-                <div class="question-text" id="question-text" aria-live="polite">
-                    <template x-if="q">
-                        <div class="question-content">
-                            <!-- The question is content written by the exam's author. -->
-                            <div class="question-text-content" x-html="q.question"></div>
-                            <template x-if="descriptionImageSrc">
-                                <div class="question-description-image mt-3">
-                                    <img
-                                        :src="descriptionImageSrc"
-                                        class="img-fluid"
-                                        :alt="'Image for question ' + q.no"
-                                        style="max-width: 70%; height: auto; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);"
-                                        x-show="!imgFailed.description"
-                                        @error="imageFailed('description', 'question description')"
-                                    >
-                                </div>
-                            </template>
-                        </div>
-                    </template>
-                </div>
-                <div class="question-image" style="display: none">
-                    <img src="" class="img-fluid" alt="" id="question-image" />
-                </div>
-            </div>
-
-            <div id="choices" role="group" aria-labelledby="question-text" x-show="!q || q.type === 'Choices'">
-                <template x-for="opt in options" :key="opt.id">
-                    <label :for="opt.id" class="w-100 mb-0" style="cursor: pointer;">
-                        <div
-                            class="option-item"
-                            :class="{ selected: isSelected(opt.key) }"
-                            style="border: 1px solid #dee2e6; border-radius: 8px; padding: 12px; margin-bottom: 8px; transition: all 0.2s ease;"
-                            :style="optionStyle(opt)"
-                            @mouseenter="hoverOption(opt, true)"
-                            @mouseleave="hoverOption(opt, false)"
-                        >
-                            <div class="d-flex align-items-start">
-                                <input
-                                    class="option me-2 mt-1"
-                                    :type="q.multiple ? 'checkbox' : 'radio'"
-                                    :value="opt.key"
-                                    :name="'qs_' + q.key"
-                                    :checked="isSelected(opt.key)"
-                                    :id="opt.id"
-                                    style="margin-top: 2px;"
-                                    @change="toggleOption(opt, $event.target.checked)"
-                                >
-                                <div class="option-content flex-grow-1">
-                                    <!-- Options are content written by the exam's author. -->
-                                    <div class="option-text mb-0" x-html="opt.html"></div>
-                                    <template x-if="opt.imageSrc">
-                                        <div class="option-image mt-2">
-                                            <img
-                                                :src="opt.imageSrc"
-                                                class="img-fluid"
-                                                :alt="opt.alt"
-                                                style="max-width: 200px; height: auto; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.1);"
-                                                x-show="!imgFailed[opt.key]"
-                                                @error="imageFailed(opt.key, 'option')"
-                                            >
-                                        </div>
-                                    </template>
-                                </div>
-                            </div>
-                        </div>
-                    </label>
-                </template>
-            </div>
-
-            <div
-                class="control-input-wrapper"
-                id="examTextInput"
-                style="display: none"
-                x-show="q && q.type !== 'Choices'"
-            >
-                <div class="control-input">
-                    <div class="form-floating">
-                        <textarea
-                            type="text"
-                            autocomplete="off"
-                            class="input-with-feedback form-control possibility"
-                            style="height: 150px; font-size: 1rem"
-                            spellcheck="false"
-                            placeholder="Enter your answer here"
-                            x-model="textAnswer"
-                            @paste="onPasteCut($event)"
-                            @cut="onPasteCut($event)"
-                        ></textarea>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="quiz-footer"></div>
-        <div class="quiz-footer">
-            <div
-                class="d-flex justify-content-between align-items-center w-100"
-            >
-                <div
-                    class="form-check form-switch d-flex align-items-center mb-0"
-                    style="gap: 0.5rem"
-                >
-                    <input
-                        class="form-check-input"
-                        type="checkbox"
-                        id="markedForLater"
-                        style="margin-top: 0"
-                        x-model="markedForLater"
-                        @change="onMarkedChange()"
-                    />
-                    <label
-                        class="form-check-label mb-0"
-                        for="markedForLater"
-                        style="margin-bottom: 0"
-                    >
-                        Review later
-                    </label>
-                </div>
-                <div>
-                    <button
-                        class="btn btn-outline-secondary ms-2 exam-navigation-btn"
-                        id="prevQs"
-                        aria-label="Previous question"
-                        style="display: none"
-                        x-show="navButtons.prev"
-                        :disabled="helpLocked"
-                        @click.prevent="previousQuestion()"
-                    >
-                        <span class="d-flex align-items-center">
-                            <i data-feather="arrow-left" aria-hidden="true"></i>
-                            Previous
-                        </span>
-                    </button>
-                    <button
-                        class="btn btn-primary ms-2 exam-navigation-btn"
-                        id="nextQs"
-                        aria-label="Next question"
-                        style="display: none"
-                        x-show="navButtons.next"
-                        :disabled="helpLocked"
-                        @click.prevent="submitAnswer(true)"
-                    >
-                        <span class="d-flex align-items-center">
-                            Next
-                            <i data-feather="arrow-right" aria-hidden="true"></i>
-                        </span>
-                    </button>
-                    <button
-                        class="btn btn-success ms-2"
-                        id="finish"
-                        aria-label="Submit exam"
-                        style="display: none"
-                        x-show="navButtons.finish"
-                        @click.prevent="submitAnswer(true)"
-                    >
-                        <span class="d-flex align-items-center"> Submit</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-    </form>
-</div>
-<div class="col-md-12">
-    {{ if eq .SubmissionStatus "Started" }}
-    <div
-        class="card common-card-style"
-        :class="{ hide: !show.nav, 'help-locked': helpLocked }"
-        id="navigation-card"
-    >
-        <div
-            class="card-header d-flex justify-content-between align-items-center"
-            @click="navGridCollapsed = !navGridCollapsed"
-            @keydown.enter="navGridCollapsed = !navGridCollapsed"
-            @keydown.space.prevent="navGridCollapsed = !navGridCollapsed"
-            tabindex="0"
-            role="button"
-            :aria-expanded="!navGridCollapsed"
-            aria-controls="instruction"
-        >
-            <h5 class="card-title mb-0 fw-semibold text-dark">Questions</h5>
-            <div class="d-flex align-items-center gap-4">
-                <!-- Answered Status -->
-                <div class="d-flex align-items-center gap-2">
-                    <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#0dcaf0;"></span>
-                    <span class="small ms-2">Answered</span>
-                    <span
-                        class="badge bg-light text-dark px-2 py-1 rounded"
-                        style="font-size: 0.9rem"
-                        id="answeredCount"
-                        aria-live="polite"
-                        aria-atomic="true"
-                        x-text="answeredCount"
-                        >00</span
-                    >
-                </div>
-
-                <!-- Marked for Review Status -->
-                <div class="d-flex align-items-center gap-2">
-                    <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#ffc107;"></span>
-                    <span class="small ms-2">Review later</span>
-                    <span
-                        class="badge bg-light text-dark px-2 py-1 rounded"
-                        style="font-size: 0.9rem"
-                        id="markedForLaterCount"
-                        aria-live="polite"
-                        aria-atomic="true"
-                        x-text="markedCount"
-                        >00</span
-                    >
-                </div>
-            </div>
-            <span class="text-primary arrow-icon" style="font-size: 1.2rem">
-                <i x-feather="navGridCollapsed ? 'chevron-down' : 'chevron-up'" style="width:18px;height:18px;"></i>
-            </span>
-        </div>
-        <div
-            class="card-body"
-            x-show="!navGridCollapsed"
-            x-transition:enter="transition ease-out duration-300"
-            x-transition:enter-start="opacity-0 transform -translate-y-2"
-            x-transition:enter-end="opacity-100 transform translate-y-0"
-            x-transition:leave="transition ease-in duration-300"
-            x-transition:leave-start="opacity-100 transform translate-y-0"
-            x-transition:leave-end="opacity-0 transform -translate-y-2"
-        >
-            <div id="button-grid" role="navigation" aria-label="Question navigation">
-                <template x-for="b in gridButtons" :key="b.no">
-                    <button
-                        :class="b.cls"
-                        :id="'button-' + b.no"
-                        :aria-label="b.label"
-                        :aria-current="b.current ? 'true' : null"
-                        @click="navigateToQuestion(b.no)"
-                    >
-                        <span
-                            style="display:inline-block;width:8px;height:8px;border-radius:50%;"
-                            :style="{ background: b.dot }"
-                            aria-hidden="true"
-                        ></span><span class="fw-bold text-dark" x-text="b.no"></span>
-                    </button>
-                </template>
-            </div>
-        </div>
+{{ if eq .SubmissionStatus "Started" }}
+<section class="panel" :class="{ hide: !show.nav, 'help-locked': helpLocked }" id="navigation-card">
+  <div class="panel-head">
+    <h2>Questions</h2>
+    <span class="exam-count q-answered"><i></i> Answered <span class="count" id="answeredCount" aria-live="polite" aria-atomic="true" x-text="answeredCount">00</span></span>
+    <span class="exam-count q-review"><i></i> Review later <span class="count" id="markedForLaterCount" aria-live="polite" aria-atomic="true" x-text="markedCount">00</span></span>
+    <button type="button" class="ghost small icon" aria-label="Show the question list" aria-controls="button-grid" :aria-expanded="!navGridCollapsed" @click="navGridCollapsed = !navGridCollapsed">{{ template "icon" "chevron-down" }}</button>
+  </div>
+  <div class="panel-pad" x-show="!navGridCollapsed">
+    <div id="button-grid" role="navigation" aria-label="Question navigation">
+      <template x-for="b in gridButtons" :key="b.no">
+        <button type="button" class="outline small" :class="b.cls" :id="'button-' + b.no" :aria-label="b.label" :aria-current="b.current ? 'true' : null" @click="navigateToQuestion(b.no)">
+          <i aria-hidden="true"></i><span x-text="b.no"></span>
+        </button>
+      </template>
     </div>
-    {{ end }}
-
-    <style>
-        /* Option styles from questions.html */
-        .option-item {
-            border-radius: 4px;
-            border: 1px solid #ddd;
-            padding: 0.6rem !important;
-            margin-bottom: 0.6rem;
-            transition: all 0.2s ease;
-            font-size: 0.9rem;
-            background-color: #f8f8f8;
-        }
-        .option-item:hover {
-            border-color: #007bff;
-            background-color: rgba(0, 123, 255, 0.05);
-        }
-        .option-item.selected {
-            border-color: #28a745;
-            background-color: rgba(40, 167, 69, 0.1);
-        }
-        .option-item .option-text {
-            margin-left: 10px;
-            display: inline-block;
-        }
-        .option-item .option-image {
-            margin-top: 0.5rem;
-            max-width: 100%;
-        }
-        .option-item .option-image img {
-            max-height: 150px;
-            border-radius: 4px;
-        }
-
-        /* Question styling */
-        .question-number {
-            font-weight: 500;
-            color: #495057;
-            margin-bottom: 0.5rem;
-            font-size: 0.95rem;
-            padding-bottom: 0.4rem;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.1);
-        }
-
-        .question-number-text {
-            font-weight: 600;
-            color: #343a40;
-        }
-
-        .question-instruction {
-            font-weight: 400;
-            color: #6c757d;
-            font-style: italic;
-            margin-left: 8px;
-        }
-
-        .question-text {
-            font-size: 0.95rem;
-            line-height: 1.5;
-            margin-bottom: 1rem;
-            color: #212529;
-        }
-
-        .question-content {
-            padding: 0.4rem 0.2rem;
-        }
-
-        .question-image {
-            margin: 0.75rem 0;
-            text-align: center;
-        }
-
-        .question-image img {
-            max-width: 100%;
-            border-radius: 4px;
-        }
-
-        /* Question container styling */
-        #question {
-            background-color: #fff;
-            border-radius: 5px;
-            padding: 1.1rem;
-        }
-
-        /* Quiz footer styling */
-        .quiz-footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0 1.1rem 1.1rem 1.1rem;
-            border-radius: 0 0 5px 5px;
-            font-size: 0.9rem;
-        }
-
-        .quiz-footer .current-question,
-        .quiz-footer #question-length {
-            font-weight: bold;
-            color: #0d6efd;
-        }
-
-        /* Navigation buttons */
-        .btn-primary,
-        #finish {
-            background-color: #0d6efd !important;
-            border-color: #0d6efd !important;
-            transition: all 0.2s ease;
-        }
-
-        .btn-primary:hover,
-        #finish:hover {
-            background-color: #0b5ed7 !important;
-            border-color: #0a58ca !important;
-        }
-
-        /* Question navigation grid */
-        #button-grid {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.4rem;
-            margin-top: 0.75rem;
-            justify-content: flex-start;
-            align-items: center;
-        }
-
-        /* Navigation button styling */
-        #button-grid .btn {
-            min-width: 2.8rem;
-            height: 2rem;
-            transition: all 0.2s ease;
-            /* font-weight: 500; */
-            padding: 0.25rem 0.5rem;
-            /* font-size: 0.8rem; */
-            border: 1px solid #bbb;
-        }
-
-        #button-grid .btn:hover {
-            transform: translateY(-1px);
-        }
-
-        /* Current question button styling */
-        #button-grid .current-question-btn {
-            background-color: #f8f9fa !important;
-            border-color: #0b5ed7 !important;
-            border-width: 2px !important;
-            font-weight: 600 !important;
-        }
-
-        #button-grid .current-question-btn:hover {
-            border-color: #495057 !important;
-        }
-        #button-grid .text-grey {
-            color: #adb5bd !important;
-        }
-
-        /* Form controls */
-        .form-check-input:checked {
-            background-color: #0d6efd;
-            border-color: #0d6efd;
-        }
-
-        /* Better styling for radio buttons and checkboxes */
-        input[type="radio"],
-        input[type="checkbox"] {
-            width: 18px;
-            height: 18px;
-            cursor: pointer;
-            margin-right: 6px;
-        }
-
-        input[type="radio"]:checked,
-        input[type="checkbox"]:checked {
-            accent-color: #0d6efd;
-        }
-
-        /* Navigation card styling */
-        .navigation-card {
-            border: none;
-            border-radius: 5px;
-        }
-
-        .navigation-card .card-header {
-            border-bottom: 1px solid rgba(0, 0, 0, 0.1);
-        }
-
-        /* Badge styling */
-        .badge {
-            font-weight: 500;
-            padding: 0.35em 0.5em;
-            font-size: 0.75rem;
-        }
-
-        /* "Answer later" checkbox styling */
-        #markedForLater:checked {
-            background-color: var(--bs-info) !important;
-            border-color: var(--bs-info) !important;
-        }
-
-        #markedForLater:focus {
-            border-color: var(--bs-info) !important;
-            box-shadow: 0 0 0 0.25rem rgba(13, 202, 240, 0.25) !important;
-        }
-
-        /* Lock the question navigator while help text or quick quiz is visible. */
-        #navigation-card.help-locked {
-            pointer-events: none;
-            opacity: 0.5;
-            filter: grayscale(0.3);
-        }
-
-        /* Help text + quick quiz panels */
-        .help-card {
-            background-color: #ffffff;
-            border: 1px solid #f5d76e;
-            border-left: 5px solid #f1c40f;
-        }
-
-        .help-panel-header {
-            display: flex;
-            align-items: center;
-            gap: 0.55rem;
-            padding: 0.85rem 1.1rem;
-            border-bottom: 1px solid #f5d76e;
-            background-color: transparent;
-            border-top-left-radius: inherit;
-            border-top-right-radius: inherit;
-        }
-
-        .help-panel-icon {
-            font-size: 1.25rem;
-            color: #212529;
-        }
-
-        .help-panel-title {
-            font-weight: 600;
-            color: #212529;
-            font-size: 1rem;
-            letter-spacing: 0.01em;
-        }
-
-        .help-panel-step {
-            font-weight: 500;
-            color: #6c757d;
-            font-size: 0.9rem;
-            font-variant-numeric: tabular-nums;
-        }
-
-        .help-panel-body {
-            padding: 1.1rem;
-            font-size: 0.95rem;
-            line-height: 1.5;
-        }
-
-        .help-text-content {
-            color: #212529;
-        }
-
-        .help-text-content img {
-            max-width: 100%;
-            border-radius: 4px;
-        }
-
-        .help-embed-wrapper {
-            position: relative;
-            width: 100%;
-            padding-bottom: 56.25%;
-            height: 0;
-            overflow: hidden;
-            border-radius: 4px;
-        }
-
-        .help-embed-wrapper iframe {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            border: none;
-        }
-
-        .help-quiz-row {
-            padding: 0.6rem 0.8rem;
-            border-radius: 4px;
-            border: 1px solid #e6e6e6;
-            margin-bottom: 0.6rem;
-            background-color: #fafafa;
-        }
-
-        .help-quiz-row .help-quiz-question {
-            font-weight: 600;
-            margin-bottom: 0.4rem;
-        }
-
-        .help-quiz-row label {
-            display: block;
-            cursor: pointer;
-            padding: 0.2rem 0;
-        }
-
-        .help-quiz-feedback {
-            margin-top: 0.4rem;
-            font-size: 0.85rem;
-        }
-
-        .help-quiz-feedback.correct {
-            color: #198754;
-        }
-
-        .help-quiz-feedback.incorrect {
-            color: #b02a37;
-        }
-    </style>
-</div>
+  </div>
+</section>
+{{ end }}

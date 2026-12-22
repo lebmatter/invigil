@@ -43,6 +43,8 @@ describe("Safe Exam Browser", () => {
       });
       cy.loginAdmin();
       cy.visit("/studio/exams");
+      // Searched for: the list shows the latest 10 exams, and other specs add more.
+      cy.get('input[placeholder="Search exams"]').type(exam.title);
       cy.contains(".item", exam.title).find(".badge", { timeout: 10000 }).should("contain", "SEB");
       cy.visit("/admin/exams");
       cy.get("select[aria-label='Filter by browser']").select("Safe Exam Browser only");

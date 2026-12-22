@@ -48,8 +48,8 @@ describe("leaderboard: exam level", () => {
   it("ranks the passed papers of every schedule and marks the viewer", () => {
     field().then(({ exam, a, people }) => {
       open(people.bala, a);
-      cy.contains("h4", "Leaderboard");
-      cy.contains(".text-muted", exam.title);
+      cy.contains("h1", "Leaderboard");
+      cy.contains(".open-head p", exam.title);
 
       // Chitra failed and is not ranked; Devi sat another schedule and is.
       names().should("deep.eq", ["Asha Rao", "Bala Iyer", "Devi Menon"]);

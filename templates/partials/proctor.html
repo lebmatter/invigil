@@ -1,0 +1,140 @@
+{{- /* Pieces the proctor's live board (/proctor) and the archive
+       (/proctor-archive) share. */ -}}
+
+{{/* The warnings and attention score of a candidate; pass the name of the
+     Alpine variable that holds the submission or message. */}}
+{{ define "proctor-warnings" }}
+<span class="badge warning-count-badge" data-variant="warning" x-show="{{ . }}.warning_message_count > 0" :title="{{ . }}.warning_message_count + ' warning(s)'">
+  {{ template "icon" "alert-triangle" }} <span x-text="{{ . }}.warning_message_count"></span>
+</span>
+{{ end }}
+
+{{ define "proctor-video" }}
+<!-- Video proctoring disabled overlay -->
+<div x-show="!submission.enable_video_proctoring" class="video-overlay video-disabled-overlay">
+  {{ template "icon" "video-off" }}
+  <span>Video proctoring disabled</span>
+</div>
+{{ end }}
+
+{{/* The play, previous and next buttons under a candidate's video. */}}
+{{ define "proctor-controls" }}
+<small class="file-timestamp" :id="`fileTimeStamp-${submission.name}`"></small>
+<button class="ghost small icon" title="Play / Pause" aria-label="Play or pause" @click="togglePlay(submission.name)" :disabled="!submission.enable_video_proctoring">{{ template "icon" "player-play" }}</button>
+<button class="ghost small icon" :id="`skipBack-${submission.name}`" title="Previous" aria-label="Previous" @click="playPreviousVideo(submission.name)" :disabled="!submission.enable_video_proctoring">{{ template "icon" "player-track-prev" }}</button>
+<button class="ghost small icon" :id="`skipFwd-${submission.name}`" title="Next" aria-label="Next" @click="playNextVideo(submission.name)" :disabled="!submission.enable_video_proctoring">{{ template "icon" "player-track-next" }}</button>
+{{ end }}
+
+{{ define "proctor-full-width" }}
+<button class="outline small icon view-toggle-btn" :aria-pressed="fullWidth" @click="fullWidth = !fullWidth"
+        :title="fullWidth ? 'Switch to normal view' : 'Switch to full width'" aria-label="Full width">
+  <span x-show="!fullWidth">{{ template "icon" "maximize" }}</span>
+  <span x-show="fullWidth" x-cloak>{{ template "icon" "minimize" }}</span>
+</button>
+{{ end }}
+
+{{/* The recordings of the open candidate: video, screenshots, gaze metrics.
+     Pass the prefix of the element ids: "modal" (live) or "archive". */}}
+{{ define "proctor-media" }}
+<div class="studio-tabs" role="tablist" aria-label="Recordings">
+  <button type="button" role="tab" aria-controls="{{ . }}-tab-video" :aria-selected="modalTab === 'video'" @click="modalTab = 'video'">{{ template "icon" "video" }} Video</button>
+  <button type="button" role="tab" aria-controls="{{ . }}-tab-screenshots" :aria-selected="modalTab === 'screenshots'" @click="modalTab = 'screenshots'">{{ template "icon" "photo" }} Screenshots</button>
+  <button type="button" role="tab" aria-controls="{{ . }}-tab-gaze" :aria-selected="modalTab === 'gaze'" @click="showGazeTab()">{{ template "icon" "activity" }} Gaze Metrics</button>
+</div>
+
+<div role="tabpanel" aria-label="Video" x-show="modalTab === 'video'" id="{{ . }}-tab-video">
+  <video class="media-video" id="{{ . }}-player-video" x-ref="modalVideo" @ended="modalPlayerDo('next')" preload="metadata"></video>
+  <div class="media-controls">
+    <button class="ghost small icon" id="{{ . }}-player-skip-back" title="Skip back 10s" aria-label="Skip back 10 seconds" @click="modalPlayerDo('seekRelative', -10)">{{ template "icon" "player-skip-back" }}</button>
+    <button class="ghost small icon" id="{{ . }}-player-prev" title="Previous chunk" aria-label="Previous chunk" @click="modalPlayerDo('prev')">{{ template "icon" "player-track-prev" }}</button>
+    <button class="ghost small icon" id="{{ . }}-player-play" title="Play / Pause" aria-label="Play or pause" @click="modalPlayerDo('togglePlay')">{{ template "icon" "player-play" }}</button>
+    <button class="ghost small icon" id="{{ . }}-player-next" title="Next chunk" aria-label="Next chunk" @click="modalPlayerDo('next')">{{ template "icon" "player-track-next" }}</button>
+    <button class="ghost small icon" id="{{ . }}-player-skip-fwd" title="Skip forward 10s" aria-label="Skip forward 10 seconds" @click="modalPlayerDo('seekRelative', 10)">{{ template "icon" "player-skip-forward" }}</button>
+    {{ if eq . "modal" }}
+    <button class="ghost small icon" id="modal-player-live" title="Jump to latest" aria-label="Jump to latest" @click="modalPlayerDo('goLive')">{{ template "icon" "broadcast" }}</button>
+    {{ end }}
+    <span id="{{ . }}-player-index" class="media-index" x-text="modalPlayerIndex">0/0</span>
+  </div>
+</div>
+
+<div role="tabpanel" aria-label="Screenshots" x-show="modalTab === 'screenshots'" x-cloak id="{{ . }}-tab-screenshots">
+  <div class="media-thumbs" id="{{ . }}-screenshot-gallery">
+    <template x-for="(ss, idx) in screenshots" :key="idx">
+      <button type="button" :data-index="idx" :aria-current="idx === screenshotIndex" :aria-label="'Screenshot ' + (idx + 1)" @click="showScreenshot(idx)"><img :src="ss.url" alt="" /></button>
+    </template>
+  </div>
+  <div id="{{ . }}-screenshot-viewer" x-show="screenshots.length > 0">
+    <img class="media-shot" id="{{ . }}-screenshot-full" :src="currentScreenshot && currentScreenshot.url" alt="Screenshot of the candidate's screen" />
+    <div class="media-controls">
+      <button class="ghost small icon" id="{{ . }}-ss-prev" aria-label="Previous screenshot" @click="showScreenshot(screenshotIndex - 1)">{{ template "icon" "chevron-left" }}</button>
+      <span id="{{ . }}-ss-index" class="media-index" x-text="(screenshots.length ? screenshotIndex + 1 : 0) + '/' + screenshots.length">0/0</span>
+      <button class="ghost small icon" id="{{ . }}-ss-next" aria-label="Next screenshot" @click="showScreenshot(screenshotIndex + 1)">{{ template "icon" "chevron-right" }}</button>
+    </div>
+    <div id="{{ . }}-ss-caption" class="muted small-text media-caption" x-text="screenshotCaption"></div>
+  </div>
+  <div id="{{ . }}-screenshot-empty" class="empty" x-show="screenshots.length === 0">{{ template "icon" "photo" }} No screenshots available</div>
+</div>
+
+<div role="tabpanel" aria-label="Gaze metrics" x-show="modalTab === 'gaze'" x-cloak id="{{ . }}-tab-gaze" x-ref="gazePane">
+  <div class="media-gaze" x-show="!gazeEmpty">
+    <canvas class="gaze-canvas" id="{{ . }}-gaze-timeline" x-ref="gazeTimeline" width="600" height="420"></canvas>
+    <div class="media-legend small-text">
+      <span><i class="gaze-legend-dot gaze-screen"></i> Screen Gaze</span>
+      <span><i class="gaze-legend-dot gaze-distracted"></i> Distracted Gaze</span>
+      <span><i class="gaze-legend-dot gaze-away"></i> Away Gaze</span>
+      <span><i class="gaze-legend-dot gaze-noface"></i> No Face</span>
+    </div>
+    <div id="{{ . }}-gaze-caption" class="muted small-text" x-text="gaze ? gaze.caption : ''"></div>
+    <div class="media-gaze-sum">
+      <canvas class="gaze-pie" id="{{ . }}-gaze-pie" x-ref="gazePie" width="240" height="240"></canvas>
+      <div class="gaze-detail">
+        <div id="{{ . }}-gaze-score">
+          <template x-if="gaze && gaze.attention">
+            <div>
+              <div class="gaze-score">
+                <span class="gaze-score-value" :style="{ color: gaze.attention.color }" x-text="gaze.attention.score"></span>
+                <span class="gaze-score-label" :style="{ color: gaze.attention.color }" x-text="gaze.attention.label"></span>
+                <span class="muted small-text">Attention Score</span>
+              </div>
+              <div class="gaze-score-meta muted small-text">
+                <span x-text="'Away: ' + gaze.attention.awayPct + '%'"></span>
+                <span x-text="'Distracted: ' + gaze.attention.distractedPct + '%'"></span>
+                <span x-text="'Face changes/hr: ' + gaze.attention.changesPerHr"></span>
+              </div>
+            </div>
+          </template>
+        </div>
+        <div id="{{ . }}-gaze-breakdown" class="gaze-breakdown small-text">
+          <template x-if="gaze && gaze.rows.length > 0">
+            <div>
+              <div class="gaze-breakdown-title" x-text="'Time by state (total ' + gaze.total + ')'"></div>
+              <template x-for="row in gaze.rows" :key="row.key">
+                <div class="gaze-row">
+                  <span class="gaze-legend-dot" :style="{ background: row.color }"></span>
+                  <span class="gaze-row-label" x-text="row.label"></span>
+                  <span class="gaze-row-duration" x-text="row.duration"></span>
+                  <span class="muted" x-text="row.percent + '%'"></span>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="{{ . }}-gaze-empty" class="empty" x-show="gazeEmpty">{{ template "icon" "activity" }} No gaze data available</div>
+</div>
+{{ end }}
+
+{{/* The messages of the open candidate; pass the id of the list. A message
+     is typed by a candidate or a proctor: x-text only. */}}
+{{ define "proctor-chat" }}
+<div id="{{ . }}" class="chat-messages" x-ref="chatMessages">
+  <template x-for="m in chatMessages" :key="m.creation">
+    <div class="chat-message" :class="{ mine: m.from !== 'Candidate' }">
+      <div class="chat-time" x-text="m.time"></div>
+      <div class="chat-bubble" :class="m.from === 'Candidate' ? 'chat-left' : 'chat-right'" x-text="m.text"></div>
+    </div>
+  </template>
+</div>
+{{ end }}
