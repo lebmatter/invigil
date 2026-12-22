@@ -68,17 +68,16 @@
     {{ end }}
   </section>
   {{ else }}
-  {{/* No exams at all yet: say how to get one, beside the practice exam. */}}
+  {{/* No exams at all yet: say how to get one. */}}
   <div class="open-none">
     <div class="open-none-text">
       <span class="open-none-icon">{{ template "icon" "file-text" }}</span>
       <h2>No exams yet</h2>
-      <p>Register for an open exam, or open the invite link you were sent, and it will appear here.{{ if .Data.Practice }} Meanwhile, try the practice exam so the real one feels familiar.{{ end }}</p>
+      <p>Register for an open exam, or open the invite link you were sent, and it will appear here.</p>
       <p class="open-none-invited">{{ template "icon" "world" }}
         <span><a href="/open-exams">Browse open exams</a></span>
       </p>
     </div>
-    {{ template "practice-card" . }}
   </div>
   {{ end }}
 </div>

@@ -63,4 +63,4 @@ Log in as a candidate. The exam is in **My exams** (`/my-exams`), under
 | `/admin` | Admins | Exams, schedules, submissions, certificates, payments, partners, teams, users, settings, email templates. |
 | `/proctor` | Proctors | The live proctoring dashboard. |
 | `/evaluate` | Evaluators | Papers waiting to be marked. |
-| `/open-exams` | Anyone | Public exams open for registration, and the practice exam. |
+| `/open-exams` | Anyone | Public exams open for registration. |

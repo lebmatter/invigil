@@ -98,7 +98,7 @@ is not cut short.
 | Outgoing email | SMTP, Gmail or Microsoft 365. |
 | Storage | The Garage cluster, a button to test it, how long recordings are kept (a year by default), and its disks and room for the next week's exams. |
 | Online payments | Razorpay keys. |
-| Demo content | Import demo exams and quizzes; open the practice exam. |
+| Demo content | Import demo exams and quizzes. |
 
 A change to the App settings shows at once on the server it was saved on, and
 within 30 seconds on the others.

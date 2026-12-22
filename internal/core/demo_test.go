@@ -72,44 +72,6 @@ func TestDemoExamsImportOnce(t *testing.T) {
 	}
 }
 
-func TestPracticePaper(t *testing.T) {
-	c := setup(t)
-	p, err := c.PracticePaper()
-	noErr(t, err)
-	if p.Title != "World Capitals Quiz" || p.Duration != 15 || len(p.Questions) != 5 {
-		t.Fatalf("paper: %+v", p)
-	}
-	choices, written := 0, 0
-	seen := map[string]bool{}
-	for i, q := range p.Questions {
-		if q.QsNo != i+1 || q.Name == "" || seen[q.Question] {
-			t.Fatalf("question %d: %+v", i+1, q)
-		}
-		seen[q.Question] = true
-		switch q.Type {
-		case models.TypeChoices:
-			choices++
-			if q.Correct == "" || q.Option1 == "" {
-				t.Fatalf("choice question without options or a correct one: %+v", q)
-			}
-		case models.TypeUserInput:
-			written++
-		}
-		if q.HelpShow != "Do not show" && (q.HelpText == "" || q.HelpMinimumReadingTime == 0) {
-			t.Fatalf("help missing: %+v", q)
-		}
-	}
-	if choices != 2 || written != 3 {
-		t.Fatalf("%d choice and %d written questions", choices, written)
-	}
-	// Nothing is stored.
-	exams, err := c.QueryExams(staff, "", 50)
-	noErr(t, err)
-	if len(exams) != 0 {
-		t.Fatalf("%d exams after a practice paper", len(exams))
-	}
-}
-
 func TestDemoQuizzesImportOnce(t *testing.T) {
 	c := setup(t)
 

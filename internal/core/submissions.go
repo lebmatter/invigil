@@ -883,9 +883,6 @@ type LiveExam struct {
 	ScheduleStatus   string `json:"schedule_status"`
 	ScheduleType     string `json:"schedule_type"`
 	CurrentQs        int    `json:"current_qs"`
-	// Practice marks the practice page's paper, which has no submission:
-	// the page keeps the whole run in the browser.
-	Practice bool `json:"practice,omitempty"`
 }
 
 // LiveExam picks the exam to show a candidate, or nil when they have none.

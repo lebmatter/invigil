@@ -11,7 +11,6 @@ import (
 
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
-	"github.com/lebmatter/invigil/models"
 )
 
 // pageAlert is a full-page notice with links onward, shown in place of an
@@ -30,8 +29,6 @@ type alertAction struct {
 type examPage struct {
 	Alert *pageAlert
 	Exam  *core.LiveExam
-	// Practice is the paper of the practice page; nil on a real exam.
-	Practice *core.PracticePaper
 }
 
 type resultPage struct {
@@ -52,7 +49,6 @@ func (a *App) examRoutes(g *echo.Group) {
 	login := auth.RequireLogin
 	g.GET("/dashboard", a.pageDashboard, login)
 	g.GET("/exam", a.pageExam, login)
-	g.GET("/practice", a.pagePractice, login)
 	g.GET("/exam/:submission", a.pageExamResult, login)
 	g.GET("/leaderboard/:submission", a.pageLeaderboard, login)
 	g.GET("/exam/invite/:code", a.pageInvite, login)
@@ -182,13 +178,8 @@ func (a *App) pageOpenExams(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	// The practice exam is one of the cards, when its paper can be drawn.
-	practice, err := a.co(c).PracticePaper()
-	if err != nil {
-		practice = nil
-	}
 	return a.render(c, http.StatusOK, "open_exams", map[string]any{
-		"Months": openMonths(open, a.core.Now().In(a.core.Location())), "Practice": practice, "LoggedIn": auth.User(c) != nil,
+		"Months": openMonths(open, a.core.Now().In(a.core.Location())), "LoggedIn": auth.User(c) != nil,
 	})
 }
 
@@ -197,10 +188,6 @@ type myExamsPage struct {
 	Dash *core.Dashboard
 	// Open is how many public exams can be registered for now.
 	Open int
-	// Practice and LoggedIn are for the practice card, shown when the user
-	// has no exams yet.
-	Practice *core.PracticePaper
-	LoggedIn bool
 }
 
 // pageMyExams is the candidate's dashboard: live, upcoming and finished
@@ -212,18 +199,12 @@ func (a *App) pageMyExams(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	p := myExamsPage{Dash: d, LoggedIn: true}
+	p := myExamsPage{Dash: d}
 	open, err := a.co(c).OpenExams()
 	if err != nil {
 		return err
 	}
 	p.Open = len(open)
-	if len(d.Live)+len(d.Upcoming)+d.PastPage.Total == 0 {
-		// The practice exam is offered when its paper can be drawn.
-		if p.Practice, err = a.co(c).PracticePaper(); err != nil {
-			p.Practice = nil
-		}
-	}
 	return a.render(c, http.StatusOK, "my_exams", p)
 }
 
@@ -330,50 +311,6 @@ func (a *App) withSEBQuit(c echo.Context, actions []alertAction) []alertAction {
 	}
 	out := append([]alertAction{}, actions...)
 	return append(out, alertAction{Label: "Quit Safe Exam Browser", Icon: "log-out", Href: core.SEBQuitPath})
-}
-
-// practiceInstructions is shown on the practice page in place of an
-// exam's own instructions.
-const practiceInstructions = `<p><strong>This is a practice run.</strong> It works like a real exam so that you can get used to the page, but nothing you do here is recorded: no answers, no video, no warnings, no score.</p>
-<ul>
-  <li>The exam runs in fullscreen, with your camera preview at the left. In a real exam the camera is recorded and leaving fullscreen or the tab is reported to the proctor.</li>
-  <li>Use the chat at the left to message your proctor. Here an automatic reply stands in for the proctor.</li>
-  <li>Some questions show a short text to read, or a quick check, before or after the question.</li>
-  <li>Answer in any order using the question numbers, and mark a question "Review later" to come back to it.</li>
-  <li>Press Submit when you are done, or let the timer run out.</li>
-</ul>`
-
-// pagePractice is the exam page over a demo paper, for getting used to it:
-// chat and camera on, as in a proctored exam. The run lives in the browser
-// (static/js/practice.js answers the page's API calls); the server stores
-// nothing and only decides which state of the page to draw.
-func (a *App) pagePractice(c echo.Context) error {
-	c.Response().Header().Set("Cache-Control", "no-store")
-	if c.QueryParam("done") != "" {
-		return a.render(c, http.StatusOK, "exam", examPage{Alert: &pageAlert{
-			Title: "Practice complete",
-			Text:  "That was a practice run: nothing was recorded and there is no score. A real exam works the same way.",
-			Actions: []alertAction{
-				{Label: "My exams", Icon: "list", Href: "/my-exams", Primary: true},
-				{Label: "Practise again", Icon: "refresh-cw", Href: "/practice"},
-			},
-		}})
-	}
-	paper, err := a.co(c).PracticePaper()
-	if err != nil {
-		return err
-	}
-	status := models.SubRegistered
-	if c.QueryParam("started") != "" {
-		status = models.SubStarted
-	}
-	return a.render(c, http.StatusOK, "exam", examPage{Practice: paper, Exam: &core.LiveExam{
-		ExamSubmission: "practice", Exam: "practice", Name: "practice",
-		Title: "Practice: " + paper.Title, Instructions: practiceInstructions,
-		StartTime: time.Now(), SubmissionStatus: status, Duration: paper.Duration, IsLive: true,
-		EnableCalculator: true, EnableVideoProctoring: true, EnableChat: true, DisableCopyPaste: true,
-		ExamMode: "Exam", CurrentQs: 1, Practice: true,
-	}})
 }
 
 // pageLeaderboard shows the ranking for one of the candidate's own

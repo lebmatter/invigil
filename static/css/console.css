@@ -349,8 +349,6 @@ button.item-main:hover:not(:disabled) { background: transparent; color: inherit;
 .tile-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border); }
 .tile-foot select { margin: 0; flex: 1; min-width: 0; }
 .tile-foot > a.button:only-child { flex: 1; justify-content: center; text-align: center; }
-/* The practice exam: a card of its own kind among the open exams. */
-.tile-practice { border-style: dashed; border-color: rgb(from var(--primary) r g b / 0.45); }
 .row-actions { justify-content: flex-end; flex-wrap: nowrap; }
 
 /* ---------- Small controls ---------- */
@@ -683,17 +681,13 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 .auth-note p { margin: 0; overflow-wrap: anywhere; }
 .auth-foot { margin: var(--space-6) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: var(--text-7); text-align: center; }
 [x-cloak] { display: none !important; }
-/* /open-exams: the page title, then the exams by month and the practice
-   exam, or a note beside the practice exam. */
+/* /open-exams: the page title, then the exams by month, or a note
+   that there are none. */
 .open-head { margin-bottom: var(--space-6); padding-bottom: var(--space-5); border-bottom: 1px solid var(--border); }
 .open-head h1 { margin: 0; font-size: var(--text-2); font-weight: var(--font-bold); letter-spacing: -0.015em; }
 .open-head p { margin: var(--space-1) 0 0; color: var(--muted-foreground); }
 .open-month { margin-bottom: var(--space-8); }
 .open-month h2 { margin: 0 0 var(--space-3); color: var(--muted-foreground); font-size: var(--text-7); font-weight: var(--font-semibold); }
-.open-practice { margin-top: var(--space-12); padding-top: var(--space-6); border-top: 1px solid var(--border); }
-.open-practice h2 { margin: 0; font-size: var(--text-4); font-weight: var(--font-semibold); }
-.open-practice > p { margin: var(--space-1) 0 var(--space-5); color: var(--muted-foreground); }
-.open-none { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); gap: var(--space-12); align-items: center; }
 .open-none-text > * { max-width: 29rem; }
 .open-none-icon { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 1px solid var(--border); border-radius: 50%; color: var(--muted-foreground); }
 .open-none-text h2 { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-5); font-weight: var(--font-medium); }
@@ -752,12 +746,10 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 @media (max-width: 1000px) { .site-main .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 768px) {
   .site-main { padding: var(--space-6) var(--space-4); }
-  .open-none { grid-template-columns: 1fr; gap: var(--space-6); }
   .auth-card { padding: var(--space-5); }
   .auth-row { grid-template-columns: 1fr; }
   .site-header-in, .site-footer > div { padding-inline: var(--space-4); }
   .site-main .tiles { grid-template-columns: 1fr; }
-  .open-none .tile-practice { order: -1; }
   .site-nav { margin-inline-start: var(--space-2); }
   .site-nav a { padding-inline: var(--space-2); }
   .profile-row { grid-template-columns: 1fr; }

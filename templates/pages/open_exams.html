@@ -21,15 +21,8 @@
     </div>
   </section>
   {{ end }}
-  {{ if .Data.Practice }}
-  <section class="open-practice">
-    <h2>New to {{ .SiteName }}?</h2>
-    <p>Try the practice exam to get used to the exam page first.</p>
-    <div class="tiles">{{ template "practice-card" . }}</div>
-  </section>
-  {{ end }}
   {{ else }}
-  {{/* Nothing to register for: say so, beside the practice exam. */}}
+  {{/* Nothing to register for: say so. */}}
   <div class="open-head">
     <h1>Open exams</h1>
   </div>
@@ -37,14 +30,13 @@
     <div class="open-none-text">
       <span class="open-none-icon">{{ template "icon" "calendar" }}</span>
       <h2>No open exams right now</h2>
-      <p>Exams appear here when registration starts.{{ if .Data.Practice }} Meanwhile, try the practice exam so the real one feels familiar.{{ end }}</p>
+      <p>Exams appear here when registration starts.</p>
       <p class="open-none-invited">{{ template "icon" "mail" }}
         <span>Invited to an exam?
         {{ if $in }}<a href="/my-exams">See it in My exams</a>
         {{ else }}<a href="/login?redirect-to=%2fmy-exams">Log in to see it</a>{{ end }}</span>
       </p>
     </div>
-    {{ template "practice-card" . }}
   </div>
   {{ end }}
 </div>

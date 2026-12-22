@@ -38,8 +38,3 @@ succeeds. Card details go to Razorpay and never reach your server.
 but never paid. Refunds and settlements are made in the Razorpay dashboard.
 
 Without keys, a paid exam shows that online payment is not available.
-
-## The practice exam
-
-The open exams page also offers a practice exam to anyone signed in: a short
-mixed paper with chat and camera on. Nothing of a practice run is stored.

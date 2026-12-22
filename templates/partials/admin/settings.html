@@ -587,14 +587,6 @@
           </p>
         </div>
 
-        <div class="setting-part setting-part-next" x-show="settingsSection === 'demo'">
-          <div class="setting-part-head">
-            <h3>Practice exam</h3>
-          </div>
-          <p class="muted small-text mb-2">Anyone signed in can open the practice exam to get used to the exam page: a short mixed paper with chat and camera on. Nothing of a practice run is stored, and it works without importing anything.</p>
-          <a class="button outline small" href="/practice">Open practice exam</a>
-        </div>
-
         <div class="actions mt-4" x-show="settingsSection !== 'demo'">
           <button @click="saveSettings()" :disabled="busy">Save settings</button>
         </div>

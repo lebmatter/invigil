@@ -1,7 +1,6 @@
 # Taking an Exam
 
-What a candidate sees. Share this page with them, or point them at the
-practice exam.
+What a candidate sees. Share this page with them.
 
 ## Finding your exam
 
@@ -10,12 +9,6 @@ Log in and open **My exams**. It lists your exams under **Live**,
 starts.
 
 If you were sent an invite link, open it and press **Accept Invitation**.
-
-## Practice first
-
-**Open exams > Practice exam** is a short mixed paper with chat and camera on.
-Nothing is recorded or scored. Use it to check your camera and get used to the
-page.
 
 ## Before you start
 
