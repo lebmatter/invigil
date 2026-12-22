@@ -102,11 +102,7 @@ func newRenderer(fs stuffbin.FileSystem, version string, loc func() *time.Locati
 	// asset links a static file with the release's version, so it can be
 	// cached for good: {{ asset "/static/js/x.js" }}.
 	fm["asset"] = func(p string) string { return p + "?v=" + version }
-	base, err := fs.Read("/templates/base.html")
-	if err != nil {
-		return nil, fmt.Errorf("reading base template: %w", err)
-	}
-	// The layouts besides base. console also defines the pieces public uses.
+	// The two layouts. console also defines the pieces public uses.
 	layouts := map[string][]byte{}
 	for _, l := range []string{"console", "public"} {
 		b, err := fs.Read("/templates/" + l + ".html")
@@ -130,10 +126,7 @@ func newRenderer(fs stuffbin.FileSystem, version string, loc func() *time.Locati
 	r := &renderer{pages: map[string]*template.Template{}, layouts: map[string]string{}}
 	for _, p := range pages {
 		name := strings.TrimSuffix(path.Base(p), ".html")
-		t, err := template.New("base").Funcs(fm).Parse(string(base))
-		if err != nil {
-			return nil, fmt.Errorf("parsing base template: %w", err)
-		}
+		t := template.New(name).Funcs(fm)
 		for l, b := range layouts {
 			if _, err := t.New(l).Parse(string(b)); err != nil {
 				return nil, fmt.Errorf("parsing %s template: %w", l, err)
@@ -156,18 +149,19 @@ func newRenderer(fs stuffbin.FileSystem, version string, loc func() *time.Locati
 			}
 		}
 		r.pages[name] = t
-		r.layouts[name] = "base"
-		if l := t.Lookup("layout"); l != nil {
-			var b bytes.Buffer
-			if err := l.Execute(&b, nil); err != nil {
-				return nil, fmt.Errorf("reading the layout of %s: %w", p, err)
-			}
-			layout := strings.TrimSpace(b.String())
-			if t.Lookup(layout) == nil {
-				return nil, fmt.Errorf("%s asks for unknown layout %q", p, layout)
-			}
-			r.layouts[name] = layout
+		l := t.Lookup("layout")
+		if l == nil {
+			return nil, fmt.Errorf("%s does not name its layout", p)
 		}
+		var b bytes.Buffer
+		if err := l.Execute(&b, nil); err != nil {
+			return nil, fmt.Errorf("reading the layout of %s: %w", p, err)
+		}
+		layout := strings.TrimSpace(b.String())
+		if _, found := layouts[layout]; !found {
+			return nil, fmt.Errorf("%s asks for unknown layout %q", p, layout)
+		}
+		r.layouts[name] = layout
 	}
 	return r, nil
 }

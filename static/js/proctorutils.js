@@ -47,6 +47,7 @@ function proctorApp() {
     currentChatAttentionScore: null,
     chatMessage: '',
     chatMessages: [],         // {creation, time, text, from}
+    boardTab: 'live',         // live | pending | terminated
     modalTab: 'video',        // video | screenshots | gaze
     modalPlayerIndex: '0/0',
     screenshots: [],
@@ -435,8 +436,9 @@ function proctorApp() {
       gazeLoad = this.loadGazeData(submission.name);
 
       if (this.$refs.chatModal) {
-        bootstrap.Modal.getOrCreateInstance(this.$refs.chatModal).show();
+        if (!this.$refs.chatModal.open) this.$refs.chatModal.showModal();
         this.showChatModal = true;
+        this.$nextTick(() => this.scrollChat());
       }
 
       // Load initial messages
@@ -444,14 +446,11 @@ function proctorApp() {
     },
 
     closeChatModal() {
-      if (this.$refs.chatModal) {
-        bootstrap.Modal.getOrCreateInstance(this.$refs.chatModal).hide();
-      }
-      this.chatModalClosed();
+      if (this.$refs.chatModal) this.$refs.chatModal.close();
     },
 
-    // Also runs on Bootstrap's hidden.bs.modal, so Esc and a click on the
-    // backdrop end the session the same way the close button does.
+    // Runs on the dialog's close event, so Esc ends the session the same way
+    // the close button does.
     chatModalClosed() {
       this.showChatModal = false;
       this.currentChatSubmission = '';

@@ -238,16 +238,15 @@ Cypress.Commands.add("shiftSchedule", (schedule, minutes) => {
 
 // ---- page helpers ------------------------------------------------------------
 
-// toast waits for a toast (studio, admin) or an alert (other pages) that
-// contains the text.
+// toast waits for a toast that contains the text.
 Cypress.Commands.add("toast", (text) => {
-  return cy.contains("output.toast, .desk-alert", text, { timeout: 10000 });
+  return cy.contains("output.toast", text, { timeout: 10000 });
 });
 
 // uiDialog yields the open message or confirm dialog raised by a script
-// (frappe.msgprint / frappe.confirm), in either layout.
+// (frappe.msgprint / frappe.confirm).
 Cypress.Commands.add("uiDialog", () => {
-  return cy.get("dialog[open]:has(.msgprint), .modal.show:has(.msgprint)", { timeout: 10000 });
+  return cy.get("dialog[open]:has(.msgprint)", { timeout: 10000 });
 });
 
 // confirmDialog answers a confirm dialog ("Yes" or "No").

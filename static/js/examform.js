@@ -342,9 +342,8 @@ function examCore() {
         // The question on screen and the answer being given to it
         q: null,
         descriptionImageSrc: '',
-        options: [],        // [{ key, id, html, imageSrc, alt, shadowed }]
+        options: [],        // [{ key, id, html, imageSrc, alt }]
         selected: [],       // keys of the ticked options
-        hoveredOption: '',
         textAnswer: '',
         markedForLater: false,
         imgFailed: {},
@@ -353,7 +352,7 @@ function examCore() {
         overview: null,
         answeredCount: '00',
         markedCount: '00',
-        gridButtons: [],    // [{ no, cls, dot, label, current }]
+        gridButtons: [],    // [{ no, cls, label, current }]
         navButtons: { prev: false, next: false, finish: false },
         summary: { total: '', answered: '', marked: '' },
 
@@ -521,14 +520,9 @@ function examCore() {
             }, 20000);
         },
 
-        toastBackground(type) {
-            return type === 'error' ? '#f44336' : type === 'warning' ? '#ff9800' : '#2196f3';
-        },
-
-        showAlertModal(options) {
+        showAlertModal() {
             const el = this.$refs.examAlert;
-            if (!el) return;
-            bootstrap.Modal.getOrCreateInstance(el, options).show();
+            if (el && !el.open) el.showModal();
         },
 
         examAlert(alertTitle, alertText) {
@@ -549,13 +543,16 @@ function examCore() {
             this.alertBox.critical = true;
             alertAcknowledge = onAcknowledge;
 
-            this.showAlertModal({ backdrop: 'static', keyboard: false });
+            this.showAlertModal();
 
             playAlarm(true);
         },
 
         acknowledgeAlert() {
-            if (!this.alertBox.critical) return; // an ordinary alert just closes
+            if (!this.alertBox.critical) { // an ordinary alert just closes
+                this.$refs.examAlert.close();
+                return;
+            }
             if (typeof alertAcknowledge === 'function') {
                 alertAcknowledge();
             } else {
@@ -1076,30 +1073,21 @@ function examCore() {
                         for (let i = 1; i <= overview.total_questions; i++) {
                             const submitted = overview.submitted[i];
                             const current = !!q && i === q["no"];
-                            let cls = "btn btn-sm btn-outline-secondary d-flex align-items-center justify-content-between rounded-pill";
-                            let dot = "#adb5bd"; // Default grey for unanswered
+                            let cls = "";
                             // Status text for accessibility
                             let statusText = "not answered";
-
-                            // Determine dot color based on question status
                             if (submitted && submitted.marked_for_later) {
-                                dot = "#ffc107"; // Yellow for marked for later
+                                cls = "q-review";
                                 statusText = "marked for review";
                             } else if (submitted && submitted.answer) {
-                                dot = "#0dcaf0"; // Blue for answered
+                                cls = "q-answered";
                                 statusText = "answered";
                             }
-
-                            // If this is the current question, highlight it with custom styling
-                            if (current) {
-                                cls = "btn btn-sm btn-outline-dark d-flex align-items-center justify-content-between rounded-pill current-question-btn";
-                                dot = "#adb5bd";
-                            }
+                            if (current) cls += " current-question-btn";
 
                             buttons.push({
                                 no: i,
                                 cls: cls,
-                                dot: dot,
                                 label: "Question " + i + " - " + statusText,
                                 current: current,
                             });
@@ -1225,7 +1213,6 @@ function examCore() {
         // from the question's saved answer.
         loadAnswerState(q) {
             this.imgFailed = {};
-            this.hoveredOption = '';
             this.descriptionImageSrc = q["description_image"] ? (getImageSrc(q["description_image"]) || '') : '';
 
             if (q["type"] === "Choices") {
@@ -1241,7 +1228,6 @@ function examCore() {
                         imageSrc: optImg ? (getImageSrc(optImg) || '') : '',
                         alt: `Image for ${key.replace('_', ' ')}`,
                         // Options that have been un-ticked keep a faint shadow.
-                        shadowed: false,
                     });
                 });
                 this.options = options;
@@ -1287,39 +1273,12 @@ function examCore() {
                     if (!this.selected.includes(opt.key)) this.selected.push(opt.key);
                 } else {
                     this.selected = this.selected.filter((k) => k !== opt.key);
-                    opt.shadowed = true;
                 }
             } else {
                 // For radio buttons (single choice)
-                this.options.forEach((o) => { o.shadowed = true; });
                 this.selected = [opt.key];
             }
             this.submitAnswer();
-        },
-
-        hoverOption(opt, inside) {
-            if (inside) {
-                if (!this.isSelected(opt.key)) this.hoveredOption = opt.key;
-            } else if (this.hoveredOption === opt.key) {
-                this.hoveredOption = '';
-            }
-        },
-
-        // The inline look of an option: selected, hovered, or at rest.
-        optionStyle(opt) {
-            if (this.isSelected(opt.key)) {
-                return {
-                    backgroundColor: '#e3f2fd',
-                    borderColor: '#2196f3',
-                    boxShadow: '0 2px 8px rgba(33, 150, 243, 0.2)',
-                };
-            }
-            const hovered = this.hoveredOption === opt.key;
-            return {
-                backgroundColor: hovered ? '#f8f9fa' : '',
-                borderColor: hovered ? '#adb5bd' : '#dee2e6',
-                boxShadow: opt.shadowed ? '0 1px 4px rgba(0,0,0,0.1)' : '',
-            };
         },
 
         imageFailed(key, what) {
@@ -1438,9 +1397,8 @@ function examCore() {
 
         // Clicking into the chat box brings the latest messages into view.
         scrollChatToBottom() {
-            [this.$refs.chatContainer, this.$refs.chatMessages].forEach((el) => {
-                if (el) el.scrollTop = el.scrollHeight;
-            });
+            const el = this.$refs.chatMessages;
+            if (el) el.scrollTop = el.scrollHeight;
         },
 
         // ---- Start, fetch, submit, end ---------------------------------------

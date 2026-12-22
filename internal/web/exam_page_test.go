@@ -91,7 +91,7 @@ func TestExamPage(t *testing.T) {
 	wantPage(t, "registered", r,
 		"<title>Finals - ", `id="quiz-btn"`, "Start exam", `id="preExamModal"`,
 		`"exam_submission":"`+s.sub+`"`, `"submission_status":"Registered"`, `"enable_video_proctoring":true`,
-		`data-bs-toggle="tab"`, `id="webcam-stream"`, "Message your proctor...",
+		`role="tab"`, `id="webcam-stream"`, "Message your proctor...",
 		// The page is one Alpine component, and a chat message, being
 		// another person's text, is bound as text.
 		`x-data="examApp()"`, `x-text="m.message"`,
@@ -156,7 +156,7 @@ func TestExamPageTrainingMode(t *testing.T) {
 	clock.Advance(61 * time.Minute)
 
 	r := s.cand.get("/exam")
-	wantPage(t, "training", r, `"exam_mode":"Training"`, "col-md-12", "<p>Take <b>care</b></p>", `id="quiz-btn"`)
+	wantPage(t, "training", r, `"exam_mode":"Training"`, "exam-solo", "<p>Take <b>care</b></p>", `id="quiz-btn"`)
 	wantNot(t, "training", r, "gazer.js", "mediapipe", "screenCapture.js", `id="webcam-stream"`, `id="chat-messages"`,
 		"alert(1)", "onerror")
 }
@@ -231,7 +231,7 @@ func TestExamAssets(t *testing.T) {
 		"/static/js/gazer.js":                   "javascript",
 		"/static/js/screenCapture.js":           "javascript",
 		"/static/js/inactivityDetector.js":      "javascript",
-		"/static/js/bootstrap-calculator.js":    "javascript",
+		"/static/js/calculator.js":              "javascript",
 		"/static/js/exam-result.js":             "javascript",
 		"/static/css/exam-index.css":            "text/css",
 		"/static/css/exam-result.css":           "text/css",

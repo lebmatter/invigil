@@ -238,19 +238,17 @@ function proctorArchiveApp() {
       gazeLoad = this.loadGazeData(submission.name);
 
       if (this.$refs.archiveModal) {
-        bootstrap.Modal.getOrCreateInstance(this.$refs.archiveModal).show();
+        if (!this.$refs.archiveModal.open) this.$refs.archiveModal.showModal();
+        this.$nextTick(() => this.scrollChat());
       }
     },
 
     closeModal() {
-      if (this.$refs.archiveModal) {
-        bootstrap.Modal.getOrCreateInstance(this.$refs.archiveModal).hide();
-      }
-      this.modalClosed();
+      if (this.$refs.archiveModal) this.$refs.archiveModal.close();
     },
 
-    // Also runs on Bootstrap's hidden.bs.modal, so Esc and a click on the
-    // backdrop end the review the same way the close button does.
+    // Runs on the dialog's close event, so Esc ends the review the same way
+    // the close button does.
     modalClosed() {
       this.currentSubmission = '';
       this.currentCandidate = '';

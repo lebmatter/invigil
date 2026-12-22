@@ -1,6 +1,9 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}studio{{ end }}
 {{ define "title" }}Proctor - {{ .SiteName }}{{ end }}
 
 {{ define "head" }}
+{{ if .Data.Alert }}<link rel="stylesheet" href="{{ asset "/static/css/exam-result.css" }}" />{{ end }}
 <link rel="stylesheet" href="{{ asset "/static/css/proctor.css" }}" />
 {{ end }}
 
@@ -8,527 +11,155 @@
 {{ $b := .Data.Board }}
 <div x-data="window.proctorApp()">
   {{ if .Data.Alert }}
-  <div class="container mt-4 mb-4">
-    <div class="alert-card">
-      <div class="alert-card-header">
-        <h4 class="mb-0">
-          <i data-feather="clock"></i> Upcoming Proctoring Sessions
-        </h4>
-      </div>
-      <div class="alert-card-body">
-        <div class="alert-icon-section">
-          <i data-feather="eye"></i>
-        </div>
-        <div class="alert-status">{{ .Data.Alert.Title }}</div>
-        <div class="alert-message-box">
-          <p>{{ .Data.Alert.Text }}</p>
-        </div>
-        <div class="alert-actions">
-          <a href="/studio" class="alert-button alert-button-primary">
-            <i data-feather="arrow-left"></i>Studio
-          </a>
-        </div>
-      </div>
+  <div class="alert-card">
+    <div class="alert-card-header">
+      <h1>{{ template "icon" "clock" }} Upcoming Proctoring Sessions</h1>
+    </div>
+    <div class="alert-status">{{ .Data.Alert.Title }}</div>
+    <div class="alert-message-box">
+      <p>{{ .Data.Alert.Text }}</p>
+    </div>
+    <div class="alert-actions">
+      <a href="/studio" class="button">{{ template "icon" "arrow-left" }} Studio</a>
     </div>
   </div>
   {{ else }}
-  <div class="proctor-page {{ if $b.Empty }}container{{ else }}container-fluid{{ end }}" :style="fullWidth ? '' : 'max-width:1400px'">
-
-    <!-- Page Header -->
-    <div class="row mb-4">
-      <div class="col">
-        <h4 class="bold-heading">
-          <i data-feather="eye" style="width:20px;height:20px;"></i>
-          Proctor Dashboard
-        </h4>
-        <p class="text-muted mb-0">Monitor live exam candidates and manage proctoring sessions</p>
+  <div class="view proctor-page" :class="{ full: fullWidth }">
+    <div class="page-head">
+      <div>
+        <h1>Proctor Dashboard</h1>
+        <p>Monitor live exam candidates and manage proctoring sessions</p>
       </div>
+      {{ if not $b.Empty }}{{ template "proctor-full-width" }}{{ end }}
     </div>
 
     {{ if not $b.Empty }}
-    <!-- Tabs: Live / Pending / Terminated + View Toggle -->
-    <div class="d-flex align-items-center justify-content-between mb-3">
-      <ul class="nav nav-tabs proctor-tabs" style="flex:1">
-        <li class="nav-item">
-          <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-live">
-            <i data-feather="radio" style="width:14px;height:14px;"></i>
-            Live
-            <span class="tab-count" x-text="liveCandidatesCount">{{ len $b.Live }}</span>
-          </button>
-        </li>
-        <li class="nav-item">
-          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-pending">
-            <i data-feather="clock" style="width:14px;height:14px;"></i>
-            Pending
-            <span class="tab-count" x-text="pendingCandidatesCount">{{ len $b.Pending }}</span>
-          </button>
-        </li>
-        <li class="nav-item">
-          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-terminated">
-            <i data-feather="x-circle" style="width:14px;height:14px;"></i>
-            Terminated
-            <span class="tab-count" x-text="terminatedCandidatesCount">{{ len $b.Terminated }}</span>
-          </button>
-        </li>
-      </ul>
-      <button
-        class="btn btn-sm view-toggle-btn"
-        :class="fullWidth ? 'active' : ''"
-        @click="fullWidth = !fullWidth"
-        :title="fullWidth ? 'Switch to normal view' : 'Switch to full width'"
-      >
-        <i x-feather="fullWidth ? 'minimize-2' : 'maximize-2'" style="width:14px;height:14px;"></i>
-      </button>
+    <div class="studio-tabs proctor-tabs" role="tablist" aria-label="Candidates">
+        <button type="button" role="tab" id="tab-live-btn" aria-controls="tab-live" :aria-selected="boardTab === 'live'" @click="boardTab = 'live'">{{ template "icon" "broadcast" }} Live <span class="count" x-text="liveCandidatesCount">{{ len $b.Live }}</span></button>
+        <button type="button" role="tab" id="tab-pending-btn" aria-controls="tab-pending" :aria-selected="boardTab === 'pending'" @click="boardTab = 'pending'">{{ template "icon" "clock" }} Pending <span class="count" x-text="pendingCandidatesCount">{{ len $b.Pending }}</span></button>
+        <button type="button" role="tab" id="tab-terminated-btn" aria-controls="tab-terminated" :aria-selected="boardTab === 'terminated'" @click="boardTab = 'terminated'">{{ template "icon" "circle-x" }} Terminated <span class="count" x-text="terminatedCandidatesCount">{{ len $b.Terminated }}</span></button>
     </div>
 
-    <div class="tab-content">
-      <!-- Live Tab -->
-      <div class="tab-pane fade show active" id="tab-live">
-        <div class="row">
-          <!-- Message Sidebar -->
-          <div class="col-md-3">
-            <div class="messages-card">
-              <div class="messages-card-header">
-                <h6><i data-feather="message-square" style="width:14px;height:14px;"></i> Messages</h6>
+      <div role="tabpanel" id="tab-live" aria-labelledby="tab-live-btn" x-show="boardTab === 'live'">
+        <div class="proctor-board">
+      <section class="panel messages-card">
+        <div class="panel-head"><h2>Messages</h2></div>
+        <div class="panel-body messages-sidebar">
+          <template x-for="msg in latestMessages" :key="msg.exam_submission">
+            <button type="button" class="item message-card" :data-submission="msg.exam_submission"
+                    @mouseenter="hoveredSubmission = msg.exam_submission" @mouseleave="hoveredSubmission = ''"
+                    :disabled="!msg.enable_chat" @click="openChatModal({name: msg.exam_submission, candidate_name: msg.candidate_name, enable_video_proctoring: msg.enable_video_proctoring, enable_chat: msg.enable_chat})">
+              <span class="item-main">
+                <span class="message-head">
+                  <span class="item-title message-name" x-text="msg.candidate_name"></span>
+                  {{ template "proctor-warnings" "msg" }}
+                  <span class="badge status-pill" :data-variant="statusVariant(msg.status)" x-text="msg.status"></span>
+                </span>
+                <span class="item-sub message-text" x-text="msg.enable_chat ? msg.message : 'Chat disabled'"></span>
+              </span>
+            </button>
+          </template>
+        </div>
+      </section>
+          <div class="video-grid">
+            <template x-for="submission in submissions" :key="submission.name">
+            <article class="card video-card" :class="{ highlighted: hoveredSubmission === submission.name }">
+              <div class="video-card-header">
+                <span class="candidate-name" x-text="submission.candidate_name"></span>
+                {{ template "proctor-warnings" "submission" }}
+                <span class="badge attention-score-badge" x-show="submission.attention_score != null" x-text="Math.round(submission.attention_score)"
+                    :data-variant="(submission.attention_score || 0) >= 70 ? 'success' : (submission.attention_score || 0) >= 40 ? 'warning' : 'danger'"></span>
               </div>
-              <div class="messages-sidebar">
-                <template x-for="msg in latestMessages" :key="msg.exam_submission">
-                  <div
-                    class="message-card"
-                    :data-submission="msg.exam_submission"
-                    @mouseenter="hoveredSubmission = msg.exam_submission"
-                    @mouseleave="hoveredSubmission = ''"
-                    @click="msg.enable_chat ? openChatModal({name: msg.exam_submission, candidate_name: msg.candidate_name, enable_video_proctoring: msg.enable_video_proctoring, enable_chat: msg.enable_chat}) : null"
-                    :style="msg.enable_chat ? '' : 'cursor: not-allowed; opacity: 0.5'"
-                  >
-                    <div class="card-body">
-                      <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="card-subtitle" x-text="msg.candidate_name"></span>
-                        <div class="d-flex align-items-center" style="gap:0.3rem">
-                          <span
-                            class="warning-count-badge"
-                            x-show="msg.warning_message_count > 0"
-                            :title="msg.warning_message_count + ' warning(s)'"
-                          >
-                            <i x-feather="'alert-triangle'" style="width:10px;height:10px;"></i>
-                            <span x-text="msg.warning_message_count"></span>
-                          </span>
-                          <span
-                            class="status-pill"
-                            :class="`status-${msg.status.toLowerCase()}`"
-                            x-text="msg.status"
-                          ></span>
-                        </div>
-                      </div>
-                      <p class="message-text mb-0" x-text="msg.enable_chat ? msg.message : 'Chat disabled'"></p>
-                    </div>
-                  </div>
-                </template>
-              </div>
-            </div>
-          </div>
-
-          <!-- Video Grid -->
-          <div class="col-md-9">
-            <div class="row">
-              <template x-for="submission in submissions" :key="submission.name">
-                <div class="col-lg-3 col-md-4 col-sm-6 mb-3">
-                  <div class="video-card" :class="{ highlighted: hoveredSubmission === submission.name }">
-                    <div class="video-card-header">
-                      <span class="candidate-name" x-text="submission.candidate_name"></span>
-                      <span
-                        class="warning-count-badge"
-                        x-show="submission.warning_message_count > 0"
-                        :title="submission.warning_message_count + ' warning(s)'"
-                      >
-                        <i x-feather="'alert-triangle'" style="width:10px;height:10px;"></i>
-                        <span x-text="submission.warning_message_count"></span>
-                      </span>
-                      <span
-                        class="attention-score-badge"
-                        x-show="submission.attention_score != null"
-                        x-text="Math.round(submission.attention_score)"
-                        :style="`background:${(submission.attention_score || 0) >= 70 ? '#198754' : (submission.attention_score || 0) >= 40 ? '#fd7e14' : '#dc3545'}`"
-                      ></span>
-                    </div>
-                    <div class="card-body p-0" style="position:relative">
-                      <!-- Video proctoring disabled overlay -->
-                      <div x-show="!submission.enable_video_proctoring" class="video-disabled-overlay">
-                        <div class="text-center">
-                          <i x-feather="'video-off'" style="width:24px;height:24px;"></i>
-                          <div style="font-size:0.75rem;margin-top:0.4rem">Video proctoring disabled</div>
-                        </div>
-                      </div>
-                      <div
-                        class="video-container"
-                        :data-videoid="submission.name"
-                        :data-candidatename="submission.candidate_name"
-                        :data-islive="offlineStatus[submission.name] === false ? '1' : '0'"
-                      >
-                        <video
-                          class="video"
-                          :id="submission.name"
-                          :data-videoid="submission.name"
-                          preload="metadata"
-                          x-init="registerVideo(submission.name, $el)"
-                          @ended="videoEnded(submission.name)"
-                        >
-                          <p>Your browser doesn't support HTML5 video.</p>
-                        </video>
-                      </div>
-                      <!-- Offline Overlay -->
-                      <div class="offline-overlay" :class="{ show: offlineStatus[submission.name] }" :id="`offline-overlay-${submission.name}`">
-                        <div class="offline-button" @click="toggleOfflineStatus(submission.name)">
-                          <i x-feather="'wifi-off'" style="width:14px;height:14px;"></i>
-                          <span>Offline</span>
-                        </div>
-                      </div>
-                    </div>
-                    <!-- Controls -->
-                    <div class="video-controls">
-                      <small class="file-timestamp" :id="`fileTimeStamp-${submission.name}`"></small>
-                      <button
-                        class="controls__button"
-                        title="Play / Pause"
-                        @click="togglePlay(submission.name)"
-                        :disabled="!submission.enable_video_proctoring"
-                      >
-                        <i x-feather="'play'" style="width:12px;height:12px;"></i>
-                      </button>
-                      <button
-                        class="controls__button"
-                        :id="`skipBack-${submission.name}`"
-                        title="Previous"
-                        @click="playPreviousVideo(submission.name)"
-                        :disabled="!submission.enable_video_proctoring"
-                      >
-                        <i x-feather="'rewind'" style="width:12px;height:12px;"></i>
-                      </button>
-                      <button
-                        class="controls__button"
-                        :id="`skipFwd-${submission.name}`"
-                        title="Next"
-                        @click="playNextVideo(submission.name)"
-                        :disabled="!submission.enable_video_proctoring"
-                      >
-                        <i x-feather="'fast-forward'" style="width:12px;height:12px;"></i>
-                      </button>
-                      <button
-                        class="controls__button"
-                        title="Go Live"
-                        @click="playLastVideo(submission.name)"
-                        :disabled="!submission.enable_video_proctoring"
-                      >
-                        <i x-feather="'radio'" style="width:12px;height:12px;"></i>
-                      </button>
-                      <button
-                        class="controls__button chat-btn"
-                        title="Chat"
-                        @click="openChatModal(submission)"
-                        :disabled="!submission.enable_chat"
-                      >
-                        <i x-feather="'message-square'" style="width:12px;height:12px;"></i>
-                      </button>
-                    </div>
-                  </div>
+              <div class="video-container" :data-videoid="submission.name" :data-candidatename="submission.candidate_name" :data-islive="offlineStatus[submission.name] === false ? '1' : '0'">
+                <video class="video" :id="submission.name" :data-videoid="submission.name" preload="metadata"
+                       x-init="registerVideo(submission.name, $el)" @ended="videoEnded(submission.name)">
+                  <p>Your browser doesn't support HTML5 video.</p>
+                </video>
+                {{ template "proctor-video" }}
+                <div class="video-overlay offline-overlay" x-show="offlineStatus[submission.name]" x-cloak :id="`offline-overlay-${submission.name}`">
+                  <button class="small offline-button" data-variant="danger" @click="toggleOfflineStatus(submission.name)">{{ template "icon" "wifi-off" }} Offline</button>
                 </div>
-              </template>
-            </div>
+              </div>
+              <div class="video-controls">
+                {{ template "proctor-controls" }}
+                <button class="ghost small icon" title="Go Live" aria-label="Go live" @click="playLastVideo(submission.name)" :disabled="!submission.enable_video_proctoring">{{ template "icon" "broadcast" }}</button>
+                <button class="small icon chat-btn" title="Chat" aria-label="Chat" @click="openChatModal(submission)" :disabled="!submission.enable_chat">{{ template "icon" "message" }}</button>
+              </div>
+            </article>
+            </template>
           </div>
         </div>
       </div>
 
-      <!-- Pending Tab -->
-      <div class="tab-pane fade" id="tab-pending">
-        <div class="proctor-empty-state" x-show="pendingCandidates.length === 0">
-          <i data-feather="clock" style="width:2.5rem;height:2.5rem;"></i>
-          <h5>No Pending Candidates</h5>
-          <p>All registered candidates have started their exams.</p>
+      <div role="tabpanel" id="tab-pending" aria-labelledby="tab-pending-btn" x-show="boardTab === 'pending'" x-cloak>
+        <div class="empty proctor-empty-state" x-show="pendingCandidates.length === 0">
+          {{ template "icon" "clock" }}
+          <strong>No Pending Candidates</strong>
+          All registered candidates have started their exams.
         </div>
-        <div class="messages-card" x-show="pendingCandidates.length > 0">
-          <div class="messages-card-header">
-            <h6><i data-feather="users" style="width:14px;height:14px;"></i> Waiting to Start</h6>
-          </div>
-          <div style="padding:0.75rem">
+        <section class="panel messages-card" x-show="pendingCandidates.length > 0">
+          <div class="panel-head"><h2>Waiting to Start</h2></div>
+          <div class="panel-body">
             <template x-for="candidate in pendingCandidates" :key="candidate.name">
-              <div class="message-card" style="cursor:default">
-                <div class="card-body">
-                  <div class="d-flex justify-content-between align-items-center">
-                    <span class="card-subtitle" x-text="candidate.candidate_name"></span>
-                    <span class="status-pill status-registered">Registered</span>
-                  </div>
-                </div>
+              <div class="item message-card">
+                <span class="item-main"><span class="item-title message-name" x-text="candidate.candidate_name"></span></span>
+                <span class="badge status-pill" data-variant="secondary">Registered</span>
               </div>
             </template>
           </div>
-        </div>
+        </section>
       </div>
 
-      <!-- Terminated Tab -->
-      <div class="tab-pane fade" id="tab-terminated">
-        <div class="proctor-empty-state" x-show="terminatedCandidates.length === 0">
-          <i data-feather="x-circle" style="width:2.5rem;height:2.5rem;"></i>
-          <h5>No Terminated Candidates</h5>
-          <p>No candidates have been terminated in this session.</p>
+      <div role="tabpanel" id="tab-terminated" aria-labelledby="tab-terminated-btn" x-show="boardTab === 'terminated'" x-cloak>
+        <div class="empty proctor-empty-state" x-show="terminatedCandidates.length === 0">
+          {{ template "icon" "circle-x" }}
+          <strong>No Terminated Candidates</strong>
+          No candidates have been terminated in this session.
         </div>
-        <div class="messages-card" x-show="terminatedCandidates.length > 0">
-          <div class="messages-card-header">
-            <h6><i data-feather="x-circle" style="width:14px;height:14px;"></i> Terminated</h6>
-          </div>
-          <div style="padding:0.75rem">
+        <section class="panel messages-card" x-show="terminatedCandidates.length > 0">
+          <div class="panel-head"><h2>Terminated</h2></div>
+          <div class="panel-body">
             <template x-for="candidate in terminatedCandidates" :key="candidate.name">
-              <div class="message-card" style="cursor:default">
-                <div class="card-body">
-                  <div class="d-flex justify-content-between align-items-center">
-                    <span class="card-subtitle" x-text="candidate.candidate_name"></span>
-                    <span class="status-pill status-terminated">Terminated</span>
-                  </div>
-                </div>
+              <div class="item message-card">
+                <span class="item-main"><span class="item-title message-name" x-text="candidate.candidate_name"></span></span>
+                <span class="badge status-pill" data-variant="danger">Terminated</span>
               </div>
             </template>
           </div>
-        </div>
+        </section>
       </div>
-    </div>
 
     {{ else }}
-    <!-- Empty State -->
-    <div class="row">
-      <div class="col-12">
-        <div class="proctor-empty-state">
-          <i data-feather="eye-off" style="width:2.5rem;height:2.5rem;"></i>
-          <h5>No Exams to Proctor</h5>
-          <p>There are currently no exam submissions assigned to you for proctoring. New submissions will appear here when they become available.</p>
-        </div>
-      </div>
+    <div class="empty proctor-empty-state">
+      {{ template "icon" "eye-off" }}
+      <strong>No Exams to Proctor</strong>
+      There are currently no exam submissions assigned to you for proctoring. New submissions will appear here when they become available.
     </div>
     {{ end }}
   </div>
 
-  <!-- Chat Modal -->
-  <div
-    class="modal fade"
-    id="chatModal"
-    tabindex="-1"
-    aria-labelledby="chatVideoModalLabel"
-    aria-hidden="true"
-    x-ref="chatModal"
-    @shown-bs-modal.dot="scrollChat()"
-    @hidden-bs-modal.dot="chatModalClosed()"
-  >
-    <div class="modal-dialog modal-xl">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title" id="chatVideoModalLabel">
-            <i data-feather="message-square" style="width:16px;height:16px;margin-right:0.4rem;"></i>
-            Chat with: <span x-text="currentChatCandidate"></span>
-            <span
-              class="attention-score-badge ms-2"
-              x-show="currentChatAttentionScore != null"
-              x-text="'Attention: ' + Math.round(currentChatAttentionScore || 0)"
-              :style="`background:${(currentChatAttentionScore || 0) >= 70 ? '#198754' : (currentChatAttentionScore || 0) >= 40 ? '#fd7e14' : '#dc3545'}`"
-            ></span>
-          </h5>
-          <button
-            type="button"
-            class="btn-close"
-            @click="closeChatModal()"
-            aria-label="Close"
-          >
-            <i data-feather="x" style="width:16px;height:16px;"></i>
-          </button>
-        </div>
-        <div class="modal-body">
-          <div class="row">
-            <!-- Video / Screenshots Column (Left) -->
-            <div class="col-md-5">
-              <ul class="nav nav-tabs modal-media-tabs mb-3">
-                <li class="nav-item">
-                  <a class="nav-link" :class="{ active: modalTab === 'video' }" href="#modal-tab-video" @click.prevent="modalTab = 'video'">
-                    <i data-feather="video" style="width:14px;height:14px;"></i> Video
-                  </a>
-                </li>
-                <li class="nav-item">
-                  <a class="nav-link" :class="{ active: modalTab === 'screenshots' }" href="#modal-tab-screenshots" @click.prevent="modalTab = 'screenshots'">
-                    <i data-feather="image" style="width:14px;height:14px;"></i> Screenshots
-                  </a>
-                </li>
-                <li class="nav-item">
-                  <a class="nav-link" :class="{ active: modalTab === 'gaze' }" href="#modal-tab-gaze" @click.prevent="showGazeTab()">
-                    <i data-feather="activity" style="width:14px;height:14px;"></i> Gaze Metrics
-                  </a>
-                </li>
-              </ul>
-              <div class="tab-content">
-                <!-- Video Tab -->
-                <div class="tab-pane fade" :class="{ 'show active': modalTab === 'video' }" id="modal-tab-video">
-                  <div id="modal-player-wrap">
-                    <video id="modal-player-video" x-ref="modalVideo" @ended="modalPlayerDo('next')" style="width:100%;border-radius:4px;background:#000" preload="metadata"></video>
-                    <div class="d-flex align-items-center justify-content-center mt-2" style="gap:6px">
-                      <button class="btn btn-sm btn-light" id="modal-player-skip-back" title="Skip back 10s" @click="modalPlayerDo('seekRelative', -10)"><i data-feather="skip-back" style="width:14px;height:14px;"></i></button>
-                      <button class="btn btn-sm btn-light" id="modal-player-prev" title="Previous chunk" @click="modalPlayerDo('prev')"><i data-feather="rewind" style="width:14px;height:14px;"></i></button>
-                      <button class="btn btn-sm btn-light" id="modal-player-play" title="Play / Pause" @click="modalPlayerDo('togglePlay')"><i data-feather="play" style="width:14px;height:14px;"></i></button>
-                      <button class="btn btn-sm btn-light" id="modal-player-next" title="Next chunk" @click="modalPlayerDo('next')"><i data-feather="fast-forward" style="width:14px;height:14px;"></i></button>
-                      <button class="btn btn-sm btn-light" id="modal-player-skip-fwd" title="Skip forward 10s" @click="modalPlayerDo('seekRelative', 10)"><i data-feather="skip-forward" style="width:14px;height:14px;"></i></button>
-                      <button class="btn btn-sm btn-light" id="modal-player-live" title="Jump to latest" @click="modalPlayerDo('goLive')"><i data-feather="radio" style="width:14px;height:14px;"></i></button>
-                      <span id="modal-player-index" class="text-muted" style="min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:0.78rem" x-text="modalPlayerIndex">0/0</span>
-                    </div>
-                  </div>
-                </div>
-                <!-- Screenshots Tab -->
-                <div class="tab-pane fade" :class="{ 'show active': modalTab === 'screenshots' }" id="modal-tab-screenshots">
-                  <div id="modal-screenshot-wrap">
-                    <div id="modal-screenshot-gallery" style="display:flex;gap:8px;overflow-x:auto;padding:8px 0">
-                      <template x-for="(ss, idx) in screenshots" :key="idx">
-                        <img
-                          :src="ss.url"
-                          :data-index="idx"
-                          @click="showScreenshot(idx)"
-                          :style="`height:80px;border-radius:4px;cursor:pointer;border:2px solid ${idx === screenshotIndex ? '#0d6efd' : 'transparent'};flex-shrink:0;`"
-                        />
-                      </template>
-                    </div>
-                    <div id="modal-screenshot-viewer" x-show="screenshots.length > 0" style="margin-top:8px;text-align:center">
-                      <img id="modal-screenshot-full" :src="currentScreenshot && currentScreenshot.url" style="max-width:100%;border-radius:4px;border:1px solid rgba(0,0,0,0.08)" />
-                      <div class="d-flex align-items-center justify-content-center mt-2" style="gap:8px">
-                        <button class="btn btn-sm btn-light" id="modal-ss-prev" @click="showScreenshot(screenshotIndex - 1)"><i data-feather="chevron-left" style="width:14px;height:14px;"></i></button>
-                        <span id="modal-ss-index" class="text-muted" style="min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:0.78rem" x-text="(screenshots.length ? screenshotIndex + 1 : 0) + '/' + screenshots.length">0/0</span>
-                        <button class="btn btn-sm btn-light" id="modal-ss-next" @click="showScreenshot(screenshotIndex + 1)"><i data-feather="chevron-right" style="width:14px;height:14px;"></i></button>
-                      </div>
-                      <div id="modal-ss-caption" class="text-muted" style="font-size:0.68rem;margin-top:4px" x-text="screenshotCaption"></div>
-                    </div>
-                    <div id="modal-screenshot-empty" class="text-center text-muted py-4" x-show="screenshots.length === 0" style="font-size:0.85rem">
-                      <i data-feather="image" style="width:24px;height:24px;color:#adb5bd;display:block;margin:0 auto 0.5rem"></i>
-                      No screenshots available
-                    </div>
-                  </div>
-                </div>
-                <!-- Gaze Metrics Tab -->
-                <div class="tab-pane fade" :class="{ 'show active': modalTab === 'gaze' }" id="modal-tab-gaze" x-ref="gazePane">
-                  <div id="modal-gaze-wrap">
-                    <div x-show="!gazeEmpty">
-                      <canvas id="modal-gaze-timeline" x-ref="gazeTimeline" width="600" height="420" style="border:1px solid #ddd;border-radius:4px;max-width:100%;display:block;"></canvas>
-                    </div>
-                    <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:20px;font-size:12px;">
-                      <div style="display:flex;align-items:center;gap:5px;">
-                        <div style="width:12px;height:12px;border-radius:2px;background-color:#27ae60;"></div>
-                        <span>Screen Gaze</span>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:5px;">
-                        <div style="width:12px;height:12px;border-radius:2px;background-color:#f1c40f;"></div>
-                        <span>Distracted Gaze</span>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:5px;">
-                        <div style="width:12px;height:12px;border-radius:2px;background-color:#e74c3c;"></div>
-                        <span>Away Gaze</span>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:5px;">
-                        <div style="width:12px;height:12px;border-radius:2px;background-color:#000000;"></div>
-                        <span>No Face</span>
-                      </div>
-                    </div>
-                    <div id="modal-gaze-caption" class="text-muted" style="margin-top:6px;font-size:11px;" x-text="gaze ? gaze.caption : ''"></div>
-                    <div style="margin-top:20px;display:flex;align-items:center;gap:30px;flex-wrap:wrap;">
-                      <canvas id="modal-gaze-pie" x-ref="gazePie" width="240" height="240" style="flex:0 0 auto;"></canvas>
-                      <div style="flex:1 1 auto;min-width:220px;">
-                        <div id="modal-gaze-score">
-                          <template x-if="gaze && gaze.attention">
-                            <div>
-                              <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px;">
-                                <span :style="`font-size:2rem;font-weight:700;color:${gaze.attention.color};line-height:1;font-variant-numeric:tabular-nums;`" x-text="gaze.attention.score"></span>
-                                <span :style="`font-size:0.85rem;font-weight:600;color:${gaze.attention.color};`" x-text="gaze.attention.label"></span>
-                                <span style="font-size:0.75rem;color:#666;">Attention Score</span>
-                              </div>
-                              <div style="font-size:0.75rem;color:#666;margin-bottom:8px;display:flex;gap:16px;flex-wrap:wrap;">
-                                <span x-text="'Away: ' + gaze.attention.awayPct + '%'"></span>
-                                <span x-text="'Distracted: ' + gaze.attention.distractedPct + '%'"></span>
-                                <span x-text="'Face changes/hr: ' + gaze.attention.changesPerHr"></span>
-                              </div>
-                            </div>
-                          </template>
-                        </div>
-                        <div id="modal-gaze-breakdown" style="font-size:13px;line-height:1.8;">
-                          <template x-if="gaze && gaze.rows.length > 0">
-                            <div>
-                              <div style="font-weight:600;margin-bottom:6px;" x-text="'Time by state (total ' + gaze.total + ')'"></div>
-                              <template x-for="row in gaze.rows" :key="row.key">
-                                <div style="display:flex;align-items:center;gap:8px;">
-                                  <span :style="`display:inline-block;width:12px;height:12px;border-radius:2px;background:${row.color};`"></span>
-                                  <span style="flex:0 0 130px;" x-text="row.label"></span>
-                                  <span style="flex:0 0 80px;font-variant-numeric:tabular-nums;" x-text="row.duration"></span>
-                                  <span style="color:#666;font-variant-numeric:tabular-nums;" x-text="row.percent + '%'"></span>
-                                </div>
-                              </template>
-                            </div>
-                          </template>
-                        </div>
-                      </div>
-                    </div>
-                    <div id="modal-gaze-empty" class="text-center text-muted py-4" x-show="gazeEmpty" style="font-size:0.85rem">
-                      <i data-feather="activity" style="width:24px;height:24px;color:#adb5bd;display:block;margin:0 auto 0.5rem"></i>
-                      No gaze data available
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="mt-3 text-center">
-                <button
-                  type="button"
-                  class="btn btn-danger btn-sm btn-terminate"
-                  @click="terminateExam()"
-                >
-                  <i data-feather="x-circle" style="width:14px;height:14px;"></i>
-                  Terminate Exam
-                </button>
-              </div>
-            </div>
-
-            <!-- Chat Column (Right) -->
-            <div class="col-md-7">
-              <div id="messages">
-                <div class="chat-container">
-                  <!-- Message text is typed by a candidate or a proctor: x-text only. -->
-                  <div id="chat-messages" class="d-flex flex-column" x-ref="chatMessages">
-                    <template x-for="m in chatMessages" :key="m.creation">
-                      <div class="d-flex flex-column mb-2">
-                        <div :class="m.from === 'Candidate' ? 'chat-timestamp' : 'chat-timestamp-right'" x-text="m.time"></div>
-                        <div class="chat-bubble" :class="m.from === 'Candidate' ? 'chat-left' : 'chat-right'" x-text="m.text"></div>
-                      </div>
-                    </template>
-                  </div>
-                </div>
-                <div class="chat-input-container">
-                  <div class="input-group">
-                    <input
-                      type="text"
-                      id="chat-input"
-                      class="form-control"
-                      placeholder="Type your message..."
-                      x-model="chatMessage"
-                      @keydown.enter="sendMessage()"
-                    />
-                    <div class="input-group-append">
-                      <button
-                        class="btn btn-primary btn-sm"
-                        type="button"
-                        @click="sendMessage()"
-                        style="border-radius:0 4px 4px 0;padding:0.4rem 0.75rem"
-                      >
-                        <span class="d-flex align-items-center" style="gap:0.35rem">
-                          Send
-                          <i data-feather="send" style="width:13px;height:13px;"></i>
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+  <!-- The open candidate: recordings and chat -->
+  <dialog class="wide proctor-dialog" id="chatModal" aria-labelledby="chatVideoModalLabel" x-ref="chatModal" @close="if ($event.target === $el) chatModalClosed()">
+    <div class="dlg-head">
+      <h3 id="chatVideoModalLabel">Chat with: <span x-text="currentChatCandidate"></span></h3>
+      <span class="badge attention-score-badge" x-show="currentChatAttentionScore != null" x-text="'Attention: ' + Math.round(currentChatAttentionScore || 0)"
+                    :data-variant="(currentChatAttentionScore || 0) >= 70 ? 'success' : (currentChatAttentionScore || 0) >= 40 ? 'warning' : 'danger'"></span>
+      <button type="button" class="ghost small icon" @click="closeChatModal()" aria-label="Close">{{ template "icon" "x" }}</button>
+    </div>
+    <div class="dlg-body proctor-review">
+      <div class="proctor-media">{{ template "proctor-media" "modal" }}</div>
+      <div class="proctor-chat">
+        {{ template "proctor-chat" "chat-messages" }}
+        <div class="chat-input-container">
+          <input type="text" id="chat-input" aria-label="Message to the candidate" placeholder="Type your message..." x-model="chatMessage" @keydown.enter="sendMessage()" />
+          <button type="button" @click="sendMessage()">{{ template "icon" "send" }} Send</button>
         </div>
       </div>
     </div>
-  </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn-terminate" data-variant="danger" @click="terminateExam()">{{ template "icon" "circle-x" }} Terminate Exam</button>
+    </div>
+  </dialog>
   {{ end }}
 </div>
 {{ end }}

@@ -974,3 +974,15 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: #1b1a3a45; }
 .nav-count.due { background: #fff6dc; color: #8a6100; }
 :root[style*="dark"] .nav-count.due { background: #3a3220; color: #ffcf48; }
 aside[data-sidebar] nav a[aria-current] .nav-count { background: var(--card); color: var(--primary); }
+
+/* ---------- Chat between a candidate and the proctor ---------- */
+
+.chat-messages { flex: 1 1 24rem; min-height: 16rem; max-height: 32rem; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--faint); scrollbar-width: thin; }
+.chat-message { display: flex; flex-direction: column; align-items: flex-start; }
+.chat-message.mine { align-items: flex-end; }
+.chat-time { color: var(--muted-foreground); font-size: var(--text-8); }
+.chat-bubble { max-width: 85%; padding: var(--space-2) var(--space-3); border-radius: var(--radius-medium); overflow-wrap: anywhere; }
+.chat-left { background: var(--card); border: 1px solid var(--border); }
+.chat-right { background: var(--brand-tint); }
+.chat-input-container { display: flex; gap: var(--space-2); }
+.chat-input-container input { flex: 1; min-width: 0; margin: 0; }

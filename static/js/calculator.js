@@ -4,7 +4,7 @@
  * The markup lives in the page (templates/pages/exam.html); this is its
  * state and arithmetic:
  *
- *   <div x-data="bootstrapCalculator()" tabindex="0"
+ *   <div x-data="examCalculator()" tabindex="0"
  *        @keydown="handleKeyboardInput($event)" @click="$el.focus()">
  *     <input class="calc-display" readonly :value="display">
  *     <button class="calc-btn" @click.prevent="handleInput('7')">7</button>
@@ -15,7 +15,7 @@
  * as input.
  */
 
-function bootstrapCalculator() {
+function examCalculator() {
     return {
         // What the display shows: the expression being typed, or a result.
         display: '0',
@@ -249,5 +249,5 @@ function bootstrapCalculator() {
 }
 
 if (typeof window !== 'undefined') {
-    window.bootstrapCalculator = bootstrapCalculator;
+    window.examCalculator = examCalculator;
 }

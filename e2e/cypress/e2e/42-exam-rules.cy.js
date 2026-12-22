@@ -51,12 +51,34 @@ const submission = (sub) =>
   cy.sql("SELECT status, warning_count, total_marks, result_status FROM submissions WHERE id = $1", [sub]).its("0");
 
 describe("exam tools", () => {
+  it("changes the text size and the contrast, and remembers both", () => {
+    seedSitting(["choice"]).then(() => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      const size = () => cy.get("#question-text").then(($q) => parseFloat(getComputedStyle($q[0]).fontSize));
+      size().then((before) => {
+        cy.get("[aria-label='Increase font size']").click().click();
+        cy.get("#fontSizeLabel").should("have.text", "120%");
+        size().should("be.closeTo", before * 1.2, 0.2);
+      });
+
+      cy.get("#hcToggleBtn").click().should("have.attr", "aria-pressed", "true");
+      cy.get("body").should("have.css", "background-color", "rgb(0, 0, 0)").and("have.css", "color", "rgb(255, 255, 255)");
+
+      cy.reload();
+      enterFullscreen();
+      cy.get("#fontSizeLabel").should("have.text", "120%");
+      cy.get("body").should("have.css", "background-color", "rgb(0, 0, 0)");
+    });
+  });
+
   it("offers a working calculator when the exam enables it", () => {
     seedSitting(["choice"], { enable_calculator: 1 }).then(() => {
       openExam();
       startExam();
       onQuestion(1);
-      cy.contains(".nav-tabs a", "Calculator").click();
+      cy.contains("[role=tab]", "Calculator").click();
       cy.get("#exam-calculator").should("be.visible");
       const press = (key) => cy.contains("#exam-calculator button.calc-btn", new RegExp("^\\s*" + key + "\\s*$")).click();
       press("7");
@@ -82,7 +104,7 @@ describe("exam tools", () => {
       cy.contains("#messages", "Chat disabled.");
       cy.get("#chat-input").should("not.exist");
       cy.contains("#video-content", "Video proctoring disabled.");
-      cy.contains(".nav-tabs a", "Calculator").click();
+      cy.contains("[role=tab]", "Calculator").click();
       cy.contains("#calculator", "Calculator disabled.").should("be.visible");
       cy.get("#exam-calculator").should("not.exist");
     });
@@ -509,7 +531,7 @@ describe("training mode", () => {
       cy.get("#messages").should("not.exist");
       startExam({ fullscreen: false });
       cy.get("#fullscreenOverlay").should("not.exist");
-      cy.contains(".bold-heading", exam.title);
+      cy.contains(".exam-bar h1", exam.title);
 
       cy.get("#help-panel").should("be.visible");
       cy.get("#help-panel-title").should("have.text", "Read before next question");
@@ -765,7 +787,7 @@ describe("video proctoring", () => {
       // The first chunk (2 to 10 seconds) waits in the browser.
       cy.wait("@ticket", { timeout: 30000 }).its("response.statusCode").should("eq", 503);
       queueHas((n) => n >= 1);
-      cy.get(".modal.show .msgprint").should("not.exist");
+      cy.get("dialog[open] .msgprint").should("not.exist");
 
       // A reload (a crash, a closed tab reopened) keeps what was waiting.
       cy.reload();
@@ -791,7 +813,7 @@ describe("video proctoring", () => {
       start();
       // The first chunk is offered after ten seconds and refused.
       cy.wait("@ticket", { timeout: 30000 }).its("response.statusCode").should("be.gte", 400);
-      cy.get(".modal.show .msgprint").should("not.exist");
+      cy.get("dialog[open] .msgprint").should("not.exist");
       option("- right").check();
       cy.get("#nextQs").click();
       onQuestion(2);

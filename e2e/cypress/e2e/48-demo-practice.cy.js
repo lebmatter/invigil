@@ -97,7 +97,7 @@ describe("practice page", () => {
 
     fakeFullscreen();
     cy.visit("/practice");
-    cy.contains(".bold-heading", "Practice: World Capitals Quiz");
+    cy.contains(".exam-bar h1", "Practice: World Capitals Quiz");
     cy.contains("#practiceNote", "Nothing here is recorded");
     cy.contains("#instruction", "This is a practice run.");
     cy.get("#preExamModal").should("be.visible");

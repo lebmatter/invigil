@@ -45,7 +45,7 @@ type resultPage struct {
 
 var dashboardActions = []alertAction{
 	{Label: "My exams", Icon: "list", Href: "/my-exams", Primary: true},
-	{Label: "Open exams", Icon: "globe", Href: "/open-exams"},
+	{Label: "Open exams", Icon: "world", Href: "/open-exams"},
 }
 
 func (a *App) examRoutes(g *echo.Group) {
@@ -329,7 +329,7 @@ func (a *App) withSEBQuit(c echo.Context, actions []alertAction) []alertAction {
 		return actions
 	}
 	out := append([]alertAction{}, actions...)
-	return append(out, alertAction{Label: "Quit Safe Exam Browser", Icon: "log-out", Href: core.SEBQuitPath})
+	return append(out, alertAction{Label: "Quit Safe Exam Browser", Icon: "logout", Href: core.SEBQuitPath})
 }
 
 // practiceInstructions is shown on the practice page in place of an
@@ -355,7 +355,7 @@ func (a *App) pagePractice(c echo.Context) error {
 			Text:  "That was a practice run: nothing was recorded and there is no score. A real exam works the same way.",
 			Actions: []alertAction{
 				{Label: "My exams", Icon: "list", Href: "/my-exams", Primary: true},
-				{Label: "Practise again", Icon: "refresh-cw", Href: "/practice"},
+				{Label: "Practise again", Icon: "player-play", Href: "/practice"},
 			},
 		}})
 	}

@@ -2,41 +2,21 @@
        Pass the input placeholder as the argument, or "" for the default.
        A message is another person's text: it is shown with x-text, never
        inserted as HTML. */ -}}
-<div class="chat-container" x-ref="chatContainer">
-    <div id="chat-messages" class="d-flex flex-column mb-3" x-ref="chatMessages">
-        <template x-for="m in chatMessages" :key="m.creation">
-            <div class="d-flex flex-column mb-2">
-                <div :class="m.from === 'Candidate' ? 'chat-timestamp-right' : 'chat-timestamp'">
-                    <span class="chat-time" :data-timestamp="m.creation" x-text="chatAgo(m.creation)"></span>
-                </div>
-                <div :class="m.from === 'Candidate' ? 'chat-bubble chat-right' : 'chat-bubble chat-left'">
-                    <template x-if="m.type === 'Warning'">
-                        <span class="badge badge-warning mr-1">Warning</span>
-                    </template>
-                    <span x-text="m.message"></span>
-                </div>
-            </div>
+<div id="chat-messages" class="chat-messages" x-ref="chatMessages" tabindex="0" role="log" aria-label="Messages">
+  <template x-for="m in chatMessages" :key="m.creation">
+    <div class="chat-message" :class="{ mine: m.from === 'Candidate' }">
+      <span class="chat-time" :data-timestamp="m.creation" x-text="chatAgo(m.creation)"></span>
+      <div class="chat-bubble" :class="m.from === 'Candidate' ? 'chat-right' : 'chat-left'">
+        <template x-if="m.type === 'Warning'">
+          <span class="badge" data-variant="warning">Warning</span>
         </template>
+        <span x-text="m.message"></span>
+      </div>
     </div>
+  </template>
 </div>
 <div class="chat-input-container">
-    <div class="input-group">
-        <input
-            type="text"
-            id="chat-input"
-            class="form-control"
-            placeholder="{{ or . "Message your proctor..." }}"
-            x-model="chatInput"
-            @keydown.enter.prevent="sendChatMessage()"
-            @click="scrollChatToBottom()"
-        />
-        <div class="input-group-append">
-            <button class="btn" type="button" id="send-message" @click.prevent="sendChatMessage()">
-                <span class="d-flex align-items-center">
-                    Send
-                    <i data-feather="send" style="width:14px;height:14px;margin-left:5px;"></i>
-                </span>
-            </button>
-        </div>
-    </div>
+  <input type="text" id="chat-input" aria-label="Message to your proctor" placeholder="{{ or . "Message your proctor..." }}"
+         x-model="chatInput" @keydown.enter.prevent="sendChatMessage()" @click="scrollChatToBottom()" />
+  <button type="button" id="send-message" aria-label="Send" @click.prevent="sendChatMessage()">{{ template "icon" "send" }}</button>
 </div>

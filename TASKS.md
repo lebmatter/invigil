@@ -240,8 +240,9 @@ Every page on the Oat layouts (`public.html`, `console.html`) with our own CSS o
 - [x] Result, leaderboard, certificate, verify, invitation, registration and error pages on the public layout
 - [x] Quick Quiz pages on the public layout; a quiz's theme only changes colour tokens
 - [x] Evaluate, analytics and partner pages on the console layout
-- [ ] Proctor dashboard and archive
-- [ ] Exam page and practice
-- [ ] Remove `base.html`, Bootstrap, Feather, flatpickr and `frappe-website.css`, and the code that served them
+- [x] Proctor dashboard and archive (native dialogs; the review of one candidate is one shared partial)
+- [x] Exam page and practice (native dialogs; high contrast only changes tokens; e2e for text size and contrast)
+- [x] Remove `base.html`, Bootstrap, Feather, flatpickr and `frappe-website.css`, and the code that served them
 - [ ] Chart.js (jsDelivr, pinned, SRI) instead of frappe-charts
-- [ ] Dead scripts removed; `bootstrap-calculator.js` renamed
+- [x] `bootstrap-calculator.js` renamed to `calculator.js`
+- [ ] Dead scripts removed

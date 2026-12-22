@@ -16,11 +16,13 @@ function examPageShell() {
     fontScale: parseInt(localStorage.getItem('examFontScale'), 10) || 100,
     highContrast: localStorage.getItem('examHighContrast') === 'true',
 
-    // ── Collapsible cards and the timer toggle ────────────────────
+    // ── Side column tabs, collapsible cards, the timer toggle ─────
+    sideTab: 'messages', // messages | calculator
     timerVisible: true,
     videoVisible: true,
     instructionsCollapsed: true,
     navGridCollapsed: false,
+    preExamDone: false,
 
     initShell() {
       this.applyFontScale();
@@ -65,7 +67,7 @@ function examPageShell() {
       if (modalEl && exam.submission_status === "Registered") {
         var needsPermissions = exam.enable_video_proctoring || exam.enable_screen_recording;
         if (needsPermissions) {
-          bootstrap.Modal.getOrCreateInstance(modalEl).show();
+          modalEl.showModal();
           return;
         }
       }
@@ -76,7 +78,8 @@ function examPageShell() {
     },
 
     continuePreExam() {
-      bootstrap.Modal.getOrCreateInstance(this.$refs.preExamModal).hide();
+      this.preExamDone = true;
+      this.$refs.preExamModal.close();
       if (exam.enable_video_proctoring) {
         this.requestMediaAccess();
       }

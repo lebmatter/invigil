@@ -48,56 +48,27 @@
     else fn();
   };
 
-  function icon(name) {
-    if (window.feather && window.feather.icons[name]) {
-      return window.feather.icons[name].toSvg({ width: 16, height: 16 });
-    }
-    return "";
-  }
-
   // ---- alerts and dialogs --------------------------------------------------
   //
   // Alerts and dialogs are state, not markup: they sit in the Alpine store
-  // "ui" and the layouts draw them (the "ui" templates in base.html and
+  // "ui" and the layouts draw them (the "ui-dialogs" template in
   // console.html).
-
-  var INDICATOR_ICONS = {
-    green: "check-circle",
-    red: "alert-octagon",
-    orange: "alert-triangle",
-    yellow: "alert-triangle",
-    blue: "info",
-  };
 
   var TOAST_VARIANTS = { green: "success", red: "danger", orange: "warning", yellow: "warning" };
 
   var seq = 0;
 
   var ui = {
-    alerts: [],
     dialogs: [],
-    closeIcon: "",
-
-    closeAlert: function (a) {
-      var self = this;
-      a.out = true;
-      setTimeout(function () {
-        self.alerts = self.alerts.filter(function (x) {
-          return x.id !== a.id;
-        });
-      }, 800);
-    },
 
     // open runs when a dialog's element is drawn.
     open: function (el) {
-      if (el.showModal) el.showModal();
-      else new window.bootstrap.Modal(el).show();
+      el.showModal();
     },
 
     // hide closes a dialog's element; closed() follows from its event.
     hide: function (el) {
-      if (el.close) el.close();
-      else window.bootstrap.Modal.getInstance(el).hide();
+      el.close();
     },
 
     pick: function (d, b, el) {
@@ -106,9 +77,7 @@
       if (b.action) b.action();
     },
 
-    closed: function (d, el) {
-      var inst = !el.close && window.bootstrap.Modal.getInstance(el);
-      if (inst) inst.dispose();
+    closed: function (d) {
       this.dialogs = this.dialogs.filter(function (x) {
         return x.id !== d.id;
       });
@@ -116,8 +85,8 @@
     },
   };
 
-  // On the Oat pages (studio, admin) an alert is an Oat toast. Callers may
-  // pass a short HTML snippet; a toast shows its text only.
+  // An alert is an Oat toast. Callers may pass a short HTML snippet; a toast
+  // shows its text only.
   function toast(message, seconds) {
     var doc = new DOMParser().parseFromString(String(message.message || ""), "text/html");
     var text = doc.body.textContent || "";
@@ -131,22 +100,7 @@
   frappe.show_alert = frappe.toast = function (message, seconds) {
     if (typeof message === "string") message = { message: message };
     seconds = seconds || 7;
-    if (window.ot && window.ot.toast) return toast(message, seconds);
-    var indicator = (message.indicator || "blue").toLowerCase();
-    ui.alerts.push({
-      id: ++seq,
-      indicator: indicator,
-      icon: icon(INDICATOR_ICONS[indicator] || "info"),
-      // Callers pass short HTML snippets here, as they did with Frappe.
-      message: message.message,
-      subtitle: message.subtitle || "",
-      out: false,
-    });
-    var a = ui.alerts[ui.alerts.length - 1];
-    setTimeout(function () {
-      ui.closeAlert(a);
-    }, Math.max(seconds - 0.8, 1) * 1000);
-    return a;
+    return toast(message, seconds);
   };
 
   // modal shows a message with optional buttons. onClose runs once it is
@@ -353,40 +307,8 @@
   document.addEventListener("alpine:init", function () {
     var Alpine = window.Alpine;
 
-    ui.closeIcon = icon("x");
     Alpine.store("ui", ui);
     ui = Alpine.store("ui");
-
-    // x-feather="expr" draws the Feather icon the expression names, and
-    // again when it changes. On an <svg> the element becomes the icon; on
-    // anything else (<i x-feather>) the icon goes inside, with the element's
-    // class and style.
-    Alpine.directive("feather", function (el, directive, utils) {
-      var name = utils.evaluateLater(directive.expression);
-      var inPlace = el instanceof window.SVGElement;
-      var attrs = {};
-      if (!inPlace) {
-        if (el.getAttribute("class")) attrs.class = el.getAttribute("class");
-        if (el.getAttribute("style")) attrs.style = el.getAttribute("style");
-        el.removeAttribute("class");
-        el.style.cssText = "display:contents";
-      }
-      utils.effect(function () {
-        name(function (n) {
-          var ic = window.feather && window.feather.icons[n];
-          if (!inPlace) {
-            el.innerHTML = ic ? ic.toSvg(attrs) : "";
-            return;
-          }
-          if (!ic) return;
-          Object.keys(ic.attrs).forEach(function (k) {
-            if (k !== "class" && !el.hasAttribute(k)) el.setAttribute(k, ic.attrs[k]);
-          });
-          el.classList.add("feather");
-          el.innerHTML = ic.contents;
-        });
-      });
-    });
 
     // The navbar and the account menu.
     Alpine.data("siteNav", function () {
@@ -407,10 +329,5 @@
         },
       };
     });
-  });
-
-  // Icons written into the page as <i data-feather>.
-  frappe.ready(function () {
-    if (window.feather) window.feather.replace();
   });
 })(window, document);
