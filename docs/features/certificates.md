@@ -18,7 +18,9 @@ which is also attached to their email, with an ID anyone can verify.
    **Studio > Certificates**.
 2. On the exam's **Certificate** tab, tick **Issue a certificate to candidates
    who pass**, choose the template and set **Valid for (years)**; 0 means no
-   expiry.
+   expiry. The tab shows the certificate as this exam's will look: its title,
+   duration, pass mark, partner and expiry, with a sample candidate. It is
+   drawn again as you change them.
 
 ## Issuing
 

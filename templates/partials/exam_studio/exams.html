@@ -365,7 +365,22 @@
           <small data-hint>0 for no expiry.</small>
         </div>
       </div>
-      {{ if .IsAdmin }}<a href="/admin/certificates" target="_blank" rel="noopener">Manage certificate templates ↗</a>{{ end }}
+      <!-- The chosen template, drawn with this exam's title, duration, pass
+           mark, partner and validity; the candidate is a sample. -->
+      <div class="exam-cert-preview cert-preview" x-show="examForm.enable_certification && examForm.certificate_template && allCertificateTemplates.length"
+           x-effect="watchExamCertPreview()">
+        <div class="cert-preview-head">
+          <strong>Preview</strong>
+          <span class="muted small-text">With this exam's details and a sample candidate.</span>
+          <span class="muted small-text" x-show="examCertPreview.loading">Drawing…</span>
+        </div>
+        <img x-show="examCertPreview.image" :src="examCertPreview.image" alt="Certificate preview for this exam" :class="{ stale: examCertPreview.loading }">
+        <div class="cert-preview-empty" x-show="!examCertPreview.image">
+          <p x-show="examCertPreview.error" x-text="examCertPreview.error"></p>
+          <p x-show="!examCertPreview.error">Drawing…</p>
+        </div>
+      </div>
+      <a x-show="allCertificateTemplates.length" href="/studio/certificates" target="_blank" rel="noopener">Design certificate templates ↗</a>
     </div>
 
     <!-- Payment -->

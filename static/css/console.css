@@ -520,6 +520,9 @@ dialog.cert-editor-dialog { width: min(100% - 2rem, 80rem); }
 .cert-preview-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; margin-bottom: var(--space-2); }
 .cert-preview img { display: block; width: 100%; height: auto; max-height: 75vh; object-fit: contain; border: 1px solid var(--border); border-radius: var(--radius-medium); background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 0.06); }
 .cert-preview img.stale { opacity: 0.55; }
+.exam-cert-preview { position: static; margin: var(--space-2) 0 var(--space-3); }
+.exam-cert-preview img { max-height: 22rem; width: auto; max-width: 100%; margin-inline: auto; }
+.exam-cert-preview .cert-preview-empty { aspect-ratio: auto; min-height: 8rem; }
 .cert-preview-empty { display: grid; place-items: center; aspect-ratio: 297 / 210; padding: var(--space-5); border: 1px dashed var(--border); border-radius: var(--radius-medium); color: var(--muted-foreground); text-align: center; }
 .cert-source-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; justify-content: space-between; }
 .cert-source-head .cert-live { display: inline-flex; gap: var(--space-1); align-items: center; font-size: 0.8125rem; font-weight: normal; color: var(--muted-foreground); }

@@ -118,10 +118,20 @@ describe("studio exams, as an admin", () => {
     // Certificate
     examTab("Certificate");
     cy.get("#exam-cert-template").should("not.be.visible");
+    examDialog().find(".exam-cert-preview").should("not.be.visible");
+    cy.intercept("POST", "/api/studio/preview_certificate_template").as("certPreview");
     check("Issue a certificate").check();
     cy.get("#exam-cert-template").select(template);
     setNumber("#exam-cert-expiry", 2);
-    examDialog().contains("a", "Manage certificate templates").should("have.attr", "href", "/admin/certificates");
+    // The chosen template is drawn with this exam's details.
+    examDialog().find(".exam-cert-preview img").should("be.visible").invoke("attr", "src").should("match", /^data:image\/svg\+xml;base64,/);
+    cy.get("@certPreview.all").should((calls) => {
+      const last = calls[calls.length - 1].request.body;
+      expect(last.template).to.include("#d.student_name");
+      expect(last.data).to.include({ exam_title: title, exam_duration: "45 minutes", pass_percentage: "60", partner_name: "" });
+      expect(last.data.expiry_date).to.match(/^\d{2} [A-Z][a-z]{2} \d{4}$/);
+    });
+    examDialog().contains("a", "Design certificate templates").should("have.attr", "href", "/studio/certificates");
 
     // Payment: the price needs "public" and "payment" both.
     examTab("Payment");
@@ -753,9 +763,10 @@ describe("studio exams, as a manager", () => {
     cy.get("#exam-team").find('option[value=""]').should("not.exist");
     examTab("Questions");
     addCategoryRow(category, 2);
-    // The links into the admin page are for admins.
+    // Managers design certificates too; the links into the admin page are
+    // for admins.
     examTab("Certificate");
-    examDialog().contains("a", "Manage certificate templates").should("not.exist");
+    examDialog().contains("a", "Design certificate templates").should("have.attr", "href", "/studio/certificates");
     examTab("Partner");
     examDialog().contains("a", "Manage partners").should("not.exist");
 
