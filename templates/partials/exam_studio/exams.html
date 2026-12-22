@@ -365,6 +365,7 @@
           <small data-hint>0 for no expiry.</small>
         </div>
       </div>
+      {{ if .IsManager }}
       <!-- The chosen template, drawn with this exam's title, duration, pass
            mark, partner and validity; the candidate is a sample. -->
       <div class="exam-cert-preview cert-preview" x-show="examForm.enable_certification && examForm.certificate_template && allCertificateTemplates.length"
@@ -381,6 +382,7 @@
         </div>
       </div>
       <a x-show="allCertificateTemplates.length" href="/studio/certificates" target="_blank" rel="noopener">Design certificate templates ↗</a>
+      {{ end }}
     </div>
 
     <!-- Payment -->
