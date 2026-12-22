@@ -573,4 +573,23 @@ Everything else can be changed, and visitors see what others enter until the
 next reset; the pages say so.
 
 `dev/docker-compose.demo.yml` runs one with its database on
-`http://localhost:9001`.
+`http://localhost:9001`. To put it on the internet, use a host of its own that
+cannot reach anything private, point the domain at it, open ports 80 and 443,
+and write `dev/.env`:
+
+```sh
+INVIGIL_DEMO_URL=https://demo.example.com
+INVIGIL_DEMO_SECURE=true
+INVIGIL_DEMO_DB_PASSWORD=...
+```
+
+```sh
+docker compose -f dev/docker-compose.demo.yml --profile public up --build -d
+```
+
+The `public` profile adds Caddy, which gets the certificate and is the one
+proxy the app trusts for visitors' addresses. Use Docker or rootful Podman:
+rootless Podman hides those addresses, and all visitors would then share one
+limit of 60 logins an hour. For the same reason give the domain an A record
+only, no AAAA. Do not run the demo where idle
+apps are put to sleep: each start empties the site.

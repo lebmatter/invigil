@@ -267,4 +267,5 @@ Decided 2026-12-22: a public demo is the ordinary program with `[demo] enabled`,
 - [x] Login page with one click per role (`auth.demo_login`); each candidate is a new account registered for the open exam; "Demo, resets in ..." in the header leads back to it
 - [x] Email dropped; storage, AI, payments, OIDC, MCP and API forced off; the exam page shows the camera and records nothing (`no_recording`); calls that would lock others out or change how the site runs are refused (`demoLocked`)
 - [x] `dev/docker-compose.demo.yml` (port 9001), docs (deployment, configuration), tests (config, reset and seed, pages and locked calls)
+- [x] `public` profile of the demo compose file: Caddy with its certificates, on a fixed address that is the app's one trusted proxy
 - [ ] Put demo.invigil.app on demo mode
