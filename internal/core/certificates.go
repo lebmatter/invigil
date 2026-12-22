@@ -198,7 +198,7 @@ func (c *Core) SaveCertificateTemplate(ctx context.Context, u *models.User, id, 
 			return nil, Conflict("There is a template named %s already; choose another name", id)
 		}
 	}
-	p, err := c.PreviewCertificateTemplate(ctx, u, source, nil)
+	p, err := c.PreviewCertificateTemplate(ctx, u, source, nil, "")
 	if err != nil {
 		return nil, err
 	}

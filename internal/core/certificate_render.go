@@ -171,11 +171,21 @@ func (c *Core) CertificateSample(u *models.User) (map[string]string, error) {
 const maxSampleValue = 2000
 
 // sampleInputs are the values and files a preview is drawn with: the
-// sample, with the values given in data in place of its own. data may only
-// change values a certificate has, and the logos only to "" (none): they
-// are files, which come from the site's settings and the partner.
-func (c *Core) sampleInputs(data map[string]string) (map[string]string, map[string][]byte, error) {
-	values, files := c.certificateInputs(c.sampleCertificate())
+// sample, as a certificate of the given partner's exam when partner is set
+// (its name and logo), with the values given in data in place of its own.
+// data may only change values a certificate has, and the logos only to ""
+// (none): they are files, which come from the site's settings and the
+// partner.
+func (c *Core) sampleInputs(data map[string]string, partner string) (map[string]string, map[string][]byte, error) {
+	sample := c.sampleCertificate()
+	if partner != "" {
+		p, err := c.GetPartner(partner)
+		if err != nil {
+			return nil, nil, err
+		}
+		sample.PartnerName, sample.PartnerLogo = p.ID, p.Logo
+	}
+	values, files := c.certificateInputs(sample)
 	for k, v := range data {
 		old, ok := values[k]
 		switch {
@@ -192,18 +202,19 @@ func (c *Core) sampleInputs(data map[string]string) (map[string]string, map[stri
 }
 
 // PreviewCertificateTemplate compiles a template with sample values, or
-// with data in place of some of them (sampleInputs). A template that does
+// with a partner's and with data in place of some of them (sampleInputs).
+// A template that does
 // not compile is not an error here: the preview lists what Typst found,
 // with lines and columns, for the editor to show. Staff write templates,
 // so only they preview unsaved ones.
-func (c *Core) PreviewCertificateTemplate(ctx context.Context, u *models.User, source string, data map[string]string) (*TemplatePreview, error) {
+func (c *Core) PreviewCertificateTemplate(ctx context.Context, u *models.User, source string, data map[string]string, partner string) (*TemplatePreview, error) {
 	if err := staffOnly(u); err != nil {
 		return nil, err
 	}
 	if len(source) > maxCertificateTemplateLen {
 		return nil, Invalid("The template is too long")
 	}
-	values, files, err := c.sampleInputs(data)
+	values, files, err := c.sampleInputs(data, partner)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +249,7 @@ func (c *Core) CertificateTemplateImage(ctx context.Context, u *models.User, id 
 	if err := c.q.GetCertificateTemplate.Get(&t, id); err != nil {
 		return nil, notFoundOr(err, "Certificate template")
 	}
-	values, files, err := c.sampleInputs(nil)
+	values, files, err := c.sampleInputs(nil, "")
 	if err != nil {
 		return nil, err
 	}

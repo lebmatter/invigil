@@ -367,12 +367,13 @@
       </div>
       {{ if .IsManager }}
       <!-- The chosen template, drawn with this exam's title, duration, pass
-           mark, partner and validity; the candidate is a sample. -->
+           mark, validity and partner (name and logo); the candidate is a
+           sample. -->
       <div class="exam-cert-preview cert-preview" x-show="examForm.enable_certification && examForm.certificate_template && allCertificateTemplates.length"
            x-effect="watchExamCertPreview()">
         <div class="cert-preview-head">
           <strong>Preview</strong>
-          <span class="muted small-text">With this exam's details and a sample candidate.</span>
+          <span class="muted small-text">With this exam's details, its partner's name and logo, and a sample candidate.</span>
           <span class="muted small-text" x-show="examCertPreview.loading">Drawing…</span>
         </div>
         <img x-show="examCertPreview.image" :src="examCertPreview.image" alt="Certificate preview for this exam" :class="{ stale: examCertPreview.loading }">

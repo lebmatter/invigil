@@ -170,7 +170,8 @@ func (a *App) adPreviewCertTemplate(c echo.Context) error {
 			return core.Invalid("data.json must be an object whose values are all text, in quotes")
 		}
 	}
-	p, err := a.core.PreviewCertificateTemplate(c.Request().Context(), auth.User(c), in.str("template"), data)
+	// partner: draw it as for that partner's exam, with its name and logo.
+	p, err := a.core.PreviewCertificateTemplate(c.Request().Context(), auth.User(c), in.str("template"), data, in.str("partner"))
 	if err != nil {
 		return err
 	}

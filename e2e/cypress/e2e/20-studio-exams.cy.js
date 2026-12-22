@@ -128,7 +128,8 @@ describe("studio exams, as an admin", () => {
     cy.get("@certPreview.all").should((calls) => {
       const last = calls[calls.length - 1].request.body;
       expect(last.template).to.include("#d.student_name");
-      expect(last.data).to.include({ exam_title: title, exam_duration: "45 minutes", pass_percentage: "60", partner_name: "" });
+      expect(last.data).to.include({ exam_title: title, exam_duration: "45 minutes", pass_percentage: "60" });
+      expect(last.partner).to.eq("");
       expect(last.data.expiry_date).to.match(/^\d{2} [A-Z][a-z]{2} \d{4}$/);
     });
     examDialog().contains("a", "Design certificate templates").should("have.attr", "href", "/studio/certificates");
@@ -147,6 +148,13 @@ describe("studio exams, as an admin", () => {
     cy.get("#exam-partner").select(partner);
     check("Partner manages the questions").check();
     examDialog().contains("a", "Manage partners").should("have.attr", "href", "/admin/partners");
+    // The certificate preview is drawn for the partner now: its name and logo.
+    examTab("Certificate");
+    cy.get("@certPreview.all").should((calls) => {
+      expect(calls[calls.length - 1].request.body.partner).to.eq(partner);
+      expect(calls[calls.length - 1].response.body.message.errors).to.have.length(0);
+    });
+    examDialog().find(".exam-cert-preview img").should("be.visible");
 
     createButton().click();
     cy.toast("Exam created");

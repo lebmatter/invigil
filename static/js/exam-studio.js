@@ -157,14 +157,14 @@ function examStudioApp() {
     },
 
     // examCertData is the data.json of a certificate of the exam being
-    // edited, as far as the form tells: the rest is the sample's.
+    // edited, as far as the form tells: the rest is the sample's. The
+    // partner's name and logo are put in by the server.
     examCertData() {
       const f = this.examForm;
       const data = {
         exam_title: (f.title || "").trim() || "Untitled exam",
         exam_duration: (f.duration || 0) + " minutes",
         pass_percentage: String(f.pass_percentage == null ? "" : f.pass_percentage),
-        partner_name: f.partner || "",
       };
       const years = parseInt(f.expiry, 10) || 0;
       if (years > 0) {
@@ -183,12 +183,13 @@ function examStudioApp() {
       const on = this.examModalTab === "certificate" && this.examForm.enable_certification;
       const name = this.examForm.certificate_template;
       const data = this.examCertData();
+      const partner = this.examForm.partner || "";
       clearTimeout(this.examCertTimer);
       if (!on || !name || !this.allCertificateTemplates.length) return;
-      this.examCertTimer = setTimeout(() => this.drawExamCertPreview(name, data), 400);
+      this.examCertTimer = setTimeout(() => this.drawExamCertPreview(name, data, partner), 400);
     },
 
-    async drawExamCertPreview(name, data) {
+    async drawExamCertPreview(name, data, partner) {
       const run = ++this.examCertRun;
       this.examCertPreview = { image: this.examCertPreview.image, error: "", loading: true };
       const call = (method, args) => apiCall({ method: "studio." + method, args: args || {} }).then((r) => r.message);
@@ -200,7 +201,7 @@ function examStudioApp() {
         }
         const source = this.examCertSources[name];
         if (source == null) throw new Error("This template is not there any more.");
-        const r = await call("preview_certificate_template", { template: source, data });
+        const r = await call("preview_certificate_template", { template: source, data, partner });
         if (run !== this.examCertRun) return;
         const errors = r.errors || [];
         this.examCertPreview = {

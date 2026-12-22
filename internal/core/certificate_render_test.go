@@ -170,7 +170,7 @@ error: failed to load file
 EOF
 exit 1`)
 	x := newCertified(t)
-	p, err := x.c.PreviewCertificateTemplate(context.Background(), x.admin, "#foo(", nil)
+	p, err := x.c.PreviewCertificateTemplate(context.Background(), x.admin, "#foo(", nil, "")
 	noErr(t, err)
 	if p.Image != "" || len(p.Errors) != 3 || len(p.Warnings) != 1 {
 		t.Fatalf("preview: %+v", p)
@@ -205,7 +205,7 @@ func TestTypstOff(t *testing.T) {
 	id, mail := certificateMail(t, x)
 	_, err := x.c.CertificateImage(context.Background(), x.passed, id)
 	wantCode(t, err, 503)
-	_, err = x.c.PreviewCertificateTemplate(context.Background(), x.admin, "hi", nil)
+	_, err = x.c.PreviewCertificateTemplate(context.Background(), x.admin, "hi", nil, "")
 	wantCode(t, err, 503)
 	if files, err := x.c.MailAttachments(context.Background(), mail); err != nil || files != nil {
 		t.Fatalf("attachments without typst: %v %v", files, err)
@@ -243,7 +243,7 @@ func TestTypstCompiles(t *testing.T) {
 	// Every stock template compiles cleanly, with logos and a partner too.
 	stock, _ := core.StockCertificates()
 	for name, src := range stock {
-		p, err := c.PreviewCertificateTemplate(ctx, x.admin, src, nil)
+		p, err := c.PreviewCertificateTemplate(ctx, x.admin, src, nil, "")
 		noErr(t, err)
 		if p.Image == "" || len(p.Errors) != 0 || len(p.Warnings) != 0 {
 			t.Errorf("preview of %s: %+v", name, p)
@@ -258,7 +258,7 @@ func TestTypstCompiles(t *testing.T) {
 	st.Site.Logo = logo
 	noErr(t, c.SaveSettings(st))
 	for name, src := range stock {
-		p, err := c.PreviewCertificateTemplate(ctx, x.admin, src, nil)
+		p, err := c.PreviewCertificateTemplate(ctx, x.admin, src, nil, "")
 		noErr(t, err)
 		if p.Image == "" || len(p.Errors) != 0 || len(p.Warnings) != 0 {
 			t.Errorf("preview of %s with a logo: %+v", name, p)
@@ -271,7 +271,7 @@ func TestTypstCompiles(t *testing.T) {
 	noErr(t, err)
 	st.Site.Logo = bad
 	noErr(t, c.SaveSettings(st))
-	p, err := c.PreviewCertificateTemplate(ctx, x.admin, core.DefaultCertificateSource(), nil)
+	p, err := c.PreviewCertificateTemplate(ctx, x.admin, core.DefaultCertificateSource(), nil, "")
 	noErr(t, err)
 	if p.Image == "" || len(p.Errors) != 0 || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0].Message, "A logo could not be read") {
 		t.Fatalf("preview with a damaged logo: %+v", p)
@@ -284,7 +284,7 @@ func TestTypstCompiles(t *testing.T) {
 	st.Site.Logo = logo
 	noErr(t, c.SaveSettings(st))
 
-	p, err = c.PreviewCertificateTemplate(ctx, x.admin, core.DefaultCertificateSource(), nil)
+	p, err = c.PreviewCertificateTemplate(ctx, x.admin, core.DefaultCertificateSource(), nil, "")
 	noErr(t, err)
 	img, ok := strings.CutPrefix(p.Image, "data:image/svg+xml;base64,")
 	if !ok || len(p.Errors) != 0 || len(p.Warnings) != 0 {
@@ -305,13 +305,13 @@ func TestTypstCompiles(t *testing.T) {
 		"file elsewhere": {"#read(\"/etc/passwd\")", 1, "file not found"},
 		"file above":     {"#read(\"../../etc/passwd\")", 1, "would escape the project root"},
 	} {
-		p, err := c.PreviewCertificateTemplate(ctx, x.admin, tc.source, nil)
+		p, err := c.PreviewCertificateTemplate(ctx, x.admin, tc.source, nil, "")
 		noErr(t, err)
 		if p.Image != "" || len(p.Errors) == 0 || p.Errors[0].Line != tc.line || !strings.Contains(p.Errors[0].Message, tc.want) {
 			t.Errorf("%s: %+v", name, p)
 		}
 	}
-	p, err = c.PreviewCertificateTemplate(ctx, x.admin, "#text(font: \"No Such Font\")[x]", nil)
+	p, err = c.PreviewCertificateTemplate(ctx, x.admin, "#text(font: \"No Such Font\")[x]", nil, "")
 	noErr(t, err)
 	if p.Image == "" || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0].Message, "unknown font family") {
 		t.Errorf("font warning: %+v", p)
@@ -346,7 +346,7 @@ func TestPreviewWithData(t *testing.T) {
 
 	drawn := func(data map[string]string) string {
 		t.Helper()
-		p, err := c.PreviewCertificateTemplate(ctx, x.admin, "x", data)
+		p, err := c.PreviewCertificateTemplate(ctx, x.admin, "x", data, "")
 		noErr(t, err)
 		b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(p.Image, "data:image/svg+xml;base64,"))
 		noErr(t, err)
@@ -365,7 +365,7 @@ func TestPreviewWithData(t *testing.T) {
 		"another logo":  {"site_logo": "../../etc/passwd"},
 		"too long":      {"student_name": strings.Repeat("x", 2001)},
 	} {
-		_, err := c.PreviewCertificateTemplate(ctx, x.admin, "x", data)
+		_, err := c.PreviewCertificateTemplate(ctx, x.admin, "x", data, "")
 		if core.ErrCode(err) != 400 {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -374,4 +374,22 @@ func TestPreviewWithData(t *testing.T) {
 	if got := drawn(map[string]string{"partner_logo": ""}); !strings.Contains(got, `"partner_logo":""`) {
 		t.Errorf("no logo: %s", got)
 	}
+
+	// Drawn for a partner's exam: its name, and its logo next to the
+	// template. A value given still wins over the partner's.
+	logo, err := c.SaveUpload(0, pngBytes)
+	noErr(t, err)
+	_, err = c.CreatePartner(core.PartnerInput{Name: "Acme", Logo: logo})
+	noErr(t, err)
+	p, err := c.PreviewCertificateTemplate(ctx, x.mgr, "x", map[string]string{"exam_title": "Mine"}, "Acme")
+	noErr(t, err)
+	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(p.Image, "data:image/svg+xml;base64,"))
+	noErr(t, err)
+	for _, want := range []string{`"partner_name":"Acme"`, `"partner_logo":"partner-logo.png"`, "partner-logo.png\n", `"exam_title":"Mine"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("partner's preview without %q:\n%s", want, b)
+		}
+	}
+	_, err = c.PreviewCertificateTemplate(ctx, x.mgr, "x", nil, "Nobody")
+	wantCode(t, err, 404)
 }
