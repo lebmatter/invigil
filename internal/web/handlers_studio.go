@@ -114,7 +114,7 @@ func (a *App) studioRoutes(g *echo.Group) {
 
 // studioSections are the studio's sections, its tabs
 // (templates/pages/exam_studio.html).
-var studioSections = map[string]bool{"exams": true, "questions": true, "quiz": true, "batches": true}
+var studioSections = map[string]bool{"exams": true, "questions": true, "quiz": true, "batches": true, "certificates": true}
 
 // pageCalendar shows every schedule the caller can see by date. It is for
 // the studio's users; the schedules are loaded by studio.get_all_schedules.
@@ -133,7 +133,8 @@ func (a *App) pageStudio(c echo.Context) error {
 		return err
 	}
 	section := c.Param("section")
-	if !studioSections[section] {
+	// Certificate templates are the site's, so partners do not see them.
+	if !studioSections[section] || (section == "certificates" && !sc.Staff()) {
 		return c.Redirect(http.StatusFound, "/studio")
 	}
 	limit := 10
@@ -487,7 +488,7 @@ func (a *App) stOngoingSchedules(c echo.Context, sc core.Scope, _ args) error {
 }
 
 func (a *App) stConflictingSchedules(c echo.Context, sc core.Scope, in args) error {
-	start, err := core.ParseTime(in.str("start_date_time"))
+	start, err := a.core.ParseTime(in.str("start_date_time"))
 	if err != nil {
 		return err
 	}
@@ -666,7 +667,7 @@ func (a *App) stCreateBatchUsers(c echo.Context, sc core.Scope, in args) error {
 	if err := in.decode("users_data", &rows); err != nil {
 		return err
 	}
-	res, err := a.co(c).CreateBatchUsers(sc, in.str("batch_name"), a.cfg.SiteName, rows)
+	res, err := a.co(c).CreateBatchUsers(sc, in.str("batch_name"), rows)
 	if err != nil {
 		return err
 	}

@@ -9,9 +9,11 @@ import (
 
 var (
 	jinjaRe = regexp.MustCompile(`\{%|%\}|frappe\.render_template|\| ?tojson`)
-	// Scripts and styles must come from this server: an exam page that
-	// pulls code from a CDN hands the exam to whoever controls the CDN.
-	remoteAssetRe = regexp.MustCompile(`(?i)(?:src|href)=["']?(?:https?:)?//`)
+	// Scripts and styles come from this server, except third-party code on
+	// jsDelivr, which must be pinned and carry Subresource Integrity, so a
+	// changed file on the CDN is refused rather than run.
+	remoteAssetRe    = regexp.MustCompile(`(?i)(?:src|href)=["']?(?:https?:)?//`)
+	jsdelivrScriptRe = regexp.MustCompile(`<script src="https://cdn\.jsdelivr\.net/[^"]+" integrity="sha384-[^"]+" crossorigin="anonymous"></script>`)
 )
 
 // wantPage checks a rendered page for leftovers of the port.
@@ -27,6 +29,9 @@ func wantPage(t *testing.T, name string, r resp, has ...string) {
 	// come from the gateway so that card details never touch this server.
 	// It is only on the registration page of a paid exam.
 	local := strings.ReplaceAll(r.body, `<script src="https://checkout.razorpay.com/v1/checkout.js"></script>`, "")
+	// MediaPipe's code (TestExternalResourcesArePinned holds every such tag
+	// to a pinned version with integrity).
+	local = jsdelivrScriptRe.ReplaceAllString(local, "")
 	// The footer's two links out (the project's site and its source) are
 	// links to follow, not assets the page loads.
 	for _, link := range []string{"https://invigil.app", "https://github.com/lebmatter/invigil"} {
@@ -90,7 +95,7 @@ func TestExamPage(t *testing.T) {
 		// The page is one Alpine component, and a chat message, being
 		// another person's text, is bound as text.
 		`x-data="examApp()"`, `x-text="m.message"`,
-		"/static/vendor/recordrtc-5.6.2.min.js", "/static/vendor/mediapipe/face_mesh/face_mesh.js",
+		"/static/vendor/recordrtc-5.6.2.min.js", `src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js"`,
 		"/static/js/gazer.js", "/static/js/examform.js", "/static/js/exam-index.js", "/static/css/exam-index.css")
 	wantNot(t, "registered", r, "screenCapture.js", `id="button-grid"`, "Alert!", `x-html="m.`)
 
@@ -220,22 +225,23 @@ func TestExamAssets(t *testing.T) {
 	e := newEnv(t)
 	b := e.browser()
 	for path, ctype := range map[string]string{
-		"/static/js/examform.js":                                                        "javascript",
-		"/static/js/examutils.js":                                                       "javascript",
-		"/static/js/exam-index.js":                                                      "javascript",
-		"/static/js/gazer.js":                                                           "javascript",
-		"/static/js/screenCapture.js":                                                   "javascript",
-		"/static/js/inactivityDetector.js":                                              "javascript",
-		"/static/js/bootstrap-calculator.js":                                            "javascript",
-		"/static/js/exam-result.js":                                                     "javascript",
-		"/static/css/exam-index.css":                                                    "text/css",
-		"/static/css/exam-result.css":                                                   "text/css",
-		"/static/vendor/recordrtc-5.6.2.min.js":                                         "javascript",
-		"/static/vendor/mediapipe/camera_utils/camera_utils.js":                         "javascript",
-		"/static/vendor/mediapipe/face_detection/face_detection.js":                     "javascript",
-		"/static/vendor/mediapipe/face_mesh/face_mesh.js":                               "javascript",
-		"/static/vendor/mediapipe/face_mesh/face_mesh_solution_simd_wasm_bin.wasm":      "application/wasm",
-		"/static/vendor/mediapipe/face_detection/face_detection_solution_wasm_bin.wasm": "application/wasm",
+		"/static/js/examform.js":                "javascript",
+		"/static/js/examutils.js":               "javascript",
+		"/static/js/exam-index.js":              "javascript",
+		"/static/js/gazer.js":                   "javascript",
+		"/static/js/screenCapture.js":           "javascript",
+		"/static/js/inactivityDetector.js":      "javascript",
+		"/static/js/bootstrap-calculator.js":    "javascript",
+		"/static/js/exam-result.js":             "javascript",
+		"/static/css/exam-index.css":            "text/css",
+		"/static/css/exam-result.css":           "text/css",
+		"/static/vendor/recordrtc-5.6.2.min.js": "javascript",
+		// MediaPipe's models stay in the binary; its code comes from jsDelivr.
+		"/static/vendor/mediapipe/face_detection/face_detection_short.binarypb":         "",
+		"/static/vendor/mediapipe/face_detection/face_detection_short_range.tflite":     "",
+		"/static/vendor/mediapipe/face_mesh/face_mesh.binarypb":                         "",
+		"/static/vendor/mediapipe/face_mesh/face_mesh_solution_packed_assets.data":      "",
+		"/static/vendor/mediapipe/face_mesh/face_mesh_solution_packed_assets_loader.js": "javascript",
 	} {
 		r := b.get(path)
 		if r.code != 200 || len(r.body) == 0 {
@@ -247,11 +253,27 @@ func TestExamAssets(t *testing.T) {
 		}
 	}
 
+	// MediaPipe's code and WebAssembly, and the fonts, are not in the binary.
+	for _, path := range []string{
+		"/static/vendor/mediapipe/camera_utils/camera_utils.js",
+		"/static/vendor/mediapipe/face_detection/face_detection.js",
+		"/static/vendor/mediapipe/face_mesh/face_mesh.js",
+		"/static/vendor/mediapipe/face_mesh/face_mesh_solution_simd_wasm_bin.wasm",
+		"/static/vendor/mediapipe/face_mesh/face_mesh_solution_wasm_bin.js",
+		"/static/vendor/mediapipe/face_detection/face_detection_solution_wasm_bin.wasm",
+		"/static/vendor/inter/inter-latin-wght-normal.woff2",
+		"/static/vendor/fonts/inter/InterVariable.woff2",
+	} {
+		if r := b.get(path); r.code != 404 {
+			t.Errorf("%s is still served: %d", path, r.code)
+		}
+	}
+
 	// The page scripts call this server's API, not Frappe's.
 	for _, path := range []string{"/static/js/examform.js", "/static/js/examutils.js", "/static/js/exam-index.js",
 		"/static/js/gazer.js", "/static/js/screenCapture.js", "/static/js/inactivityDetector.js"} {
 		body := b.get(path).body
-		for _, old := range []string{"/api/method/", "exampro.exam_pro", "cdn.jsdelivr.net", "/assets/exampro"} {
+		for _, old := range []string{"/api/method/", "exampro.exam_pro", "/assets/exampro"} {
 			if strings.Contains(body, old) {
 				t.Errorf("%s still refers to %q", path, old)
 			}

@@ -8,6 +8,7 @@
 #
 # The site is at http://localhost:9000. Outgoing mail is written to the app
 # log (podman compose logs -f app) because SMTP is not configured.
+# Certificates are drawn by Typst, which the image carries.
 #
 # Garage publishes no port: browsers upload recordings to Invigil, which
 # stores them in Garage over the compose network. install also sets Garage
@@ -45,6 +46,9 @@ x-invigil-env: &invigil-env
   INVIGIL_STORAGE__BUCKET: invigil-recordings
   INVIGIL_STORAGE__ENDPOINT: http://garage:3900
   INVIGIL_STORAGE__ADMIN_ENDPOINT: http://garage:3903
+  # Certificates are drawn by the Typst in the image (the image's default;
+  # set to "" to send certificates as a link only).
+  INVIGIL_CERTIFICATES__TYPST: /usr/local/bin/typst
   TZ: ${TZ:-UTC}
 
 # Throwaway development secrets for Garage.

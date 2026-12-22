@@ -1182,19 +1182,28 @@ DELETE FROM studio_drafts WHERE user_id = $1 AND kind = $2;
 SELECT id FROM certificate_templates ORDER BY id;
 
 -- name: query-certificate-templates
-SELECT t.id, t.html_template, t.updated_at,
+SELECT t.id, t.source, t.updated_at,
        (SELECT COUNT(*) FROM exams e WHERE e.certificate_template_id = t.id) AS exam_count
 FROM certificate_templates t ORDER BY t.id;
 
 -- name: get-certificate-template
-SELECT t.id, t.html_template, t.updated_at, 0 AS exam_count FROM certificate_templates t WHERE t.id = $1;
+SELECT t.id, t.source, t.updated_at, 0 AS exam_count FROM certificate_templates t WHERE t.id = $1;
+
+-- name: query-html-certificate-templates
+-- Templates that are still HTML, from before certificates were drawn with
+-- Typst. A Typst template does not start with a tag.
+SELECT t.id, t.source, t.updated_at, 0 AS exam_count FROM certificate_templates t WHERE t.source ~ '^\s*<';
 
 -- name: upsert-certificate-template
-INSERT INTO certificate_templates (id, html_template) VALUES ($1, $2)
-ON CONFLICT (id) DO UPDATE SET html_template = EXCLUDED.html_template, updated_at = NOW();
+INSERT INTO certificate_templates (id, source) VALUES ($1, $2)
+ON CONFLICT (id) DO UPDATE SET source = EXCLUDED.source, updated_at = NOW();
 
 -- name: insert-certificate-template-if-missing
-INSERT INTO certificate_templates (id, html_template) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING;
+-- Also replaces a stored copy that is still an earlier stock version ($3:
+-- SHA-256 hex digests of those), so that an unedited default gets fixes.
+INSERT INTO certificate_templates (id, source) VALUES ($1, $2)
+ON CONFLICT (id) DO UPDATE SET source = EXCLUDED.source, updated_at = NOW()
+WHERE encode(sha256(convert_to(certificate_templates.source, 'UTF8')), 'hex') = ANY($3::TEXT[]);
 
 -- name: delete-certificate-template
 -- A template an exam still uses stays.

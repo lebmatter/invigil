@@ -3,51 +3,16 @@
   <div class="page-head">
     <div>
       <h1>Certificates</h1>
-      <p>Certificates are issued from a completed schedule, under Schedules.</p>
+      <p>Certificates are issued from a completed schedule, under Schedules. Their layouts are under <a href="/admin/certificate-templates" data-nav="admin" data-section="certificate-templates" x-bind="navLink">Certificate templates</a>.</p>
     </div>
     <div class="actions">
-      <button x-show="certView === 'templates'" @click="openCertTemplate()">+ New template</button>
       <div class="seg" role="group" aria-label="View">
         <button :aria-pressed="certView === 'issued'" @click="showCerts('issued')">Issued</button>
-        <button :aria-pressed="certView === 'templates'" @click="showCerts('templates')">Templates</button>
         <button :aria-pressed="certView === 'log'" @click="showCerts('log')">Verification log</button>
       </div>
     </div>
   </div>
 
   <div x-show="certView === 'issued'">{{ template "datatable" "certificates" }}</div>
-  <div x-show="certView === 'templates'">{{ template "datatable" "certTemplates" }}</div>
   <div x-show="certView === 'log'">{{ template "datatable" "verifications" }}</div>
 </section>
-
-<!-- Create or edit a certificate template -->
-<dialog aria-labelledby="adminCertTemplateModal-title" id="adminCertTemplateModal" x-ref="adminCertTemplateModal" class="wide">
-  <div class="dlg-head">
-    <h3 id="adminCertTemplateModal-title" x-text="certForm.isNew ? 'New certificate template' : certForm.name"></h3>
-    {{ template "dlg-close" }}
-  </div>
-  <div class="dlg-body template-editor" :class="{ 'with-preview': certPreview }">
-    <div>
-      <div data-field x-show="certForm.isNew">
-        <label for="cert-tpl-name" class="req">Name</label>
-        <input id="cert-tpl-name" type="text" x-model="certForm.name" maxlength="140">
-      </div>
-      <div data-field>
-        <label for="cert-tpl-html">Template (a whole HTML page)</label>
-        <textarea id="cert-tpl-html" class="code" rows="16" x-model="certForm.html_template" @input="certPreview = ''"></textarea>
-        <small data-hint>
-          Values: {{ "{{ .StudentName }} {{ .ExamTitle }} {{ .Score }} {{ .MarksObtained }} {{ .TotalMarks }} {{ .PassPercentage }} {{ .CompletionDate }} {{ .ExamDuration }} {{ .CertificateID }} {{ .IssueDate }} {{ .ExpiryDate }} {{ .PartnerName }} {{ .PartnerLogo }} {{ .SiteName }}" }}.
-          Scripts do not run on certificates; images must be uploads of this site.
-        </small>
-      </div>
-    </div>
-    <!-- The preview is shown in a frame that can run no script and cannot reach this page. -->
-    <iframe class="preview" title="Certificate preview" sandbox="" x-show="certPreview" :srcdoc="certPreview"></iframe>
-  </div>
-  <div class="dlg-foot">
-    <button class="outline" data-variant="danger" x-show="!certForm.isNew" @click="deleteCertTemplate()" :disabled="busy">Delete</button>
-    <button class="outline" @click="previewCertTemplate()" :disabled="busy">Preview</button>
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-    <button @click="saveCertTemplate()" :disabled="busy">Save template</button>
-  </div>
-</dialog>

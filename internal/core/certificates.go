@@ -1,38 +1,62 @@
 package core
 
 import (
-	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
-	"html/template"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/lebmatter/invigil/models"
+	"github.com/lib/pq"
 )
 
-// Certificates are HTML pages rendered from a template the site's admins
-// write. A certificate keeps the values it was issued with, so a later
-// change to the exam does not rewrite one already handed out.
+// Certificates are drawn by Typst from a template the site's admins write
+// (certificate_render.go). A certificate keeps the values it was issued
+// with, so a later change to the exam does not rewrite one already handed
+// out.
 
-//go:embed certificate_default.html
-var defaultCertificateHTML string
+//go:embed certificate_default.typ
+var defaultCertificateSource string
 
-// DefaultCertificateTemplate is the id of the template installed with the site.
+//go:embed certificate_modern.typ
+var modernCertificateSource string
+
+//go:embed certificate_portrait.typ
+var portraitCertificateSource string
+
+// DefaultCertificateTemplate is the id of the template installed with the
+// site, and the one a certificate is drawn from when its own fails.
 const DefaultCertificateTemplate = "Default Certificate"
+
+// stockCertificate is a template that comes with Invigil.
+type stockCertificate struct{ ID, Source string }
+
+// stockCertificates are installed with the site and on every upgrade, in
+// the order the template lists show them. They can be edited, not deleted.
+var stockCertificates = []stockCertificate{
+	{ID: DefaultCertificateTemplate, Source: defaultCertificateSource},
+	{ID: "Modern Landscape", Source: modernCertificateSource},
+	{ID: "Elegant Portrait", Source: portraitCertificateSource},
+}
+
+// stockCertificateIndex is where a template stands among the stock ones,
+// or -1.
+func stockCertificateIndex(id string) int {
+	for i, s := range stockCertificates {
+		if s.ID == id {
+			return i
+		}
+	}
+	return -1
+}
 
 const (
 	maxCertificateTemplateLen = 200_000
 	certDateLayout            = "02 Jan 2006"
 )
-
-func (c *Core) siteName() string {
-	if c.opt.SiteName != "" {
-		return c.opt.SiteName
-	}
-	return "Invigil"
-}
 
 // CertificateData is what a certificate template can print. The JSON names
 // are the ones stored with each certificate.
@@ -56,7 +80,7 @@ type CertificateData struct {
 // sampleCertificate fills a template for previews and for checking that a
 // template renders.
 func (c *Core) sampleCertificate() CertificateData {
-	now := c.now()
+	now := c.now().In(c.Location())
 	return CertificateData{
 		SiteName: c.siteName(), StudentName: "Asha Example", ExamTitle: "Sample Examination", Score: "85",
 		MarksObtained: "85", TotalMarks: "100", PassPercentage: "60", CompletionDate: now.Format(certDateLayout),
@@ -65,92 +89,124 @@ func (c *Core) sampleCertificate() CertificateData {
 	}
 }
 
-// renderCertificate fills a template. Values are escaped for where they
-// land; the template's own markup is the admin's and is used as written.
-func renderCertificate(html string, data CertificateData) (string, error) {
-	t, err := template.New("certificate").Option("missingkey=error").Parse(html)
-	if err != nil {
-		return "", err
-	}
-	var b bytes.Buffer
-	if err := t.Execute(&b, data); err != nil {
-		return "", err
-	}
-	return b.String(), nil
-}
-
 // num prints a mark without a trailing ".0".
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 // --- templates -------------------------------------------------------------
 
-// CertificateTemplate is an editable certificate layout.
+// CertificateTemplate is an editable certificate layout: Typst source.
 type CertificateTemplate struct {
 	ID        string    `db:"id" json:"name"`
-	HTML      string    `db:"html_template" json:"html_template"`
+	Source    string    `db:"source" json:"template"`
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
 	ExamCount int       `db:"exam_count" json:"exam_count"`
+	// Stock is set on the templates that come with Invigil.
+	Stock bool `db:"-" json:"stock"`
 }
 
-// InstallDefaultCertificateTemplate adds the stock template if it is not
-// there. An edited one is left alone.
+// oldDefaultCertificates are the SHA-256 digests of earlier versions of
+// the stock template. A stored copy still equal to one is replaced.
+var oldDefaultCertificates = []string{
+	// HTML templates, from before certificates were drawn with Typst.
+	"9568e04d45571e09ee6bd91fb888f5cbb459ca56c92203f20de8c463723c1d04",
+	"381a605021e937f2970739b6f4e8f9258c5cad4e9ead4aaa10a7b02556248efe",
+	// The first Typst template.
+	"2301af76373bd91c0faa04c1dc40579749360729270ee5ba41f05f075c143fd3",
+}
+
+// htmlTemplateNote heads a template that was HTML, from before certificates
+// were drawn with Typst, once it is turned into the stock Typst template.
+const htmlTemplateNote = "// This template was HTML, which certificates no longer use, so it was replaced\n" +
+	"// with the stock Typst template. The HTML is kept at the end, commented out,\n" +
+	"// to copy the wording and layout from; delete it when done.\n\n"
+
+// InstallDefaultCertificateTemplate adds the stock templates that are not
+// there, and brings unedited earlier versions up to date. An edited one is
+// left alone, unless it is HTML: that becomes the default template, with
+// the HTML kept below it as a comment.
 func (c *Core) InstallDefaultCertificateTemplate() error {
-	_, err := c.q.InsertCertTemplateIfMissing.Exec(DefaultCertificateTemplate, defaultCertificateHTML)
-	return err
+	for _, st := range stockCertificates {
+		// Only the default has had earlier versions.
+		old := []string{}
+		if st.ID == DefaultCertificateTemplate {
+			old = oldDefaultCertificates
+		}
+		if _, err := c.q.InsertCertTemplateIfMissing.Exec(st.ID, st.Source, pq.Array(old)); err != nil {
+			return err
+		}
+	}
+	var html []CertificateTemplate
+	if err := c.q.QueryHTMLCertificateTemplates.Select(&html); err != nil {
+		return err
+	}
+	for _, t := range html {
+		var b strings.Builder
+		b.WriteString(htmlTemplateNote)
+		b.WriteString(defaultCertificateSource)
+		b.WriteString("\n// The old HTML template:\n")
+		for _, line := range strings.Split(strings.TrimRight(t.Source, "\n"), "\n") {
+			b.WriteString("// " + line + "\n")
+		}
+		if _, err := c.q.UpsertCertificateTemplate.Exec(t.ID, b.String()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// CertificateTemplates lists the templates with their HTML, for staff.
+// CertificateTemplates lists the templates with their source, for staff:
+// the stock ones first, in their order, then the others by name.
 func (c *Core) CertificateTemplates(u *models.User) ([]CertificateTemplate, error) {
 	if err := staffOnly(u); err != nil {
 		return nil, err
 	}
 	out := []CertificateTemplate{}
-	err := c.q.QueryCertificateTemplates.Select(&out)
-	return out, err
-}
-
-func adminOnly(u *models.User) error {
-	if u == nil || !u.HasRole(models.RoleAdmin) {
-		return Forbidden("")
+	if err := c.q.QueryCertificateTemplates.Select(&out); err != nil {
+		return nil, err
 	}
-	return nil
-}
-
-// PreviewCertificateTemplate renders template HTML with sample values.
-// Only admins write templates, so only they preview unsaved ones.
-func (c *Core) PreviewCertificateTemplate(u *models.User, html string) (string, error) {
-	if err := adminOnly(u); err != nil {
-		return "", err
+	for i := range out {
+		out[i].Stock = stockCertificateIndex(out[i].ID) >= 0
 	}
-	if len(html) > maxCertificateTemplateLen {
-		return "", Invalid("The template is too long")
-	}
-	out, err := renderCertificate(html, c.sampleCertificate())
-	if err != nil {
-		return "", Invalid("Template error: %v", err)
-	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := stockCertificateIndex(out[i].ID), stockCertificateIndex(out[j].ID)
+		if a < 0 || b < 0 {
+			return a > b // a stock template before any other
+		}
+		return a < b
+	})
 	return out, nil
 }
 
-// SaveCertificateTemplate creates or replaces a template. A template is a
-// whole HTML page shown to candidates, so writing one is for admins only.
-// It must render with sample values before it is stored.
-func (c *Core) SaveCertificateTemplate(u *models.User, id, html string) (*CertificateTemplate, error) {
-	if err := adminOnly(u); err != nil {
+// SaveCertificateTemplate creates or replaces a template. Staff (admins
+// and managers) write templates; they are the site's, shared by every
+// team. A template must compile with sample values before it is stored.
+// With create, the name must not be taken.
+func (c *Core) SaveCertificateTemplate(ctx context.Context, u *models.User, id, source string, create bool) (*CertificateTemplate, error) {
+	if err := staffOnly(u); err != nil {
 		return nil, err
 	}
 	id = strings.TrimSpace(id)
 	if id == "" || len(id) > 140 || strings.ContainsAny(id, "/\\<>\"'") {
 		return nil, Invalid("Give the template a plain name")
 	}
-	if strings.TrimSpace(html) == "" {
+	if strings.TrimSpace(source) == "" {
 		return nil, Invalid("The template is empty")
 	}
-	if _, err := c.PreviewCertificateTemplate(u, html); err != nil {
+	if create {
+		var t CertificateTemplate
+		if err := c.q.GetCertificateTemplate.Get(&t, id); err == nil {
+			return nil, Conflict("There is a template named %s already; choose another name", id)
+		}
+	}
+	p, err := c.PreviewCertificateTemplate(ctx, u, source, nil, "")
+	if err != nil {
 		return nil, err
 	}
+	if len(p.Errors) > 0 {
+		return nil, Invalid("The template has errors. %s", p.Errors[0])
+	}
 	tr := c.track("certificate_template", "save_certificate_template", id)
-	if _, err := c.q.UpsertCertificateTemplate.Exec(id, html); err != nil {
+	if _, err := c.q.UpsertCertificateTemplate.Exec(id, source); err != nil {
 		return nil, err
 	}
 	tr.done(nil)
@@ -158,14 +214,19 @@ func (c *Core) SaveCertificateTemplate(u *models.User, id, html string) (*Certif
 	if err := c.q.GetCertificateTemplate.Get(&t, id); err != nil {
 		return nil, notFoundOr(err, "Certificate template")
 	}
+	t.Stock = stockCertificateIndex(t.ID) >= 0
 	return &t, nil
 }
 
 // DeleteCertificateTemplate removes a template no exam uses. Certificates
-// already issued from it fall back to the stock layout.
+// already issued from it fall back to the default layout. The stock
+// templates stay: each upgrade would put them back.
 func (c *Core) DeleteCertificateTemplate(u *models.User, id string) error {
-	if err := adminOnly(u); err != nil {
+	if err := staffOnly(u); err != nil {
 		return err
+	}
+	if stockCertificateIndex(id) >= 0 {
+		return Conflict("The templates that come with Invigil cannot be deleted; edit one, or save a copy under a new name")
 	}
 	var t CertificateTemplate
 	if err := c.q.GetCertificateTemplate.Get(&t, id); err != nil {
@@ -286,7 +347,7 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (r0 IssueResult, err
 	if err := c.q.QueryCertifiableSubmissions.Select(&passed, s.ID); err != nil {
 		return res, err
 	}
-	now := c.now()
+	now := c.now().In(c.Location())
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	var expiry *time.Time
 	if exam.Expiry > 0 {
@@ -307,7 +368,7 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (r0 IssueResult, err
 		data := CertificateData{
 			SiteName: c.siteName(), StudentName: p.CandidateName, ExamTitle: exam.Title, Score: score,
 			MarksObtained: num(p.TotalMarks), TotalMarks: strconv.Itoa(exam.TotalMarks), PassPercentage: num(exam.PassPercentage),
-			CompletionDate: done.UTC().Format(certDateLayout), ExamDuration: strconv.Itoa(exam.Duration) + " minutes",
+			CompletionDate: done.In(now.Location()).Format(certDateLayout), ExamDuration: strconv.Itoa(exam.Duration) + " minutes",
 			CertificateID: id, IssueDate: today.Format(certDateLayout), PartnerName: partnerName, PartnerLogo: partnerLogo,
 		}
 		if expiry != nil {
@@ -386,44 +447,22 @@ func (c *Core) QueryCertificates(u *models.User, search string, sort Sort, offse
 	return out, total, nil
 }
 
-// CertificatePage renders a certificate for its holder, staff, or a member
+// ViewCertificate returns a certificate to its holder, staff, or a member
 // of the partner the exam belongs to.
-func (c *Core) CertificatePage(u *models.User, id string) (string, error) {
+func (c *Core) ViewCertificate(u *models.User, id string) (*Certificate, error) {
 	if u == nil {
-		return "", Forbidden("")
+		return nil, Forbidden("")
 	}
 	ct, err := c.getCertificate(id)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	ownPartner := ct.PartnerID != nil && u.PartnerID != "" && u.PartnerID == *ct.PartnerID
 	if u.ID != ct.CandidateID && !seesResultsOf(u, ct.TeamID) && !ownPartner {
 		// Whether an id exists is not told to someone who may not see it.
-		return "", NotFound("Certificate")
+		return nil, NotFound("Certificate")
 	}
-	return c.certificateHTML(ct)
-}
-
-// certificateHTML renders a certificate from its template and the values it
-// was issued with.
-func (c *Core) certificateHTML(ct *Certificate) (string, error) {
-	var data CertificateData
-	if err := json.Unmarshal(ct.SavedParams, &data); err != nil {
-		return "", err
-	}
-	html := defaultCertificateHTML
-	if ct.TemplateID != nil {
-		var t CertificateTemplate
-		if err := c.q.GetCertificateTemplate.Get(&t, *ct.TemplateID); err == nil {
-			html = t.HTML
-		}
-	}
-	out, err := renderCertificate(html, data)
-	if err != nil {
-		// A template broken after issue must not take certificates down.
-		return renderCertificate(defaultCertificateHTML, data)
-	}
-	return out, nil
+	return ct, nil
 }
 
 // SubmissionCertificate returns the id of the certificate issued for a

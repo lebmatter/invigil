@@ -111,8 +111,15 @@ func main() {
 	if !gateway.Enabled() {
 		lo.Println("payments: no gateway keys configured; paid exams cannot be registered for online")
 	}
+	typst, err := cfg.TypstPath()
+	if err != nil {
+		lo.Printf("%v: certificates are issued and mailed as a link, but cannot be shown or attached as PDF until Typst is installed", err)
+	} else if typst == "" {
+		lo.Println("certificates.typst is empty: certificates are issued and mailed as a link, but cannot be shown or attached as PDF")
+	}
 	opt := core.Opt{
-		RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub, Payments: gateway, PDFCommand: cfg.PDFCommand(),
+		RootURL: cfg.App.RootURL, SiteName: cfg.App.SiteName, Notify: hub, Payments: gateway,
+		Typst: typst, TypstFonts: cfg.Certificates.Fonts,
 		MaxUploads: cfg.Recordings.MaxUploads, MaxPlaybacks: cfg.Recordings.MaxPlaybacks, Log: lo,
 	}
 	if cfg.Storage.Enabled() && cfg.Storage.HasKeys() {
@@ -195,8 +202,8 @@ func main() {
 		lo.Println("smtp is not configured: outgoing mail will be written to this log")
 	}
 	senderSwitch := mailer.NewSwitch(sender)
-	// With certificates.pdf_command set, a certificate's mail carries the
-	// certificate as a PDF.
+	// When Typst is available, a certificate's mail carries the certificate
+	// as a PDF.
 	go mailer.Run(ctx, co, mailer.Attaching(senderSwitch, co.MailAttachments, lo), co.MailQueued(), 15*time.Second, lo)
 	go pruneSessions(ctx, au, co, cfg.Audit.ChangeDays, cfg.Audit.AccessDays, lo)
 	go jobs.RunSweeper(ctx, co, 30*time.Second, lo)
@@ -212,7 +219,6 @@ func main() {
 		lo.Fatal(err)
 	}
 	app, err := web.New(co, au, fs, web.Config{
-		SiteName:       cfg.App.SiteName,
 		RootURL:        cfg.App.RootURL,
 		SecureCookies:  cfg.Session.SecureCookies,
 		TrustedProxies: proxies,

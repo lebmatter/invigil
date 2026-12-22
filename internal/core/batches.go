@@ -207,7 +207,7 @@ const MaxBatchUsersAtOnce = 50
 // link and adds them to the batch. People who already have an account are
 // added to the batch and counted as skipped. It is for the few users typed
 // into the form; a file is imported in the background (StartBatchImport).
-func (c *Core) CreateBatchUsers(sc Scope, batch, siteName string, rows []NewBatchUser) (CreateBatchUsersResult, error) {
+func (c *Core) CreateBatchUsers(sc Scope, batch string, rows []NewBatchUser) (CreateBatchUsersResult, error) {
 	res := CreateBatchUsersResult{Errors: []BatchUserFailed{}}
 	if _, err := c.GetBatch(sc, batch); err != nil {
 		return res, err
@@ -248,7 +248,7 @@ func (c *Core) CreateBatchUsers(sc Scope, batch, siteName string, rows []NewBatc
 		if isNew {
 			res.Created++
 			created = append(created, u.ID)
-			if err := q.SendPasswordLink(u, siteName, true); err != nil {
+			if err := q.SendPasswordLink(u, true); err != nil {
 				return res, err
 			}
 		} else {

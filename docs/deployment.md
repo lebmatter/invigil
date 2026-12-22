@@ -30,8 +30,9 @@ docker run --env-file invigil.env invigil --install --admin-email admin@example.
 docker run -d --env-file invigil.env -v invigil-data:/data -p 127.0.0.1:9000:9000 invigil
 ```
 
-The image holds only the binary, root certificates and time zone data, and
-runs as an unprivileged user. Configure it with `INVIGIL_*` variables; a
+The image holds only the binary, root certificates, time zone data and
+[Typst](#certificates), which draws certificates, and runs as an
+unprivileged user. Configure it with `INVIGIL_*` variables; a
 config file mounted at `/etc/invigil/config.toml` is read if present. Pin
 the base images in the `Dockerfile` by digest for release builds.
 
@@ -214,9 +215,22 @@ files off the server. With Cloudflare's proxy on the domain:
   them directly; behind nginx, have nginx restore the visitor address
   (`real_ip_header CF-Connecting-IP`) and list nginx as usual.
 
-Keep the files served from your own domain. Loading them from someone
-else's CDN would make your exams depend on it, send candidates' addresses
-to it, and fail in exam halls without internet access.
+### Files from jsDelivr
+
+MediaPipe's code (its loader scripts and WebAssembly, the bulk of the face
+tracking download) and the Inter fonts come from `cdn.jsdelivr.net`, at
+exact versions; the face tracking models and everything else come from
+Invigil. So:
+
+- Exam devices, exam-hall networks and Safe Exam Browser URL filters must
+  allow `https://cdn.jsdelivr.net`. Without it, the exam still runs but face
+  tracking does not, and pages fall back to system fonts.
+- Candidates' browsers contact jsDelivr, which sees their IP addresses.
+  Mention it where you tell candidates who processes their data.
+- Script tags carry Subresource Integrity. The WebAssembly and fonts are
+  fetched by MediaPipe and by CSS, which cannot check integrity, so they
+  are trusted by pinned version; `static/vendor/VENDORED.md` lists them.
+- Face tracking needs WebGL. On a browser without it, it is not started.
 
 ### Recordings storage (Garage)
 
@@ -366,27 +380,30 @@ loaded from outside the site, and only on the registration page of a paid
 exam. Card details go to Razorpay and never reach Invigil; it stores the
 order id, payment id and amount. Refunds are made in the Razorpay dashboard.
 
-### Certificates as PDF
+### Certificates
 
-A certificate is a page at `/certificate/<id>`; its holder prints it or saves
-it as a PDF from the browser, and the email they get carries the link. To
-also attach the certificate to that email as a PDF file, set
-`certificates.pdf_command` to a program that reads an HTML page on standard
-input and writes the PDF to standard output, for example `weasyprint - -`.
+Certificates are drawn by [Typst](https://typst.app), a separate program:
+the page at `/certificate/<id>`, its PDF download, and the PDF attached to
+the email that announces it.
 
-- The program must be installed where Invigil runs. The container image
-  holds only the Invigil binary, so build your own image on top of one that
-  has the renderer, or run the binary on a host that does.
-- The command is split at spaces and started directly, not through a shell.
-  It gets `PATH`, `HOME` and the locale and font variables, and none of the
-  `INVIGIL_*` settings. A run is stopped after 60 seconds, and a file over
-  10 MB is dropped.
-- When the PDF cannot be made, the mail is sent with the link alone and the
-  reason is logged. Invigil refuses to start if the program is not found.
-- The renderer loads whatever a certificate template refers to (images,
-  fonts, style sheets), from the network too. Only admins can edit
-  templates; keep them to sources you trust, or block the renderer's
-  outbound access.
+- The container image has Typst at `/usr/local/bin/typst` and points
+  `INVIGIL_CERTIFICATES__TYPST` at it. Nothing to set up.
+- When running the binary yourself, install Typst on the host. `make typst`
+  fetches the release Invigil is tested with, with its checksum checked, into
+  `bin/`. Then set `certificates.typst` to its path, or put it on `PATH`.
+- Without Typst, Invigil starts anyway and says so in its log. Certificates
+  are still issued and emailed as a link, but cannot be shown, downloaded or
+  attached until Typst is installed.
+- Each certificate is compiled in a temporary folder of its own (under
+  `TMPDIR`), with the template, its values and the logos. Typst can read
+  nothing outside that folder, gets none of the `INVIGIL_*` settings, and has
+  no network: its proxy settings point at a closed port, so templates cannot
+  fetch packages or anything else.
+- A run is stopped after 30 seconds, and output over 10 MB is refused. Four
+  run at once on a server; the rest wait. One certificate takes about a tenth
+  of a second.
+- For fonts beyond Typst's own (Libertinus Serif, New Computer Modern, DejaVu
+  Sans Mono), mount a folder and set `certificates.fonts`.
 
 ### AI generation
 

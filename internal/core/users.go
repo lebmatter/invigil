@@ -507,12 +507,20 @@ func (c *Core) SaveSettings(s models.Settings) (err error) {
 		clean = append(clean, d)
 	}
 	s.AllowedEmailDomains = clean
+	site, err := cleanSite(s.Site)
+	if err != nil {
+		return err
+	}
+	s.Site = site
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	_, err = c.q.SetSetting.Exec(settingsKey, raw)
-	return err
+	if _, err = c.q.SetSetting.Exec(settingsKey, raw); err != nil {
+		return err
+	}
+	c.cache.Set(siteCacheKey, c.siteFrom(site), siteCacheTTL)
+	return nil
 }
 
 // --- helpers ---------------------------------------------------------------

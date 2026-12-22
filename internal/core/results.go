@@ -38,13 +38,13 @@ func scoreVisible(exam *models.Exam, sub *models.Submission, s *models.Schedule,
 			return false, "The result has not been published yet."
 		}
 		if now.Before(exam.ShowResultAfterDate.Time) {
-			return false, "Result will be published after " + exam.ShowResultAfterDate.Local().Format("02 Jan 2006") + "."
+			return false, "Result will be published after " + exam.ShowResultAfterDate.In(now.Location()).Format("02 Jan 2006") + "."
 		}
 	case models.ShowAfterSubmission:
 	default: // After Schedule Completion
 		end := s.End().Add(time.Duration(sub.AdditionalTimeGiven) * time.Minute)
 		if !now.After(end) {
-			return false, "Result will be published after " + end.Add(resultGrace).Local().Format("02 Jan 2006, 15:04:05") + "."
+			return false, "Result will be published after " + end.Add(resultGrace).In(now.Location()).Format("02 Jan 2006, 15:04:05") + "."
 		}
 	}
 	if sub.ResultStatus == models.ResultNA {
@@ -111,7 +111,7 @@ func (c *Core) Result(u *models.User, id string) (*ResultView, error) {
 		return v, nil
 	}
 
-	ok, why := scoreVisible(exam, sub, s, c.now())
+	ok, why := scoreVisible(exam, sub, s, c.now().In(c.Location()))
 	if !ok {
 		v.Message = why
 		return v, nil

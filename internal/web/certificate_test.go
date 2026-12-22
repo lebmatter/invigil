@@ -1,11 +1,13 @@
 package web_test
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/testutil"
 	"github.com/lebmatter/invigil/models"
 )
 
@@ -71,30 +73,44 @@ func TestCertificateIssueAndView(t *testing.T) {
 		t.Fatalf("unknown schedule: %d", r.code)
 	}
 
-	// The certificate page: the holder and staff see it, locked down.
+	// The certificate page: the holder and staff see it, with its drawing
+	// and the PDF, both locked down.
 	path := "/certificate/" + id
-	if r := e.guest.get(path); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
-		t.Fatalf("guest: %d", r.code)
+	for _, p := range []string{path, path + "/image.svg", path + "/certificate.pdf"} {
+		if r := e.guest.get(p); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
+			t.Fatalf("guest opens %s: %d", p, r.code)
+		}
 	}
 	for name, b := range map[string]*browser{"holder": e.cand, "manager": e.mgr} {
-		r := b.get(path)
-		wantPage(t, name, r, "Certificate of Achievement", id, "Finals")
-		csp := r.hdr.Get("Content-Security-Policy")
-		for _, want := range []string{"default-src 'none'", "sandbox", "form-action 'none'"} {
-			if !strings.Contains(csp, want) {
-				t.Errorf("%s: certificate CSP lacks %q: %s", name, want, csp)
+		wantPage(t, name, b.get(path), id, "Finals", path+"/image.svg", path+"/certificate.pdf", "Download PDF")
+		if testutil.Typst() == "" {
+			continue
+		}
+		for p, typ := range map[string]string{path + "/image.svg": "image/svg+xml", path + "/certificate.pdf": "application/pdf"} {
+			r := b.get(p)
+			if r.code != 200 || r.hdr.Get("Content-Type") != typ {
+				t.Fatalf("%s: %s: %d %s", name, p, r.code, r.hdr.Get("Content-Type"))
+			}
+			csp := r.hdr.Get("Content-Security-Policy")
+			for _, want := range []string{"default-src 'none'", "sandbox"} {
+				if !strings.Contains(csp, want) {
+					t.Errorf("%s: %s CSP lacks %q: %s", name, p, want, csp)
+				}
+			}
+			if strings.Contains(csp, "script-src") || r.hdr.Get("X-Content-Type-Options") != "nosniff" ||
+				r.hdr.Get("Cache-Control") != "private, max-age=300" {
+				t.Errorf("%s: %s headers: %v", name, p, r.hdr)
 			}
 		}
-		if strings.Contains(csp, "script-src") || strings.Contains(csp, "allow-scripts") {
-			t.Errorf("%s: certificate page may run scripts: %s", name, csp)
-		}
-		if r.hdr.Get("Cache-Control") != "no-store" || r.hdr.Get("X-Content-Type-Options") != "nosniff" {
-			t.Errorf("%s: certificate headers: %v", name, r.hdr)
+		if cd := b.get(path + "/certificate.pdf").hdr.Get("Content-Disposition"); cd != `attachment; filename="certificate-`+id+`.pdf"` {
+			t.Errorf("%s: pdf disposition: %s", name, cd)
 		}
 	}
 	for name, b := range map[string]*browser{"another candidate": e.other, "partner": e.acme} {
-		if r := b.get(path); r.code != 404 {
-			t.Errorf("%s opens the certificate: %d", name, r.code)
+		for _, p := range []string{path, path + "/image.svg", path + "/certificate.pdf"} {
+			if r := b.get(p); r.code != 404 {
+				t.Errorf("%s opens %s: %d", name, p, r.code)
+			}
 		}
 	}
 	if r := e.cand.get("/certificate/CERT-NOPE"); r.code != 404 {
@@ -121,48 +137,114 @@ func TestCertificateTemplatesAPI(t *testing.T) {
 	e := newCertEnv(t)
 
 	tpls := arr(t, must(t, e.adm().ad("get_certificate_templates", map[string]any{})))
-	if len(tpls) != 1 || tpls[0].(map[string]any)["name"] != core.DefaultCertificateTemplate {
+	if len(tpls) != 3 || tpls[0].(map[string]any)["name"] != core.DefaultCertificateTemplate || tpls[0].(map[string]any)["stock"] != true {
 		t.Fatalf("templates: %v", tpls)
 	}
-	// Templates, like the rest of the admin API, are for admins only.
-	body := map[string]any{"name": "Mine", "html_template": `<h1>{{ .StudentName }}</h1><script>alert(1)</script>`}
+	// The admin API is for admins only; managers have the same calls in
+	// the studio, and partners and candidates have neither.
+	body := map[string]any{"name": "Mine", "template": "#let d = json(\"data.json\")\n= #d.student_name\n", "new": true}
 	for _, fn := range []string{"get_certificate_templates", "save_certificate_template", "preview_certificate_template", "delete_certificate_template"} {
 		if r := e.mgr.ad(fn, body); r.code != 403 {
 			t.Errorf("manager calls admin.%s: %d", fn, r.code)
 		}
+		for name, b := range map[string]*browser{"partner": e.acme, "candidate": e.cand} {
+			if r := b.st(fn, body); r.code != 403 {
+				t.Errorf("%s calls studio.%s: %d", name, fn, r.code)
+			}
+		}
 	}
-	p := obj(t, must(t, e.admin.ad("preview_certificate_template", body)))
-	if !strings.Contains(p["html"].(string), "<h1>Asha Example</h1>") {
-		t.Fatalf("preview: %v", p)
+	if got := arr(t, must(t, e.mgr.st("get_certificate_templates", map[string]any{}))); len(got) != 3 {
+		t.Fatalf("studio templates: %v", got)
 	}
-	if r := e.admin.ad("preview_certificate_template", map[string]any{"html_template": "{{ .Nope }}"}); r.code != 400 {
-		t.Fatalf("preview of a broken template: %d", r.code)
+	// The sample data.json, for the editor and the viewer.
+	if s := obj(t, must(t, e.mgr.st("get_certificate_sample", map[string]any{}))); s["student_name"] != "Asha Example" {
+		t.Fatalf("sample: %v", s)
 	}
-	saved := obj(t, must(t, e.admin.ad("save_certificate_template", body)))
-	if saved["name"] != "Mine" {
-		t.Fatalf("saved: %v", saved)
+	for name, b := range map[string]*browser{"partner": e.acme, "candidate": e.cand} {
+		if r := b.st("get_certificate_sample", map[string]any{}); r.code != 403 {
+			t.Errorf("%s gets the sample: %d", name, r.code)
+		}
+	}
+	// Values for a preview must be text.
+	for _, bad := range []any{map[string]any{"score": 85}, []string{"x"}, "nope"} {
+		if r := e.mgr.st("preview_certificate_template", map[string]any{"template": "x", "data": bad}); r.code != 400 {
+			t.Errorf("preview with data %v: %d %s", bad, r.code, r.body)
+		}
+	}
+	for name, b := range map[string]*browser{"partner": e.acme, "candidate": e.cand} {
+		if r := b.get("/studio/certificate-template.svg?name=" + url.QueryEscape(core.DefaultCertificateTemplate)); r.code != 403 && r.code != 302 {
+			t.Errorf("%s gets a template drawing: %d", name, r.code)
+		}
+	}
+	if testutil.Typst() != "" {
+		p := obj(t, must(t, e.admin.ad("preview_certificate_template", body)))
+		if !strings.HasPrefix(p["image"].(string), "data:image/svg+xml;base64,") || len(arr(t, p["errors"])) != 0 {
+			t.Fatalf("preview: %v", p)
+		}
+		// A broken template is a preview with errors in it, not a failure.
+		p = obj(t, must(t, e.admin.ad("preview_certificate_template", map[string]any{"template": "#let d = json(\"data.json\")\n#d.nope"})))
+		errs := arr(t, p["errors"])
+		if p["image"] != "" || len(errs) != 1 || errs[0].(map[string]any)["line"] != float64(2) {
+			t.Fatalf("preview of a broken template: %v", p)
+		}
+		if r := e.admin.ad("save_certificate_template", map[string]any{"name": "Broken", "template": "#foo("}); r.code != 400 {
+			t.Fatalf("save of a broken template: %d", r.code)
+		}
+		// A manager saves one from the studio; a second new one by that
+		// name is refused.
+		saved := obj(t, must(t, e.mgr.st("save_certificate_template", body)))
+		if saved["name"] != "Mine" || saved["template"] != strings.TrimSpace(body["template"].(string)) || saved["stock"] != false {
+			t.Fatalf("saved: %v", saved)
+		}
+		if r := e.admin.ad("save_certificate_template", body); r.code != 409 {
+			t.Fatalf("a second new template by one name: %d", r.code)
+		}
+		// The gallery's drawing.
+		r := e.mgr.get("/studio/certificate-template.svg?name=Mine&v=1")
+		if r.code != 200 || !strings.HasPrefix(r.body, "<svg") || r.hdr.Get("Content-Type") != "image/svg+xml" ||
+			!strings.Contains(r.hdr.Get("Content-Security-Policy"), "sandbox") {
+			t.Fatalf("template drawing: %d %s %.80s", r.code, r.hdr, r.body)
+		}
+		if r := e.mgr.get("/studio/certificate-template.svg?name=Nope"); r.code != 404 {
+			t.Fatalf("drawing of no template: %d", r.code)
+		}
+		must(t, e.mgr.st("delete_certificate_template", map[string]any{"name": "Mine"}))
 	}
 	if r := e.admin.ad("delete_certificate_template", map[string]any{"name": core.DefaultCertificateTemplate}); r.code != 409 {
 		t.Fatalf("deleting a template in use: %d", r.code)
 	}
-
-	// A template may carry a script tag; the page it makes cannot run it.
-	if _, err := tdb.DB.Exec(`UPDATE exams SET certificate_template_id = 'Mine'`); err != nil {
+	if _, err := tdb.DB.Exec(`UPDATE exams SET certificate_template_id = NULL`); err != nil {
 		t.Fatal(err)
 	}
-	id := e.issue(t)
-	r := e.cand.get("/certificate/" + id)
-	wantPage(t, "scripted certificate", r, "<script>alert(1)</script>")
-	if csp := r.hdr.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sandbox") ||
-		strings.Contains(csp, "script-src") {
-		t.Fatalf("a scripted certificate is not locked down: %s", csp)
+	// The stock templates stay even when no exam uses them.
+	if r := e.admin.ad("delete_certificate_template", map[string]any{"name": core.DefaultCertificateTemplate}); r.code != 409 {
+		t.Fatalf("deleting a stock template: %d", r.code)
 	}
-	must(t, e.admin.ad("delete_certificate_template", map[string]any{"name": core.DefaultCertificateTemplate}))
 
-	// The admin page has the section; a manager is sent away from it.
-	wantPage(t, "admin section", e.admin.get("/admin/certificates"), "Verification log", "Save template")
-	if r := e.mgr.get("/admin/certificates"); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
-		t.Errorf("manager opens the certificates section: %d", r.code)
+	// The admin page has the sections; a manager is sent away from them.
+	wantPage(t, "admin section", e.admin.get("/admin/certificates"), "Verification log", "/admin/certificate-templates")
+	wantPage(t, "admin templates", e.admin.get("/admin/certificate-templates"), "Certificate templates", "Save template", "Make a copy")
+	for _, path := range []string{"/admin/certificates", "/admin/certificate-templates"} {
+		if r := e.mgr.get(path); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
+			t.Errorf("manager opens %s: %d", path, r.code)
+		}
+	}
+	// The studio has a certificates tab for staff; a partner is sent to
+	// the overview.
+	wantPage(t, "studio certificates", e.mgr.get("/studio/certificates"), "certStudioApp()", "cert-editor.js", "/studio/certificates")
+	if r := e.mgr.get("/studio/exams"); !strings.Contains(r.body, "/studio/certificates") {
+		t.Error("the studio's tabs have no Certificates for a manager")
+	}
+	if r := e.acme.get("/studio/certificates"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
+		t.Errorf("partner opens the studio's certificates: %d %s", r.code, r.hdr.Get("Location"))
+	}
+	if r := e.acme.get("/studio/exams"); strings.Contains(r.body, "/studio/certificates") || strings.Contains(r.body, "cert-studio.js") {
+		t.Error("a partner sees the studio's Certificates")
+	}
+	// The overview has a Certificates card for staff, with the count.
+	wantPage(t, "overview", e.mgr.get("/studio"), `class="feature-card tint-sky" href="/studio/certificates"`, "3 templates")
+	if r := e.acme.get("/studio"); strings.Contains(r.body, `href="/studio/certificates"`) {
+		t.Error("a partner's overview has the Certificates card")
 	}
 }
 

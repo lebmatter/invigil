@@ -15,6 +15,7 @@
   {{ template "/templates/partials/admin/users.html" . }}
   {{ template "/templates/partials/admin/settings.html" . }}
   {{ template "/templates/partials/admin/email.html" . }}
+  {{ template "/templates/partials/admin/certificate_templates.html" . }}
 </div>
 {{ end }}
 
@@ -29,5 +30,6 @@
 </script>
 <script src="{{ asset "/static/js/api-utils.js" }}"></script>
 <script src="{{ asset "/static/js/gaze_charts.js" }}"></script>
+<script src="{{ asset "/static/js/cert-editor.js" }}"></script>
 <script src="{{ asset "/static/js/admin.js" }}"></script>
 {{ end }}

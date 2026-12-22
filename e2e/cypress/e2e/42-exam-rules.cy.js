@@ -688,6 +688,56 @@ describe("video proctoring", () => {
     });
   });
 
+  // Face tracking runs MediaPipe, whose WebAssembly comes from jsDelivr and
+  // needs WebGL. The test browser has none, so these cover what happens when
+  // it cannot run: the exam goes on, with no alerts and no download loop.
+  const mediapipeWasm = /^https:\/\/cdn\.jsdelivr\.net\/npm\/@mediapipe\/face_detection@[\d.]+\/face_detection_solution(_simd)?_wasm_bin\.wasm$/;
+
+  it("does not load face tracking in a browser without WebGL, and the exam goes on", () => {
+    cy.on("window:before:load", (win) => {
+      const getContext = win.HTMLCanvasElement.prototype.getContext;
+      win.HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+        return /webgl/.test(kind) ? null : getContext.call(this, kind, ...rest);
+      };
+    });
+    const alerts = [];
+    cy.on("window:alert", (text) => alerts.push(text));
+    cy.intercept("GET", mediapipeWasm, { statusCode: 404, body: "" }).as("wasm");
+    seedSitting(["choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      start();
+      cy.wait(4000);
+      cy.get("@wasm.all").should("have.length", 0);
+      cy.wrap(alerts).should("have.length", 0);
+      option("- right").check();
+      cy.sql("SELECT status FROM submissions WHERE id = $1", [sub]).its("0.status").should("eq", "Started");
+    });
+  });
+
+  it("stops face tracking after it fails a few frames in a row", () => {
+    const alerts = [];
+    cy.on("window:alert", (text) => alerts.push(text));
+    // Let the page believe it has WebGL, and make MediaPipe fail to start.
+    cy.on("window:load", (win) => {
+      if (win.Gazer) win.Gazer.hasWebGL = () => true;
+    });
+    cy.intercept("GET", mediapipeWasm, { statusCode: 404, body: "" }).as("wasm");
+    seedSitting(["choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      start();
+      cy.wait("@wasm");
+      cy.wait(5000);
+      // Each failed start may fetch the file more than once (MediaPipe
+      // falls back from a streaming compile); three starts at most, then none.
+      cy.get("@wasm.all").then((first) => {
+        expect(first.length).to.be.within(1, 9);
+        cy.wait(4000);
+        cy.get("@wasm.all").its("length").should("eq", first.length);
+      });
+      cy.wrap(alerts).its("length").should("be.lte", 3);
+      option("- right").check();
+      cy.sql("SELECT status FROM submissions WHERE id = $1", [sub]).its("0.status").should("eq", "Started");
+    });
+  });
+
   it("does not ask for screen sharing or the camera on an exam without them", () => {
     seedSitting(["choice"]).then(() => {
       openExam();

@@ -95,6 +95,7 @@ func (c *Core) SaveEmailTemplate(t models.EmailTemplate) error {
 
 // RenderEmail renders a stored template with data into a subject and HTML body.
 func (c *Core) RenderEmail(id string, data map[string]any) (subject, body string, err error) {
+	data = c.withSiteDefaults(data)
 	var t models.EmailTemplate
 	if err := c.q.GetEmailTemplate.Get(&t, id); err != nil {
 		return "", "", notFoundOr(err, "Email template")
@@ -239,7 +240,7 @@ const (
 
 // SendPasswordLink emails the user a single-use link to set a password.
 // invite selects the welcome wording and the longer validity.
-func (c *Core) SendPasswordLink(u *models.User, siteName string, invite bool) error {
+func (c *Core) SendPasswordLink(u *models.User, invite bool) error {
 	ttl, tpl, validFor := ResetLinkTTL, TplResetPassword, "1 hour"
 	if invite {
 		ttl, tpl, validFor = InviteLinkTTL, TplSetPassword, "7 days"
@@ -250,7 +251,6 @@ func (c *Core) SendPasswordLink(u *models.User, siteName string, invite bool) er
 	}
 	c.event("user", "send_password_link", strconv.FormatInt(u.ID, 10), map[string]any{"invite": invite})
 	_, err = c.QueueTemplate(tpl, u.Email, map[string]any{
-		"SiteName": siteName,
 		"Name":     u.FullName,
 		"Link":     c.opt.RootURL + "/set-password?token=" + token,
 		"ValidFor": validFor,

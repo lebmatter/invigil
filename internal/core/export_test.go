@@ -59,3 +59,25 @@ func SetVideoListers(n int) (restore func()) {
 
 // SetCloseFault sets a function that can make closing a submission fail.
 func (c *Core) SetCloseFault(f func(submission string) error) { c.closeFault = f }
+
+// SetOldDefaultCertificates replaces the digests of earlier stock
+// certificate templates until the returned function restores them.
+func SetOldDefaultCertificates(digests []string) (restore func()) {
+	old := oldDefaultCertificates
+	oldDefaultCertificates = digests
+	return func() { oldDefaultCertificates = old }
+}
+
+// DefaultCertificateSource is the stock certificate template.
+func DefaultCertificateSource() string { return defaultCertificateSource }
+
+// StockCertificates are the templates that come with Invigil: name to
+// source, and the names in order.
+func StockCertificates() (map[string]string, []string) {
+	m, names := map[string]string{}, []string{}
+	for _, s := range stockCertificates {
+		m[s.ID] = s.Source
+		names = append(names, s.ID)
+	}
+	return m, names
+}

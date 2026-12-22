@@ -292,7 +292,7 @@ func (c *Core) SyncCandidates(sc Scope, schedule string, rows []RosterRow, creat
 			} else if err == nil {
 				isNew = true
 				made = append(made, u.ID)
-				if err := c.SendPasswordLink(u, c.siteName(), true); err != nil {
+				if err := c.SendPasswordLink(u, true); err != nil {
 					return out, err
 				}
 			}

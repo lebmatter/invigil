@@ -11,9 +11,16 @@ build: $(STUFFBIN)
 $(STUFFBIN):
 	go install github.com/knadh/stuffbin/...@v1.3.0
 
+# Finds typst in bin/ (make typst) before PATH.
 .PHONY: run
 run:
-	go run ./cmd/invigil
+	PATH="$(CURDIR)/bin:$$PATH" go run ./cmd/invigil
+
+# Typst, which draws certificates, into bin/: the release and checksum
+# pinned in dev/fetch-typst.sh. The tests and `make run` look for it there.
+.PHONY: typst
+typst:
+	sh dev/fetch-typst.sh bin
 
 # Everything: the Go tests, then the browser tests.
 .PHONY: test
@@ -39,7 +46,7 @@ $(E2E_RUNNER):
 	CGO_ENABLED=0 go build -o $(E2E_RUNNER) ./e2e/runner
 
 .PHONY: test-e2e
-test-e2e: $(E2E_RUNNER)
+test-e2e: $(E2E_RUNNER) typst
 	./$(E2E_RUNNER) --port $(E2E_PORT) $(if $(SPEC),--spec '$(SPEC)') $(if $(BROWSER),--browser $(BROWSER))
 
 # The Cypress app, for writing and debugging tests.

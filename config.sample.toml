@@ -13,6 +13,9 @@ address = "127.0.0.1:9000"
 # and as the OIDC redirect base.
 root_url = "http://localhost:9000"
 
+# Admin > Settings > App can rename the site, and set its logo, contact
+# email, time zone and colours, without a restart; this is the name used
+# until then.
 site_name = "Invigil"
 
 # Reverse proxies whose X-Forwarded-For header is believed when working out
@@ -116,17 +119,16 @@ text_model = ""
 image_model = ""
 
 [certificates]
-# A certificate is a page at /certificate/<id> that its holder can print or
-# save as a PDF, and the email they get carries the link. To also attach the
-# certificate to that email as a PDF file, name a program that reads an HTML
-# page on standard input and writes the PDF to standard output, e.g.
-# "weasyprint - -". It must be installed where Invigil runs (the published
-# container image holds only the Invigil binary). The command is split at
-# spaces and run directly, not through a shell. It is given none of
-# Invigil's settings, and a certificate whose PDF cannot be made is mailed
-# with the link alone. The program loads whatever a certificate template
-# refers to (images, fonts), so keep templates to sources you trust.
-pdf_command = ""
+# Certificates are drawn by Typst (https://typst.app): the page at
+# /certificate/<id>, its PDF download and the PDF attached to the email. Name
+# the typst program, a path or a name found on PATH; the container image has
+# it at /usr/local/bin/typst. "" turns drawing off: certificates are still
+# issued and mailed as a link. If typst is not found, Invigil starts anyway,
+# says so in its log and runs as if it were "".
+typst = "typst"
+# A folder of extra fonts for templates. Typst has Libertinus Serif, New
+# Computer Modern and DejaVu Sans Mono built in.
+fonts = ""
 
 [payments]
 # Razorpay, for public exams that charge a fee. Off until both keys are set;

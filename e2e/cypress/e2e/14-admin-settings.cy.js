@@ -38,10 +38,12 @@ describe("admin: settings", () => {
 
   it("limits new accounts to the allowed email domains", () => {
     cy.visit("/admin/settings");
+    cy.get('[data-setting="registration"]').click();
     cy.get("#set-domains").clear().type("e2e.test, Example.ORG");
     cy.contains("button", "Save settings").click();
     cy.toast("Settings saved");
     cy.reload();
+    cy.get('[data-setting="registration"]').click();
     cy.get("#set-domains").should("have.value", "e2e.test, example.org");
 
     cy.api("admin.create_user", { email: `${uid("out")}@elsewhere.test`, first_name: "Out", send_invite: 0 }, { raw: true }).then((res) => {
@@ -59,8 +61,37 @@ describe("admin: settings", () => {
     cy.uiDialog().should("contain", "Accounts with the email domain elsewhere.test are not allowed");
   });
 
+  it("names and brands the site from the App section", () => {
+    const name = `Acme ${uid("site")}`;
+    cy.visit("/admin/settings");
+    cy.get("#set-site-name").clear().type(name);
+    cy.get("#set-site-contact").clear().type("help@e2e.test");
+    cy.get("#set-site-tz").clear().type("Asia/Kolkata");
+    cy.get("#set-site-theme").select("system");
+    cy.contains("button", "Save settings").click();
+    cy.toast("Settings saved");
+    cy.reload();
+    cy.get("#set-site-name").should("have.value", name);
+    cy.get("#set-site-tz").should("have.value", "Asia/Kolkata");
+    cy.title().should("contain", name);
+    cy.visit("/open-exams");
+    cy.get(".site-footer").should("contain", name).and("contain", "help@e2e.test");
+
+    cy.visit("/admin/settings");
+    cy.get("#set-site-tz").clear().type("Mars/Olympus");
+    cy.contains("button", "Save settings").click();
+    cy.uiDialog().should("contain", "Unknown time zone");
+    closeDialog();
+
+    // Back to the defaults for the specs that follow.
+    cy.api("admin.get_settings").then((r) => {
+      cy.api("admin.save_settings", Object.assign({}, r.settings, { site: {} }));
+    });
+  });
+
   it("refuses something that is not a domain", () => {
     cy.visit("/admin/settings");
+    cy.get('[data-setting="registration"]').click();
     cy.get("#set-domains").clear().type("not a domain!");
     cy.contains("button", "Save settings").click();
     cy.uiDialog().should("contain", "Invalid email domain");
@@ -69,7 +100,7 @@ describe("admin: settings", () => {
   it("says which integrations are set up, without their values", () => {
     cy.visit("/admin/settings");
     cy.get("section.view:visible .panel-body .item-title").then(($t) => {
-      expect([...$t].map((t) => t.textContent)).to.deep.eq(["Registration", "Email", "AI", "Social Sharing", "Payments", "Storage", "Demo"]);
+      expect([...$t].map((t) => t.textContent)).to.deep.eq(["App", "Registration", "Email", "AI", "Social Sharing", "Payments", "Storage", "Demo"]);
     });
     // Each block of a section says whether it is set, shown or not.
     const state = (label) => cy.contains("section.view:visible .setting-part-head", label).find(".setting-state");

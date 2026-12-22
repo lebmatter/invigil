@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"context"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -204,12 +205,12 @@ func TestAuditKeepsNoPersonalDataOrSecrets(t *testing.T) {
 func TestAuditHashesLargeValues(t *testing.T) {
 	c := setup(t)
 	admin := mkUser(t, c, "admin@example.com", models.RoleAdmin)
-	html := "<html><body>{{ .StudentName }} " + strings.Repeat("x", 5000) + "</body></html>"
-	_, err := c.SaveCertificateTemplate(admin, "Big", html)
+	source := "// " + strings.Repeat("x", 5000) + "\nA certificate"
+	_, err := c.SaveCertificateTemplate(context.Background(), admin, "Big", source, true)
 	noErr(t, err)
 	r := only(t, auditRows(t, c, staff, core.AuditLogFilter{Entity: "certificate_template"}), "save_certificate_template")
 	var pair []map[string]any
-	noErr(t, json.Unmarshal(changes(t, r)["html_template"], &pair))
+	noErr(t, json.Unmarshal(changes(t, r)["source"], &pair))
 	if pair[0] != nil || len(pair[1]["sha256"].(string)) != 64 || pair[1]["len"].(float64) < 5000 {
 		t.Fatalf("large value: %s", r.Changes)
 	}
@@ -227,7 +228,7 @@ func TestAuditBulkIsOneRow(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		rows = append(rows, core.NewBatchUser{Email: "c" + strconv.Itoa(i) + "@example.com", FirstName: "C"})
 	}
-	res, err := c.CreateBatchUsers(p, "Cohort", "Invigil", rows)
+	res, err := c.CreateBatchUsers(p, "Cohort", rows)
 	noErr(t, err)
 	if res.Created != 5 {
 		t.Fatalf("created: %+v", res)

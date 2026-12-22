@@ -3,6 +3,7 @@ package web
 
 import (
 	"errors"
+	"html/template"
 	"log"
 	"net"
 	"net/http"
@@ -31,8 +32,7 @@ const csrfKey = "csrf"
 
 // Config holds the HTTP layer's settings.
 type Config struct {
-	SiteName string
-	RootURL  string
+	RootURL string
 	// SecureCookies marks cookies HTTPS-only.
 	SecureCookies bool
 	// TrustedProxies are the reverse proxies, besides ones on this machine,
@@ -131,14 +131,11 @@ func (a *App) Wait() { a.bg.Wait() }
 
 // New builds the App and parses its templates.
 func New(co *core.Core, au *auth.Auth, fs stuffbin.FileSystem, cfg Config, lo *log.Logger) (*App, error) {
-	if cfg.SiteName == "" {
-		cfg.SiteName = "Invigil"
-	}
 	ver, err := assetVersion(fs)
 	if err != nil {
 		return nil, err
 	}
-	tpl, err := newRenderer(fs, ver)
+	tpl, err := newRenderer(fs, ver, co.Location)
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +325,10 @@ func (a *App) handleError(err error, c echo.Context) {
 
 // pageData is what every template receives.
 type pageData struct {
-	SiteName  string
+	SiteName string
+	// Site is the branding in effect (Admin > Settings > App).
+	Site      core.Site
+	ThemeCSS  template.CSS
 	Path      string
 	CSRF      string
 	User      *models.User
@@ -358,8 +358,11 @@ func (p pageData) AdminCounts() *core.AdminCounts {
 func (a *App) render(c echo.Context, code int, page string, data any) error {
 	u := auth.User(c)
 	csrf, _ := c.Get(csrfKey).(string)
+	site := a.core.Site()
 	pd := pageData{
-		SiteName:    a.cfg.SiteName,
+		SiteName:    site.Name,
+		Site:        site,
+		ThemeCSS:    themeCSS(site.AccentColor),
 		Path:        c.Request().URL.Path,
 		CSRF:        csrf,
 		User:        u,
@@ -367,8 +370,11 @@ func (a *App) render(c echo.Context, code int, page string, data any) error {
 		IsAdmin:     u.HasRole(models.RoleAdmin),
 		IsPartner:   u.HasRole(models.RolePartner),
 		IsCandidate: u.OnlyCandidate(),
-		Boot:        map[string]any{"csrf": csrf, "user": "Guest", "fullName": "", "assetVersion": a.assetVer},
-		Data:        data,
+		Boot: map[string]any{
+			"csrf": csrf, "user": "Guest", "fullName": "", "assetVersion": a.assetVer,
+			"siteName": site.Name, "timezone": site.Timezone, "theme": site.DefaultTheme,
+		},
+		Data: data,
 	}
 	if u != nil {
 		pd.Boot["user"] = u.Email

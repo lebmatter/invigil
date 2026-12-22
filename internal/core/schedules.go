@@ -194,7 +194,7 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 	}
 
 	if in.StartDateTime != nil && strings.TrimSpace(*in.StartDateTime) != "" {
-		t, err := ParseTime(*in.StartDateTime)
+		t, err := c.ParseTime(*in.StartDateTime)
 		if err != nil {
 			return nil, err
 		}

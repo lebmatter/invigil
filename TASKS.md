@@ -95,6 +95,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Certificates tab (templates with sandboxed preview, issued, verification log); templates are admin-only
 - [x] Payments tab: read-only ledger with search and status filter
 - [x] Settings tab (site settings, integration status without values)
+- [x] Admin > Settings > App: site name, logo (and one for dark mode), favicon, contact email, default time zone, accent colour, default light/dark/system theme; used by every layout, emails (`{{ .ContactEmail }}`), certificates, server-written times, API dates (`models.DateTime` in the site zone), naive studio times and recording watermarks; cached 30 s per server
   - [x] storage connectivity test (reason for a failure goes to the server log only)
 - [x] Email templates tab
 
@@ -102,6 +103,13 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 - [x] Certificate templates and rendering (`/certificate/:id`, printable HTML under a no-script CSP)
   - [x] optional `certificates.pdf_command` (HTML on stdin, PDF on stdout; no shell, own environment, 60 s, 10 MB) attaches the certificate as a PDF to its email, through SMTP, Gmail and Microsoft; `email_outbox.certificate_id` marks the mail and the PDF is made when it is sent; without it, or when it fails, the mail goes with the link alone
+  - [x] certificates drawn by Typst instead of HTML: templates are Typst source (`certificate_templates.source`, migration 2) reading `data.json`; `/certificate/:id` shows the SVG with Download PDF and Print, `/certificate/:id/certificate.pdf`, and the PDF goes with the email; each run in its own temp folder with no network, no site settings, 30 s, 10 MB, 4 at once; `certificates.typst` (default `typst` on PATH, missing = warn and send links only) and `certificates.fonts`; HTML templates turned into the Typst default with the HTML kept as comments on install/upgrade
+  - [x] template editor compiles on open, on Preview and on Ctrl+Enter, shows the SVG beside the source, lists Typst errors and warnings by line (click selects the line), inserts values with a click; save refuses a template that does not compile
+  - [x] Typst pinned with checksums in `dev/fetch-typst.sh`, used by the Dockerfile (back to a scratch image), `make typst` and CI
+  - [x] three stock templates installed and kept up to date (Default Certificate redrawn as Classic landscape, Modern Landscape, Elegant Portrait); they fit long names and titles, are listed first, and cannot be deleted
+  - [x] Admin > Certificate templates is its own page (table, like Email templates); Studio > Certificates for staff: gallery of templates drawn with sample values (`/studio/certificate-template.svg`, kept per source and values), a viewer that steps through them, and the editor inline; the editor is shared (`cert_editor.html`, `cert-editor.js`) and previews live as you type; Make a copy; a new template may not take a used name; managers write templates too
+  - [x] a logo Typst cannot decode is left out with a warning instead of stopping every certificate
+  - [x] previews take a data.json: the studio viewer is data.json beside the drawing, the editor has a data.json tab, both share the values (`get_certificate_sample`; previews may change known values only, logos only to none); Certificates card on the studio overview for staff; the exam editor's Certificate tab previews the chosen template with the exam's title, duration, pass mark and expiry, and the chosen partner's name and logo (previews take `partner`)
 - [x] Certificate issue (per schedule), email with link, resend; links on result page and dashboard
 - [x] `/verify-certificate` (signed-in, logged, rate limited)
 - [x] Notification emails (exam assignment, certificate)
@@ -121,7 +129,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 
 - [x] Coverage gate green (80% on `internal/core`, `internal/auth`)
 - [x] Load test retargeted: `loadtest/` rewritten as a Go tool (`seed`, `run`), tried locally with 40 candidates
-- [x] Dockerfile (scratch image, unprivileged user; built and started locally)
+- [x] Dockerfile (scratch image with Typst for certificates; unprivileged user; built and started locally)
 - [x] `docker-compose.yml` for development (app, one-shot install, PostgreSQL; started locally with podman)
 - [x] Deployment notes (`docs/deployment.md`) and overview (root `README.md`)
 - [x] Login limit counts failed attempts only; `X-Forwarded-For` believed only from `app.trusted_proxies`
@@ -159,6 +167,7 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
 - [x] Proctor board video listing scales with new chunks, not exam length: `proctor_video_list_batch` takes `since` (per tile, the newest chunk the page has) and signs only chunks newer than that less `videoSinceOverlap` (upload URL lifetime + 10 s, for late uploads); the page merges them and asks for a full, re-signed listing on first load and every 10 min (URLs last 15). One query loads the batch's submissions with their exams' video setting (`get-video-tiles`); bucket listings run 8 at a time; the per-submission cache (15 s, never pruned) is gone. The board's offline check compared ms with seconds and never fired: it now uses the server's clock (`now` in the response) and 30 s. Tests: only new chunks signed, late upload picked up, bad since = full, since opens no other tile, listings parallel but bounded, `since` and `now` over HTTP
 - [x] One paper that fails to close no longer stops the sweeper: `Sweep` pages through the due list by id (`query-due-submission-ids` takes the last id seen), skips a failure and reports the failures together (count and the first); `SweepOnce` logs it and goes on while batches are full. The four pages that sweep before showing (proctor archive, issue certificates, results export, schedule board) no longer fail on another paper's error. Tests: a failing first paper with five good ones (all five closed, error names it, a batch of 2 gets past it, the pages load), and a full backlog drained despite a skipped paper
 - [x] Versioned static links: `assetVersion` (hash of every file under /static/, stable across restarts and servers) is appended by the `asset` template function to every static link (all templates; a test fails on any that is not) and given to scripts as `invigilBoot.assetVersion` (gazer.js versions the MediaPipe files); `?v=` of the current version is answered `public, max-age=31536000, immutable`, anything else an hour. Docs: static caching, nginx follows Cache-Control (`gzip_vary on`), Cloudflare cache rule for `/static/*`
+- [x] MediaPipe code (loader scripts with SRI, SIMD and plain WebAssembly) and the Inter fonts load from jsDelivr at pinned versions (`TestExternalResourcesArePinned`); only the MediaPipe models stay embedded (static 33 MB → 5.9 MB, every moved file checked byte for byte). gazer.js skips face tracking without WebGL and stops it after 3 failed frames in a row (it used to refetch the WebAssembly every frame). Docs: VENDORED.md, deployment "Files from jsDelivr" (allow-list, candidate privacy note)
 
 ## Safe Exam Browser
 

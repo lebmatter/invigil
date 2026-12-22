@@ -86,11 +86,12 @@ type Config struct {
 	AI ai.Config `koanf:"ai"`
 
 	Certificates struct {
-		// PDFCommand is a program and its arguments, separated by
-		// spaces, that turns an HTML page on standard input into a PDF
-		// on standard output. Empty leaves certificate mails with the
-		// link only.
-		PDFCommand string `koanf:"pdf_command"`
+		// Typst is the typst program that draws certificates: a path, or
+		// a name looked up on PATH. Defaults to "typst"; "" turns drawing
+		// off, leaving certificate mails with the link only.
+		Typst string `koanf:"typst"`
+		// Fonts is a folder of extra fonts for certificate templates.
+		Fonts string `koanf:"fonts"`
 	} `koanf:"certificates"`
 
 	// Payments is the Razorpay gateway for paid public exams.
@@ -150,6 +151,7 @@ func Load(path string) (*Config, error) {
 	var c Config
 	c.DB.StatementTimeout = 15 * time.Second
 	c.DB.IdleInTxTimeout = time.Minute
+	c.Certificates.Typst = "typst"
 	if err := k.Unmarshal("", &c); err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
@@ -267,19 +269,26 @@ func (c *Config) validate() error {
 	if _, err := c.ProxyNets(); err != nil {
 		return err
 	}
-	if argv := c.PDFCommand(); len(argv) > 0 {
-		if _, err := exec.LookPath(argv[0]); err != nil {
-			return fmt.Errorf("certificates.pdf_command: %q cannot be run: %v", argv[0], err)
+	if f := c.Certificates.Fonts; f != "" {
+		if st, err := os.Stat(f); err != nil || !st.IsDir() {
+			return fmt.Errorf("certificates.fonts: %q is not a folder", f)
 		}
 	}
 	return nil
 }
 
-// PDFCommand returns certificates.pdf_command as a program and its
-// arguments. It is split at spaces and run directly, not through a shell, so
-// quotes, pipes and variables have no meaning in it.
-func (c *Config) PDFCommand() []string {
-	return strings.Fields(c.Certificates.PDFCommand)
+// TypstPath returns the typst program to draw certificates with, or "" when
+// drawing is turned off. An error says it is configured but not found;
+// Invigil then runs without drawing certificates.
+func (c *Config) TypstPath() (string, error) {
+	if c.Certificates.Typst == "" {
+		return "", nil
+	}
+	p, err := exec.LookPath(c.Certificates.Typst)
+	if err != nil {
+		return "", fmt.Errorf("certificates.typst: %q cannot be run: %v", c.Certificates.Typst, err)
+	}
+	return p, nil
 }
 
 // ProxyNets returns app.trusted_proxies as networks. A bare address means

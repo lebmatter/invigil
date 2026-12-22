@@ -48,21 +48,19 @@ describe("certificate: for the candidate", () => {
           .contains("a", "View Certificate")
           .should("have.attr", "href", "/certificate/" + cert);
 
-        // The certificate is a locked-down, script-free page.
-        cy.request("/certificate/" + cert).then((res) => {
-          expect(res.status).to.eq(200);
-          expect(res.headers["content-security-policy"]).to.contain("default-src 'none'").and.to.contain("sandbox");
-          expect(res.body).to.contain("Meera Pillai");
-          expect(res.body).to.contain(exam.title);
-          expect(res.body).to.contain(cert);
-          expect(res.body).to.not.contain("<script");
-        });
-
         cy.contains("a", "View Certificate").click();
         cy.location("pathname").should("eq", "/certificate/" + cert);
         cy.contains("Meera Pillai");
         cy.contains(exam.title);
         cy.contains(cert);
+        // The certificate is drawn as an image, and can be had as a PDF.
+        cy.get(".cert-sheet img")
+          .should("have.attr", "src", "/certificate/" + cert + "/image.svg")
+          .and(($img) => expect($img[0].naturalWidth).to.be.greaterThan(0));
+        cy.contains("a", "Download PDF").should("have.attr", "href", "/certificate/" + cert + "/certificate.pdf");
+        cy.request("/certificate/" + cert + "/image.svg").then((res) => {
+          expect(res.headers["content-security-policy"]).to.contain("default-src 'none'").and.to.contain("sandbox");
+        });
       });
     });
   });

@@ -187,11 +187,12 @@ CREATE INDEX IF NOT EXISTS idx_help_quiz_question ON question_help_quiz (questio
 -- ---------------------------------------------------------------------------
 -- Certificate templates (referenced by exams)
 -- ---------------------------------------------------------------------------
+-- source is a Typst document (certificate_render.go).
 CREATE TABLE IF NOT EXISTS certificate_templates (
-    id            TEXT PRIMARY KEY,
-    html_template TEXT NOT NULL,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    id         TEXT PRIMARY KEY,
+    source     TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- ---------------------------------------------------------------------------
@@ -606,9 +607,9 @@ CREATE INDEX IF NOT EXISTS idx_outbox_pending ON email_outbox (id) WHERE status 
 -- moves this ahead (a lease), and a failed send moves it ahead by the retry
 -- delay.
 ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
--- Set on the mail that carries a certificate's link. With
--- certificates.pdf_command configured, the mailer attaches the certificate
--- as a PDF, made when the mail is sent.
+-- Set on the mail that carries a certificate's link. When Typst is
+-- available, the mailer attaches the certificate as a PDF, made when the
+-- mail is sent.
 ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS certificate_id TEXT REFERENCES certificates(id) ON DELETE SET NULL;
 
 -- Bulk user imports. The upload is stored here and a background worker

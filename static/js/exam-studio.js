@@ -81,6 +81,12 @@ function examStudioApp() {
 
     examModalMode: "create",
     examModalTab: "details",
+    // The Certificate tab's preview: the chosen template drawn with this
+    // exam's own values (staff only, as are the templates).
+    examCertPreview: { image: "", error: "", loading: false },
+    examCertSources: null,
+    examCertTimer: null,
+    examCertRun: 0,
     examForm: {
       name: "",
       title: "",
@@ -147,6 +153,65 @@ function examStudioApp() {
       if (new URLSearchParams(location.search).get("new") === "1" && this.section === "exams") {
         history.replaceState(null, "", "/studio/exams");
         this.$nextTick(() => this.openExamModal("create"));
+      }
+    },
+
+    // examCertData is the data.json of a certificate of the exam being
+    // edited, as far as the form tells: the rest is the sample's. The
+    // partner's name and logo are put in by the server.
+    examCertData() {
+      const f = this.examForm;
+      const data = {
+        exam_title: (f.title || "").trim() || "Untitled exam",
+        exam_duration: (f.duration || 0) + " minutes",
+        pass_percentage: String(f.pass_percentage == null ? "" : f.pass_percentage),
+      };
+      const years = parseInt(f.expiry, 10) || 0;
+      if (years > 0) {
+        const d = new Date();
+        d.setFullYear(d.getFullYear() + years);
+        data.expiry_date = d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      } else {
+        data.expiry_date = "";
+      }
+      return data;
+    },
+
+    // watchExamCertPreview is run by the Certificate tab whenever what it
+    // reads changes; it draws the preview again a moment later.
+    watchExamCertPreview() {
+      const on = this.examModalTab === "certificate" && this.examForm.enable_certification;
+      const name = this.examForm.certificate_template;
+      const data = this.examCertData();
+      const partner = this.examForm.partner || "";
+      clearTimeout(this.examCertTimer);
+      if (!on || !name || !this.allCertificateTemplates.length) return;
+      this.examCertTimer = setTimeout(() => this.drawExamCertPreview(name, data, partner), 400);
+    },
+
+    async drawExamCertPreview(name, data, partner) {
+      const run = ++this.examCertRun;
+      this.examCertPreview = { image: this.examCertPreview.image, error: "", loading: true };
+      const call = (method, args) => apiCall({ method: "studio." + method, args: args || {} }).then((r) => r.message);
+      try {
+        if (!this.examCertSources) {
+          const list = await call("get_certificate_templates");
+          this.examCertSources = {};
+          (list || []).forEach((t) => { this.examCertSources[t.name] = t.template; });
+        }
+        const source = this.examCertSources[name];
+        if (source == null) throw new Error("This template is not there any more.");
+        const r = await call("preview_certificate_template", { template: source, data, partner });
+        if (run !== this.examCertRun) return;
+        const errors = r.errors || [];
+        this.examCertPreview = {
+          image: r.image || "",
+          error: errors.length ? "The template does not compile: " + errors[0].message : "",
+          loading: false,
+        };
+      } catch (err) {
+        if (run !== this.examCertRun) return;
+        this.examCertPreview = { image: "", error: err.message, loading: false };
       }
     },
 

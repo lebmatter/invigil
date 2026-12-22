@@ -11,6 +11,9 @@
     <div class="result-card-title"><i data-feather="alert-circle"></i>{{ .Data.Title }}</div>
     <div class="result-message">
       <p class="mb-0">{{ .Data.Message }}</p>
+      {{- if .Site.ContactEmail }}
+      <p class="mt-2 mb-0 small text-muted">Need help? Write to <a href="mailto:{{ .Site.ContactEmail }}">{{ .Site.ContactEmail }}</a>.</p>
+      {{- end }}
     </div>
     <div class="result-actions">
       <a href="{{ if .IsCandidate }}/my-exams{{ else if .User }}/studio{{ else }}/login{{ end }}" class="btn btn-primary">{{ if .IsCandidate }}Go to My exams{{ else if .User }}Go to Studio{{ else }}Login{{ end }}</a>

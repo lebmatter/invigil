@@ -28,11 +28,14 @@ jobs:
     env:
       INVIGIL_TEST_DB: postgres://invigil:invigil@127.0.0.1:5432/invigil_test?sslmode=disable
       INVIGIL_TEST_DB_REQUIRED: "1"
+      INVIGIL_TEST_TYPST_REQUIRED: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Typst, which draws certificates (pinned in dev/fetch-typst.sh)
+        run: make typst
       - name: Format
         run: test -z "$(gofmt -l .)"
       - name: Test

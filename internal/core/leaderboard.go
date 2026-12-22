@@ -99,7 +99,7 @@ func (c *Core) Leaderboard(u *models.User, submission string) (*Leaderboard, err
 		lb.Unavailable = "Leaderboard is not enabled for this exam."
 		return lb, nil
 	}
-	if show, _ := scoreVisible(exam, sub, s, c.now()); !show && !staff {
+	if show, _ := scoreVisible(exam, sub, s, c.now().In(c.Location())); !show && !staff {
 		lb.Unavailable = "Leaderboard is not available yet. Results will be published later."
 		return lb, nil
 	}

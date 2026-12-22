@@ -228,12 +228,13 @@ type Queries struct {
 	DeleteDraft  *sqlx.Stmt `query:"delete-draft"`
 
 	// Certificate templates.
-	QueryCertificateTemplateIDs *sqlx.Stmt `query:"query-certificate-template-ids"`
-	QueryCertificateTemplates   *sqlx.Stmt `query:"query-certificate-templates"`
-	GetCertificateTemplate      *sqlx.Stmt `query:"get-certificate-template"`
-	UpsertCertificateTemplate   *sqlx.Stmt `query:"upsert-certificate-template"`
-	InsertCertTemplateIfMissing *sqlx.Stmt `query:"insert-certificate-template-if-missing"`
-	DeleteCertificateTemplate   *sqlx.Stmt `query:"delete-certificate-template"`
+	QueryCertificateTemplateIDs   *sqlx.Stmt `query:"query-certificate-template-ids"`
+	QueryCertificateTemplates     *sqlx.Stmt `query:"query-certificate-templates"`
+	GetCertificateTemplate        *sqlx.Stmt `query:"get-certificate-template"`
+	QueryHTMLCertificateTemplates *sqlx.Stmt `query:"query-html-certificate-templates"`
+	UpsertCertificateTemplate     *sqlx.Stmt `query:"upsert-certificate-template"`
+	InsertCertTemplateIfMissing   *sqlx.Stmt `query:"insert-certificate-template-if-missing"`
+	DeleteCertificateTemplate     *sqlx.Stmt `query:"delete-certificate-template"`
 
 	// Certificates.
 	QueryCertifiableSubmissions   *sqlx.Stmt `query:"query-certifiable-submissions"`

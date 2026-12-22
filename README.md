@@ -127,6 +127,7 @@ The docs are a VitePress site in `docs/`: `make docs-dev` previews it,
 
 ```sh
 make run         # run from source, reading static/, templates/ and the SQL files from disk
+make typst       # fetch Typst, which draws certificates, into bin/ (pinned, checksum checked)
 make test        # everything: test-unit, then test-e2e
 make test-unit   # go vet, then the Go tests with the race detector
 make test-e2e    # the Cypress end-to-end tests, in a real browser
@@ -136,6 +137,7 @@ make cover       # fails if internal/core or internal/auth drop below 80%
 The Go tests need a PostgreSQL they can create schemas in: point
 `INVIGIL_TEST_DB` at it (see `internal/testutil`). Without a reachable
 database the tests that need one are skipped locally and fail in CI. The
+same goes for Typst: run `make typst` once, or set `INVIGIL_TEST_TYPST`. The
 end-to-end tests need Node 22 or newer as well; see
 [e2e/README.md](e2e/README.md).
 

@@ -584,10 +584,11 @@
 <script src="{{ asset "/static/js/bootstrap-calculator.js" }}"></script>
 
 {{ if $exam.EnableVideoProctoring }}
-<!-- MediaPipe (vendored; gazer.js loads its models from the vendored mediapipe folder, versioned) -->
-<script src="{{ asset "/static/vendor/mediapipe/camera_utils/camera_utils.js" }}"></script>
-<script src="{{ asset "/static/vendor/mediapipe/face_detection/face_detection.js" }}"></script>
-<script src="{{ asset "/static/vendor/mediapipe/face_mesh/face_mesh.js" }}"></script>
+<!-- MediaPipe: its code from jsDelivr at pinned versions, checked by
+     integrity; gazer.js loads the models from this server -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" integrity="sha384-q1KhAZhJcJXr3zfC3Tz07pBqQSabwFIZhXlmlUAB8s0zk4ETWERkIKGBCFQ5Jc3e" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1646425229/face_detection.js" integrity="sha384-oO3wOXOXIGBvHXjKwoF69nDtnGjqWIBuT+yCjjIAZmDek7qgjztCwK+WjCuL9O0a" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" integrity="sha384-nKiz5QrpRlMQLw5nrZcprT7N9vmmAcIgV8TuGuep4x91V4JIPsXa+D44Wxj0guoa" crossorigin="anonymous"></script>
 <script type="text/javascript" src="{{ asset "/static/js/gazer.js" }}"></script>
 {{ end }}
 <script type="text/javascript" src="{{ asset "/static/js/examutils.js" }}"></script>

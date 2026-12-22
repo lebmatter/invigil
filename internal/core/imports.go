@@ -261,7 +261,7 @@ func (c *Core) importUser(row importRow, invite bool, batch *string) (bool, erro
 		return false, err
 	}
 	if isNew && invite {
-		if err := c.SendPasswordLink(u, c.siteName(), true); err != nil {
+		if err := c.SendPasswordLink(u, true); err != nil {
 			return false, err
 		}
 	}

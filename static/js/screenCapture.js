@@ -152,12 +152,13 @@ class ScreenCapture {
   _drawTimestamp(w, h) {
     var offsetMs = this.getServerTimeOffsetMs();
     var serverNow = new Date(Date.now() + offsetMs);
-    var ts = serverNow.getFullYear() + "-" +
+    // The webcam watermark's format and zone (examform.js), when loaded.
+    var ts = typeof formatWatermarkTimestamp === "function" ? formatWatermarkTimestamp(serverNow) : serverNow.getFullYear() + "-" +
       String(serverNow.getMonth() + 1).padStart(2, "0") + "-" +
       String(serverNow.getDate()).padStart(2, "0") + " " +
       String(serverNow.getHours()).padStart(2, "0") + ":" +
       String(serverNow.getMinutes()).padStart(2, "0") + ":" +
-      String(serverNow.getSeconds()).padStart(2, "0") + " IST";
+      String(serverNow.getSeconds()).padStart(2, "0");
 
     var fontSize = Math.max(16, Math.round(h / 50));
     this.ctx.font = "bold " + fontSize + "px monospace";

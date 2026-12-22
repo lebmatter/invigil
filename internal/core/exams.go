@@ -87,22 +87,22 @@ func optStr(s *string) *string {
 	return &v
 }
 
-// ParseTime reads the datetime formats the frontend sends: RFC 3339, or
-// "2006-01-02 15:04[:05]" / "2006-01-02T15:04[:05]" in the server's zone.
-func ParseTime(s string) (time.Time, error) {
+// ParseTimeIn reads the datetime formats the frontend sends: RFC 3339, or
+// "2006-01-02 15:04[:05]" / "2006-01-02T15:04[:05]" in loc.
+func ParseTimeIn(s string, loc *time.Location) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
 		return t, nil
 	}
 	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04", "2006-01-02T15:04"} {
-		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
 			return t, nil
 		}
 	}
 	return time.Time{}, Invalid("Invalid date and time: %s", s)
 }
 
-func (in *ExamInput) apply(e *models.Exam) error {
+func (in *ExamInput) apply(e *models.Exam, loc *time.Location) error {
 	setStr(&e.Title, in.Title)
 	setStr(&e.ExamMode, in.ExamMode)
 	setStr(&e.Image, in.Image)
@@ -130,7 +130,7 @@ func (in *ExamInput) apply(e *models.Exam) error {
 		if strings.TrimSpace(*in.ShowResultAfterDate) == "" {
 			e.ShowResultAfterDate = nil
 		} else {
-			t, err := ParseTime(*in.ShowResultAfterDate)
+			t, err := ParseTimeIn(*in.ShowResultAfterDate, loc)
 			if err != nil {
 				return err
 			}
@@ -376,7 +376,7 @@ func (c *Core) prepareExam(sc Scope, id string, in ExamInput) (e *models.Exam, i
 		return fail(err)
 	}
 
-	if err := in.apply(e); err != nil {
+	if err := in.apply(e, c.Location()); err != nil {
 		return fail(err)
 	}
 	if err := validateExam(e); err != nil {

@@ -35,7 +35,7 @@ func (a *App) pageAudit(c echo.Context) error {
 
 // auditFilter reads a filter from the call's arguments, or for the
 // download from the query string (the same names).
-func auditFilter(get func(string) string) (core.AuditLogFilter, error) {
+func auditFilter(get func(string) string, loc *time.Location) (core.AuditLogFilter, error) {
 	f := core.AuditLogFilter{
 		Kind: get("kind"), Entity: get("entity"), EntityID: get("id"), TokenID: get("token"),
 		Channel: get("channel"), Outcome: get("outcome"), Team: get("team"), Search: get("search"),
@@ -60,9 +60,10 @@ func auditFilter(get func(string) string) (core.AuditLogFilter, error) {
 		if v == "" {
 			return nil, nil
 		}
-		t, err := time.Parse("2006-01-02", v)
+		// A day is the site's day.
+		t, err := time.ParseInLocation("2006-01-02", v, loc)
 		if err != nil {
-			if t, err = core.ParseTime(v); err != nil {
+			if t, err = core.ParseTimeIn(v, loc); err != nil {
 				return nil, core.Invalid("Invalid date: %s", v)
 			}
 			return &t, nil
@@ -92,7 +93,7 @@ func (a *App) auGetLog(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	f, err := auditFilter(in.str)
+	f, err := auditFilter(in.str, a.core.Location())
 	if err != nil {
 		return err
 	}
@@ -120,7 +121,7 @@ func (a *App) auExport(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	f, err := auditFilter(func(k string) string { return strings.TrimSpace(c.QueryParam(k)) })
+	f, err := auditFilter(func(k string) string { return strings.TrimSpace(c.QueryParam(k)) }, a.core.Location())
 	if err != nil {
 		return err
 	}
