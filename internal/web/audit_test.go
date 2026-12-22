@@ -18,7 +18,7 @@ func TestAuditPage(t *testing.T) {
 	}
 	// An admin has it once, in the Admin list.
 	side := adm.get("/calendar").body
-	if n := strings.Count(side, `href="/audit"`); n != 1 || strings.Index(side, `href="/audit"`) < strings.Index(side, `href="/admin/tokens"`) {
+	if n := strings.Count(side, `href="/audit"`); n != 1 || strings.Index(side, `href="/audit"`) < strings.Index(side, `href="/admin/teams"`) {
 		t.Fatalf("admin's audit links: %d", n)
 	}
 	// Exams, schedules, attempts and users link to their history.

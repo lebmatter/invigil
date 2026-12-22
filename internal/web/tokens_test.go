@@ -115,7 +115,18 @@ func TestTokensOnProfile(t *testing.T) {
 	if n := obj(t, must(t, e.admin.ad("get_tokens", map[string]any{"search": "nobody"})))["total"]; n != float64(0) {
 		t.Fatalf("search: %v", n)
 	}
-	wantPage(t, "tokens tab", e.admin.get("/admin/tokens"), `tab: "tokens"`, `data-table="tokens"`, `href="/audit?entity=token"`, `href="/admin/tokens"`)
+	for team, want := range map[string]float64{"Risk": 1, "Ris": 0} {
+		if n := obj(t, must(t, e.admin.ad("get_tokens", map[string]any{"team": team})))["total"]; n != want {
+			t.Fatalf("tokens of team %s: %v", team, n)
+		}
+	}
+	// The tokens are in the team dialog; their old page leads there.
+	teams := e.admin.get("/admin/teams")
+	wantPage(t, "tokens in the team dialog", teams, `data-table="tokens"`, `/audit?entity=token&team=`)
+	wantNot(t, "sidebar", teams, `href="/admin/tokens"`)
+	if r := e.admin.get("/admin/tokens"); r.code != 302 || r.hdr.Get("Location") != "/admin/teams" {
+		t.Fatalf("/admin/tokens: %d %q", r.code, r.hdr.Get("Location"))
+	}
 	must(t, risk.au("revoke_token", map[string]any{"id": id}))
 	if n := len(arr(t, must(t, risk.au("get_tokens", map[string]any{})))); n != 0 {
 		t.Fatalf("revoked still listed: %d", n)

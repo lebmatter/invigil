@@ -250,3 +250,9 @@ Plan: `~/.claude/plans/invigil-audit-log.md`. Decided 2026-12-21: one row per bu
 - [x] Audit log page of its own: `/audit` with an "Audit log" sidebar link (after Calendar) for admins, managers and partners, one page for all, rows scoped and masked; table with cursor paging, drawer with the diff, filters in the query string (time, actor, entity, kind, channel, outcome, team, search); `audit.get_audit_log`, `get_audit_entry`, CSV export (logged); Admin > API tokens audit table replaced by links to `/audit?token=...`
 - [x] History panels on exam, schedule, submission and user pages linking to `/audit?entity=...&id=...`; `get_audit_log` token op behind a new `audit:read` permission
 - [x] Docs (`docs/features/audit-log.md`) and e2e spec for the page per role; `15-mcp` and `16-api` read the audit log on `/audit`
+
+
+## Team dialog in tabs
+
+- [x] Admin > Teams: the team dialog has tabs (Details, Sharing, Managers, MCP access, API access, Tokens); the last four wait until a new team is saved; permissions show only while access is on; what is not saved on one tab survives saving another
+- [x] API tokens moved into the team's Tokens tab (its team and personal tokens, new team token, revoke; `get_tokens` takes `team`); the API tokens page and sidebar link are gone and `/admin/tokens` leads to `/admin/teams`

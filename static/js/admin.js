@@ -542,17 +542,16 @@ function adminApp() {
         ],
       }),
 
+      // The open team's tokens (the Tokens tab of its dialog).
       tokens: dataTable({
-        noun: "tokens", hint: "Token name, user or team", empty: "No API tokens.", rows: "tokens", id: "id",
-        fetch: function (args) { return call("get_tokens", args); },
+        noun: "tokens", hint: "Token name or user", empty: "No tokens.", rows: "tokens", id: "id",
+        fetch: function (args) { return call("get_tokens", Object.assign({ team: app.team.name }, args)); },
         open: function (r) { app.openToken(r); },
         columns: [
           { key: "label", label: "Token", sort: false, value: function (r) { return r.label; }, sub: function (r) { return "\u2026" + r.hint; } },
           { key: "kind", label: "Kind", type: "badge", sort: false, value: tokenKind,
             variant: function (r) { return r.kind === "team" ? "info" : "secondary"; } },
           { key: "user", label: "User", sort: false, value: function (r) { return r.user || "\u2014"; } },
-          { key: "team", label: "Team", sort: false, value: function (r) { return r.team_id; } },
-          { key: "permissions", label: "Permissions", type: "badges", sort: false, value: function (r) { return r.permissions || []; } },
           { key: "status", label: "Status", type: "badge", sort: false, value: tokenStatus,
             variant: function (r) { return tokenStatus(r) === "Active" ? "success" : "secondary"; } },
           { key: "expires", label: "Expires", sort: false, value: function (r) { return day(r.expires_at); } },
@@ -651,16 +650,27 @@ function adminApp() {
       { id: "mcp", name: "MCP", title: "MCP access",
         about: "Lets this team's managers make personal tokens for AI agents such as Claude. A token works inside this team only, never with content of no team or another team's, and holds at most what is ticked here. Deleting is never possible through a token." },
       { id: "api", name: "The REST API", title: "API access",
-        about: "Lets admins make team tokens for integrations such as an ERP or an LMS (Admin > API tokens). A team token belongs to the team, not to a person, works inside this team only and holds at most what is ticked here. Deleting is never possible through a token." },
+        about: "Lets admins make team tokens for integrations such as an ERP or an LMS (on the Tokens tab). A team token belongs to the team, not to a person, works inside this team only and holds at most what is ticked here. Deleting is never possible through a token." },
     ],
     channels: null,
     grants: {},
-    // teamToken is the team token being made; apiGrants are the teams with
-    // API access; tokenMade is the token just made, shown once.
+    // tokenGrant is the open team's API grant as saved, null while it is off;
+    // teamToken is the team token being made; tokenMade is the token just
+    // made, shown once.
+    tokenGrant: null,
     teamToken: null,
-    apiGrants: [],
     tokenMade: null,
     copied: "",
+    // The tabs of the team dialog; those marked saved need a saved team.
+    teamTab: "details",
+    teamTabs: [
+      { key: "details", label: "Details" },
+      { key: "sharing", label: "Sharing" },
+      { key: "managers", label: "Managers", saved: true },
+      { key: "mcp", label: "MCP access", saved: true },
+      { key: "api", label: "API access", saved: true },
+      { key: "tokens", label: "Tokens", saved: true },
+    ],
     teamForm: newTeamForm(),
     teamManagers: [],
     teamManagerEmail: "",
@@ -835,9 +845,6 @@ function adminApp() {
       if (tab === "payments") t.payments.load(1);
       if (tab === "partners") t.partners.load(1);
       if (tab === "teams") t.teams.load(1);
-      if (tab === "tokens") {
-        t.tokens.load(1);
-      }
       if (tab === "users") t.users.load(1);
       if (tab === "settings") this.loadSettings();
       if (tab === "email") t.email.load(1);
@@ -1323,6 +1330,7 @@ function adminApp() {
     // openTeam shows a team's form and managers, or an empty form for a new
     // team.
     openTeam: function (t) {
+      this.teamTab = "details";
       this.selectTeam(t || { name: "" });
       this.$refs.adminTeamModal.showModal();
     },
@@ -1333,8 +1341,27 @@ function adminApp() {
       self.teamForm = newTeamForm();
       self.teamManagers = [];
       self.teamManagerEmail = "";
+      self.grants = {};
+      self.tokenGrant = null;
       if (!t.name) return;
-      self.teamForm = {
+      self.fillTeamForm(t);
+      self.loadGrants(t.name);
+      self.loadTeamManagers();
+    },
+
+    showTeamTab: function (tab) {
+      this.teamTab = tab;
+      // Another team's tokens and filters must not show.
+      if (tab === "tokens") {
+        var t = this.tables.tokens;
+        t.rows = [];
+        t.total = 0;
+        t.clear();
+      }
+    },
+
+    fillTeamForm: function (t) {
+      this.teamForm = {
         team_name: t.name,
         description: t.description || "",
         questions_visibility: t.questions_visibility || "team",
@@ -1342,20 +1369,29 @@ function adminApp() {
         results_visibility: t.results_visibility || "team",
         results_teams: (t.results_teams || []).slice(),
       };
-      self.grants = {};
-      if (t.name) self.loadGrants(t.name);
-      self.run(call("get_team_managers", { team: t.name })).then(function (list) {
-        self.teamManagers = list;
+    },
+
+    loadTeamManagers: function () {
+      var self = this;
+      var team = self.team.name;
+      return self.run(call("get_team_managers", { team: team })).then(function (list) {
+        if (self.team && self.team.name === team) self.teamManagers = list;
       });
     },
 
-    // A saved team stays open: a new one can be given its managers.
+    // A saved team stays open: a new one can be given its managers. What is
+    // not saved on the other tabs of an existing team stays as edited.
     saveTeam: function () {
       var self = this;
       var args = Object.assign({ name: self.team.name }, self.teamForm);
       self.run(call("save_team", args)).then(function (t) {
         alertOK("Team saved");
-        self.selectTeam(t);
+        if (self.team.name) {
+          self.team = t;
+          self.fillTeamForm(t);
+        } else {
+          self.selectTeam(t);
+        }
         self.tables.teams.reload();
       });
     },
@@ -1373,7 +1409,8 @@ function adminApp() {
     addTeamManager: function () {
       var self = this;
       self.run(call("add_team_manager", { team: self.team.name, email: self.teamManagerEmail.trim() })).then(function () {
-        self.selectTeam(self.team);
+        self.teamManagerEmail = "";
+        self.loadTeamManagers();
         self.tables.teams.reload();
       });
     },
@@ -1381,7 +1418,7 @@ function adminApp() {
     removeTeamManager: function (m) {
       var self = this;
       self.run(call("remove_team_manager", { team: self.team.name, user: m.id })).then(function () {
-        self.selectTeam(self.team);
+        self.loadTeamManagers();
         self.tables.teams.reload();
       });
     },
@@ -1411,7 +1448,15 @@ function adminApp() {
           g[x.channel] = { enabled: x.enabled, permissions: (x.permissions || []).slice(), max_ttl_days: x.max_ttl_days };
         });
         self.grants = g;
+        self.keepTokenGrant(r[2]);
       });
+    },
+
+    // keepTokenGrant notes the API grant as saved: what a new team token may
+    // hold, whatever is being edited on the API access tab.
+    keepTokenGrant: function (g) {
+      this.tokenGrant = g.enabled && (g.permissions || []).length > 0
+        ? { permissions: g.permissions.slice(), max_ttl_days: g.max_ttl_days } : null;
     },
 
     saveGrant: function (ch) {
@@ -1420,32 +1465,27 @@ function adminApp() {
       var args = Object.assign({ team: self.team.name, channel: ch }, self.grants[ch]);
       self.run(call("set_team_grant", args)).then(function (g) {
         self.grants[ch] = { enabled: g.enabled, permissions: (g.permissions || []).slice(), max_ttl_days: g.max_ttl_days };
+        if (ch === "api") self.keepTokenGrant(g);
         alertOK(g.enabled ? name + " saved" : name + " turned off");
       });
     },
 
+    // openTeamToken starts a token of the open team, with everything its API
+    // grant offers ticked.
     openTeamToken: function () {
-      var self = this;
-      self.teamToken = { label: "", team: "", permissions: [], ttl_days: 90 };
-      call("get_team_grants").then(function (r) {
-        self.channels = r.channels;
-        self.apiGrants = (r.grants || []).filter(function (g) {
-          return g.channel === "api" && g.enabled && (g.permissions || []).length > 0;
-        });
-        if (self.apiGrants.length === 1) self.pickTokenTeam(self.apiGrants[0].team_id);
-      });
-      self.$refs.adminTeamTokenModal.showModal();
+      var g = this.tokenGrant;
+      if (!g) return;
+      this.teamToken = {
+        label: "", team: this.team.name, ttl_days: Math.min(90, g.max_ttl_days),
+        permissions: this.tokenAllowed().map(function (p) { return p.name; }),
+      };
+      this.$refs.adminTeamTokenModal.showModal();
     },
 
-    tokenGrant: function () {
-      var team = this.teamToken && this.teamToken.team;
-      return this.apiGrants.find(function (g) { return g.team_id === team; }) || null;
-    },
-
-    // tokenAllowed lists what the chosen team's API grant offers, reads
+    // tokenAllowed lists what the open team's API grant offers, reads
     // implied by its writes included.
     tokenAllowed: function () {
-      var g = this.tokenGrant();
+      var g = this.tokenGrant;
       if (!g || !this.channels) return [];
       var set = {};
       g.permissions.forEach(function (p) {
@@ -1456,16 +1496,9 @@ function adminApp() {
     },
 
     tokenTTLs: function () {
-      var g = this.tokenGrant();
+      var g = this.tokenGrant;
       var all = this.channels ? this.channels.api.ttl_days : [];
       return all.filter(function (d) { return !g || d <= g.max_ttl_days; });
-    },
-
-    pickTokenTeam: function (team) {
-      this.teamToken.team = team;
-      var g = this.tokenGrant();
-      this.teamToken.permissions = this.tokenAllowed().map(function (p) { return p.name; });
-      if (g && this.teamToken.ttl_days > g.max_ttl_days) this.teamToken.ttl_days = g.max_ttl_days;
     },
 
     createTeamToken: function () {

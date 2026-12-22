@@ -66,7 +66,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 // item: /admin/schedules/<schedule>, /admin/submissions/<submission>.
 var adminSections = map[string]bool{
 	"exams": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
-	"partners": true, "teams": true, "tokens": true, "users": true, "settings": true, "email": true,
+	"partners": true, "teams": true, "users": true, "settings": true, "email": true,
 	"certificate-templates": true,
 }
 
@@ -85,6 +85,10 @@ func (a *App) pageAdmin(c echo.Context) error {
 	// The overview moved to the dashboard.
 	if tab == "overview" {
 		return c.Redirect(http.StatusFound, "/studio")
+	}
+	// The API tokens moved to each team's dialog.
+	if tab == "tokens" {
+		return c.Redirect(http.StatusFound, "/admin/teams")
 	}
 	if !adminSections[tab] || (item != "" && tab != "schedules" && tab != "submissions") {
 		return c.Redirect(http.StatusFound, "/admin")

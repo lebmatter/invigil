@@ -477,6 +477,8 @@ type TokenFilter struct {
 	UserID int64
 	// Kind is personal or team ("" = both).
 	Kind string
+	// Team is the one team whose tokens to list ("" = every team).
+	Team string
 	// All includes revoked and expired tokens.
 	All bool
 	// Search matches the label, the user's email or the team.
@@ -496,7 +498,7 @@ func (c *Core) QueryTokens(f TokenFilter) ([]models.APIToken, int, error) {
 		return nil, 0, Invalid("Unknown token kind %q", f.Kind)
 	}
 	out := []models.APIToken{}
-	if err := c.q.QueryAPITokens.Select(&out, f.UserID, f.All, c.now(), f.Offset, f.Limit, strings.TrimSpace(f.Search), f.Kind); err != nil {
+	if err := c.q.QueryAPITokens.Select(&out, f.UserID, f.All, c.now(), f.Offset, f.Limit, strings.TrimSpace(f.Search), f.Kind, f.Team); err != nil {
 		return nil, 0, err
 	}
 	total := 0

@@ -1574,7 +1574,7 @@ WHERE t.id = $1;
 
 -- name: query-api-tokens
 -- $1 user (0 = everyone), $2 include revoked and expired, $3 now, $4 offset, $5 limit,
--- $6 search text (label, user email or team), $7 kind ('' = both).
+-- $6 search text (label, user email or team), $7 kind ('' = both), $8 team ('' = every team).
 SELECT t.id, t.kind, t.channel, t.user_id, t.team_id, t.label, t.hint, t.permissions, t.expires_at, t.created_at,
        t.last_used_at, t.last_used_ip, t.revoked_at, COALESCE(u.email, '') AS user_email, COALESCE(m.email, '') AS created_by_email,
        COUNT(*) OVER () AS total
@@ -1583,6 +1583,7 @@ WHERE ($1::BIGINT = 0 OR t.user_id = $1)
   AND ($2::BOOLEAN OR (t.revoked_at IS NULL AND t.expires_at > $3))
   AND ($6::TEXT = '' OR t.label ILIKE '%' || $6 || '%' OR u.email ILIKE '%' || $6 || '%' OR t.team_id ILIKE '%' || $6 || '%')
   AND ($7::TEXT = '' OR t.kind = $7)
+  AND ($8::TEXT = '' OR t.team_id = $8)
 ORDER BY t.created_at DESC, t.id
 OFFSET $4 LIMIT $5;
 

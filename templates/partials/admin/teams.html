@@ -10,7 +10,9 @@
   {{ template "datatable" "teams" }}
 </section>
 
-<!-- Create or edit a team, and its managers -->
+<!-- Create or edit a team: its details, sharing, managers, what tokens may
+     do in it, and its tokens. A new team has the first two tabs until it is
+     saved. -->
 <dialog aria-labelledby="adminTeamModal-title" id="adminTeamModal" x-ref="adminTeamModal" class="mid">
   <div class="dlg-head">
     <h3 id="adminTeamModal-title" x-text="team && team.name ? team.name : 'New team'"></h3>
@@ -18,39 +20,53 @@
   </div>
   <template x-if="team">
     <div>
+      <div class="dlg-tabs">
+        <div role="tablist">
+          <template x-for="s in teamTabs" :key="s.key">
+            <button type="button" role="tab" :aria-selected="teamTab === s.key" @click="showTeamTab(s.key)"
+                    :disabled="!!s.saved && !team.name" :title="s.saved && !team.name ? 'Save the team first' : null" x-text="s.label"></button>
+          </template>
+        </div>
+      </div>
       <div class="dlg-body">
-        <div data-field x-show="!team.name">
-          <label for="team-name" class="req">Name</label>
-          <input id="team-name" type="text" x-model="teamForm.team_name" maxlength="140">
-        </div>
-        <div data-field>
-          <label for="team-desc">Description</label>
-          <textarea id="team-desc" rows="2" x-model="teamForm.description"></textarea>
-        </div>
 
-        <h4 class="mt-6">Visibility</h4>
-        <p class="muted small-text">Who, besides this team's managers, can see its content. Other teams can read what is shared and use shared questions in their own exams; they cannot change it. Admins see everything.</p>
-        <template x-for="kind in teamKinds" :key="kind.key">
-          <div data-field>
-            <label :for="'team-vis-' + kind.key" x-text="kind.label"></label>
-            <select :id="'team-vis-' + kind.key" x-model="teamForm[kind.key + '_visibility']">
-              <option value="team">This team only</option>
-              <option value="all">All teams</option>
-              <option value="selected">Selected teams</option>
-            </select>
-            <small data-hint x-text="kind.hint"></small>
-            <div class="checks col mt-2" x-show="teamForm[kind.key + '_visibility'] === 'selected'">
-              <p class="muted small-text" x-show="otherTeams().length === 0">There are no other teams yet.</p>
-              <template x-for="o in otherTeams()" :key="kind.key + '-' + o.name">
-                <label><input type="checkbox" :value="o.name" x-model="teamForm[kind.key + '_teams']"> <span x-text="o.name"></span></label>
-              </template>
-            </div>
+        <!-- Details -->
+        <div x-show="teamTab === 'details'">
+          <div data-field x-show="!team.name">
+            <label for="team-name" class="req">Name</label>
+            <input id="team-name" type="text" x-model="teamForm.team_name" maxlength="140">
           </div>
-        </template>
+          <div data-field>
+            <label for="team-desc">Description</label>
+            <textarea id="team-desc" rows="3" x-model="teamForm.description"></textarea>
+          </div>
+          <p class="muted small-text" x-show="!team.name">Save the team to add its managers, access and tokens.</p>
+        </div>
 
+        <!-- Sharing -->
+        <div x-show="teamTab === 'sharing'">
+          <p class="muted small-text">Who, besides this team's managers, can see its content. Other teams can read what is shared and use shared questions in their own exams; they cannot change it. Admins see everything.</p>
+          <template x-for="kind in teamKinds" :key="kind.key">
+            <div data-field>
+              <label :for="'team-vis-' + kind.key" x-text="kind.label"></label>
+              <select :id="'team-vis-' + kind.key" x-model="teamForm[kind.key + '_visibility']">
+                <option value="team">This team only</option>
+                <option value="all">All teams</option>
+                <option value="selected">Selected teams</option>
+              </select>
+              <small data-hint x-text="kind.hint"></small>
+              <div class="checks col mt-2" x-show="teamForm[kind.key + '_visibility'] === 'selected'">
+                <p class="muted small-text" x-show="otherTeams().length === 0">There are no other teams yet.</p>
+                <template x-for="o in otherTeams()" :key="kind.key + '-' + o.name">
+                  <label><input type="checkbox" :value="o.name" x-model="teamForm[kind.key + '_teams']"> <span x-text="o.name"></span></label>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
 
-        <div x-show="team.name">
-          <h4 class="mt-6">Managers</h4>
+        <!-- Managers -->
+        <div x-show="teamTab === 'managers'">
           <p class="muted small-text">Managers get the manager role. One person can manage several teams.</p>
           <div class="line mb-2">
             <input type="email" placeholder="user@example.com" aria-label="Manager email"
@@ -69,40 +85,125 @@
           </template>
         </div>
 
+        <!-- MCP access, API access. The permissions show once it is on. -->
         <template x-for="ch in grantChannels" :key="ch.id">
-          <div x-show="team.name" :data-grant="ch.id">
-            <h4 class="mt-6" x-text="ch.title"></h4>
+          <div x-show="teamTab === ch.id" :data-grant="ch.id">
             <p class="muted small-text" x-text="ch.about"></p>
             <p class="muted small-text" x-show="channels && channels[ch.id] && !channels[ch.id].enabled"><strong x-text="ch.name + ' is turned off on this site'"></strong> (<code x-text="'[' + ch.id + '] enabled'"></code> in the configuration); what is set here takes effect when it is turned on.</p>
             <template x-if="grants[ch.id] && channels">
               <div>
                 <label class="mb-2"><input type="checkbox" role="switch" x-model="grants[ch.id].enabled"> <span x-text="ch.title + ' for this team'"></span></label>
-                <div class="checks col mt-2" :class="{ muted: !grants[ch.id].enabled }">
-                  <template x-for="p in channels[ch.id].permissions" :key="p.name">
-                    <label><input type="checkbox" :value="p.name" x-model="grants[ch.id].permissions" :disabled="!grants[ch.id].enabled">
-                      <code x-text="p.name"></code> <span class="muted small-text" x-text="p.label"></span></label>
-                  </template>
-                </div>
-                <small data-hint>A write permission includes its read.</small>
-                <div data-field class="mt-2">
-                  <label :for="'team-' + ch.id + '-ttl'">Tokens last at most</label>
-                  <select :id="'team-' + ch.id + '-ttl'" x-model.number="grants[ch.id].max_ttl_days" :disabled="!grants[ch.id].enabled">
-                    <template x-for="d in channels[ch.id].ttl_days" :key="d">
-                      <option :value="d" x-text="d + ' days'" :selected="d === grants[ch.id].max_ttl_days"></option>
+                <div x-show="grants[ch.id].enabled">
+                  <div class="checks col mt-2">
+                    <template x-for="p in channels[ch.id].permissions" :key="p.name">
+                      <label><input type="checkbox" :value="p.name" x-model="grants[ch.id].permissions">
+                        <code x-text="p.name"></code> <span class="muted small-text" x-text="p.label"></span></label>
                     </template>
-                  </select>
+                  </div>
+                  <small data-hint>A write permission includes its read.</small>
+                  <div data-field class="mt-2">
+                    <label :for="'team-' + ch.id + '-ttl'">Tokens last at most</label>
+                    <select :id="'team-' + ch.id + '-ttl'" x-model.number="grants[ch.id].max_ttl_days">
+                      <template x-for="d in channels[ch.id].ttl_days" :key="d">
+                        <option :value="d" x-text="d + ' days'" :selected="d === grants[ch.id].max_ttl_days"></option>
+                      </template>
+                    </select>
+                  </div>
                 </div>
-                <button class="outline small" @click="saveGrant(ch.id)" :disabled="busy || (grants[ch.id].enabled && grants[ch.id].permissions.length === 0)" x-text="'Save ' + ch.title"></button>
               </div>
             </template>
           </div>
         </template>
+
+        <!-- Tokens -->
+        <div x-show="teamTab === 'tokens'">
+          <p class="muted small-text"><strong>Team</strong> tokens let integrations such as an ERP or an LMS use the REST API; they belong to the team and are made here. <strong>Personal</strong> tokens let AI agents work through MCP; this team's managers make them on their profile page. Revoking stops a token at once.</p>
+          <p class="muted small-text" x-show="channels && !channels.api.enabled"><strong>The REST API is turned off on this site</strong> (<code>[api] enabled</code> in the configuration), so no team token can be made.</p>
+          <p class="muted small-text" x-show="channels && channels.api.enabled && !tokenGrant">To make a team token, first turn on and save <a href="#" @click.prevent="showTeamTab('api')">API access</a>.</p>
+          <div class="line mb-2">
+            <button type="button" class="small" @click="openTeamToken()" :disabled="busy || !tokenGrant || !channels || !channels.api.enabled">+ New team token</button>
+            <a class="small-text" :href="'/audit?entity=token&team=' + encodeURIComponent(team.name)">Audit log</a>
+          </div>
+          {{ template "datatable" "tokens" }}
+        </div>
       </div>
       <div class="dlg-foot">
-        <button class="outline" data-variant="danger" x-show="team.name" @click="deleteTeam()" :disabled="busy">Delete</button>
+        <button class="outline" data-variant="danger" x-show="team.name && teamTab === 'details'" @click="deleteTeam()" :disabled="busy">Delete</button>
         <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-        <button @click="saveTeam()" :disabled="busy">Save</button>
+        <button x-show="teamTab === 'details' || teamTab === 'sharing'" @click="saveTeam()" :disabled="busy">Save</button>
+        <template x-for="ch in grantChannels" :key="ch.id">
+          <button x-show="teamTab === ch.id" @click="saveGrant(ch.id)" x-text="'Save ' + ch.title"
+                  :disabled="busy || !grants[ch.id] || (grants[ch.id].enabled && grants[ch.id].permissions.length === 0)"></button>
+        </template>
       </div>
     </div>
   </template>
+</dialog>
+
+<!-- Make a token of the open team for the REST API -->
+<dialog aria-labelledby="adminTeamTokenModal-title" id="adminTeamTokenModal" x-ref="adminTeamTokenModal" class="mid">
+  <form @submit.prevent="createTeamToken()">
+    <div class="dlg-head">
+      <h3 id="adminTeamTokenModal-title" x-text="'New token for ' + (teamToken ? teamToken.team : 'the team')"></h3>
+      {{ template "dlg-close" }}
+    </div>
+    <template x-if="teamToken">
+      <div class="dlg-body">
+        <div data-field>
+          <label for="team-token-label" class="req">Name</label>
+          <input id="team-token-label" type="text" maxlength="100" required placeholder="Moodle" x-model="teamToken.label">
+          <small>The token sees and changes this team's content only.</small>
+        </div>
+        <div data-field>
+          <label>Permissions</label>
+          <div class="checks col">
+            <template x-for="p in tokenAllowed()" :key="p.name">
+              <label><input type="checkbox" :value="p.name" x-model="teamToken.permissions">
+                <code x-text="p.name"></code> <span class="muted small-text" x-text="p.label"></span></label>
+            </template>
+          </div>
+          <small>A write permission includes its read. An LMS usually needs <code>pii:read</code> to match candidates by email; without it they are shown by pseudonym.</small>
+        </div>
+        <div data-field>
+          <label for="team-token-ttl">Expires after</label>
+          <select id="team-token-ttl" x-model.number="teamToken.ttl_days">
+            <template x-for="d in tokenTTLs()" :key="d">
+              <option :value="d" x-text="d + ' days'" :selected="d === teamToken.ttl_days"></option>
+            </template>
+          </select>
+        </div>
+      </div>
+    </template>
+    <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
+      <button type="submit" :disabled="busy || !teamToken || !teamToken.label.trim() || teamToken.permissions.length === 0">Create token</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- A team token, shown once -->
+<dialog aria-labelledby="adminTokenMadeModal-title" id="adminTokenMadeModal" x-ref="adminTokenMadeModal" class="mid" @close="tokenMade = null">
+  <div class="dlg-head">
+    <h3 id="adminTokenMadeModal-title">The new team token</h3>
+  </div>
+  <template x-if="tokenMade">
+    <div class="dlg-body">
+      <p><strong>Copy it now</strong> into the integration's settings. It is shown only this once; Invigil keeps only a fingerprint of it. Treat it like a password.</p>
+      <div data-field>
+        <label for="team-token-raw">Token</label>
+        <div class="line">
+          <input id="team-token-raw" type="text" readonly class="code" :value="tokenMade.token" @focus="$el.select()">
+          <button type="button" class="outline small" @click="copyText('token', tokenMade.token)" x-text="copied === 'token' ? 'Copied' : 'Copy'"></button>
+        </div>
+      </div>
+      <div data-field>
+        <label for="team-token-curl">Try it</label>
+        <textarea id="team-token-curl" class="code" rows="3" readonly x-text="curlExample()"></textarea>
+        <small>The API's description, for tools that read OpenAPI, is at <code x-text="tokenMade.api_url + '/openapi.json'"></code> (with the token).</small>
+      </div>
+    </div>
+  </template>
+  <div class="dlg-foot">
+    <button type="button" class="push" @click="$el.closest('dialog').close()">Done</button>
+  </div>
 </dialog>

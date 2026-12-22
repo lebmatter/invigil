@@ -14,7 +14,7 @@ enabled = true
 
 ## Who can use it
 
-1. An admin opens **Admin > Teams**, opens a team and, under **MCP access**,
+1. An admin opens **Admin > Teams**, opens a team and, on the **MCP access** tab,
    turns it on, ticks the permissions the team may give its tokens, and picks
    how long a token may last at most (7, 30 or 90 days).
 2. A manager of that team (or an admin) opens **Profile > API tokens**, makes
@@ -84,7 +84,8 @@ token over the REST API only.
 
 ## Audit log
 
-**Admin > API tokens** lists every token, with revoke. What a token did is in
+The **Tokens** tab of a team (**Admin > Teams**) lists its tokens, with revoke.
+What a token did is in
 the [audit log](/features/audit-log): each change it made (by the token,
 channel *MCP*), each call that only read or was refused or failed, and every
 token made or revoked and every grant changed. What an agent sent is not kept.

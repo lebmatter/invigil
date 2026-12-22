@@ -18,12 +18,12 @@ An integration connects with a **team token**. A team token belongs to an
 exam team, not to a person, so it keeps working when staff leave or change
 their passwords.
 
-1. An admin opens **Admin > Teams**, opens a team and, under **API access**,
+1. An admin opens **Admin > Teams**, opens a team and, on the **API access** tab,
    turns it on, ticks the permissions the team's tokens may hold, and picks
    how long a token may last at most (30, 90, 180 or 365 days).
-2. The admin opens **Admin > API tokens**, clicks **New team token**, and
-   picks the team, the permissions the integration needs (within the
-   team's grant), and how long the token lasts.
+2. On the team's **Tokens** tab, the admin clicks **New team token** and
+   picks the permissions the integration needs (within the team's grant) and
+   how long the token lasts.
 3. The token (`inv_tok_...`) is shown **once**, with a first call to try.
    Invigil keeps only a fingerprint of it. Put it in the integration's
    settings as you would a password.

@@ -165,7 +165,7 @@ rate_per_minute = 120
 [api]
 # The REST API (/api/v1) for integrations such as an ERP or an LMS: roster
 # sync, schedules, results and certificates. Integrations connect with a
-# team token, made by an admin in Admin > API tokens for a team that has API
+# team token, made by an admin on the Tokens tab of a team that has API
 # access (Admin > Teams). A token works inside its team only, with the
 # permissions chosen for it, and every call is recorded in the audit log.
 enabled = false

@@ -1,9 +1,10 @@
 // The REST API: the admin gives a team API access, makes a team token in
-// Admin > API tokens and sees it once; an integration syncs a roster and
+// the team's Tokens tab and sees it once; an integration syncs a roster and
 // reads results with it; revoking it stops it.
 import { email, uid } from "../support/commands";
 
 const teamModal = () => cy.get("#adminTeamModal[open]");
+const teamTab = (name) => teamModal().contains('[role="tab"]', name).click();
 
 // api sends one REST request with a token, as an integration does: no
 // cookie, no CSRF header.
@@ -34,13 +35,14 @@ describe("REST API", () => {
     cy.get('input[aria-label="Search teams"]').type(team);
     cy.get('[data-table="teams"]').contains("tbody tr", team).click();
     const grant = () => teamModal().find('[data-grant="api"]');
-    grant().contains("h4", "API access");
+    teamTab("API access");
+    grant().contains("label", "exams:write").should("not.be.visible");
     grant().contains("label", "API access for this team").find("input").check();
     ["exams:write", "schedules:write", "users:write", "candidates:create", "results:read", "pii:read"].forEach((p) =>
       grant().contains("label", p).find("input").check()
     );
     grant().find("#team-api-ttl").select("365 days");
-    grant().contains("button", "Save API access").click();
+    teamModal().contains(".dlg-foot button", "Save API access").click();
     cy.toast("API access saved");
     cy.sql("SELECT enabled, max_ttl_days FROM team_grants WHERE team_id = $1 AND channel = 'api'", [team])
       .its("0")
@@ -53,10 +55,13 @@ describe("REST API", () => {
       team, channel: "api", enabled: true, max_ttl_days: 365,
       permissions: ["exams:write", "schedules:write", "users:write", "candidates:create", "results:read", "pii:read"],
     });
-    cy.visit("/admin/tokens");
-    cy.contains("button", "New team token").click();
+    cy.visit("/admin/teams");
+    cy.get('input[aria-label="Search teams"]').type(team);
+    cy.get('[data-table="teams"]').contains("tbody tr", team).click();
+    teamTab("Tokens");
+    teamModal().contains("button", "New team token").click();
+    cy.contains("#adminTeamTokenModal[open] h3", team);
     cy.get("#team-token-label").type("Moodle");
-    cy.get("#team-token-team").select(team);
     cy.get("#adminTeamTokenModal").contains("label", "candidates:create").find("input").should("be.checked");
     cy.get("#adminTeamTokenModal").contains("label", "evaluations:read").should("not.exist");
     cy.get("#team-token-ttl").select("180 days");

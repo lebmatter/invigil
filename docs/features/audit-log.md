@@ -61,7 +61,8 @@ see what changed, field by field. **Download CSV** downloads up to 50,000
 entries of the current view; the download is itself recorded.
 
 An exam, schedule, attempt or user has a **History** button that opens its
-entries. In **Admin > API tokens**, open a token for its entries.
+entries. For a token's entries, open the team in **Admin > Teams**, then the token on
+its **Tokens** tab.
 
 ## For agents and integrations
 

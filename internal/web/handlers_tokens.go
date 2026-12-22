@@ -225,7 +225,7 @@ func (a *App) adTokens(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.co(c).QueryTokens(core.TokenFilter{All: in.flag("all"), Kind: in.str("kind"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size})
+	list, total, err := a.co(c).QueryTokens(core.TokenFilter{All: in.flag("all"), Kind: in.str("kind"), Team: in.str("team"), Search: in.str("search"), Offset: p.offset(), Limit: p.Size})
 	if err != nil {
 		return err
 	}
