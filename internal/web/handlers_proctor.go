@@ -39,14 +39,14 @@ type proctorPage struct {
 func (a *App) pageProctor(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	u := auth.User(c)
-	board, err := a.core.ProctorBoard(u)
+	board, err := a.co(c).ProctorBoard(u)
 	if err != nil {
 		return err
 	}
 	p := proctorPage{Board: board, Messages: board.LatestMessages()}
 	if board.Empty() {
 		// Nothing to watch now: say what is coming in the next day.
-		events, err := a.core.ProctorUpcoming(u, 24*time.Hour)
+		events, err := a.co(c).ProctorUpcoming(u, 24*time.Hour)
 		if err != nil {
 			return err
 		}
@@ -80,7 +80,7 @@ func (a *App) pageProctorArchive(c echo.Context) error {
 	if id == "" {
 		return core.Invalid("Exam schedule is required.")
 	}
-	archive, err := a.core.ProctorArchive(auth.User(c), id)
+	archive, err := a.co(c).ProctorArchive(auth.User(c), id)
 	if err != nil {
 		return err
 	}
@@ -88,7 +88,7 @@ func (a *App) pageProctorArchive(c echo.Context) error {
 }
 
 func (a *App) prCandidates(c echo.Context) error {
-	board, err := a.core.ProctorBoard(auth.User(c))
+	board, err := a.co(c).ProctorBoard(auth.User(c))
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (a *App) prCandidates(c echo.Context) error {
 }
 
 func (a *App) prLatestMessages(c echo.Context) error {
-	board, err := a.core.ProctorBoard(auth.User(c))
+	board, err := a.co(c).ProctorBoard(auth.User(c))
 	if err != nil {
 		return err
 	}
@@ -123,12 +123,12 @@ func (a *App) prVideosBatch(c echo.Context) error {
 	}
 	// now: the server's clock, which names the chunks, for the page's
 	// offline check.
-	return ok(c, map[string]any{"results": a.core.VideosBatch(c.Request().Context(), auth.User(c), ids, since),
-		"now": a.core.Now().UnixMilli()})
+	return ok(c, map[string]any{"results": a.co(c).VideosBatch(c.Request().Context(), auth.User(c), ids, since),
+		"now": a.co(c).Now().UnixMilli()})
 }
 
 func (a *App) prGazeData(c echo.Context, u *models.User, _ args, id string) error {
-	g, err := a.core.GazeData(u, id)
+	g, err := a.co(c).GazeData(u, id)
 	if err != nil {
 		return err
 	}

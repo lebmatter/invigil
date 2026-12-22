@@ -6,6 +6,7 @@ import { email, uid, choice } from "../support/commands";
 // the dialog a row opens. A cell of a row is found by its column heading.
 const table = () => cy.get('[data-table="teams"]');
 const modal = () => cy.get("#adminTeamModal[open]");
+const teamTab = (name) => modal().contains('[role="tab"]', name).click();
 const closeModal = () => modal().find(".dlg-foot").contains("button", "Close").click();
 
 function teamRow(name) {
@@ -37,6 +38,10 @@ describe("admin: teams", () => {
     const name = uid("Team");
     cy.contains("button", "+ New team").click();
     modal().contains("h3", "New team");
+    // Managers, access and tokens wait for the team to be saved.
+    ["Managers", "MCP access", "API access", "Tokens"].forEach((name) =>
+      modal().contains('[role="tab"]', name).should("be.disabled")
+    );
     saveTeam();
     cy.uiDialog().should("contain", "Team name is required").find('button[aria-label="Close"]').click();
 
@@ -48,6 +53,7 @@ describe("admin: teams", () => {
     modal().contains("h3", name);
     cy.get("#team-name").should("not.be.visible");
     cy.get("#team-desc").should("have.value", "Made by a test");
+    modal().contains('[role="tab"]', "Tokens").should("be.enabled");
     closeModal();
 
     teamRow(name).should("contain", "Made by a test");
@@ -71,6 +77,8 @@ describe("admin: teams", () => {
     cy.reload();
 
     teamRow(name).click();
+    cy.get("#team-desc").type("Not saved yet");
+    teamTab("Managers");
     modal().contains("No managers.").should("be.visible");
     cy.get('input[aria-label="Manager email"]').type(who);
     modal().contains(".line button", "Add").click();
@@ -89,6 +97,9 @@ describe("admin: teams", () => {
     modal().contains(".item.static", who).contains("button", "Remove").click();
     modal().contains("No managers.").should("be.visible");
     cell(name, "Managers").should("have.text", "0");
+    // Changing the managers leaves the other tabs as edited.
+    teamTab("Details");
+    cy.get("#team-desc").should("have.value", "Not saved yet");
   });
 
   it("sets who else sees a team's questions and results", () => {
@@ -99,6 +110,7 @@ describe("admin: teams", () => {
     cy.reload();
 
     teamRow(a).click();
+    teamTab("Sharing");
     cy.get("#team-vis-questions").select("All teams");
     saveTeam();
     cy.toast("Team saved");

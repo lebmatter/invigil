@@ -118,7 +118,8 @@ func examToInput(src *models.Exam) ExamInput {
 }
 
 // ExportExam builds the export document of an exam (staff only).
-func (c *Core) ExportExam(sc Scope, id string) (*ExamExport, error) {
+func (c *Core) ExportExam(sc Scope, id string) (out *ExamExport, err error) {
+	defer func() { c.accessed(err, "exam", "export_exam", id) }()
 	if err := sc.requireStaff(); err != nil {
 		return nil, err
 	}
@@ -127,7 +128,7 @@ func (c *Core) ExportExam(sc Scope, id string) (*ExamExport, error) {
 		return nil, err
 	}
 	in := examToInput(e)
-	out := &ExamExport{
+	out = &ExamExport{
 		FormatVersion:   ExportFormatVersion,
 		ExportedAt:      c.now().UTC().Format(time.RFC3339),
 		SelectQuestions: *in.SelectQuestions,
@@ -211,7 +212,11 @@ func (c *Core) freeCategoryName(name string, taken map[string]bool) (string, err
 // ImportExam creates an exam, its categories and questions from an export
 // document (staff only). The import is all-or-nothing.
 func (c *Core) ImportExam(sc Scope, doc []byte) (*models.Exam, error) {
-	return c.importExam(sc, doc, "")
+	e, err := c.quiet().importExam(sc, doc, "")
+	if err == nil {
+		c.created("exam", "import_exam", e.ID, nil)
+	}
+	return e, err
 }
 
 // importExam does the import. With demoKey the exam is one of the built-in

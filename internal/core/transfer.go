@@ -369,7 +369,8 @@ func (r *Recording) Close() error {
 // OpenRecording opens a recording of a submission (name relative to it)
 // for its proctor or staff, or the part byteRange asks for. The caller
 // closes it.
-func (c *Core) OpenRecording(ctx context.Context, u *models.User, submission, name, byteRange string) (*Recording, error) {
+func (c *Core) OpenRecording(ctx context.Context, u *models.User, submission, name, byteRange string) (rec *Recording, err error) {
+	defer func() { c.accessed(err, "submission", "watch_recording", submission) }()
 	if !recordingNameRe.MatchString(name) {
 		return nil, NotFound("Recording")
 	}

@@ -70,6 +70,7 @@
 
         <div class="actions">
           <a class="button outline small" :href="'/exam/' + encodeURIComponent(detail.submission.name)">Result page</a>
+          <a class="button outline small" data-history :href="historyURL('submission', detail.submission.name)">History</a>
           <button class="outline small push" data-variant="danger" x-show="detailOpen" @click="terminateSubmission()" :disabled="busy">Terminate exam</button>
         </div>
 

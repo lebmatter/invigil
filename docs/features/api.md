@@ -18,12 +18,12 @@ An integration connects with a **team token**. A team token belongs to an
 exam team, not to a person, so it keeps working when staff leave or change
 their passwords.
 
-1. An admin opens **Admin > Teams**, opens a team and, under **API access**,
+1. An admin opens **Admin > Teams**, opens a team and, on the **API access** tab,
    turns it on, ticks the permissions the team's tokens may hold, and picks
    how long a token may last at most (30, 90, 180 or 365 days).
-2. The admin opens **Admin > API tokens**, clicks **New team token**, and
-   picks the team, the permissions the integration needs (within the
-   team's grant), and how long the token lasts.
+2. On the team's **Tokens** tab, the admin clicks **New team token** and
+   picks the permissions the integration needs (within the team's grant) and
+   how long the token lasts.
 3. The token (`inv_tok_...`) is shown **once**, with a first call to try.
    Invigil keeps only a fingerprint of it. Put it in the integration's
    settings as you would a password.
@@ -50,8 +50,8 @@ The same rules hold as for MCP. A token works in its team only. Nothing can
 be deleted or ended. Every call is checked again: the token must be live and
 its team's API access on and still granting the permission. Narrowing or
 turning off a team's API access, or revoking the token, takes effect at the
-next call. Every call is recorded in the audit log (**Admin > API tokens**,
-channel *REST API*).
+next call. What a token does is recorded in the [audit log](/features/audit-log),
+channel *REST API*.
 
 ## Calls
 
@@ -75,6 +75,7 @@ named `Term 1` is `/schedules/Term%201`.
 | `PUT /submissions/{submission}/extra-time`, `PUT /submissions/{submission}/examiners` | `submissions:write` | |
 | `GET /results`, `GET /certificates` | `results:read` | Feeds, for a gradebook |
 | `GET /schedules/{schedule}/results`, `GET /exams/{exam}/analytics[/questions\|/incidents]` | `results:read` | |
+| `GET /audit-log` | `audit:read` | The team's [audit log](/features/audit-log) |
 | `GET /openapi.json` | any | The API described in OpenAPI 3.1 |
 
 `/openapi.json` (sent with the token) describes every call, its arguments

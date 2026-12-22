@@ -11,7 +11,8 @@ import (
 // ScheduleResultRows returns the candidates of a schedule and their results
 // as rows for a CSV download, header first. It is the partner's export: it
 // holds what the partner's schedule page shows, nothing about proctoring.
-func (c *Core) ScheduleResultRows(sc Scope, schedule string) ([][]string, error) {
+func (c *Core) ScheduleResultRows(sc Scope, schedule string) (out [][]string, err error) {
+	defer func() { c.accessed(err, "schedule", "export_results", schedule) }()
 	cands, err := c.ScheduleCandidates(sc, schedule)
 	if err != nil {
 		return nil, err
@@ -143,7 +144,11 @@ func (c *Core) AddExamQuestion(sc Scope, id, question string) (int, error) {
 	if t := poolType(e); t != "" && q.Type != t {
 		return 0, Invalid("This exam only takes %s questions", t)
 	}
-	return c.changePool(e, c.q.AddExamQuestion, q.ID, Conflict("Question already added to this exam."))
+	t := c.track("exam", "add_question_to_exam", e.ID)
+	t.set("question", q.ID)
+	n, err := c.changePool(e, c.q.AddExamQuestion, q.ID, Conflict("Question already added to this exam."))
+	t.done(err)
+	return n, err
 }
 
 // RemoveExamQuestion takes a question out of an exam's set and returns the
@@ -153,5 +158,9 @@ func (c *Core) RemoveExamQuestion(sc Scope, id, question string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return c.changePool(e, c.q.DeleteExamQuestion, question, NotFound("Question"))
+	t := c.track("exam", "remove_question_from_exam", e.ID)
+	t.set("question", question)
+	n, err := c.changePool(e, c.q.DeleteExamQuestion, question, NotFound("Question"))
+	t.done(err)
+	return n, err
 }

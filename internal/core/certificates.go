@@ -205,9 +205,11 @@ func (c *Core) SaveCertificateTemplate(ctx context.Context, u *models.User, id, 
 	if len(p.Errors) > 0 {
 		return nil, Invalid("The template has errors. %s", p.Errors[0])
 	}
+	tr := c.track("certificate_template", "save_certificate_template", id)
 	if _, err := c.q.UpsertCertificateTemplate.Exec(id, source); err != nil {
 		return nil, err
 	}
+	tr.done(nil)
 	var t CertificateTemplate
 	if err := c.q.GetCertificateTemplate.Get(&t, id); err != nil {
 		return nil, notFoundOr(err, "Certificate template")
@@ -230,6 +232,7 @@ func (c *Core) DeleteCertificateTemplate(u *models.User, id string) error {
 	if err := c.q.GetCertificateTemplate.Get(&t, id); err != nil {
 		return notFoundOr(err, "Certificate template")
 	}
+	tr := c.track("certificate_template", "delete_certificate_template", id)
 	res, err := c.q.DeleteCertificateTemplate.Exec(id)
 	if err != nil {
 		return err
@@ -237,6 +240,7 @@ func (c *Core) DeleteCertificateTemplate(u *models.User, id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return Conflict("An exam still uses this template")
 	}
+	tr.done(nil)
 	return nil
 }
 
@@ -302,7 +306,12 @@ type IssueResult struct {
 // IssueCertificates gives a certificate to every candidate of a schedule
 // who passed and has none yet, and emails each a link to it. The exam must
 // have certification turned on and a template chosen.
-func (c *Core) IssueCertificates(sc Scope, schedule string) (IssueResult, error) {
+func (c *Core) IssueCertificates(sc Scope, schedule string) (r0 IssueResult, err error) {
+	defer func() {
+		if r0.Issued > 0 || r0.Emailed > 0 {
+			c.event("schedule", "send_certificates", schedule, map[string]any{"issued": r0.Issued, "emailed": r0.Emailed})
+		}
+	}()
 	var res IssueResult
 	s, err := c.GetSchedule(sc, schedule)
 	if err != nil {
@@ -411,7 +420,11 @@ func (c *Core) ResendCertificate(u *models.User, id string) error {
 	if err != nil {
 		return err
 	}
-	return c.mailCertificate(ct.ID, ct.Candidate, ct.CandidateName, ct.ExamTitle)
+	if err := c.mailCertificate(ct.ID, ct.Candidate, ct.CandidateName, ct.ExamTitle); err != nil {
+		return err
+	}
+	c.event("certificate", "resend_certificate", ct.ID, nil)
+	return nil
 }
 
 // QueryCertificates lists issued certificates for staff, newest first.

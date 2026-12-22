@@ -39,7 +39,7 @@ func (a *App) adPayments(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.core.QueryPayments(auth.User(c), in.str("search"), in.str("status"), p.Sort, p.offset(), p.Size)
+	list, total, err := a.co(c).QueryPayments(auth.User(c), in.str("search"), in.str("status"), p.Sort, p.offset(), p.Size)
 	if err != nil {
 		return err
 	}
@@ -55,7 +55,7 @@ func (a *App) adSubmissions(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.core.QuerySubmissions(auth.User(c), core.SubmissionFilter{
+	list, total, err := a.co(c).QuerySubmissions(auth.User(c), core.SubmissionFilter{
 		Search: in.str("search"), Status: in.str("status"), Schedule: in.str("schedule"),
 		Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
 	})
@@ -70,7 +70,7 @@ func (a *App) adSubmission(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	d, err := a.core.SubmissionDetail(auth.User(c), in.str("submission"))
+	d, err := a.co(c).SubmissionDetail(auth.User(c), in.str("submission"))
 	if err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func (a *App) adExtraTime(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	sub, err := a.core.GrantExtraTime(auth.User(c), in.str("submission"), minutes)
+	sub, err := a.co(c).GrantExtraTime(auth.User(c), in.str("submission"), minutes)
 	if err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ func (a *App) adReassign(c echo.Context) error {
 	if proctor == "" && evaluator == "" {
 		return core.Invalid("Choose a proctor or an evaluator")
 	}
-	sub, err := a.core.Reassign(sc, in.str("submission"), proctor, evaluator)
+	sub, err := a.co(c).Reassign(sc, in.str("submission"), proctor, evaluator)
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func (a *App) adSchedules(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, err := a.core.QuerySchedules(sc, "")
+	list, err := a.co(c).QuerySchedules(sc, "")
 	if err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func (a *App) adScheduleBoard(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	b, err := a.core.ScheduleBoard(auth.User(c), in.str("schedule"))
+	b, err := a.co(c).ScheduleBoard(auth.User(c), in.str("schedule"))
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func (a *App) adTerminateSchedule(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	n, err := a.core.TerminateSchedule(auth.User(c), in.str("schedule"), in.str("confirm"))
+	n, err := a.co(c).TerminateSchedule(auth.User(c), in.str("schedule"), in.str("confirm"))
 	if err != nil {
 		return err
 	}
@@ -158,7 +158,7 @@ func (a *App) adRecomputeSchedule(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	n, err := a.core.RecomputeSchedule(auth.User(c), in.str("schedule"))
+	n, err := a.co(c).RecomputeSchedule(auth.User(c), in.str("schedule"))
 	if err != nil {
 		return err
 	}
@@ -181,7 +181,7 @@ func (a *App) adAddCandidates(c echo.Context) error {
 	if len(emails) > 1000 {
 		return core.Invalid("Add at most 1000 candidates at a time")
 	}
-	res, err := a.core.AddCandidates(sc, in.str("schedule"), emails, "")
+	res, err := a.co(c).AddCandidates(sc, in.str("schedule"), emails, "")
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ var unsafeFilename = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 // adExportResults downloads a schedule's results as CSV.
 func (a *App) adExportResults(c echo.Context) error {
 	schedule := c.QueryParam("schedule")
-	rows, err := a.core.ExportResults(auth.User(c), schedule)
+	rows, err := a.co(c).ExportResults(auth.User(c), schedule)
 	if err != nil {
 		return err
 	}
@@ -203,7 +203,7 @@ func (a *App) adExportResults(c echo.Context) error {
 // adExportAnswers downloads every answer given in a schedule as CSV.
 func (a *App) adExportAnswers(c echo.Context) error {
 	schedule := c.QueryParam("schedule")
-	rows, err := a.core.ExportAnswers(auth.User(c), schedule)
+	rows, err := a.co(c).ExportAnswers(auth.User(c), schedule)
 	if err != nil {
 		return err
 	}

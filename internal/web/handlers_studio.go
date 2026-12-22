@@ -141,20 +141,20 @@ func (a *App) pageStudio(c echo.Context) error {
 	if !sc.Staff() {
 		limit = 20
 	}
-	cats, err := a.core.QueryCategories(sc, "", limit)
+	cats, err := a.co(c).QueryCategories(sc, "", limit)
 	if err != nil {
 		return err
 	}
 	// The exam dialog's picker has no search, so it gets every category.
-	examCats, err := a.core.QueryCategories(sc, "", 0)
+	examCats, err := a.co(c).QueryCategories(sc, "", 0)
 	if err != nil {
 		return err
 	}
-	exams, err := a.core.QueryExams(sc, "", limit)
+	exams, err := a.co(c).QueryExams(sc, "", limit)
 	if err != nil {
 		return err
 	}
-	batches, err := a.core.QueryBatches(sc)
+	batches, err := a.co(c).QueryBatches(sc)
 	if err != nil {
 		return err
 	}
@@ -173,7 +173,7 @@ func (a *App) pageStudio(c echo.Context) error {
 	// The teams the caller can put an exam or a category in.
 	teams := []string{}
 	if sc.All {
-		all, err := a.core.QueryTeams()
+		all, err := a.co(c).QueryTeams()
 		if err != nil {
 			return err
 		}
@@ -189,7 +189,7 @@ func (a *App) pageStudio(c echo.Context) error {
 		if st, err := a.effectiveSettings(); err == nil {
 			data["aiConfigured"] = st.AI != nil && st.AI.APIKey != ""
 		}
-		tpls, err := a.core.CertificateTemplateIDs()
+		tpls, err := a.co(c).CertificateTemplateIDs()
 		if err != nil {
 			return err
 		}
@@ -198,7 +198,7 @@ func (a *App) pageStudio(c echo.Context) error {
 			tv[i] = map[string]string{"name": t, "title": t}
 		}
 		data["certificateTemplates"] = tv
-		partners, err := a.core.QueryPartners(true)
+		partners, err := a.co(c).QueryPartners(true)
 		if err != nil {
 			return err
 		}
@@ -264,7 +264,7 @@ func questionView(q *models.Question) map[string]any {
 // --- drafts ----------------------------------------------------------------
 
 func (a *App) stGetDraft(c echo.Context, sc core.Scope, _ args) error {
-	state, err := a.core.GetDraft(sc.UserID, draftStudio)
+	state, err := a.co(c).GetDraft(sc.UserID, draftStudio)
 	if err != nil {
 		return err
 	}
@@ -279,14 +279,14 @@ func (a *App) stSetDraft(c echo.Context, sc core.Scope, in args) error {
 	if err := in.decode("state", &state); err != nil {
 		return err
 	}
-	if err := a.core.SetDraft(sc.UserID, draftStudio, state); err != nil {
+	if err := a.co(c).SetDraft(sc.UserID, draftStudio, state); err != nil {
 		return err
 	}
 	return ok(c, map[string]bool{"ok": true})
 }
 
 func (a *App) stClearDraft(c echo.Context, sc core.Scope, _ args) error {
-	if err := a.core.ClearDraft(sc.UserID, draftStudio); err != nil {
+	if err := a.co(c).ClearDraft(sc.UserID, draftStudio); err != nil {
 		return err
 	}
 	return ok(c, map[string]bool{"ok": true})
@@ -300,7 +300,7 @@ func (a *App) stCreateCategory(c echo.Context, sc core.Scope, in args) error {
 		t := in.str("team")
 		team = &t
 	}
-	cat, err := a.core.CreateCategory(sc, in.str("title"), team)
+	cat, err := a.co(c).CreateCategory(sc, in.str("title"), team)
 	if err != nil {
 		return err
 	}
@@ -308,7 +308,7 @@ func (a *App) stCreateCategory(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stSetCategoryTeam(c echo.Context, sc core.Scope, in args) error {
-	cat, err := a.core.SetCategoryTeam(sc, in.str("name"), in.str("team"))
+	cat, err := a.co(c).SetCategoryTeam(sc, in.str("name"), in.str("team"))
 	if err != nil {
 		return err
 	}
@@ -320,7 +320,7 @@ func (a *App) stSearchCategories(c echo.Context, sc core.Scope, in args) error {
 	if len(q) < 2 {
 		return ok(c, []any{})
 	}
-	cats, err := a.core.QueryCategories(sc, q, 20)
+	cats, err := a.co(c).QueryCategories(sc, q, 20)
 	if err != nil {
 		return err
 	}
@@ -328,14 +328,14 @@ func (a *App) stSearchCategories(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stDeleteCategory(c echo.Context, sc core.Scope, in args) error {
-	if err := a.core.DeleteCategory(sc, in.str("name")); err != nil {
+	if err := a.co(c).DeleteCategory(sc, in.str("name")); err != nil {
 		return err
 	}
 	return ok(c, map[string]bool{"ok": true})
 }
 
 func (a *App) stCategoryQuestions(c echo.Context, sc core.Scope, in args) error {
-	qs, err := a.core.CategoryQuestions(sc, in.str("category"))
+	qs, err := a.co(c).CategoryQuestions(sc, in.str("category"))
 	if err != nil {
 		return err
 	}
@@ -354,7 +354,7 @@ func (a *App) stSaveQuestions(c echo.Context, sc core.Scope, in args) error {
 	if len(qs) > 200 {
 		return core.Invalid("At most 200 questions can be saved at once")
 	}
-	return ok(c, a.core.CreateQuestions(sc, qs))
+	return ok(c, a.co(c).CreateQuestions(sc, qs))
 }
 
 func (a *App) stUpdateQuestion(c echo.Context, sc core.Scope, in args) error {
@@ -362,21 +362,21 @@ func (a *App) stUpdateQuestion(c echo.Context, sc core.Scope, in args) error {
 	if err := in.decode("data", &q); err != nil {
 		return err
 	}
-	if _, err := a.core.UpdateQuestion(sc, in.str("name"), q); err != nil {
+	if _, err := a.co(c).UpdateQuestion(sc, in.str("name"), q); err != nil {
 		return err
 	}
 	return ok(c, map[string]bool{"ok": true})
 }
 
 func (a *App) stDeleteQuestion(c echo.Context, sc core.Scope, in args) error {
-	if err := a.core.DeleteQuestion(sc, in.str("name")); err != nil {
+	if err := a.co(c).DeleteQuestion(sc, in.str("name")); err != nil {
 		return err
 	}
 	return ok(c, map[string]bool{"ok": true})
 }
 
 func (a *App) stQuestionBreakdown(c echo.Context, sc core.Scope, _ args) error {
-	out, err := a.core.QuestionBreakdown(sc)
+	out, err := a.co(c).QuestionBreakdown(sc)
 	if err != nil {
 		return err
 	}
@@ -386,7 +386,7 @@ func (a *App) stQuestionBreakdown(c echo.Context, sc core.Scope, _ args) error {
 // --- exams -----------------------------------------------------------------
 
 func (a *App) stExams(c echo.Context, sc core.Scope, in args) error {
-	exams, err := a.core.QueryExams(sc, in.str("query"), 20)
+	exams, err := a.co(c).QueryExams(sc, in.str("query"), 20)
 	if err != nil {
 		return err
 	}
@@ -394,7 +394,7 @@ func (a *App) stExams(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stExamDetail(c echo.Context, sc core.Scope, in args) error {
-	e, err := a.core.GetExam(sc, in.str("name"))
+	e, err := a.co(c).GetExam(sc, in.str("name"))
 	if err != nil {
 		return err
 	}
@@ -409,7 +409,7 @@ func (a *App) stSaveExam(c echo.Context, sc core.Scope, in args) error {
 	if err := in.decode("data", &data); err != nil {
 		return err
 	}
-	e, err := a.core.SaveExam(sc, strings.TrimSpace(data.Name), data.ExamInput)
+	e, err := a.co(c).SaveExam(sc, strings.TrimSpace(data.Name), data.ExamInput)
 	if err != nil {
 		return err
 	}
@@ -417,7 +417,7 @@ func (a *App) stSaveExam(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stDuplicateExam(c echo.Context, sc core.Scope, in args) error {
-	e, err := a.core.DuplicateExam(sc, in.str("name"))
+	e, err := a.co(c).DuplicateExam(sc, in.str("name"))
 	if err != nil {
 		return err
 	}
@@ -425,14 +425,14 @@ func (a *App) stDuplicateExam(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stDeleteExam(c echo.Context, sc core.Scope, in args) error {
-	if err := a.core.DeleteExam(sc, in.str("name")); err != nil {
+	if err := a.co(c).DeleteExam(sc, in.str("name")); err != nil {
 		return err
 	}
 	return ok(c, map[string]bool{"ok": true})
 }
 
 func (a *App) stExportExam(c echo.Context, sc core.Scope, in args) error {
-	exp, err := a.core.ExportExam(sc, in.str("name"))
+	exp, err := a.co(c).ExportExam(sc, in.str("name"))
 	if err != nil {
 		return err
 	}
@@ -447,7 +447,7 @@ func (a *App) stImportExam(c echo.Context, sc core.Scope, in args) error {
 	if err := json.Unmarshal(in["json_text"], &text); err != nil || text == "" {
 		return core.Invalid("Choose an exam export file to import")
 	}
-	e, err := a.core.ImportExam(sc, []byte(text))
+	e, err := a.co(c).ImportExam(sc, []byte(text))
 	if err != nil {
 		return err
 	}
@@ -457,10 +457,10 @@ func (a *App) stImportExam(c echo.Context, sc core.Scope, in args) error {
 // --- schedules -------------------------------------------------------------
 
 func (a *App) stExamSchedules(c echo.Context, sc core.Scope, in args) error {
-	if _, err := a.core.ViewExam(sc, in.str("exam")); err != nil {
+	if _, err := a.co(c).ViewExam(sc, in.str("exam")); err != nil {
 		return err
 	}
-	list, err := a.core.ViewSchedules(sc, in.str("exam"))
+	list, err := a.co(c).ViewSchedules(sc, in.str("exam"))
 	if err != nil {
 		return err
 	}
@@ -472,7 +472,7 @@ func (a *App) stExamSchedules(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stAllSchedules(c echo.Context, sc core.Scope, _ args) error {
-	list, err := a.core.QuerySchedules(sc, "")
+	list, err := a.co(c).QuerySchedules(sc, "")
 	if err != nil {
 		return err
 	}
@@ -480,7 +480,7 @@ func (a *App) stAllSchedules(c echo.Context, sc core.Scope, _ args) error {
 }
 
 func (a *App) stOngoingSchedules(c echo.Context, sc core.Scope, _ args) error {
-	list, err := a.core.OngoingSchedules(sc)
+	list, err := a.co(c).OngoingSchedules(sc)
 	if err != nil {
 		return err
 	}
@@ -496,7 +496,7 @@ func (a *App) stConflictingSchedules(c echo.Context, sc core.Scope, in args) err
 	if err != nil {
 		return err
 	}
-	list, err := a.core.ConflictingSchedules(sc, start, mins, in.str("exclude_schedule"))
+	list, err := a.co(c).ConflictingSchedules(sc, start, mins, in.str("exclude_schedule"))
 	if err != nil {
 		return err
 	}
@@ -508,7 +508,7 @@ func (a *App) stSaveSchedule(c echo.Context, sc core.Scope, in args) error {
 	if err := in.decode("data", &data); err != nil {
 		return err
 	}
-	s, err := a.core.SaveSchedule(sc, data)
+	s, err := a.co(c).SaveSchedule(sc, data)
 	if err != nil {
 		return err
 	}
@@ -516,14 +516,14 @@ func (a *App) stSaveSchedule(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stDeleteSchedule(c echo.Context, sc core.Scope, in args) error {
-	if err := a.core.DeleteSchedule(sc, in.str("name")); err != nil {
+	if err := a.co(c).DeleteSchedule(sc, in.str("name")); err != nil {
 		return err
 	}
 	return ok(c, map[string]bool{"ok": true})
 }
 
 func (a *App) stScheduleCandidates(c echo.Context, sc core.Scope, in args) error {
-	list, err := a.core.ScheduleCandidates(sc, in.str("schedule"))
+	list, err := a.co(c).ScheduleCandidates(sc, in.str("schedule"))
 	if err != nil {
 		return err
 	}
@@ -535,7 +535,7 @@ func (a *App) stAddCandidates(c echo.Context, sc core.Scope, in args) error {
 	if len(emails) > 2000 {
 		return core.Invalid("At most 2000 candidates can be added at once")
 	}
-	res, err := a.core.AddCandidates(sc, in.str("schedule_name"), emails, in.str("batch_name"))
+	res, err := a.co(c).AddCandidates(sc, in.str("schedule_name"), emails, in.str("batch_name"))
 	if err != nil {
 		return err
 	}
@@ -543,7 +543,7 @@ func (a *App) stAddCandidates(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stScheduleExaminers(c echo.Context, sc core.Scope, in args) error {
-	list, err := a.core.ScheduleExaminers(sc, in.str("schedule"))
+	list, err := a.co(c).ScheduleExaminers(sc, in.str("schedule"))
 	if err != nil {
 		return err
 	}
@@ -555,7 +555,7 @@ func (a *App) stSetScheduleExaminers(c echo.Context, sc core.Scope, in args) err
 	if err := in.decode("examiners", &examiners); err != nil {
 		return err
 	}
-	list, err := a.core.SetScheduleExaminers(sc, in.str("schedule"), examiners)
+	list, err := a.co(c).SetScheduleExaminers(sc, in.str("schedule"), examiners)
 	if err != nil {
 		return err
 	}
@@ -563,7 +563,7 @@ func (a *App) stSetScheduleExaminers(c echo.Context, sc core.Scope, in args) err
 }
 
 func (a *App) stScheduleBatches(c echo.Context, sc core.Scope, in args) error {
-	list, err := a.core.ScheduleBatches(sc, in.str("schedule"))
+	list, err := a.co(c).ScheduleBatches(sc, in.str("schedule"))
 	if err != nil {
 		return err
 	}
@@ -575,7 +575,7 @@ func (a *App) stSetScheduleBatches(c echo.Context, sc core.Scope, in args) error
 	if err := in.decode("batches", &batches); err != nil {
 		return err
 	}
-	res, err := a.core.SetScheduleBatches(sc, in.str("schedule"), batches)
+	res, err := a.co(c).SetScheduleBatches(sc, in.str("schedule"), batches)
 	if err != nil {
 		return err
 	}
@@ -583,7 +583,7 @@ func (a *App) stSetScheduleBatches(c echo.Context, sc core.Scope, in args) error
 }
 
 func (a *App) stSearchUsers(c echo.Context, sc core.Scope, in args) error {
-	list, err := a.core.SearchCandidates(sc, in.str("query"), 20)
+	list, err := a.co(c).SearchCandidates(sc, in.str("query"), 20)
 	if err != nil {
 		return err
 	}
@@ -601,7 +601,7 @@ func (a *App) stSearchExaminers(c echo.Context, sc core.Scope, in args) error {
 	if len(q) < 2 {
 		return ok(c, out)
 	}
-	users, _, err := a.core.QueryUsers(q, "", 0, 20)
+	users, _, err := a.co(c).QueryUsers(q, "", 0, 20)
 	if err != nil {
 		return err
 	}
@@ -616,7 +616,7 @@ func (a *App) stSearchExaminers(c echo.Context, sc core.Scope, in args) error {
 // --- batches ---------------------------------------------------------------
 
 func (a *App) stBatches(c echo.Context, sc core.Scope, _ args) error {
-	list, err := a.core.QueryBatches(sc)
+	list, err := a.co(c).QueryBatches(sc)
 	if err != nil {
 		return err
 	}
@@ -624,7 +624,7 @@ func (a *App) stBatches(c echo.Context, sc core.Scope, _ args) error {
 }
 
 func (a *App) stBatchUsers(c echo.Context, sc core.Scope, in args) error {
-	list, err := a.core.BatchUsers(sc, in.str("batch_name"))
+	list, err := a.co(c).BatchUsers(sc, in.str("batch_name"))
 	if err != nil {
 		return err
 	}
@@ -636,7 +636,7 @@ func (a *App) stBatchUsers(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stCreateBatch(c echo.Context, sc core.Scope, in args) error {
-	b, err := a.core.CreateBatch(sc, in.str("batch_name"), in.str("description"))
+	b, err := a.co(c).CreateBatch(sc, in.str("batch_name"), in.str("description"))
 	if err != nil {
 		return err
 	}
@@ -644,7 +644,7 @@ func (a *App) stCreateBatch(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) stDeleteBatch(c echo.Context, sc core.Scope, in args) error {
-	if err := a.core.DeleteBatch(sc, in.str("batch_name")); err != nil {
+	if err := a.co(c).DeleteBatch(sc, in.str("batch_name")); err != nil {
 		return err
 	}
 	return ok(c, map[string]bool{"ok": true})
@@ -655,7 +655,7 @@ func (a *App) stAddBatchUsers(c echo.Context, sc core.Scope, in args) error {
 	if len(emails) > 2000 {
 		return core.Invalid("At most 2000 users can be added at once")
 	}
-	res, err := a.core.AddBatchUsers(sc, in.str("batch_name"), emails)
+	res, err := a.co(c).AddBatchUsers(sc, in.str("batch_name"), emails)
 	if err != nil {
 		return err
 	}
@@ -667,7 +667,7 @@ func (a *App) stCreateBatchUsers(c echo.Context, sc core.Scope, in args) error {
 	if err := in.decode("users_data", &rows); err != nil {
 		return err
 	}
-	res, err := a.core.CreateBatchUsers(sc, in.str("batch_name"), rows)
+	res, err := a.co(c).CreateBatchUsers(sc, in.str("batch_name"), rows)
 	if err != nil {
 		return err
 	}
@@ -679,7 +679,7 @@ func (a *App) stCreateBatchUsers(c echo.Context, sc core.Scope, in args) error {
 // names the columns: email and first_name are required, last_name is
 // optional. The accounts are created in the background.
 func (a *App) stImportBatchUsers(c echo.Context, sc core.Scope, in args) error {
-	imp, err := a.core.StartBatchImport(sc, in.str("batch_name"), in.str("csv"))
+	imp, err := a.co(c).StartBatchImport(sc, in.str("batch_name"), in.str("csv"))
 	if err != nil {
 		return err
 	}
@@ -694,7 +694,7 @@ func (a *App) stBatchImport(c echo.Context, sc core.Scope, in args) error {
 	if err != nil {
 		return err
 	}
-	imp, err := a.core.GetBatchImport(sc, in.str("batch_name"), int64(id))
+	imp, err := a.co(c).GetBatchImport(sc, in.str("batch_name"), int64(id))
 	if err != nil {
 		if id == 0 && core.ErrCode(err) == http.StatusNotFound && a.batchExists(sc, in.str("batch_name")) {
 			return ok(c, nil)
@@ -711,7 +711,7 @@ func (a *App) batchExists(sc core.Scope, batch string) bool {
 }
 
 func (a *App) stRemoveBatchUser(c echo.Context, sc core.Scope, in args) error {
-	if err := a.core.RemoveBatchUser(sc, in.str("batch_name"), in.str("email")); err != nil {
+	if err := a.co(c).RemoveBatchUser(sc, in.str("batch_name"), in.str("email")); err != nil {
 		return err
 	}
 	return ok(c, map[string]bool{"success": true})
@@ -721,7 +721,7 @@ func (a *App) stRemoveBatchUser(c echo.Context, sc core.Scope, in args) error {
 
 // apiUpload stores an image sent as the multipart field "file".
 func (a *App) apiUpload(c echo.Context, sc core.Scope, _ args) error {
-	if !a.core.Limiter().Allow(fmt.Sprintf("upload:%d", sc.UserID), 300, time.Hour) {
+	if !a.co(c).Limiter().Allow(fmt.Sprintf("upload:%d", sc.UserID), 300, time.Hour) {
 		return core.TooMany()
 	}
 	fh, err := c.FormFile("file")
@@ -737,7 +737,7 @@ func (a *App) apiUpload(c echo.Context, sc core.Scope, _ args) error {
 	if err != nil {
 		return core.Invalid("Could not read the uploaded file")
 	}
-	url, err := a.core.SaveUpload(sc.UserID, data)
+	url, err := a.co(c).SaveUpload(sc.UserID, data)
 	if err != nil {
 		return err
 	}
@@ -748,7 +748,7 @@ func (a *App) apiUpload(c echo.Context, sc core.Scope, _ args) error {
 // appear on public pages, so no login is needed. Only image types are ever
 // stored; the headers stop a browser from treating one as a document.
 func (a *App) serveUpload(c echo.Context) error {
-	data, ctype, err := a.core.GetUpload(c.Param("name"))
+	data, ctype, err := a.co(c).GetUpload(c.Param("name"))
 	if err != nil {
 		return err
 	}
@@ -794,7 +794,7 @@ func (a *App) stGenerateQuestions(c echo.Context, sc core.Scope, in args) error 
 	if err != nil {
 		return err
 	}
-	if _, err := a.core.GetCategory(sc, in.str("category")); err != nil {
+	if _, err := a.co(c).GetCategory(sc, in.str("category")); err != nil {
 		return err
 	}
 	qs, err := client.GenerateQuestions(c.Request().Context(), model, ai.QuestionsRequest{
@@ -842,7 +842,7 @@ func (a *App) stGenerateImage(c echo.Context, sc core.Scope, in args) error {
 	if err != nil {
 		return err
 	}
-	url, err := a.core.SaveUpload(sc.UserID, img)
+	url, err := a.co(c).SaveUpload(sc.UserID, img)
 	if err != nil {
 		return err
 	}

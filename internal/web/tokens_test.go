@@ -11,6 +11,17 @@ import (
 
 func (b *browser) au(fn string, body any) resp { return b.post("/api/auth/"+fn, body) }
 
+// auditActions lists the actions of the audit log entries b sees under args.
+func auditActions(t *testing.T, b *browser, args map[string]any) []string {
+	t.Helper()
+	page := obj(t, must(t, b.post("/api/audit/get_audit_log", args)))
+	out := []string{}
+	for _, x := range arr(t, page["rows"]) {
+		out = append(out, obj(t, x)["action"].(string))
+	}
+	return out
+}
+
 // tokenEnv is an admin env with team Risk managed by risk@example.com and
 // granted questions:write and exams:read.
 func tokenEnv(t *testing.T) (*adminEnv, *browser) {
@@ -104,7 +115,18 @@ func TestTokensOnProfile(t *testing.T) {
 	if n := obj(t, must(t, e.admin.ad("get_tokens", map[string]any{"search": "nobody"})))["total"]; n != float64(0) {
 		t.Fatalf("search: %v", n)
 	}
-	wantPage(t, "tokens tab", e.admin.get("/admin/tokens"), `tab: "tokens"`, `data-table="tokens"`, `data-table="audit"`, `href="/admin/tokens"`)
+	for team, want := range map[string]float64{"Risk": 1, "Ris": 0} {
+		if n := obj(t, must(t, e.admin.ad("get_tokens", map[string]any{"team": team})))["total"]; n != want {
+			t.Fatalf("tokens of team %s: %v", team, n)
+		}
+	}
+	// The tokens are in the team dialog; their old page leads there.
+	teams := e.admin.get("/admin/teams")
+	wantPage(t, "tokens in the team dialog", teams, `data-table="tokens"`, `/audit?entity=token&team=`)
+	wantNot(t, "sidebar", teams, `href="/admin/tokens"`)
+	if r := e.admin.get("/admin/tokens"); r.code != 302 || r.hdr.Get("Location") != "/admin/teams" {
+		t.Fatalf("/admin/tokens: %d %q", r.code, r.hdr.Get("Location"))
+	}
 	must(t, risk.au("revoke_token", map[string]any{"id": id}))
 	if n := len(arr(t, must(t, risk.au("get_tokens", map[string]any{})))); n != 0 {
 		t.Fatalf("revoked still listed: %d", n)
@@ -114,17 +136,15 @@ func TestTokensOnProfile(t *testing.T) {
 		t.Fatalf("admin all tokens: %v", ad)
 	}
 
-	// Token changes are in the audit log.
-	log := obj(t, must(t, e.admin.ad("get_audit_log", map[string]any{})))
-	var actions []string
-	for _, x := range arr(t, log["entries"]) {
-		actions = append(actions, obj(t, x)["action"].(string))
+	// Token changes are in the audit log, made in the browser.
+	if got := strings.Join(auditActions(t, e.admin, map[string]any{"entity": "token", "channel": "web"}), ","); got != "revoke_token,create_token" {
+		t.Fatalf("audit: %v", got)
 	}
-	if strings.Join(actions, ",") != "revoke_token,create_token,set_mcp_grant" {
-		t.Fatalf("audit: %v", actions)
+	if got := auditActions(t, e.admin, map[string]any{"entity": "grant"}); len(got) != 1 || got[0] != "set_team_grant" {
+		t.Fatalf("grant audit: %v", got)
 	}
-	if n := obj(t, must(t, e.admin.ad("get_audit_log", map[string]any{"search": "create_"})))["total"]; n != float64(1) {
-		t.Fatalf("audit search: %v", n)
+	if got := auditActions(t, e.admin, map[string]any{"entity": "token", "search": "create_"}); len(got) != 1 {
+		t.Fatalf("audit search: %v", got)
 	}
 
 	// Tokens are session calls: the CSRF check applies.
@@ -184,9 +204,10 @@ func TestMCPEndpoint(t *testing.T) {
 	if r.code != 200 || !strings.Contains(r.body, `"isError":false`) {
 		t.Fatalf("call: %d %s", r.code, r.body)
 	}
-	log := obj(t, must(t, e.admin.ad("get_audit_log", map[string]any{"search": "list_categories"})))
-	entries := arr(t, log["entries"])
-	if len(entries) != 1 || obj(t, entries[0])["channel"] != "mcp" || obj(t, entries[0])["token_label"] != "Claude" {
+	log := obj(t, must(t, e.admin.post("/api/audit/get_audit_log", map[string]any{"search": "list_categories"})))
+	entries := arr(t, log["rows"])
+	if len(entries) != 1 || obj(t, entries[0])["channel"] != "mcp" || obj(t, entries[0])["token_label"] != "Claude" ||
+		obj(t, entries[0])["kind"] != "call" {
 		t.Fatalf("audit: %v", entries)
 	}
 }
@@ -235,9 +256,8 @@ func TestTeamTokensByAdmin(t *testing.T) {
 	if len(arr(t, list["tokens"])) != 1 {
 		t.Fatalf("team tokens: %v", list)
 	}
-	log := obj(t, must(t, e.admin.ad("get_audit_log", map[string]any{"channel": "web", "search": "create_team_token"})))
-	if len(arr(t, log["entries"])) != 1 {
-		t.Fatalf("audit: %v", log)
+	if got := auditActions(t, e.admin, map[string]any{"channel": "web", "search": "create_team_token"}); len(got) != 1 {
+		t.Fatalf("audit: %v", got)
 	}
 }
 

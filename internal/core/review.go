@@ -160,6 +160,7 @@ func (c *Core) GrantExtraTime(u *models.User, id string, minutes int) (*models.S
 
 // grantExtraTime is GrantExtraTime once the caller is checked.
 func (c *Core) grantExtraTime(sub *models.Submission, minutes int) (*models.Submission, error) {
+	t := c.track("submission", "set_extra_time", sub.ID)
 	res, err := c.q.SetSubmissionExtraTime.Exec(sub.ID, minutes)
 	if err != nil {
 		return nil, err
@@ -167,6 +168,7 @@ func (c *Core) grantExtraTime(sub *models.Submission, minutes int) (*models.Subm
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, Conflict("This exam is already %s", strings.ToLower(sub.Status))
 	}
+	t.done(nil)
 	// The candidate's page and the proctor's tile pick up the new end time.
 	ev := map[string]string{"exam_submission": sub.ID, "status": sub.Status}
 	c.notify(&sub.CandidateID, EventSubmissionStatus, ev)
@@ -178,7 +180,7 @@ func (c *Core) grantExtraTime(sub *models.Submission, minutes int) (*models.Subm
 
 // TerminateSchedule ends every attempt of a schedule that is still open.
 // confirm must repeat the schedule's id: this cannot be undone.
-func (c *Core) TerminateSchedule(u *models.User, schedule, confirm string) (int, error) {
+func (c *Core) TerminateSchedule(u *models.User, schedule, confirm string) (n int, err error) {
 	if err := staffOnly(u); err != nil {
 		return 0, err
 	}
@@ -196,7 +198,12 @@ func (c *Core) TerminateSchedule(u *models.User, schedule, confirm string) (int,
 	if err := c.q.QueryOpenSubmissionIDs.Select(&ids, s.ID); err != nil {
 		return 0, err
 	}
-	n := 0
+	// One row for the schedule, with the attempts it ended.
+	ended := []string{}
+	defer func() {
+		c.event("schedule", "terminate_schedule", s.ID, map[string]any{
+			"terminated": n, "submissions": idList(ended), "failed": err != nil})
+	}()
 	for _, id := range ids {
 		sub, err := c.getSubmission(id)
 		if err != nil {
@@ -210,6 +217,7 @@ func (c *Core) TerminateSchedule(u *models.User, schedule, confirm string) (int,
 		}
 		if sub.Status == models.SubTerminated {
 			n++
+			ended = append(ended, sub.ID)
 		}
 	}
 	return n, nil
@@ -218,7 +226,7 @@ func (c *Core) TerminateSchedule(u *models.User, schedule, confirm string) (int,
 // RecomputeSchedule scores every submitted paper of a schedule again from
 // its answers, for when an answer key or the pass mark was corrected. Marks
 // an evaluator gave are answers' own and are kept.
-func (c *Core) RecomputeSchedule(u *models.User, schedule string) (int, error) {
+func (c *Core) RecomputeSchedule(u *models.User, schedule string) (n int, err error) {
 	if err := staffOnly(u); err != nil {
 		return 0, err
 	}
@@ -237,7 +245,11 @@ func (c *Core) RecomputeSchedule(u *models.User, schedule string) (int, error) {
 	if err := c.q.QuerySubmittedSubIDs.Select(&ids, s.ID); err != nil {
 		return 0, err
 	}
-	n := 0
+	changed := []string{}
+	defer func() {
+		c.event("schedule", "recompute_schedule", s.ID, map[string]any{
+			"rescored": n, "submissions": idList(changed), "failed": err != nil})
+	}()
 	for _, id := range ids {
 		sub, err := c.getSubmission(id)
 		if err != nil {
@@ -258,6 +270,7 @@ func (c *Core) RecomputeSchedule(u *models.User, schedule string) (int, error) {
 		if _, err := c.q.SetSubmissionScore.Exec(sub.ID, score.TotalMarks, score.EvaluationStatus, score.ResultStatus, c.now()); err != nil {
 			return n, err
 		}
+		changed = append(changed, sub.ID)
 		n++
 	}
 	return n, nil
@@ -274,7 +287,8 @@ func csvCell(s string) string {
 
 // ExportResults returns a schedule's results as rows for a CSV download,
 // header first.
-func (c *Core) ExportResults(u *models.User, schedule string) ([][]string, error) {
+func (c *Core) ExportResults(u *models.User, schedule string) (out [][]string, err error) {
+	defer func() { c.accessed(err, "schedule", "export_results", schedule) }()
 	if err := staffOnly(u); err != nil {
 		return nil, err
 	}
@@ -311,7 +325,8 @@ func (c *Core) ExportResults(u *models.User, schedule string) ([][]string, error
 
 // ExportAnswers returns every answer of a schedule's attempts as rows for a
 // CSV download, header first: one row per candidate per question.
-func (c *Core) ExportAnswers(u *models.User, schedule string) ([][]string, error) {
+func (c *Core) ExportAnswers(u *models.User, schedule string) (out [][]string, err error) {
+	defer func() { c.accessed(err, "schedule", "export_answers", schedule) }()
 	if err := staffOnly(u); err != nil {
 		return nil, err
 	}

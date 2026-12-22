@@ -1,9 +1,10 @@
 // MCP access: the admin gives a team MCP access, a manager of the team makes
 // an API token on their profile, an agent uses it at /mcp, and revoking it
-// stops it. The admin sees every token and the audit log.
+// stops it. The admin sees the team's tokens, and their calls in the audit log.
 import { email, uid } from "../support/commands";
 
 const modal = () => cy.get("#adminTeamModal[open]");
+const teamTab = (name) => modal().contains('[role="tab"]', name).click();
 
 // mcp posts one JSON-RPC message to /mcp with a token, as an agent does:
 // no cookie, no CSRF header.
@@ -35,12 +36,12 @@ describe("MCP access", () => {
     cy.get('input[aria-label="Search teams"]').type(team);
     cy.get('[data-table="teams"]').contains("tbody tr", team).click();
     const mcp = () => modal().find('[data-grant="mcp"]');
-    mcp().contains("h4", "MCP access");
+    teamTab("MCP access");
     mcp().contains("label", "MCP access for this team").find("input").check();
     mcp().contains("label", "questions:read").find("input").check();
     mcp().contains("label", "exams:read").find("input").check();
     mcp().find("#team-mcp-ttl").select("7 days");
-    mcp().contains("button", "Save MCP access").click();
+    modal().contains(".dlg-foot button", "Save MCP access").click();
     cy.toast("MCP access saved");
     cy.sql("SELECT permissions, enabled, max_ttl_days FROM team_grants WHERE team_id = $1 AND channel = 'mcp'", [team])
       .its("0")
@@ -99,13 +100,17 @@ describe("MCP access", () => {
       });
   });
 
-  it("shows the admin every token and the audit log", () => {
+  it("shows the admin the team's tokens and the audit log", () => {
     cy.loginAdmin();
-    cy.visit("/admin/tokens");
-    cy.contains("h1", "API tokens");
+    cy.visit("/admin/teams");
+    cy.get('input[aria-label="Search teams"]').type(team);
+    cy.get('[data-table="teams"]').contains("tbody tr", team).click();
+    teamTab("Tokens");
+    // No API access: the team cannot have a token of its own.
+    modal().contains("button", "New team token").should("be.disabled");
     cy.get('[data-table="tokens"] select').first().select("Include revoked and expired");
     cy.get('[data-table="tokens"]').contains("tbody tr", "Claude in CI").should("contain", "Revoked");
-    cy.get('input[aria-label="Search entries"]').type("list_categories");
-    cy.get('[data-table="audit"]').contains("tbody tr", "list_categories").should("contain", who).and("contain", "ok");
+    cy.visit("/audit?kind=call&channel=mcp&outcome=ok&search=list_categories");
+    cy.get('[aria-label="Audit log entries"]').contains("tbody tr", "List categories").should("contain", who).and("contain", "Claude in CI").and("contain", "MCP");
   });
 });

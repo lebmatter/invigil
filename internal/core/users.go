@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +88,9 @@ func (c *Core) CreateUser(in NewUser) (*models.User, error) {
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	t := c.track("user", "create_user", "")
+	t.setID(strconv.FormatInt(id, 10))
+	t.done(nil)
 	return c.GetUser(id)
 }
 
@@ -209,7 +213,9 @@ func (c *Core) FilterUsers(f UserFilter, offset, limit int) ([]models.User, int,
 }
 
 // UpdateUserProfile changes a user's names.
-func (c *Core) UpdateUserProfile(id int64, first, last string) error {
+func (c *Core) UpdateUserProfile(id int64, first, last string) (err error) {
+	t := c.track("user", "update_user", strconv.FormatInt(id, 10))
+	defer func() { t.done(err) }()
 	first, last = strings.TrimSpace(first), strings.TrimSpace(last)
 	if first == "" {
 		return Invalid("First name is required")
@@ -219,7 +225,9 @@ func (c *Core) UpdateUserProfile(id int64, first, last string) error {
 
 // SetUserEnabled enables or disables an account. The last enabled admin
 // cannot be disabled.
-func (c *Core) SetUserEnabled(id int64, enabled bool) error {
+func (c *Core) SetUserEnabled(id int64, enabled bool) (err error) {
+	t := c.track("user", "set_user_enabled", strconv.FormatInt(id, 10))
+	defer func() { t.done(err) }()
 	if !enabled {
 		if err := c.guardLastAdmin(id); err != nil {
 			return err
@@ -256,7 +264,9 @@ func (c *Core) RemoveUserRole(id int64, role string) error {
 }
 
 // SetUserRoles replaces a user's roles.
-func (c *Core) SetUserRoles(id int64, roles []string) error {
+func (c *Core) SetUserRoles(id int64, roles []string) (err error) {
+	t := c.track("user", "set_user_roles", strconv.FormatInt(id, 10))
+	defer func() { t.done(err) }()
 	keepsAdmin := false
 	for _, r := range roles {
 		if !models.ValidRole(r) {
@@ -360,7 +370,10 @@ func (c *Core) Authenticate(email, password string) (*models.User, error) {
 // ChangePassword sets a new password after verifying the current one. A user
 // who has no password yet (created by an admin or through SSO) may set one
 // without supplying a current password.
-func (c *Core) ChangePassword(id int64, current, next string) error {
+func (c *Core) ChangePassword(id int64, current, next string) (err error) {
+	t := c.track("user", "change_password", strconv.FormatInt(id, 10))
+	t.always()
+	defer func() { t.done(err) }()
 	u, err := c.GetUser(id)
 	if err != nil {
 		return err
@@ -452,6 +465,10 @@ func (c *Core) ResetPasswordWithToken(token, password string) (*models.User, err
 	if _, err := c.q.DeleteUserPasswordTokens.Exec(id); err != nil {
 		return nil, err
 	}
+	// Whoever holds the link is acting as its user.
+	a := c.actor
+	a.UserID = id
+	c.As(a).event("user", "reset_password", strconv.FormatInt(id, 10), nil)
 	return c.GetUser(id)
 }
 
@@ -475,7 +492,9 @@ func (c *Core) GetSettings() (models.Settings, error) {
 }
 
 // SaveSettings validates and stores the application settings.
-func (c *Core) SaveSettings(s models.Settings) error {
+func (c *Core) SaveSettings(s models.Settings) (err error) {
+	t := c.track("settings", "save_settings", settingsKey)
+	defer func() { t.done(err) }()
 	clean := []string{}
 	for _, d := range s.AllowedEmailDomains {
 		d = strings.ToLower(strings.TrimSpace(d))

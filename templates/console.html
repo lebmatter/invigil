@@ -137,6 +137,10 @@
       {{ if or .IsManager .IsPartner }}
       <li><a href="/calendar" :aria-current="$store.nav.app === 'calendar' && 'page'">{{ template "icon" "calendar" }} Calendar</a></li>
       {{ end }}
+      {{/* Admins find the audit log in the Admin list below. */}}
+      {{ if and (not .IsAdmin) (or .IsManager .IsPartner) }}
+      <li><a href="/audit" :aria-current="$store.nav.app === 'audit' && 'page'">{{ template "icon" "history" }} Audit log</a></li>
+      {{ end }}
       <li><a href="/my-exams">{{ template "icon" "file-text" }} My exams</a></li>
       <li><a href="/open-exams">{{ template "icon" "world" }} Open exams</a></li>
     </ul>
@@ -151,7 +155,7 @@
       <li><a href="/admin/payments" data-nav="admin" data-section="payments" x-bind="navLink">{{ template "icon" "credit-card" }} Payments</a></li>
       <li><a href="/admin/partners" data-nav="admin" data-section="partners" x-bind="navLink">{{ template "icon" "building" }} Partners{{ with $n.Partners }}<span class="nav-count" title="Partners">{{ . }}</span>{{ end }}</a></li>
       <li><a href="/admin/teams" data-nav="admin" data-section="teams" x-bind="navLink">{{ template "icon" "users-group" }} Teams{{ with $n.Teams }}<span class="nav-count" title="Teams">{{ . }}</span>{{ end }}</a></li>
-      <li><a href="/admin/tokens" data-nav="admin" data-section="tokens" x-bind="navLink">{{ template "icon" "key" }} API tokens</a></li>
+      <li><a href="/audit" :aria-current="$store.nav.app === 'audit' && 'page'">{{ template "icon" "history" }} Audit log</a></li>
       <li><a href="/admin/users" data-nav="admin" data-section="users" x-bind="navLink">{{ template "icon" "users" }} Users{{ with $n.Users }}<span class="nav-count" title="Active users">{{ . }}</span>{{ end }}</a></li>
       <li><a href="/admin/settings" data-nav="admin" data-section="settings" x-bind="navLink">{{ template "icon" "settings" }} Settings</a></li>
       <li><a href="/admin/email" data-nav="admin" data-section="email" x-bind="navLink">{{ template "icon" "mail" }} Email templates</a></li>

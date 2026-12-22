@@ -48,6 +48,7 @@ const (
 	PermEvaluationsWrite = "evaluations:write"
 	PermCandidatesCreate = "candidates:create"
 	PermPIIRead          = "pii:read"
+	PermAuditRead        = "audit:read"
 )
 
 // Channels: what a grant and its tokens are for.
@@ -96,6 +97,7 @@ var Permissions = []Permission{
 	{PermEvaluationsWrite, "Mark and finish the evaluations assigned to you"},
 	{PermCandidatesCreate, "Create candidate accounts for new emails (never changes an existing account)"},
 	{PermPIIRead, "See candidates' names and emails (masked otherwise)"},
+	{PermAuditRead, "Read the team's audit log: who changed what, and who exported results"},
 }
 
 // offered reports whether a channel offers a permission. A team token has
@@ -281,7 +283,9 @@ func (c *Core) QueryTeamGrants(ch string) ([]models.TeamGrant, error) {
 // none). Tokens already made keep their permissions, but every call is
 // checked against the grant as it is now, so narrowing or disabling a grant
 // takes effect at once.
-func (c *Core) SetTeamGrant(by int64, team, ch string, in GrantInput) (*models.TeamGrant, error) {
+func (c *Core) SetTeamGrant(by int64, team, ch string, in GrantInput) (r0 *models.TeamGrant, err error) {
+	t := c.trackKey("grant", "set_team_grant", team, ch)
+	defer func() { t.done(err) }()
 	if !ValidChannel(ch) {
 		return nil, badChannel(ch)
 	}
@@ -445,6 +449,13 @@ func (c *Core) insertToken(kind, ch, prefix string, user *int64, by int64, team,
 		}
 		return "", nil, err
 	}
+	action := "create_token"
+	if kind == TokenTeam {
+		action = "create_team_token"
+	}
+	tr := c.track("token", action, "")
+	tr.setID(id)
+	tr.done(nil)
 	t, err := c.getToken(id)
 	if err != nil {
 		return "", nil, err
@@ -466,6 +477,8 @@ type TokenFilter struct {
 	UserID int64
 	// Kind is personal or team ("" = both).
 	Kind string
+	// Team is the one team whose tokens to list ("" = every team).
+	Team string
 	// All includes revoked and expired tokens.
 	All bool
 	// Search matches the label, the user's email or the team.
@@ -485,7 +498,7 @@ func (c *Core) QueryTokens(f TokenFilter) ([]models.APIToken, int, error) {
 		return nil, 0, Invalid("Unknown token kind %q", f.Kind)
 	}
 	out := []models.APIToken{}
-	if err := c.q.QueryAPITokens.Select(&out, f.UserID, f.All, c.now(), f.Offset, f.Limit, strings.TrimSpace(f.Search), f.Kind); err != nil {
+	if err := c.q.QueryAPITokens.Select(&out, f.UserID, f.All, c.now(), f.Offset, f.Limit, strings.TrimSpace(f.Search), f.Kind, f.Team); err != nil {
 		return nil, 0, err
 	}
 	total := 0
@@ -509,7 +522,9 @@ func (c *Core) RevokeToken(u *models.User, id string) error {
 	if t.RevokedAt != nil {
 		return nil
 	}
+	tr := c.track("token", "revoke_token", id)
 	_, err = c.q.RevokeAPIToken.Exec(id, u.ID, c.now())
+	tr.done(err)
 	return err
 }
 
@@ -652,6 +667,8 @@ type AuditInput struct {
 	Target  string
 	Outcome string
 	IP      string
+	// RequestID joins the call to the changes it made.
+	RequestID string
 }
 
 // Audit records a call made with a token.
@@ -667,7 +684,7 @@ func (c *Core) Audit(in AuditInput) error {
 	if len(in.Target) > 200 {
 		in.Target = in.Target[:200]
 	}
-	_, err := c.q.InsertAudit.Exec(c.now(), uid, tid, in.Team, in.Channel, in.Action, in.Target, in.Outcome, in.IP)
+	_, err := c.q.InsertAudit.Exec(c.now(), uid, tid, in.Team, in.Channel, in.Action, in.Target, in.Outcome, in.IP, in.RequestID)
 	return err
 }
 

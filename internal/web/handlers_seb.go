@@ -51,20 +51,20 @@ func (a *App) apiSEBLaunch(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	token, err := a.core.NewSEBLaunch(auth.User(c), in.str("exam_submission"))
+	token, err := a.co(c).NewSEBLaunch(auth.User(c), in.str("exam_submission"))
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]any{"url": sebLink(a.core.RootURL(), core.SEBConfigPath(token))})
+	return ok(c, map[string]any{"url": sebLink(a.co(c).RootURL(), core.SEBConfigPath(token))})
 }
 
 // sebConfig serves the launch's SEB config file. SEB fetches it with no
 // session; the token is the key.
 func (a *App) sebConfig(c echo.Context) error {
-	if !a.core.Limiter().Allow("sebcfg:ip:"+clientIP(c), 60, time.Hour) {
+	if !a.co(c).Limiter().Allow("sebcfg:ip:"+clientIP(c), 60, time.Hour) {
 		return core.Errorf(http.StatusTooManyRequests, "Too many requests")
 	}
-	b, err := a.core.SEBConfig(c.Param("token"))
+	b, err := a.co(c).SEBConfig(c.Param("token"))
 	if err != nil {
 		return err
 	}
@@ -78,10 +78,10 @@ func (a *App) sebConfig(c echo.Context) error {
 // in inside SEB and goes to the exam.
 func (a *App) sebStart(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	if !a.core.Limiter().Allow("sebstart:ip:"+clientIP(c), 60, time.Hour) {
+	if !a.co(c).Limiter().Allow("sebstart:ip:"+clientIP(c), 60, time.Hour) {
 		return core.Errorf(http.StatusTooManyRequests, "Too many requests")
 	}
-	l, err := a.core.UseSEBLaunch(c.Param("token"))
+	l, err := a.co(c).UseSEBLaunch(c.Param("token"))
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func (a *App) sebLaunch(c echo.Context, u *models.User) *core.SEBLaunch {
 	if hash == "" {
 		return nil
 	}
-	l, err := a.core.SEBLaunchByHash(u, hash)
+	l, err := a.co(c).SEBLaunchByHash(u, hash)
 	if err != nil {
 		return nil
 	}
@@ -129,7 +129,7 @@ func (a *App) inSEB(c echo.Context, u *models.User, submission string) bool {
 		return false
 	}
 	// The URL SEB loaded: the site's public address, not the Host header.
-	if !l.SEBHashOK(a.core.RootURL()+c.Request().RequestURI, hash) {
+	if !l.SEBHashOK(a.co(c).RootURL()+c.Request().RequestURI, hash) {
 		return false
 	}
 	return a.auth.SetSession(c, sessSEBOK, submission) == nil
@@ -146,7 +146,7 @@ func (a *App) apiSEBVerify(c echo.Context) error {
 	u := auth.User(c)
 	l := a.sebLaunch(c, u)
 	page := in.str("url")
-	if l == nil || !isExamPageURL(a.core.RootURL(), page) || !l.SEBHashOK(page, in.str("hash")) {
+	if l == nil || !isExamPageURL(a.co(c).RootURL(), page) || !l.SEBHashOK(page, in.str("hash")) {
 		return core.Forbidden("Safe Exam Browser could not be verified. Open the exam again from your browser.")
 	}
 	if err := a.auth.SetSession(c, sessSEBOK, l.SubmissionID); err != nil {
@@ -172,7 +172,7 @@ func isExamPageURL(root, page string) bool {
 // requireSEB turns down a candidate's call on a submission that must be
 // sat in SEB when this session has not proven it is SEB.
 func (a *App) requireSEB(c echo.Context, u *models.User, submission string) error {
-	req, err := a.core.SubmissionRequiresSEB(u, submission)
+	req, err := a.co(c).SubmissionRequiresSEB(u, submission)
 	if err != nil {
 		return err
 	}

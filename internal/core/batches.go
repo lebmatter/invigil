@@ -35,12 +35,15 @@ func (c *Core) CreateBatch(sc Scope, name, description string) (*models.Batch, e
 	if len(name) > 140 {
 		return nil, Invalid("Batch name is too long")
 	}
+	t := c.track("batch", "create_batch", "")
 	if _, err := c.q.InsertBatch.Exec(name, strings.TrimSpace(description), sc.stamp()); err != nil {
 		if isUniqueViolation(err) {
 			return nil, Conflict("A batch named %s already exists", name)
 		}
 		return nil, err
 	}
+	t.setID(name)
+	t.done(nil)
 	return c.getBatch(name)
 }
 
@@ -76,7 +79,10 @@ func (c *Core) UpdateBatch(sc Scope, id, description string) error {
 	if _, err := c.GetBatch(sc, id); err != nil {
 		return err
 	}
-	return execOne(c.q.UpdateBatch, "Batch", id, strings.TrimSpace(description))
+	t := c.track("batch", "update_batch", id)
+	err := execOne(c.q.UpdateBatch, "Batch", id, strings.TrimSpace(description))
+	t.done(err)
+	return err
 }
 
 // DeleteBatch removes a batch. Its members and their registrations stay.
@@ -84,7 +90,10 @@ func (c *Core) DeleteBatch(sc Scope, id string) error {
 	if _, err := c.GetBatch(sc, id); err != nil {
 		return err
 	}
-	return execOne(c.q.DeleteBatch, "Batch", id)
+	t := c.track("batch", "delete_batch", id)
+	err := execOne(c.q.DeleteBatch, "Batch", id)
+	t.done(err)
+	return err
 }
 
 // BatchUsers lists a batch's members.
@@ -140,6 +149,13 @@ func (c *Core) AddBatchUsers(sc Scope, batch string, emails []string) (AddBatchU
 	if _, err := c.GetBatch(sc, batch); err != nil {
 		return res, err
 	}
+	added := []int64{}
+	defer func() {
+		if res.Added > 0 || len(res.NotFound) > 0 {
+			c.event("batch", "add_users_to_batch", batch, map[string]any{"added": res.Added,
+				"skipped": res.Skipped, "not_found": len(res.NotFound), "users": idList(added)})
+		}
+	}()
 	for _, email := range emails {
 		u, err := c.GetUserByEmail(email)
 		if err != nil {
@@ -149,12 +165,13 @@ func (c *Core) AddBatchUsers(sc Scope, batch string, emails []string) (AddBatchU
 			}
 			return res, err
 		}
-		added, err := c.addToBatch(batch, u.ID)
+		ok, err := c.quiet().addToBatch(batch, u.ID)
 		if err != nil {
 			return res, err
 		}
-		if added {
+		if ok {
 			res.Added++
+			added = append(added, u.ID)
 		} else {
 			res.Skipped++
 		}
@@ -201,6 +218,13 @@ func (c *Core) CreateBatchUsers(sc Scope, batch string, rows []NewBatchUser) (Cr
 	fail := func(email, msg string) {
 		res.Errors = append(res.Errors, BatchUserFailed{Email: email, Error: msg})
 	}
+	// One row for the lot; each account made is not a row of its own.
+	q := c.quiet()
+	created, added := []int64{}, []int64{}
+	defer func() {
+		c.event("batch", "create_users_and_add_to_batch", batch, map[string]any{"created": res.Created,
+			"skipped": res.Skipped, "failed": len(res.Errors), "new_users": idList(created), "users": idList(added)})
+	}()
 	for _, r := range rows {
 		email, err := NormalizeEmail(r.Email)
 		if err != nil {
@@ -211,7 +235,7 @@ func (c *Core) CreateBatchUsers(sc Scope, batch string, rows []NewBatchUser) (Cr
 			fail(email, "First name is required")
 			continue
 		}
-		u, created, err := c.GetOrCreateUser(NewUser{
+		u, isNew, err := q.GetOrCreateUser(NewUser{
 			Email: email, FirstName: r.FirstName, LastName: r.LastName, Roles: []string{models.RoleCandidate},
 		})
 		if err != nil {
@@ -221,16 +245,19 @@ func (c *Core) CreateBatchUsers(sc Scope, batch string, rows []NewBatchUser) (Cr
 			}
 			return res, err
 		}
-		if created {
+		if isNew {
 			res.Created++
-			if err := c.SendPasswordLink(u, true); err != nil {
+			created = append(created, u.ID)
+			if err := q.SendPasswordLink(u, true); err != nil {
 				return res, err
 			}
 		} else {
 			res.Skipped++
 		}
-		if _, err := c.addToBatch(batch, u.ID); err != nil {
+		if ok, err := q.addToBatch(batch, u.ID); err != nil {
 			return res, err
+		} else if ok {
+			added = append(added, u.ID)
 		}
 	}
 	return res, nil
@@ -248,7 +275,11 @@ func (c *Core) RemoveBatchUser(sc Scope, batch, email string) error {
 		}
 		return err
 	}
-	return execOne(c.q.RemoveBatchUser, "Batch member", batch, u.ID)
+	err = execOne(c.q.RemoveBatchUser, "Batch member", batch, u.ID)
+	if err == nil {
+		c.event("batch", "remove_user_from_batch", batch, map[string]any{"user": u.ID})
+	}
+	return err
 }
 
 // --- registration ----------------------------------------------------------
@@ -347,6 +378,17 @@ func (c *Core) AddCandidates(sc Scope, schedule string, emails []string, batch s
 			return res, err
 		}
 	}
+	added := []int64{}
+	defer func() {
+		if res.Added > 0 || len(res.InvalidUsers) > 0 {
+			m := map[string]any{"added": res.Added, "duplicates": res.Duplicates,
+				"invalid": len(res.InvalidUsers), "users": idList(added)}
+			if batch != "" {
+				m["batch"] = batch
+			}
+			c.event("schedule", "add_candidates", s.ID, m)
+		}
+	}()
 
 	for _, email := range emails {
 		u, err := c.GetUserByEmail(email)
@@ -357,12 +399,13 @@ func (c *Core) AddCandidates(sc Scope, schedule string, emails []string, batch s
 			}
 			return res, err
 		}
-		added, err := c.register(s, u.ID, nil)
+		ok, err := c.register(s, u.ID, nil)
 		if err != nil {
 			return res, err
 		}
-		if added {
+		if ok {
 			res.Added++
+			added = append(added, u.ID)
 		} else {
 			res.Duplicates++
 		}

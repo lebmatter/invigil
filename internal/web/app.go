@@ -271,6 +271,7 @@ func (a *App) routes(g *echo.Group) {
 	a.analyticsRoutes(g)
 	a.quizRoutes(g)
 	a.partnerRoutes(g)
+	a.auditRoutes(g)
 }
 
 // ok writes a successful API response in the `{message: ...}` envelope the
@@ -405,4 +406,23 @@ func IPExtractor(trusted []*net.IPNet) echo.IPExtractor {
 		opts = append(opts, echo.TrustIPRange(n))
 	}
 	return echo.ExtractIPFromXFFHeader(opts...)
+}
+
+// coreKey holds the request's view of the Core (co).
+const coreKey = "invigil.core"
+
+// co returns the Core acting as the request's user, so that what the
+// request changes is recorded in the audit log as theirs, with its address
+// and an id shared by everything it records.
+func (a *App) co(c echo.Context) *core.Core {
+	if v, ok := c.Get(coreKey).(*core.Core); ok {
+		return v
+	}
+	act := core.Actor{Channel: core.ChannelWeb, IP: c.RealIP(), RequestID: core.NewRequestID()}
+	if u := auth.User(c); u != nil {
+		act.UserID = u.ID
+	}
+	v := a.core.As(act)
+	c.Set(coreKey, v)
+	return v
 }

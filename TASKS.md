@@ -247,3 +247,26 @@ Every page on the Oat layouts (`public.html`, `console.html`) with our own CSS o
 - [x] `bootstrap-calculator.js` renamed to `calculator.js`
 - [x] CSS clean-up: dark mode, contrast and phone widths checked on every page; the pastel tints are theme tokens; no one-off inline styles; `.icon` only sizes drawings, not buttons
 - [ ] Dead scripts removed
+
+## Audit log of changes
+
+Plan: `~/.claude/plans/invigil-audit-log.md`. Decided 2026-12-21: one row per business action written in core right after the change succeeds (not row triggers; built: not in the change's transaction, so a crash in between can lose a row, never a change); `audit_log` extended with `kind` (call, change, access), `entity`, `entity_id`, `changes` JSONB (`{"field": [old, new]}` from `audit_diff(to_jsonb(old), to_jsonb(new))`), `meta` JSONB, `request_id`. Bulk actions are one row. Page views are not logged, only sensitive reads. Candidate runtime is not logged. No personal data copied in (people are ids, personal fields recorded as "changed", secrets dropped, shown masked per viewer). Visible with the same scope as the rest of the app: admins all, managers their teams (and shared teams by kind), partners their partner, tokens their team; access-control and settings rows admin only.
+
+- [x] Migration: new columns (incl. `owner_team`, `owner_partner`, `share_kind`, `admin_only`), entity, user, team and partner indexes, `audit_diff()` with personal and secret field lists; `core.Actor` (user, token, channel, IP, request id) on `Scope`; record helper; tests (create, delete, no-op writes nothing, skipped and secret fields, values over 4 KB hashed, personal fields stored as "changed", secrets dropped)
+- [x] Staff actions on candidates: marks, finish evaluation, extra time, terminate exam/schedule, reassign, automatic terminations (the candidate's own end is candidate runtime, not logged)
+- [x] Access control: roles, enable/disable, create/update user, teams and managers, partners, grants, tokens (web token audit moved onto the helper)
+- [x] Exams, schedules, questions, categories, quizzes, batches; bulk adds and imports as one row (counts, ids up to 1000, import id)
+- [x] Settings and templates (secrets skipped)
+- [x] Access rows for exports, recording playback and downloads (one per actor, entity and hour)
+- [x] Token transport keeps only denied/error rows for writes; joined to core rows by request id
+- [x] Retention (changes 730 days, access 90 days, configurable) in an existing sweeper
+- [x] Scoped audit query (one SQL filter from `Scope`, like the list queries) with tests per role: admin, manager, strict, shared team, partner, own actions, token with and without `pii:read`; names masked per viewer, IPs admin only, search inside scope
+- [x] Audit log page of its own: `/audit` with an "Audit log" sidebar link (after Calendar) for admins, managers and partners, one page for all, rows scoped and masked; table with cursor paging, drawer with the diff, filters in the query string (time, actor, entity, kind, channel, outcome, team, search); `audit.get_audit_log`, `get_audit_entry`, CSV export (logged); Admin > API tokens audit table replaced by links to `/audit?token=...`
+- [x] History panels on exam, schedule, submission and user pages linking to `/audit?entity=...&id=...`; `get_audit_log` token op behind a new `audit:read` permission
+- [x] Docs (`docs/features/audit-log.md`) and e2e spec for the page per role; `15-mcp` and `16-api` read the audit log on `/audit`
+
+
+## Team dialog in tabs
+
+- [x] Admin > Teams: the team dialog has tabs (Details, Sharing, Managers, MCP access, API access, Tokens); the last four wait until a new team is saved; permissions show only while access is on; what is not saved on one tab survives saving another
+- [x] API tokens moved into the team's Tokens tab (its team and personal tokens, new team token, revoke; `get_tokens` takes `team`); the API tokens page and sidebar link are gone and `/admin/tokens` leads to `/admin/teams`

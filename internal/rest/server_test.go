@@ -348,6 +348,22 @@ func TestRosterAndResults(t *testing.T) {
 	if !strings.Contains(out, `"counts":{"already":1,"created":1,"refused":1,"registered":0}`) {
 		t.Fatalf("roster with create: %s", out)
 	}
+	// The sync is one row in the audit log, made by the token, with ids
+	// and counts but no emails.
+	page, err := e.core.QueryAuditLog(core.Scope{All: true}, core.AuditLogFilter{Entity: "schedule", EntityID: "A sitting"})
+	noErr(t, err)
+	syncs := 0
+	for _, r := range page.Rows {
+		if r.Action == "sync_candidates" {
+			syncs++
+			if r.TokenID == "" || strings.Contains(string(r.Meta), "@") || !strings.Contains(string(r.Meta), `"new_users"`) {
+				t.Fatalf("sync row: %+v %s", r, r.Meta)
+			}
+		}
+	}
+	if syncs != 1 {
+		t.Fatalf("sync rows: %d", syncs)
+	}
 	if r := e.req("POST", path, tok2, map[string]any{"candidates": []any{}}); r.code != 400 {
 		t.Fatalf("empty roster: %d", r.code)
 	}
@@ -453,15 +469,30 @@ func TestEveryRoute(t *testing.T) {
 	e.ok("GET", p("/exams/"+ex+"/analytics/questions?schedule="+sit), tok, nil)
 	e.ok("GET", p("/exams/"+ex+"/analytics/incidents"), tok, nil)
 
-	// Calls of every route were recorded, none failed.
+	// Calls of every route were recorded, none failed: reads and refusals
+	// as calls, changes that went through as changes made by the token.
 	entries, total, err := e.core.QueryAudit(core.AuditFilter{Channel: core.ChannelAPI, Limit: 500})
 	noErr(t, err)
-	if total < 25 {
+	if total < 15 {
 		t.Fatalf("audit: %d", total)
 	}
 	for _, en := range entries {
 		if en.Outcome == models.AuditError {
 			t.Fatalf("an error: %+v", en)
+		}
+	}
+	page, err := e.core.QueryAuditLog(core.Scope{All: true}, core.AuditLogFilter{Channel: core.ChannelAPI, Kind: models.AuditChange, Limit: 200})
+	noErr(t, err)
+	made := map[string]bool{}
+	for _, r := range page.Rows {
+		if r.TokenID == "" || r.RequestID == "" {
+			t.Fatalf("change without its token: %+v", r)
+		}
+		made[r.Action] = true
+	}
+	for _, a := range []string{"create_exam", "create_schedule", "set_extra_time", "create_questions"} {
+		if !made[a] {
+			t.Fatalf("no %s change in %v", a, made)
 		}
 	}
 }
@@ -490,4 +521,47 @@ func TestOpenAPI(t *testing.T) {
 	if len(feed["parameters"].([]any)) != 5 {
 		t.Fatalf("feed parameters: %v", feed["parameters"])
 	}
+}
+
+// The audit log over the API: audit:read only, the token's team only,
+// people by pseudonym without pii:read.
+func TestAuditLogRoute(t *testing.T) {
+	e := newEnv(t, 0)
+	none := e.token(core.PermExamsRead)
+	e.fails("GET", p("/audit-log"), none, nil, 403, "forbidden")
+
+	// The manager renames the exam in the browser.
+	sc, err := core.ScopeFor(e.mgr)
+	noErr(t, err)
+	_, err = e.core.As(core.Actor{UserID: e.mgr.ID, Channel: core.ChannelWeb, IP: "10.1.2.3"}).SaveExam(sc, e.exam, core.ExamInput{Title: sp("A exam, renamed")})
+	noErr(t, err)
+
+	tok := e.token(core.PermAuditRead)
+	out := e.ok("GET", p("/audit-log?kind=change&entity=exam"), tok, nil)
+	if !strings.Contains(out, `"save_exam"`) || !strings.Contains(out, `"title":["A exam","A exam, renamed"]`) || strings.Contains(out, `"B exam"`) {
+		t.Fatalf("audit log: %s", out)
+	}
+	if strings.Contains(out, "@example.com") || !strings.Contains(out, "cand-") {
+		t.Fatalf("not masked: %s", out)
+	}
+	e.fails("GET", p("/audit-log?search=a-mgr"), tok, nil, 403, "forbidden")
+	e.fails("GET", p("/audit-log?from=yesterday"), tok, nil, 400, "invalid_argument")
+	e.fails("GET", p("/audit-log?kind=nope"), tok, nil, 400, "invalid_argument")
+
+	plain := e.token(core.PermAuditRead, core.PermPIIRead)
+	out = e.ok("GET", p("/audit-log?entity=exam&search=a-mgr&from=2026-01-15&to=2026-01-15"), plain, nil)
+	if !strings.Contains(out, "a-mgr@example.com") || strings.Contains(out, "10.1.2.3") {
+		t.Fatalf("plain audit log: %s", out)
+	}
+
+	// Paging walks back with the cursor.
+	r := e.req("GET", p("/audit-log?limit=1"), tok, nil)
+	if r.code != 200 {
+		t.Fatalf("page: %d %s", r.code, r.raw)
+	}
+	next, _ := r.body["data"].(map[string]any)["next"].(string)
+	if next == "" {
+		t.Fatalf("no next page: %s", r.raw)
+	}
+	e.ok("GET", p("/audit-log?limit=1&cursor="+url.QueryEscape(next)), tok, nil)
 }

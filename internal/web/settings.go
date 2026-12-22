@@ -423,7 +423,7 @@ func (a *App) adSaveSettings(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	oldDB, err := a.core.GetSettings()
+	oldDB, err := a.co(c).GetSettings()
 	if err != nil {
 		return err
 	}
@@ -636,7 +636,7 @@ func (a *App) adSaveSettings(c echo.Context) error {
 		newGateway = g
 	}
 
-	if err := a.core.SaveSettings(next); err != nil {
+	if err := a.co(c).SaveSettings(next); err != nil {
 		return err
 	}
 
@@ -648,14 +648,14 @@ func (a *App) adSaveSettings(c echo.Context) error {
 	}
 	if storageReady {
 		if bucket != nil {
-			a.core.SetMedia(bucket)
+			a.co(c).SetMedia(bucket)
 			if a.cfg.UploadsProvider == "garage" {
-				a.core.SetUploads(bucket.Uploads())
+				a.co(c).SetUploads(bucket.Uploads())
 			}
 		} else {
-			a.core.SetMedia(nil)
+			a.co(c).SetMedia(nil)
 			if a.cfg.UploadsProvider == "garage" {
-				a.core.SetUploads(nil)
+				a.co(c).SetUploads(nil)
 			}
 		}
 	}
@@ -667,7 +667,7 @@ func (a *App) adSaveSettings(c echo.Context) error {
 		}
 	}
 	if newGateway != nil {
-		a.core.SetPayments(newGateway)
+		a.co(c).SetPayments(newGateway)
 	}
 
 	eff := a.effectiveSettingsFrom(next)

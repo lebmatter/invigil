@@ -20,22 +20,22 @@ func (a *App) analyticsRoutes(g *echo.Group) {
 
 	an := g.Group("/api/analytics", who)
 	an.POST("/get_exam_meta", a.studio(func(c echo.Context, sc core.Scope, in args) error {
-		return reply(c)(a.core.AnalyticsMeta(sc, in.str("exam_name")))
+		return reply(c)(a.co(c).AnalyticsMeta(sc, in.str("exam_name")))
 	}))
 	an.POST("/get_exam_schedules", a.studio(func(c echo.Context, sc core.Scope, in args) error {
-		return reply(c)(a.core.AnalyticsSchedules(sc, in.str("exam_name")))
+		return reply(c)(a.co(c).AnalyticsSchedules(sc, in.str("exam_name")))
 	}))
 	an.POST("/get_exam_summary", a.studio(func(c echo.Context, sc core.Scope, in args) error {
-		return reply(c)(a.core.AnalyticsSummary(sc, in.str("exam_name"), in.str("schedule_name")))
+		return reply(c)(a.co(c).AnalyticsSummary(sc, in.str("exam_name"), in.str("schedule_name")))
 	}))
 	an.POST("/get_question_stats", a.studio(func(c echo.Context, sc core.Scope, in args) error {
-		return reply(c)(a.core.AnalyticsQuestions(sc, in.str("exam_name"), in.str("schedule_name")))
+		return reply(c)(a.co(c).AnalyticsQuestions(sc, in.str("exam_name"), in.str("schedule_name")))
 	}))
 	an.POST("/get_incident_stats", a.studio(func(c echo.Context, sc core.Scope, in args) error {
-		return reply(c)(a.core.AnalyticsIncidents(sc, in.str("exam_name"), in.str("schedule_name")))
+		return reply(c)(a.co(c).AnalyticsIncidents(sc, in.str("exam_name"), in.str("schedule_name")))
 	}))
 	an.POST("/get_schedule_comparison", a.studio(func(c echo.Context, sc core.Scope, in args) error {
-		return reply(c)(a.core.AnalyticsScheduleComparison(sc, in.str("exam_name")))
+		return reply(c)(a.co(c).AnalyticsScheduleComparison(sc, in.str("exam_name")))
 	}))
 }
 
@@ -63,10 +63,10 @@ func (a *App) pageExamAnalytics(c echo.Context) error {
 		return err
 	}
 	if exam := c.QueryParam("exam"); exam != "" {
-		if meta, err := a.core.AnalyticsMeta(sc, exam); err == nil {
+		if meta, err := a.co(c).AnalyticsMeta(sc, exam); err == nil {
 			p.ExamName, p.ExamTitle = meta.Name, meta.Title
 			if schedule := c.QueryParam("schedule"); schedule != "" {
-				if s, err := a.core.ViewSchedule(sc, schedule); err == nil && s.ExamID == meta.Name {
+				if s, err := a.co(c).ViewSchedule(sc, schedule); err == nil && s.ExamID == meta.Name {
 					p.ScheduleName = s.ID
 				}
 			}
@@ -80,7 +80,7 @@ func (a *App) anExportIncidents(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	rows, err := a.core.ExportIncidents(sc, c.QueryParam("exam_name"), c.QueryParam("schedule_name"))
+	rows, err := a.co(c).ExportIncidents(sc, c.QueryParam("exam_name"), c.QueryParam("schedule_name"))
 	if err != nil {
 		return err
 	}

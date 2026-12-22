@@ -1,0 +1,145 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}audit{{ end }}
+{{ define "title" }}Audit log - {{ .SiteName }}{{ end }}
+
+{{ define "content" }}
+<div class="audit" x-data="auditApp({{ if .IsAdmin }}true{{ else }}false{{ end }})">
+  <div class="page-head">
+    <div>
+      <h1>Audit log</h1>
+      <p>Who changed what, and who exported results or watched recordings, in the teams and partner you work in. One action is one entry, however many records it touched; changes show only the fields that changed. Personal details are never copied into the log, and secrets are never recorded.</p>
+    </div>
+    <a class="button outline" :href="exportURL()" data-audit-export>Download CSV</a>
+  </div>
+
+  <article class="panel datatable">
+    <div class="panel-tools">
+      <input type="search" placeholder="Person, action, record or label" aria-label="Search the audit log"
+             x-model="f.search" @input.debounce.300ms="reload()">
+      <select aria-label="Kind" x-model="f.kind" @change="reload()">
+        <option value="">Every kind</option>
+        <option value="change">Changes</option>
+        <option value="access">Exports and recordings</option>
+        <option value="call">Token calls</option>
+      </select>
+      <select aria-label="Record" x-model="f.entity" @change="f.id = ''; reload()">
+        <option value="">Every record</option>
+        <template x-for="e in entities" :key="e.value">
+          <option :value="e.value" x-text="e.label" :selected="e.value === f.entity"></option>
+        </template>
+      </select>
+      <select aria-label="Channel" x-model="f.channel" @change="reload()">
+        <option value="">Every channel</option>
+        <option value="web">Web</option>
+        <option value="api">REST API</option>
+        <option value="mcp">MCP</option>
+        <option value="system">System</option>
+      </select>
+      <select aria-label="Outcome" x-model="f.outcome" @change="reload()">
+        <option value="">Every outcome</option>
+        <option value="ok">Done</option>
+        <option value="denied">Refused</option>
+        <option value="error">Failed</option>
+      </select>
+      <label class="audit-date">From <input type="date" aria-label="From" x-model="f.from" @change="reload()"></label>
+      <label class="audit-date">To <input type="date" aria-label="To" x-model="f.to" @change="reload()"></label>
+      <button type="button" class="ghost small" x-show="narrowed()" @click="clear()">Clear</button>
+    </div>
+    <div class="panel-tools" x-show="f.id || f.token || f.actor || f.team">
+      <span class="muted small-text">Only</span>
+      <template x-for="p in pins()" :key="p.key">
+        <span class="badge outline"><span x-text="p.label"></span>
+          <button type="button" class="ghost small icon" :aria-label="'Stop narrowing by ' + p.label" @click="f[p.key] = ''; reload()">&times;</button></span>
+      </template>
+    </div>
+
+    <div class="table" tabindex="0" role="region" aria-label="Audit log entries" :aria-busy="loading ? 'true' : 'false'">
+      <table>
+        <thead>
+          <tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>What changed</th><th>Channel</th></tr>
+        </thead>
+        <tbody>
+          <template x-if="rows.length === 0">
+            <tr><td colspan="6" class="empty-row" x-text="loading ? 'Loading…' : 'Nothing recorded that you can see.'"></td></tr>
+          </template>
+          <template x-for="r in rows" :key="r.id">
+            <tr class="row-link" tabindex="0" @click="open(r)" @keydown.enter.self="open(r)" @keydown.space.self.prevent="open(r)">
+              <td><span x-text="when(r.at)"></span></td>
+              <td><span x-text="who(r)"></span><span class="sub" x-text="r.token_label ? 'token ' + r.token_label : ''" x-show="r.token_label"></span></td>
+              <td><span class="badge" :data-variant="variant(r)" x-text="label(r.action)"></span></td>
+              <td><span x-text="r.target || r.entity_id"></span><span class="sub" x-text="recordSub(r)"></span></td>
+              <td><span x-text="summary(r)"></span></td>
+              <td><span x-text="channelName(r.channel)"></span></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel-foot">
+      <span role="status" class="dt-summary" x-text="rows.length + (next ? '+' : '') + ' entries'"></span>
+      <button type="button" class="outline small push" x-show="next" :disabled="loading" @click="more()">Older entries</button>
+    </div>
+  </article>
+
+  <dialog aria-labelledby="auditEntry-title" x-ref="entry" class="wide" @close="entry = null">
+    <div class="dlg-head">
+      <h3 id="auditEntry-title" x-text="entry ? label(entry.action) : ''"></h3>
+      <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
+    </div>
+    <template x-if="entry">
+      <div class="dlg-body">
+        <dl class="facts">
+          <div><dt>When</dt><dd x-text="when(entry.at, true)"></dd></div>
+          <div><dt>Who</dt><dd x-text="who(entry)"></dd></div>
+          <div x-show="entry.token_label"><dt>Token</dt><dd><a :href="'/audit?token=' + encodeURIComponent(entry.token_id)" x-text="entry.token_label"></a></dd></div>
+          <div><dt>Channel</dt><dd x-text="channelName(entry.channel)"></dd></div>
+          <div x-show="entry.outcome !== 'ok'"><dt>Outcome</dt><dd><span class="badge" :data-variant="variant(entry)" x-text="entry.outcome"></span></dd></div>
+          <div><dt>Record</dt><dd>
+            <span x-text="entityName(entry.entity)"></span>
+            <a :href="'/audit?entity=' + encodeURIComponent(entry.entity) + '&id=' + encodeURIComponent(entry.entity_id)"
+               x-text="entry.target || entry.entity_id"></a>
+            <a class="small-text" :href="recordLink(entry)" x-show="recordLink(entry)">Open</a></dd></div>
+          <div x-show="entry.subject_email || entry.subject_id"><dt>About</dt><dd x-text="about(entry)"></dd></div>
+          <div x-show="entry.team"><dt>Team</dt><dd x-text="entry.team"></dd></div>
+          <div x-show="entry.partner"><dt>Partner</dt><dd x-text="entry.partner"></dd></div>
+          <div x-show="entry.ip"><dt>Address</dt><dd class="mono" x-text="entry.ip"></dd></div>
+          <div x-show="entry.request_id"><dt>Request</dt><dd class="mono" x-text="entry.request_id"></dd></div>
+        </dl>
+
+        <template x-if="diff(entry).length > 0">
+          <div class="table mt-4" tabindex="0" role="region" aria-label="What changed">
+            <table>
+              <thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead>
+              <tbody>
+                <template x-for="d in diff(entry)" :key="d.field">
+                  <tr>
+                    <td class="mono" x-text="d.field"></td>
+                    <template x-if="d.personal"><td colspan="2" class="muted">Changed (personal details are not recorded)</td></template>
+                    <template x-if="!d.personal"><td class="mono audit-value" x-text="d.before"></td></template>
+                    <template x-if="!d.personal"><td class="mono audit-value" x-text="d.after"></td></template>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </template>
+        <template x-if="details(entry).length > 0">
+          <dl class="facts mt-4">
+            <template x-for="d in details(entry)" :key="d.key">
+              <div><dt x-text="d.key"></dt><dd class="mono audit-value" x-text="d.value"></dd></div>
+            </template>
+          </dl>
+        </template>
+      </div>
+    </template>
+    <div class="dlg-foot">
+      <button type="button" class="push" @click="$el.closest('dialog').close()">Close</button>
+    </div>
+  </dialog>
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script src="{{ asset "/static/js/audit.js" }}"></script>
+{{ end }}

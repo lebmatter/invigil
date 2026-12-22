@@ -78,3 +78,9 @@ Set the secret with `INVIGIL_OIDC__CLIENT_SECRET`. Register
 `<root_url>/auth/oidc/callback` as the redirect URL at your provider.
 
 With `auto_create` off, only users that already exist can sign in with SSO.
+
+## Audit log
+
+Changes to users and roles are in the [audit log](/features/audit-log),
+which only admins see for these. An email or name change is recorded as
+*changed*, without the values.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"html/template"
 	"sort"
+	"strconv"
 	"strings"
 	texttemplate "text/template"
 	"time"
@@ -86,7 +87,9 @@ func (c *Core) SaveEmailTemplate(t models.EmailTemplate) error {
 	if _, err := template.New("b").Parse(t.Body); err != nil {
 		return Invalid("Body template error: %v", err)
 	}
+	tr := c.track("email_template", "save_email_template", t.ID)
 	_, err := c.q.UpsertEmailTemplate.Exec(t.ID, t.Subject, t.Body)
+	tr.done(err)
 	return err
 }
 
@@ -246,6 +249,7 @@ func (c *Core) SendPasswordLink(u *models.User, invite bool) error {
 	if err != nil {
 		return err
 	}
+	c.event("user", "send_password_link", strconv.FormatInt(u.ID, 10), map[string]any{"invite": invite})
 	_, err = c.QueueTemplate(tpl, u.Email, map[string]any{
 		"Name":     u.FullName,
 		"Link":     c.opt.RootURL + "/set-password?token=" + token,

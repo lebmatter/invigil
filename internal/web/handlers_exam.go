@@ -73,7 +73,7 @@ func (a *App) apiCreateOrder(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	o, err := a.core.CreatePaymentOrder(c.Request().Context(), auth.User(c), in.str("schedule_id"))
+	o, err := a.co(c).CreatePaymentOrder(c.Request().Context(), auth.User(c), in.str("schedule_id"))
 	if err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func (a *App) apiVerifyPayment(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	sub, err := a.core.VerifyPayment(auth.User(c), in.str("razorpay_order_id"), in.str("razorpay_payment_id"), in.str("razorpay_signature"))
+	sub, err := a.co(c).VerifyPayment(auth.User(c), in.str("razorpay_order_id"), in.str("razorpay_payment_id"), in.str("razorpay_signature"))
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (a *App) newOfferPage(o *core.Offer) offerPage {
 // join the schedule.
 func (a *App) pageInvite(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	o, err := a.core.Invitation(auth.User(c), c.Param("code"))
+	o, err := a.co(c).Invitation(auth.User(c), c.Param("code"))
 	if err != nil {
 		return err
 	}
@@ -140,7 +140,7 @@ func (a *App) pageInvite(c echo.Context) error {
 // pageRegister is the registration page of one schedule of a public exam.
 func (a *App) pageRegister(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	o, err := a.core.Registration(auth.User(c), c.Param("code"))
+	o, err := a.co(c).Registration(auth.User(c), c.Param("code"))
 	if err != nil {
 		return err
 	}
@@ -178,12 +178,12 @@ func openMonths(open []core.OpenExam, now time.Time) []openMonth {
 }
 
 func (a *App) pageOpenExams(c echo.Context) error {
-	open, err := a.core.OpenExams()
+	open, err := a.co(c).OpenExams()
 	if err != nil {
 		return err
 	}
 	// The practice exam is one of the cards, when its paper can be drawn.
-	practice, err := a.core.PracticePaper()
+	practice, err := a.co(c).PracticePaper()
 	if err != nil {
 		practice = nil
 	}
@@ -208,19 +208,19 @@ type myExamsPage struct {
 func (a *App) pageMyExams(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	page, _ := strconv.Atoi(c.QueryParam("page"))
-	d, err := a.core.CandidateDashboard(auth.User(c), page)
+	d, err := a.co(c).CandidateDashboard(auth.User(c), page)
 	if err != nil {
 		return err
 	}
 	p := myExamsPage{Dash: d, LoggedIn: true}
-	open, err := a.core.OpenExams()
+	open, err := a.co(c).OpenExams()
 	if err != nil {
 		return err
 	}
 	p.Open = len(open)
 	if len(d.Live)+len(d.Upcoming)+d.PastPage.Total == 0 {
 		// The practice exam is offered when its paper can be drawn.
-		if p.Practice, err = a.core.PracticePaper(); err != nil {
+		if p.Practice, err = a.co(c).PracticePaper(); err != nil {
 			p.Practice = nil
 		}
 	}
@@ -232,7 +232,7 @@ func (a *App) apiAcceptInvitation(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	added, err := a.core.AcceptInvitation(auth.User(c), in.str("invite_code"))
+	added, err := a.co(c).AcceptInvitation(auth.User(c), in.str("invite_code"))
 	if err != nil {
 		return err
 	}
@@ -248,7 +248,7 @@ func (a *App) apiRegisterFree(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	added, err := a.core.RegisterFree(auth.User(c), in.str("schedule_id"))
+	added, err := a.co(c).RegisterFree(auth.User(c), in.str("schedule_id"))
 	if err != nil {
 		return err
 	}
@@ -268,7 +268,7 @@ func (a *App) pageExam(c echo.Context) error {
 
 	if c.QueryParam("auto_submitted") != "" {
 		// Sent here by the page's own timer when time ran out.
-		sub, err := a.core.Submission(u, c.QueryParam("submission"))
+		sub, err := a.co(c).Submission(u, c.QueryParam("submission"))
 		if err != nil || sub.Candidate != u.Email {
 			return c.Redirect(http.StatusFound, "/dashboard")
 		}
@@ -282,7 +282,7 @@ func (a *App) pageExam(c echo.Context) error {
 		}})
 	}
 
-	exam, err := a.core.LiveExam(u)
+	exam, err := a.co(c).LiveExam(u)
 	if err != nil {
 		return err
 	}
@@ -359,7 +359,7 @@ func (a *App) pagePractice(c echo.Context) error {
 			},
 		}})
 	}
-	paper, err := a.core.PracticePaper()
+	paper, err := a.co(c).PracticePaper()
 	if err != nil {
 		return err
 	}
@@ -380,7 +380,7 @@ func (a *App) pagePractice(c echo.Context) error {
 // submissions, when the exam has a leaderboard and the score is published.
 func (a *App) pageLeaderboard(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	lb, err := a.core.Leaderboard(auth.User(c), c.Param("submission"))
+	lb, err := a.co(c).Leaderboard(auth.User(c), c.Param("submission"))
 	if err != nil {
 		return err
 	}
@@ -391,7 +391,7 @@ func (a *App) pageLeaderboard(c echo.Context) error {
 // score when the exam's policy allows it, otherwise why not yet.
 func (a *App) pageExamResult(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	v, err := a.core.Result(auth.User(c), c.Param("submission"))
+	v, err := a.co(c).Result(auth.User(c), c.Param("submission"))
 	if err != nil {
 		return err
 	}

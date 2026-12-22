@@ -33,7 +33,7 @@ type evaluatePage struct {
 // mark each written answer.
 func (a *App) pageEvaluate(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	pending, err := a.core.EvaluatorPending(auth.User(c))
+	pending, err := a.co(c).EvaluatorPending(auth.User(c))
 	if err != nil {
 		return err
 	}
@@ -65,7 +65,7 @@ func (a *App) evAnswers(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	answers, err := a.core.EvaluationAnswers(auth.User(c), id)
+	answers, err := a.co(c).EvaluationAnswers(auth.User(c), id)
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (a *App) evSaveMarks(c echo.Context) error {
 	if err := in.decode("marks", &marks); err != nil {
 		return core.Invalid("Marks must be a valid number")
 	}
-	score, err := a.core.SaveMarks(auth.User(c), id, in.str("question_id"), float64(marks), in.str("feedback"))
+	score, err := a.co(c).SaveMarks(auth.User(c), id, in.str("question_id"), float64(marks), in.str("feedback"))
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (a *App) evFinish(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.core.FinishEvaluation(auth.User(c), id); err != nil {
+	if _, err := a.co(c).FinishEvaluation(auth.User(c), id); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"success": true, "message": "Evaluation marked as finished successfully"})

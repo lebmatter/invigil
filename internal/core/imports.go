@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -102,6 +103,7 @@ func (c *Core) StartUserImport(by int64, csvText string, invite bool) (*models.U
 	if err := c.q.InsertUserImport.Get(&id, by, invite, csvText, len(rows), c.now(), nil); err != nil {
 		return nil, err
 	}
+	c.event("user_import", "import_users", strconv.FormatInt(id, 10), map[string]any{"rows": len(rows), "invite": invite})
 	wake(c.importWake)
 	return c.GetUserImport(id)
 }
@@ -125,6 +127,7 @@ func (c *Core) StartBatchImport(sc Scope, batch, csvText string) (*models.UserIm
 	if err := c.q.InsertUserImport.Get(&id, by, true, csvText, len(rows), c.now(), b.ID); err != nil {
 		return nil, err
 	}
+	c.event("batch", "import_batch_users", b.ID, map[string]any{"import": id, "rows": len(rows)})
 	wake(c.importWake)
 	return c.GetBatchImport(sc, b.ID, id)
 }
@@ -222,8 +225,20 @@ func (c *Core) RunNextUserImport(ctx context.Context, logf func(format string, a
 			return true, nil
 		}
 	}
-	_, err = c.q.FinishUserImport.Exec(job.ID, models.ImportDone, "", c.now())
-	return true, err
+	if _, err = c.q.FinishUserImport.Exec(job.ID, models.ImportDone, "", c.now()); err != nil {
+		return true, err
+	}
+	// One row for the import, with what it did; the accounts it made are
+	// not rows of their own.
+	if im, err := c.GetUserImport(job.ID); err == nil {
+		m := map[string]any{"import": im.ID, "rows": im.Total, "created": im.Created, "existing": im.Existing, "failed": im.Failed}
+		if job.BatchID != nil {
+			c.event("batch", "finish_batch_import", *job.BatchID, m)
+		} else {
+			c.event("user_import", "finish_user_import", strconv.FormatInt(job.ID, 10), m)
+		}
+	}
+	return true, nil
 }
 
 // importUser creates the account of one row unless it exists, and invites a
@@ -238,6 +253,7 @@ func (c *Core) importUser(row importRow, invite bool, batch *string) (bool, erro
 		}
 		row.Roles = []string{models.RoleCandidate}
 	}
+	c = c.quiet()
 	u, isNew, err := c.GetOrCreateUser(NewUser{
 		Email: row.Email, FirstName: row.FirstName, LastName: row.LastName, Roles: row.Roles,
 	})

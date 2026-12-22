@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -17,8 +18,20 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-// Core is the entry point to all domain operations.
+// Core is the entry point to all domain operations. It is a view of the
+// shared engine for one actor: As gives the view of whoever is calling, so
+// the changes it makes are recorded as theirs (audit.go). A Core from New
+// acts as the system.
 type Core struct {
+	*engine
+	actor Actor
+	// mute keeps the view from recording: a bulk action works through a
+	// muted view and records one row for the whole of it.
+	mute bool
+}
+
+// engine is what every view of a Core shares.
+type engine struct {
 	db    *sqlx.DB
 	q     *store.Queries
 	an    *analysis.Analysis
@@ -104,6 +117,9 @@ type Opt struct {
 	// DefaultMaxPlaybacks.
 	MaxUploads   int
 	MaxPlaybacks int
+	// Log takes the errors core logs rather than returns (a change made
+	// but not recorded in the audit log). Defaults to the standard logger.
+	Log *log.Logger
 }
 
 func orDefault(n, def int) int {
@@ -137,7 +153,7 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 	if opt.PasswordChecks <= 0 {
 		opt.PasswordChecks = defaultPasswordChecks()
 	}
-	c := &Core{
+	c := &Core{engine: &engine{
 		db:    db,
 		q:     q,
 		an:    analysis.New(db),
@@ -153,7 +169,7 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 		uploads:       make(chan struct{}, orDefault(opt.MaxUploads, DefaultMaxUploads)),
 		playbacks:     make(chan struct{}, orDefault(opt.MaxPlaybacks, DefaultMaxPlaybacks)),
 		typstRuns:     make(chan struct{}, maxTypstRuns),
-	}
+	}, actor: Actor{Channel: ChannelSystem}}
 	// API dates are written in the site's time zone.
 	models.SetZone(c.Location)
 	// Made now, so the first unknown-email login is not the slow one.

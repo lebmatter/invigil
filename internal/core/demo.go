@@ -143,6 +143,13 @@ func (c *Core) DemoQuizzes(sc Scope) ([]DemoQuiz, error) {
 // draft with a PIN of its own, ready to be published. One that is already
 // imported is left as it is: its id is returned and created is false.
 func (c *Core) ImportDemoQuiz(sc Scope, key string) (id, title string, created bool, err error) {
+	loud := c
+	c = c.quiet()
+	defer func() {
+		if err == nil && created {
+			loud.created("quiz", "import_demo_quiz", id, map[string]any{"demo": key})
+		}
+	}()
 	if err := sc.requireStaff(); err != nil {
 		return "", "", false, err
 	}
@@ -228,6 +235,13 @@ func (c *Core) DemoExams(sc Scope) ([]DemoExam, error) {
 // questions (staff only). A demo exam that is already imported is left as
 // it is: the existing exam is returned and created is false.
 func (c *Core) ImportDemoExam(sc Scope, key string) (e *models.Exam, created bool, err error) {
+	loud := c
+	c = c.quiet()
+	defer func() {
+		if err == nil && created && e != nil {
+			loud.created("exam", "import_demo_exam", e.ID, map[string]any{"demo": key})
+		}
+	}()
 	if err := sc.requireStaff(); err != nil {
 		return nil, false, err
 	}

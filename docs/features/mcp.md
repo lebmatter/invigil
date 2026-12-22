@@ -14,7 +14,7 @@ enabled = true
 
 ## Who can use it
 
-1. An admin opens **Admin > Teams**, opens a team and, under **MCP access**,
+1. An admin opens **Admin > Teams**, opens a team and, on the **MCP access** tab,
    turns it on, ticks the permissions the team may give its tokens, and picks
    how long a token may last at most (7, 30 or 90 days).
 2. A manager of that team (or an admin) opens **Profile > API tokens**, makes
@@ -47,6 +47,7 @@ claude mcp add --transport http invigil https://exams.example.com/mcp \
 | `evaluations:read` | Papers assigned to you for marking, and their answers |
 | `evaluations:write` | Mark answers and finish an evaluation |
 | `pii:read` | See candidates' names and emails |
+| `audit:read` | Read the team's [audit log](/features/audit-log) |
 
 A write permission includes its read.
 
@@ -83,10 +84,11 @@ token over the REST API only.
 
 ## Audit log
 
-**Admin > API tokens** lists every token, with revoke, and the audit log:
-every tool call (allowed, denied or failed) with the user, token, team, tool,
-what it was about and the address, and every token made or revoked and every
-grant changed. What an agent sent is not kept.
+The **Tokens** tab of a team (**Admin > Teams**) lists its tokens, with revoke.
+What a token did is in
+the [audit log](/features/audit-log): each change it made (by the token,
+channel *MCP*), each call that only read or was refused or failed, and every
+token made or revoked and every grant changed. What an agent sent is not kept.
 
 Everything a tool returns goes to the agent's model provider. Give tokens only
 the permissions the work needs, and leave `pii:read` off unless candidates'
@@ -100,4 +102,5 @@ serves `initialize`, `ping`, `tools/list` and `tools/call` for protocol
 versions 2025-06-18, 2025-03-26 and 2024-11-05. Requests from a browser page
 of another site (an `Origin` other than `root_url`) are refused. The code is
 in `internal/mcp`, and the tools in `internal/ops`, which the REST API
-shares. Tokens, grants and the audit log are in `internal/core/tokens.go`.
+shares. Tokens and grants are in `internal/core/tokens.go`, the audit log in
+`internal/core/audit.go`.

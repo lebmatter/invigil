@@ -55,3 +55,8 @@ one by one instead of drawing them from categories.
 
 Partner users see their exams and schedules, add candidates and download
 results. They do not see proctoring data.
+
+## Audit log
+
+Managers and partner users see the [audit log](/features/audit-log) of their
+own teams or partner, and the shared kind of teams that share with them.

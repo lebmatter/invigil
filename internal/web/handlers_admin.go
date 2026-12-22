@@ -66,7 +66,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 // item: /admin/schedules/<schedule>, /admin/submissions/<submission>.
 var adminSections = map[string]bool{
 	"exams": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
-	"partners": true, "teams": true, "tokens": true, "users": true, "settings": true, "email": true,
+	"partners": true, "teams": true, "users": true, "settings": true, "email": true,
 	"certificate-templates": true,
 }
 
@@ -85,6 +85,10 @@ func (a *App) pageAdmin(c echo.Context) error {
 	// The overview moved to the dashboard.
 	if tab == "overview" {
 		return c.Redirect(http.StatusFound, "/studio")
+	}
+	// The API tokens moved to each team's dialog.
+	if tab == "tokens" {
+		return c.Redirect(http.StatusFound, "/admin/teams")
 	}
 	if !adminSections[tab] || (item != "" && tab != "schedules" && tab != "submissions") {
 		return c.Redirect(http.StatusFound, "/admin")
@@ -148,7 +152,7 @@ func (a *App) adExams(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.core.ListExams(sc, core.ExamFilter{
+	list, total, err := a.co(c).ListExams(sc, core.ExamFilter{
 		Search: in.str("search"), QuestionType: in.str("question_type"), Team: in.str("team"),
 		Partner: in.str("partner"), Visibility: in.str("visibility"), Browser: in.str("browser"),
 		Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
@@ -166,19 +170,19 @@ func (a *App) adExamOptions(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	cats, err := a.core.QueryCategories(sc, "", 0)
+	cats, err := a.co(c).QueryCategories(sc, "", 0)
 	if err != nil {
 		return err
 	}
-	teams, err := a.core.QueryTeams()
+	teams, err := a.co(c).QueryTeams()
 	if err != nil {
 		return err
 	}
-	partners, err := a.core.QueryPartners(false)
+	partners, err := a.co(c).QueryPartners(false)
 	if err != nil {
 		return err
 	}
-	templates, err := a.core.CertificateTemplateIDs()
+	templates, err := a.co(c).CertificateTemplateIDs()
 	if err != nil {
 		return err
 	}
@@ -204,7 +208,7 @@ func (a *App) adDemoExams(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, err := a.core.DemoExams(sc)
+	list, err := a.co(c).DemoExams(sc)
 	if err != nil {
 		return err
 	}
@@ -222,7 +226,7 @@ func (a *App) adImportDemoExam(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	e, created, err := a.core.ImportDemoExam(sc, in.str("key"))
+	e, created, err := a.co(c).ImportDemoExam(sc, in.str("key"))
 	if err != nil {
 		return err
 	}
@@ -236,7 +240,7 @@ func (a *App) adDemoQuizzes(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, err := a.core.DemoQuizzes(sc)
+	list, err := a.co(c).DemoQuizzes(sc)
 	if err != nil {
 		return err
 	}
@@ -253,7 +257,7 @@ func (a *App) adImportDemoQuiz(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	id, title, created, err := a.core.ImportDemoQuiz(sc, in.str("key"))
+	id, title, created, err := a.co(c).ImportDemoQuiz(sc, in.str("key"))
 	if err != nil {
 		return err
 	}
@@ -276,7 +280,7 @@ func (a *App) adUsers(c echo.Context) error {
 		return core.Invalid("Unknown role: %s", role)
 	}
 	f := core.UserFilter{Search: in.str("search"), Role: role, Status: in.str("status"), Sort: p.Sort}
-	users, total, err := a.core.FilterUsers(f, p.offset(), p.Size)
+	users, total, err := a.co(c).FilterUsers(f, p.offset(), p.Size)
 	if err != nil {
 		return err
 	}
@@ -303,7 +307,7 @@ func (a *App) adCreateUser(c echo.Context) error {
 			return err
 		}
 	}
-	u, err := a.core.CreateUser(core.NewUser{
+	u, err := a.co(c).CreateUser(core.NewUser{
 		Email: in.str("email"), FirstName: in.str("first_name"), LastName: in.str("last_name"), Roles: roles,
 	})
 	if err != nil {
@@ -311,7 +315,7 @@ func (a *App) adCreateUser(c echo.Context) error {
 	}
 	// A new account has no password: the invite carries a link to set one.
 	if !in.has("send_invite") || in.flag("send_invite") {
-		if err := a.core.SendPasswordLink(u, true); err != nil {
+		if err := a.co(c).SendPasswordLink(u, true); err != nil {
 			return err
 		}
 	}
@@ -327,10 +331,10 @@ func (a *App) adUpdateUser(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.UpdateUserProfile(u.ID, in.str("first_name"), in.str("last_name")); err != nil {
+	if err := a.co(c).UpdateUserProfile(u.ID, in.str("first_name"), in.str("last_name")); err != nil {
 		return err
 	}
-	u, err = a.core.GetUser(u.ID)
+	u, err = a.co(c).GetUser(u.ID)
 	if err != nil {
 		return err
 	}
@@ -350,7 +354,7 @@ func (a *App) adSetUserEnabled(c echo.Context) error {
 	if !enabled && u.ID == auth.User(c).ID {
 		return core.Invalid("You cannot disable your own account")
 	}
-	if err := a.core.SetUserEnabled(u.ID, enabled); err != nil {
+	if err := a.co(c).SetUserEnabled(u.ID, enabled); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"user": u.ID, "enabled": enabled})
@@ -380,10 +384,10 @@ func (a *App) adSetUserRoles(c echo.Context) error {
 			return core.Invalid("You cannot remove your own admin role")
 		}
 	}
-	if err := a.core.SetUserRoles(u.ID, roles); err != nil {
+	if err := a.co(c).SetUserRoles(u.ID, roles); err != nil {
 		return err
 	}
-	u, err = a.core.GetUser(u.ID)
+	u, err = a.co(c).GetUser(u.ID)
 	if err != nil {
 		return err
 	}
@@ -402,7 +406,7 @@ func (a *App) adSendPasswordLink(c echo.Context) error {
 	if !u.Enabled {
 		return core.Invalid("This account is disabled")
 	}
-	if err := a.core.SendPasswordLink(u, u.PasswordHash == ""); err != nil {
+	if err := a.co(c).SendPasswordLink(u, u.PasswordHash == ""); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"sent": true})
@@ -421,7 +425,7 @@ func (a *App) adImportUsers(c echo.Context) error {
 		return err
 	}
 	invite := !in.has("send_invite") || in.flag("send_invite")
-	imp, err := a.core.StartUserImport(auth.User(c).ID, in.str("csv"), invite)
+	imp, err := a.co(c).StartUserImport(auth.User(c).ID, in.str("csv"), invite)
 	if err != nil {
 		return err
 	}
@@ -440,7 +444,7 @@ func (a *App) adUserImport(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	imp, err := a.core.GetUserImport(int64(id))
+	imp, err := a.co(c).GetUserImport(int64(id))
 	if err != nil {
 		if !in.has("id") && core.ErrCode(err) == http.StatusNotFound {
 			return ok(c, nil)
@@ -455,7 +459,7 @@ func (a *App) adUserImport(c echo.Context) error {
 // --- exam teams ------------------------------------------------------------
 
 func (a *App) adTeams(c echo.Context) error {
-	return reply(c)(a.core.QueryTeams())
+	return reply(c)(a.co(c).QueryTeams())
 }
 
 func (a *App) adSaveTeam(c echo.Context) error {
@@ -478,9 +482,9 @@ func (a *App) adSaveTeam(c echo.Context) error {
 		}
 	}
 	if id := in.str("name"); id != "" {
-		return reply(c)(a.core.UpdateTeam(id, tin))
+		return reply(c)(a.co(c).UpdateTeam(id, tin))
 	}
-	return reply(c)(a.core.CreateTeam(tin))
+	return reply(c)(a.co(c).CreateTeam(tin))
 }
 
 func (a *App) adDeleteTeam(c echo.Context) error {
@@ -488,7 +492,7 @@ func (a *App) adDeleteTeam(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.DeleteTeam(in.str("team")); err != nil {
+	if err := a.co(c).DeleteTeam(in.str("team")); err != nil {
 		return err
 	}
 	a.lo.Printf("admin: user %d deleted exam team %q", auth.User(c).ID, in.str("team"))
@@ -500,7 +504,7 @@ func (a *App) adTeamManagers(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.core.TeamManagers(in.str("team")))
+	return reply(c)(a.co(c).TeamManagers(in.str("team")))
 }
 
 func (a *App) adAddTeamManager(c echo.Context) error {
@@ -508,11 +512,11 @@ func (a *App) adAddTeamManager(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	u, err := a.core.GetUserByEmail(in.str("email"))
+	u, err := a.co(c).GetUserByEmail(in.str("email"))
 	if err != nil {
 		return err
 	}
-	if err := a.core.AddTeamManager(in.str("team"), u.ID); err != nil {
+	if err := a.co(c).AddTeamManager(in.str("team"), u.ID); err != nil {
 		return err
 	}
 	a.lo.Printf("admin: user %d made user %d a manager of exam team %q", auth.User(c).ID, u.ID, in.str("team"))
@@ -528,7 +532,7 @@ func (a *App) adRemoveTeamManager(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.RemoveTeamManager(in.str("team"), u.ID); err != nil {
+	if err := a.co(c).RemoveTeamManager(in.str("team"), u.ID); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"removed": true})
@@ -537,7 +541,7 @@ func (a *App) adRemoveTeamManager(c echo.Context) error {
 // --- partners --------------------------------------------------------------
 
 func (a *App) adPartners(c echo.Context) error {
-	list, err := a.core.QueryPartners(false)
+	list, err := a.co(c).QueryPartners(false)
 	if err != nil {
 		return err
 	}
@@ -559,9 +563,9 @@ func (a *App) adSavePartner(c echo.Context) error {
 	}
 	var p *models.Partner
 	if id := in.str("name"); id != "" {
-		p, err = a.core.UpdatePartner(id, pin)
+		p, err = a.co(c).UpdatePartner(id, pin)
 	} else {
-		p, err = a.core.CreatePartner(pin)
+		p, err = a.co(c).CreatePartner(pin)
 	}
 	if err != nil {
 		return err
@@ -574,7 +578,7 @@ func (a *App) adDeletePartner(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.DeletePartner(in.str("partner")); err != nil {
+	if err := a.co(c).DeletePartner(in.str("partner")); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"deleted": true})
@@ -585,17 +589,17 @@ func (a *App) adPartnerUsers(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	p, err := a.core.GetPartner(in.str("partner"))
+	p, err := a.co(c).GetPartner(in.str("partner"))
 	if err != nil {
 		return err
 	}
-	ids, err := a.core.PartnerUserIDs(p.ID)
+	ids, err := a.co(c).PartnerUserIDs(p.ID)
 	if err != nil {
 		return err
 	}
 	users := []models.UserRef{}
 	for _, id := range ids {
-		u, err := a.core.GetUser(id)
+		u, err := a.co(c).GetUser(id)
 		if err != nil {
 			return err
 		}
@@ -609,15 +613,15 @@ func (a *App) adAddPartnerUser(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	p, err := a.core.GetPartner(in.str("partner"))
+	p, err := a.co(c).GetPartner(in.str("partner"))
 	if err != nil {
 		return err
 	}
-	u, err := a.core.GetUserByEmail(in.str("email"))
+	u, err := a.co(c).GetUserByEmail(in.str("email"))
 	if err != nil {
 		return err
 	}
-	if err := a.core.AddPartnerUser(p.ID, u.ID); err != nil {
+	if err := a.co(c).AddPartnerUser(p.ID, u.ID); err != nil {
 		return err
 	}
 	return ok(c, models.UserRef{ID: u.ID, Name: u.Email, FullName: u.FullName})
@@ -632,7 +636,7 @@ func (a *App) adRemovePartnerUser(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.core.RemovePartnerUser(in.str("partner"), u.ID); err != nil {
+	if err := a.co(c).RemovePartnerUser(in.str("partner"), u.ID); err != nil {
 		return err
 	}
 	return ok(c, map[string]any{"removed": true})
@@ -645,7 +649,7 @@ func (a *App) adRemovePartnerUser(c echo.Context) error {
 func (a *App) adTestStorage(c echo.Context) error {
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 10*time.Second)
 	defer cancel()
-	err := a.core.CheckStorage(ctx, auth.User(c))
+	err := a.co(c).CheckStorage(ctx, auth.User(c))
 	if code := core.ErrCode(err); err != nil && code >= 400 && code < 500 {
 		return err
 	}
@@ -662,7 +666,7 @@ func (a *App) adTestStorage(c echo.Context) error {
 func (a *App) adStorageReport(c echo.Context) error {
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 15*time.Second)
 	defer cancel()
-	rep, err := a.core.StorageReport(ctx, auth.User(c))
+	rep, err := a.co(c).StorageReport(ctx, auth.User(c))
 	if core.IsUsageError(err) {
 		a.lo.Printf("error: storage usage: %v", err)
 		err = nil
@@ -676,7 +680,7 @@ func (a *App) adStorageReport(c echo.Context) error {
 // --- email templates -------------------------------------------------------
 
 func (a *App) adEmailTemplates(c echo.Context) error {
-	list, err := a.core.GetEmailTemplates()
+	list, err := a.co(c).GetEmailTemplates()
 	if err != nil {
 		return err
 	}
@@ -690,7 +694,7 @@ func (a *App) adSaveEmailTemplate(c echo.Context) error {
 	}
 	// Only the emails the app sends can be edited; this is not a way to
 	// add new ones.
-	list, err := a.core.GetEmailTemplates()
+	list, err := a.co(c).GetEmailTemplates()
 	if err != nil {
 		return err
 	}
@@ -705,7 +709,7 @@ func (a *App) adSaveEmailTemplate(c echo.Context) error {
 	if len(t.Subject) > 300 || len(t.Body) > 100_000 {
 		return core.Invalid("The template is too long")
 	}
-	if err := a.core.SaveEmailTemplate(t); err != nil {
+	if err := a.co(c).SaveEmailTemplate(t); err != nil {
 		return err
 	}
 	return ok(c, t)

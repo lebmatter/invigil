@@ -73,7 +73,7 @@ func (a *App) mediaUpload(c echo.Context) error {
 	u := auth.User(c)
 	token := c.Param("token")
 	// An attempt taken in Safe Exam Browser uploads from it too.
-	if sub, ok := a.core.UploadSubmission(token); ok {
+	if sub, ok := a.co(c).UploadSubmission(token); ok {
 		if err := a.requireSEB(c, u, sub); err != nil {
 			return err
 		}
@@ -82,7 +82,7 @@ func (a *App) mediaUpload(c echo.Context) error {
 	// A connection that stalls gives its upload slot back.
 	ctx, cancel := a.transferDeadline(c)
 	defer cancel()
-	if err := a.core.ReceiveUpload(ctx, u, token, r.Header.Get("Content-Type"), r.ContentLength, r.Body); err != nil {
+	if err := a.co(c).ReceiveUpload(ctx, u, token, r.Header.Get("Content-Type"), r.ContentLength, r.Body); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -115,7 +115,7 @@ func (a *App) mediaRecording(c echo.Context) error {
 	r := c.Request()
 	ctx, cancel := a.transferDeadline(c)
 	defer cancel()
-	rec, err := a.core.OpenRecording(ctx, auth.User(c), c.Param("sub"), c.Param("*"), r.Header.Get("Range"))
+	rec, err := a.co(c).OpenRecording(ctx, auth.User(c), c.Param("sub"), c.Param("*"), r.Header.Get("Range"))
 	if err != nil {
 		return err
 	}
@@ -144,7 +144,7 @@ func (a *App) mediaRecording(c echo.Context) error {
 }
 
 func (a *App) subStart(c echo.Context, u *models.User, _ args, id string) error {
-	end, err := a.core.StartExam(u, id)
+	end, err := a.co(c).StartExam(u, id)
 	if err != nil {
 		return err
 	}
@@ -153,7 +153,7 @@ func (a *App) subStart(c echo.Context, u *models.User, _ args, id string) error 
 }
 
 func (a *App) subEnd(c echo.Context, u *models.User, _ args, id string) error {
-	show, err := a.core.EndExam(u, id)
+	show, err := a.co(c).EndExam(u, id)
 	if err != nil {
 		return err
 	}
@@ -169,7 +169,7 @@ func (a *App) subQuestion(c echo.Context, u *models.User, in args, id string) er
 	if err != nil {
 		return err
 	}
-	q, err := a.core.PaperQuestion(u, id, n)
+	q, err := a.co(c).PaperQuestion(u, id, n)
 	if err != nil {
 		return err
 	}
@@ -185,7 +185,7 @@ func (a *App) subAnswer(c echo.Context, u *models.User, in args, id string) erro
 	if name == "" {
 		return core.Invalid("Missing qs_name")
 	}
-	res, err := a.core.SubmitAnswer(u, id, name, n, in.str("answer"), in.flag("markdflater"))
+	res, err := a.co(c).SubmitAnswer(u, id, name, n, in.str("answer"), in.flag("markdflater"))
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ func (a *App) subAnswer(c echo.Context, u *models.User, in args, id string) erro
 }
 
 func (a *App) subOverview(c echo.Context, u *models.User, _ args, id string) error {
-	o, err := a.core.ExamOverview(u, id)
+	o, err := a.co(c).ExamOverview(u, id)
 	if err != nil {
 		return err
 	}
@@ -201,7 +201,7 @@ func (a *App) subOverview(c echo.Context, u *models.User, _ args, id string) err
 }
 
 func (a *App) subPostMessage(c echo.Context, u *models.User, in args, id string) error {
-	err := a.core.PostMessage(u, id, in.str("message"), in.str("type_of_message"), in.str("warning_type"))
+	err := a.co(c).PostMessage(u, id, in.str("message"), in.str("type_of_message"), in.str("warning_type"))
 	if err != nil {
 		return err
 	}
@@ -209,7 +209,7 @@ func (a *App) subPostMessage(c echo.Context, u *models.User, in args, id string)
 }
 
 func (a *App) subMessages(c echo.Context, u *models.User, _ args, id string) error {
-	msgs, err := a.core.Messages(u, id)
+	msgs, err := a.co(c).Messages(u, id)
 	if err != nil {
 		return err
 	}
@@ -217,7 +217,7 @@ func (a *App) subMessages(c echo.Context, u *models.User, _ args, id string) err
 }
 
 func (a *App) subTerminate(c echo.Context, u *models.User, _ args, id string) error {
-	if err := a.core.TerminateExam(u, id); err != nil {
+	if err := a.co(c).TerminateExam(u, id); err != nil {
 		return err
 	}
 	return ok(c, map[string]string{"status": models.SubTerminated})
@@ -242,9 +242,9 @@ func (a *App) uploadTicket(c echo.Context, u *models.User, in args, id, sizeArg 
 	ctx := c.Request().Context()
 	var tk *core.UploadTicket
 	if screenshot {
-		tk, err = a.core.ScreenshotUploadURL(ctx, u, id, int64(size))
+		tk, err = a.co(c).ScreenshotUploadURL(ctx, u, id, int64(size))
 	} else {
-		tk, err = a.core.VideoUploadURL(ctx, u, id, int64(size))
+		tk, err = a.co(c).VideoUploadURL(ctx, u, id, int64(size))
 	}
 	if err != nil {
 		return err
@@ -253,7 +253,7 @@ func (a *App) uploadTicket(c echo.Context, u *models.User, in args, id, sizeArg 
 }
 
 func (a *App) subVideos(c echo.Context, u *models.User, _ args, id string) error {
-	vids, err := a.core.Videos(c.Request().Context(), u, id)
+	vids, err := a.co(c).Videos(c.Request().Context(), u, id)
 	if err != nil {
 		return err
 	}
@@ -261,7 +261,7 @@ func (a *App) subVideos(c echo.Context, u *models.User, _ args, id string) error
 }
 
 func (a *App) subScreenshots(c echo.Context, u *models.User, _ args, id string) error {
-	shots, err := a.core.Screenshots(c.Request().Context(), u, id)
+	shots, err := a.co(c).Screenshots(c.Request().Context(), u, id)
 	if err != nil {
 		return err
 	}
@@ -285,7 +285,7 @@ func (a *App) subTracking(c echo.Context) error {
 	if err := a.requireSEB(c, auth.User(c), info.ExamSubmission); err != nil {
 		return err
 	}
-	if err := a.core.PostTracking(auth.User(c), info); err != nil {
+	if err := a.co(c).PostTracking(auth.User(c), info); err != nil {
 		return err
 	}
 	return ok(c, map[string]string{"status": "success"})

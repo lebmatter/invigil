@@ -448,6 +448,8 @@ func (c *Core) Reassign(sc Scope, id, proctor, evaluator string) (*models.Submis
 		}
 		return 0, Invalid("%s is not %s of this schedule", email, what)
 	}
+	t := c.track("submission", "reassign_submission", sub.ID)
+	defer t.done(nil)
 	if proctor != "" {
 		uid, err := find(proctor, func(e models.Examiner) bool { return e.CanProctor }, "a proctor")
 		if err != nil {

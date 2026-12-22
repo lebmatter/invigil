@@ -50,7 +50,7 @@ Notes:
 | Files | Source | Version | Licence | Check |
 |---|---|---|---|---|
 | `oat-1.1.0.min.css`, `oat-1.1.0.min.js` | Oat UI (`knadh/oat`) | 1.1.0 | MIT | copied from the design demo the theme was made with; compare with the upstream 1.1.0 release when updating |
-| `tabler-icons-3.59.0.svg` | Tabler Icons (`tabler/tabler-icons`), outline set | 3.59.0 | MIT | 83 icons copied from `icons/outline/` of the package `@tabler/icons` 3.59.0 (npm tarball sha256 `040d31c8f0ac051ac70973ce76e2c643b73aba5a19d94949ae8182a662c23164`) into one sprite of `<symbol>`s (paths unchanged); used by the `icon` template in `templates/console.html` |
+| `tabler-icons-3.59.0.svg` | Tabler Icons (`tabler/tabler-icons`), outline set | 3.59.0 | MIT | 84 icons copied from `icons/outline/` of the package `@tabler/icons` 3.59.0 (npm tarball sha256 `040d31c8f0ac051ac70973ce76e2c643b73aba5a19d94949ae8182a662c23164`) into one sprite of `<symbol>`s (paths unchanged); used by the `icon` template in `templates/console.html` |
 
 - Every page loads Oat, through the `console` layout (`templates/console.html`)
   or the `public` one (`templates/public.html`), with `static/css/invigil-oat-theme.css` and `static/css/console.css` on top.
