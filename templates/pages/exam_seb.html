@@ -92,6 +92,11 @@
   .seb-steps { padding-left: 1.25rem; display: grid; gap: .75rem; margin: 1rem 0; }
   .seb-steps .button { margin: .35rem .5rem .35rem 0; }
   .seb-hint, .seb-unsupported { padding: .75rem 1rem; border-radius: 8px; background: var(--muted, #f4f4f5); }
+  .seb-icon { flex: none; }
+  @media (max-width: 480px) {
+    .seb-card { flex-direction: column; padding: var(--space-4); }
+    #seb-start { height: auto; white-space: normal; }
+  }
   .seb-other { margin-top: 1rem; }
   .seb-other ul { margin: .5rem 0 0; padding-left: 1.25rem; }
 </style>

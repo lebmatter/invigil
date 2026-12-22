@@ -245,5 +245,5 @@ Every page on the Oat layouts (`public.html`, `console.html`) with our own CSS o
 - [x] Remove `base.html`, Bootstrap, Feather, flatpickr and `frappe-website.css`, and the code that served them
 - [x] Chart.js 4.6.3 (jsDelivr, pinned, SRI) instead of frappe-charts; charts use the theme's colours and follow light/dark
 - [x] `bootstrap-calculator.js` renamed to `calculator.js`
-- [x] CSS clean-up: dark mode and phone widths checked on the converted pages; the pastel tints are theme tokens; no one-off inline styles; `.icon` only sizes drawings, not buttons
+- [x] CSS clean-up: dark mode, contrast and phone widths checked on every page; the pastel tints are theme tokens; no one-off inline styles; `.icon` only sizes drawings, not buttons
 - [ ] Dead scripts removed
