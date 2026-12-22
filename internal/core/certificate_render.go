@@ -2,11 +2,14 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
+	"sort"
 	"strings"
 
 	"github.com/lebmatter/invigil/models"
@@ -67,12 +70,42 @@ func (c *Core) drawCertificate(ctx context.Context, ct *Certificate, format stri
 			source = t.Source
 		}
 	}
-	out, _, err := c.runTypst(ctx, typstJob{source: source, data: values, files: files, format: format})
+	out, _, err := c.compileCertificate(ctx, source, values, files, format)
 	var te *TemplateError
 	if errors.As(err, &te) && source != defaultCertificateSource {
-		out, _, err = c.runTypst(ctx, typstJob{source: defaultCertificateSource, data: values, files: files, format: format})
+		out, _, err = c.compileCertificate(ctx, defaultCertificateSource, values, files, format)
 	}
 	return out, err
+}
+
+// compileCertificate runs a template. A logo Typst cannot read (an
+// uploaded file it does not decode) would stop every certificate, so then
+// the template runs again without the logos, with a warning that says so.
+func (c *Core) compileCertificate(ctx context.Context, source string, values map[string]string, files map[string][]byte, format string) ([]byte, []Diagnostic, error) {
+	out, warnings, err := c.runTypst(ctx, typstJob{source: source, data: values, files: files, format: format})
+	var te *TemplateError
+	if !errors.As(err, &te) || len(files) == 0 {
+		return out, warnings, err
+	}
+	bad := ""
+	for _, d := range te.Diagnostics {
+		if d.Severity == "error" && strings.Contains(d.Message, "decode image") {
+			bad = d.Message
+			break
+		}
+	}
+	if bad == "" {
+		return out, warnings, err
+	}
+	plain := make(map[string]string, len(values))
+	for k, v := range values {
+		plain[k] = v
+	}
+	plain["site_logo"], plain["partner_logo"] = "", ""
+	out, warnings, err = c.runTypst(ctx, typstJob{source: source, data: plain, format: format})
+	warnings = append(warnings, Diagnostic{Severity: "warning",
+		Message: "A logo could not be read, so it was left out. Upload it again, as PNG, JPEG or SVG (" + bad + ")"})
+	return out, warnings, err
 }
 
 // CertificateImage draws a certificate as an SVG image, for whoever may see
@@ -125,33 +158,109 @@ type TemplatePreview struct {
 
 // PreviewCertificateTemplate compiles a template with sample values. A
 // template that does not compile is not an error here: the preview lists
-// what Typst found, with lines and columns, for the editor to show. Only
-// admins write templates, so only they preview unsaved ones.
+// what Typst found, with lines and columns, for the editor to show. Staff
+// write templates, so only they preview unsaved ones.
 func (c *Core) PreviewCertificateTemplate(ctx context.Context, u *models.User, source string) (*TemplatePreview, error) {
-	if err := adminOnly(u); err != nil {
+	if err := staffOnly(u); err != nil {
 		return nil, err
 	}
 	if len(source) > maxCertificateTemplateLen {
 		return nil, Invalid("The template is too long")
 	}
-	values, files := c.certificateInputs(c.sampleCertificate())
-	svg, warnings, err := c.runTypst(ctx, typstJob{source: source, data: values, files: files, format: "svg"})
-	p := &TemplatePreview{Errors: []Diagnostic{}, Warnings: warnings}
+	s, err := c.sampleDrawing(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	p := &TemplatePreview{Errors: []Diagnostic{}, Warnings: s.warnings}
 	if p.Warnings == nil {
 		p.Warnings = []Diagnostic{}
 	}
-	var te *TemplateError
-	if errors.As(err, &te) {
-		for _, d := range te.Diagnostics {
+	if s.svg == nil {
+		for _, d := range s.diagnostics {
 			if d.Severity == "error" {
 				p.Errors = append(p.Errors, d)
 			}
 		}
 		return p, nil
 	}
+	p.Image = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(s.svg)
+	return p, nil
+}
+
+// CertificateTemplateImage draws a saved template with sample values, as
+// an SVG image for the template gallery. One that does not compile is an
+// error.
+func (c *Core) CertificateTemplateImage(ctx context.Context, u *models.User, id string) ([]byte, error) {
+	if err := staffOnly(u); err != nil {
+		return nil, err
+	}
+	var t CertificateTemplate
+	if err := c.q.GetCertificateTemplate.Get(&t, id); err != nil {
+		return nil, notFoundOr(err, "Certificate template")
+	}
+	s, err := c.sampleDrawing(ctx, t.Source)
 	if err != nil {
 		return nil, err
 	}
-	p.Image = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(svg)
-	return p, nil
+	if s.svg == nil {
+		return nil, Invalid("The template has errors")
+	}
+	return s.svg, nil
+}
+
+// sampleDrawing is a template drawn with sample values: the SVG, or the
+// diagnostics that stopped it.
+type sampleDrawing struct {
+	svg         []byte
+	warnings    []Diagnostic
+	diagnostics []Diagnostic
+}
+
+// maxSampleDrawings is how many sample drawings are kept, so the gallery
+// and the editor do not compile the same source again and again.
+const maxSampleDrawings = 64
+
+// sampleDrawing compiles a template with sample values, or finds it among
+// the ones drawn before with the same source and values.
+func (c *Core) sampleDrawing(ctx context.Context, source string) (*sampleDrawing, error) {
+	values, files := c.certificateInputs(c.sampleCertificate())
+	h := sha256.New()
+	raw, _ := json.Marshal(values)
+	for _, part := range [][]byte{[]byte(source), raw} {
+		fmt.Fprintf(h, "%d:", len(part))
+		h.Write(part)
+	}
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		fmt.Fprintf(h, "%s:%d:", n, len(files[n]))
+		h.Write(files[n])
+	}
+	key := hex.EncodeToString(h.Sum(nil))
+
+	c.samplesMu.Lock()
+	s, ok := c.samples[key]
+	c.samplesMu.Unlock()
+	if ok {
+		return s, nil
+	}
+	svg, warnings, err := c.compileCertificate(ctx, source, values, files, "svg")
+	s = &sampleDrawing{svg: svg, warnings: warnings}
+	var te *TemplateError
+	switch {
+	case errors.As(err, &te):
+		s.svg, s.diagnostics = nil, te.Diagnostics
+	case err != nil:
+		return nil, err
+	}
+	c.samplesMu.Lock()
+	if c.samples == nil || len(c.samples) >= maxSampleDrawings {
+		c.samples = map[string]*sampleDrawing{}
+	}
+	c.samples[key] = s
+	c.samplesMu.Unlock()
+	return s, nil
 }

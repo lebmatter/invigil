@@ -30,6 +30,9 @@ type Core struct {
 	playbacks chan struct{}
 	// typstRuns holds a slot for each certificate being drawn.
 	typstRuns chan struct{}
+	// samples are templates drawn with sample values (sampleDrawing).
+	samplesMu sync.Mutex
+	samples   map[string]*sampleDrawing
 	// ticketSecret is the upload ticket signing key, read once.
 	ticketMu     sync.Mutex
 	ticketSecret []byte

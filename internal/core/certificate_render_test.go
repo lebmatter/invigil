@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,7 +188,7 @@ exit 1`)
 	if w := p.Warnings[0]; w.Line != 3 || w.Column != 12 || w.Message != "unknown font family: georgia" {
 		t.Errorf("warning: %+v", w)
 	}
-	_, err = x.c.SaveCertificateTemplate(context.Background(), x.admin, "Broken", "#foo(")
+	_, err = x.c.SaveCertificateTemplate(context.Background(), x.admin, "Broken", "#foo(", true)
 	if core.ErrCode(err) != 400 || !strings.Contains(err.Error(), "Line 7, column 4: unclosed delimiter") {
 		t.Fatalf("save of a broken template: %v", err)
 	}
@@ -238,7 +240,51 @@ func TestTypstCompiles(t *testing.T) {
 		t.Fatalf("attachment: %+v", files)
 	}
 
+	// Every stock template compiles cleanly, with logos and a partner too.
+	stock, _ := core.StockCertificates()
+	for name, src := range stock {
+		p, err := c.PreviewCertificateTemplate(ctx, x.admin, src)
+		noErr(t, err)
+		if p.Image == "" || len(p.Errors) != 0 || len(p.Warnings) != 0 {
+			t.Errorf("preview of %s: %+v", name, p)
+		}
+	}
+	var good bytes.Buffer
+	noErr(t, png.Encode(&good, image.NewRGBA(image.Rect(0, 0, 40, 20))))
+	logo, err := c.SaveUpload(0, good.Bytes())
+	noErr(t, err)
+	st, err := c.GetSettings()
+	noErr(t, err)
+	st.Site.Logo = logo
+	noErr(t, c.SaveSettings(st))
+	for name, src := range stock {
+		p, err := c.PreviewCertificateTemplate(ctx, x.admin, src)
+		noErr(t, err)
+		if p.Image == "" || len(p.Errors) != 0 || len(p.Warnings) != 0 {
+			t.Errorf("preview of %s with a logo: %+v", name, p)
+		}
+	}
+
+	// A logo Typst cannot read is left out, with a warning, and the
+	// certificate is still drawn.
+	bad, err := c.SaveUpload(0, pngBytes)
+	noErr(t, err)
+	st.Site.Logo = bad
+	noErr(t, c.SaveSettings(st))
 	p, err := c.PreviewCertificateTemplate(ctx, x.admin, core.DefaultCertificateSource())
+	noErr(t, err)
+	if p.Image == "" || len(p.Errors) != 0 || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0].Message, "A logo could not be read") {
+		t.Fatalf("preview with a damaged logo: %+v", p)
+	}
+	svg, err = c.CertificateImage(ctx, x.passed, id)
+	noErr(t, err)
+	if !bytes.HasPrefix(svg, []byte("<svg")) {
+		t.Fatalf("certificate with a damaged logo: %.100s", svg)
+	}
+	st.Site.Logo = logo
+	noErr(t, c.SaveSettings(st))
+
+	p, err = c.PreviewCertificateTemplate(ctx, x.admin, core.DefaultCertificateSource())
 	noErr(t, err)
 	img, ok := strings.CutPrefix(p.Image, "data:image/svg+xml;base64,")
 	if !ok || len(p.Errors) != 0 || len(p.Warnings) != 0 {
@@ -272,6 +318,7 @@ func TestTypstCompiles(t *testing.T) {
 	}
 }
 
-// pngBytes is a 1x1 PNG.
+// pngBytes passes for a PNG by its header, but its data is damaged:
+// Typst cannot decode it.
 var pngBytes = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89" +
 	"\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82")

@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -223,21 +225,30 @@ printf '<svg>'; cat "$root/main.typ"`)
 	c := x.c
 	ctx := context.Background()
 
+	// The stock templates come first, in their order.
+	_, stockNames := core.StockCertificates()
 	list, err := c.CertificateTemplates(x.mgr)
 	noErr(t, err)
-	if len(list) != 1 || list[0].ID != core.DefaultCertificateTemplate || list[0].ExamCount != 1 || !strings.Contains(list[0].Source, "json(\"data.json\")") {
+	if len(list) != len(stockNames) || list[0].ID != core.DefaultCertificateTemplate || list[0].ExamCount != 1 || !strings.Contains(list[0].Source, "json(\"data.json\")") {
 		t.Fatalf("templates: %+v", list)
+	}
+	for i, n := range stockNames {
+		if list[i].ID != n || !list[i].Stock {
+			t.Errorf("template %d: %s (stock %v), want stock %s", i, list[i].ID, list[i].Stock, n)
+		}
 	}
 	_, err = c.CertificateTemplates(x.passed)
 	wantCode(t, err, 403)
 
-	// Writing templates is for admins: a manager cannot.
+	// Writing templates is for staff: a candidate cannot.
 	const mine = "#let d = json(\"data.json\")\n= #d.student_name\n#d.exam_title #d.certificate_id\n"
-	_, err = c.SaveCertificateTemplate(ctx, x.mgr, "Mine", mine)
+	_, err = c.SaveCertificateTemplate(ctx, x.passed, "Mine", mine, true)
 	wantCode(t, err, 403)
-	_, err = c.PreviewCertificateTemplate(ctx, x.mgr, mine)
+	_, err = c.PreviewCertificateTemplate(ctx, x.passed, mine)
 	wantCode(t, err, 403)
-	wantCode(t, c.DeleteCertificateTemplate(x.mgr, core.DefaultCertificateTemplate), 403)
+	_, err = c.CertificateTemplateImage(ctx, x.passed, core.DefaultCertificateTemplate)
+	wantCode(t, err, 403)
+	wantCode(t, c.DeleteCertificateTemplate(x.passed, "Modern Landscape"), 403)
 
 	for name, tc := range map[string][2]string{
 		"no name":       {" ", mine},
@@ -246,24 +257,39 @@ printf '<svg>'; cat "$root/main.typ"`)
 		"broken":        {"Mine", "BROKEN"},
 		"too long":      {"Mine", strings.Repeat("x", 200_001)},
 	} {
-		_, err = c.SaveCertificateTemplate(ctx, x.admin, tc[0], tc[1])
+		_, err = c.SaveCertificateTemplate(ctx, x.admin, tc[0], tc[1], true)
 		if core.ErrCode(err) != 400 {
 			t.Errorf("save with %s: %v", name, err)
 		}
 	}
-	saved, err := c.SaveCertificateTemplate(ctx, x.admin, "Mine", mine)
+	// A manager writes templates too; a new one may not take a name in use.
+	saved, err := c.SaveCertificateTemplate(ctx, x.mgr, "Mine", mine, true)
 	noErr(t, err)
-	if saved.ID != "Mine" || saved.Source != mine {
+	if saved.ID != "Mine" || saved.Source != mine || saved.Stock {
 		t.Fatalf("saved: %+v", saved)
 	}
-	p, err := c.PreviewCertificateTemplate(ctx, x.admin, mine)
+	_, err = c.SaveCertificateTemplate(ctx, x.admin, "Mine", mine+"\n", true)
+	wantCode(t, err, 409)
+	_, err = c.SaveCertificateTemplate(ctx, x.admin, "Mine", mine, false)
+	noErr(t, err)
+	p, err := c.PreviewCertificateTemplate(ctx, x.mgr, mine)
 	noErr(t, err)
 	if !strings.HasPrefix(p.Image, "data:image/svg+xml;base64,") || len(p.Errors) != 0 {
 		t.Fatalf("preview: %+v", p)
 	}
 
-	// A template in use stays; an unused one goes.
+	// The gallery's drawing of a saved template.
+	svg, err := c.CertificateTemplateImage(ctx, x.mgr, "Mine")
+	noErr(t, err)
+	if string(svg) != "<svg>"+mine {
+		t.Fatalf("gallery image: %.200s", svg)
+	}
+	_, err = c.CertificateTemplateImage(ctx, x.mgr, "Nope")
+	wantCode(t, err, 404)
+
+	// A template in use stays, and so do the stock ones; an unused one goes.
 	wantCode(t, c.DeleteCertificateTemplate(x.admin, core.DefaultCertificateTemplate), 409)
+	wantCode(t, c.DeleteCertificateTemplate(x.mgr, "Modern Landscape"), 409)
 	wantCode(t, c.DeleteCertificateTemplate(x.admin, "Nope"), 404)
 	noErr(t, c.DeleteCertificateTemplate(x.admin, "Mine"))
 
@@ -272,9 +298,9 @@ printf '<svg>'; cat "$root/main.typ"`)
 	_, err = c.IssueCertificates(staff, x.s.ID)
 	noErr(t, err)
 	id := x.certOf(t, x.passedID)
-	_, err = c.SaveCertificateTemplate(ctx, x.admin, core.DefaultCertificateTemplate, "edited #1")
+	_, err = c.SaveCertificateTemplate(ctx, x.admin, core.DefaultCertificateTemplate, "edited #1", false)
 	noErr(t, err)
-	svg, err := c.CertificateImage(ctx, x.passed, id)
+	svg, err = c.CertificateImage(ctx, x.passed, id)
 	noErr(t, err)
 	if string(svg) != "<svg>edited #1" {
 		t.Fatalf("edited template not used: %.200s", svg)
@@ -285,6 +311,46 @@ printf '<svg>'; cat "$root/main.typ"`)
 	noErr(t, err)
 	if string(svg) != "<svg>"+core.DefaultCertificateSource() {
 		t.Fatalf("no fallback for a broken template: %.200s", svg)
+	}
+	// The gallery has no drawing for a broken template.
+	_, err = c.CertificateTemplateImage(ctx, x.mgr, core.DefaultCertificateTemplate)
+	wantCode(t, err, 400)
+}
+
+// A template is drawn with sample values once; the gallery and the editor
+// then get the same drawing until the source or the values change.
+func TestSampleDrawingsAreKept(t *testing.T) {
+	runs := filepath.Join(t.TempDir(), "runs")
+	useFakeTypst(t, "echo run >> "+runs+"\nprintf '<svg>'; cat \"$root/main.typ\"")
+	x := newCertified(t)
+	ctx := context.Background()
+	count := func() int {
+		b, _ := os.ReadFile(runs)
+		return strings.Count(string(b), "run")
+	}
+	for range 3 {
+		p, err := x.c.PreviewCertificateTemplate(ctx, x.admin, "one")
+		noErr(t, err)
+		if p.Image == "" {
+			t.Fatalf("preview: %+v", p)
+		}
+	}
+	_, err := x.c.CertificateTemplateImage(ctx, x.mgr, "Modern Landscape")
+	noErr(t, err)
+	_, err = x.c.CertificateTemplateImage(ctx, x.mgr, "Modern Landscape")
+	noErr(t, err)
+	if n := count(); n != 2 {
+		t.Fatalf("typst ran %d times, want 2", n)
+	}
+	// A new site name is a new drawing.
+	st, err := x.c.GetSettings()
+	noErr(t, err)
+	st.Site.Name = "Renamed"
+	noErr(t, x.c.SaveSettings(st))
+	_, err = x.c.PreviewCertificateTemplate(ctx, x.admin, "one")
+	noErr(t, err)
+	if n := count(); n != 3 {
+		t.Fatalf("typst ran %d times, want 3", n)
 	}
 }
 
@@ -360,8 +426,11 @@ func TestInstallDefaultCertificateTemplateUpgrades(t *testing.T) {
 	t.Cleanup(core.SetOldDefaultCertificates([]string{hex.EncodeToString(sum[:])}))
 
 	noErr(t, c.InstallDefaultCertificateTemplate())
-	if stored(core.DefaultCertificateTemplate) != core.DefaultCertificateSource() {
-		t.Fatal("the stock template was not installed")
+	stock, _ := core.StockCertificates()
+	for name, src := range stock {
+		if stored(name) != src {
+			t.Fatalf("the stock template %s was not installed", name)
+		}
 	}
 	set(core.DefaultCertificateTemplate, old)
 	noErr(t, c.InstallDefaultCertificateTemplate())
