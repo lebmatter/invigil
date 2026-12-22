@@ -52,6 +52,14 @@ before(() => {
 });
 
 const tab = (name) => cy.contains(".studio-tabs [role=tab]", name);
+// drawn waits until a chart has painted something on its canvas.
+const drawn = (id) =>
+  cy.get(`#${id}`).should(($c) => {
+    const { width, height } = $c[0];
+    expect(width, `${id} width`).to.be.greaterThan(0);
+    const px = $c[0].getContext("2d").getImageData(0, 0, width, height).data;
+    expect(px.some((v) => v > 0), `${id} is painted`).to.equal(true);
+  });
 const metric = (pane, label) => cy.contains(`${pane} .ea-metric-card`, label).find(".ea-metric-value");
 // The text a reader sees in each cell of a row.
 const cells = ($tr) => [...$tr[0].querySelectorAll("td")].map((td) => td.innerText.replace(/\s+/g, " ").trim());
@@ -101,8 +109,13 @@ describe("exam analytics: the whole exam", () => {
     cy.contains("#ea-tab-summary .ea-metric-card", "Pending Eval").should("not.be.visible");
 
     // Both charts are drawn.
-    cy.get("#ea-score-dist-chart svg").should("exist");
-    cy.get("#ea-pass-fail-chart svg").should("exist");
+    drawn("ea-score-dist-chart");
+    drawn("ea-pass-fail-chart");
+
+    // They follow the theme, without a second chart on the same canvas.
+    cy.window().then((win) => win.Alpine.store("theme").toggle());
+    drawn("ea-score-dist-chart");
+    cy.window().then((win) => win.Alpine.store("theme").toggle());
 
     // The numbers behind them: 0 and 1 of 3 fall in the lowest two bands,
     // the two full scores in the highest.
@@ -115,7 +128,7 @@ describe("exam analytics: the whole exam", () => {
   it("compares the schedules", () => {
     tab("Schedules").click();
     cy.get("#ea-tab-schedules tbody tr").should("have.length", 2);
-    cy.get("#ea-schedule-trend-chart svg").should("exist");
+    drawn("ea-schedule-trend-chart");
 
     // Oldest first: two candidates each, one of them passed.
     cy.get("#ea-tab-schedules tbody tr")
@@ -142,7 +155,7 @@ describe("exam analytics: the whole exam", () => {
     metric("#ea-tab-incidents", "Total Incidents").should("have.text", "4");
     metric("#ea-tab-incidents", "Candidates Affected").should("have.text", "2");
     metric("#ea-tab-incidents", "Most Common").should("have.text", "Tab Switch");
-    cy.get("#ea-incident-type-chart svg").should("exist");
+    drawn("ea-incident-type-chart");
 
     // Candidate, schedule, attention, tab, monitor, webcam, face, fullscreen, other, total.
     cy.get("#ea-tab-incidents tbody tr").should("have.length", 2);
@@ -282,12 +295,12 @@ describe("exam analytics: nothing to show", () => {
     cy.loginAdmin();
     cy.visit(analytics());
     tab("Summary").click();
-    cy.get("#ea-score-dist-chart svg").should("exist");
-    cy.get("#ea-pass-fail-chart svg").should("exist");
+    drawn("ea-score-dist-chart");
+    drawn("ea-pass-fail-chart");
     tab("Schedules").click();
-    cy.get("#ea-schedule-trend-chart svg").should("exist");
+    drawn("ea-schedule-trend-chart");
     tab("Incidents").click();
-    cy.get("#ea-incident-type-chart svg").should("exist");
+    drawn("ea-incident-type-chart");
   });
 
   it("is closed to candidates and proctors", () => {

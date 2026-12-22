@@ -22,6 +22,7 @@ Subresource Integrity, so a changed file is refused rather than run.
 |---|---|---|---|---|
 | MediaPipe camera utils, face detection, face mesh: loader scripts | `npm/@mediapipe/camera_utils@0.3.1675466862`, `npm/@mediapipe/face_detection@0.4.1646425229`, `npm/@mediapipe/face_mesh@0.4.1633559619` | as listed | Apache-2.0 | `integrity` on the three tags in `templates/pages/exam.html` |
 | MediaPipe WebAssembly (`*_wasm_bin.js`, `*_wasm_bin.wasm`, SIMD and plain) | the same two solution packages | as listed | Apache-2.0 | none: MediaPipe's loader fetches them itself, so they are pinned by version only |
+| Chart.js, UMD build (`dist/chart.umd.min.js`), on the exam analytics page | `npm/chart.js@4.6.3` | 4.6.3 | MIT | SRI in `templates/pages/exam_analytics.html`; the file was compared byte for byte with the npm package (tarball sha256 `669713ee97fa3712f2d7442a69e2c5f63216bbd246e45ad7009c71f0364e6db9`) |
 | Inter variable font, latin and latin-ext | `npm/@fontsource-variable/inter@5.3.2` | 5.3.2 | OFL-1.1 | none (fonts in CSS cannot carry it) |
 
 Notes:

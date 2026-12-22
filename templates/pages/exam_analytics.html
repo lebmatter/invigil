@@ -4,7 +4,7 @@
 
 {{ define "head" }}
 <link rel="stylesheet" href="{{ asset "/static/css/exam-analytics.css" }}" />
-<script src="{{ asset "/static/vendor/frappe-charts-2.0.0-rc27.umd.js" }}"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
 {{ end }}
 
 {{ define "content" }}
@@ -181,11 +181,11 @@
             <div class="ea-charts">
               <div class="ea-chart-card">
                 <h2>Score Distribution</h2>
-                <div id="ea-score-dist-chart" x-ref="eaScoreDistChart"></div>
+                <div class="ea-chart"><canvas id="ea-score-dist-chart" x-ref="eaScoreDistChart" role="img" aria-label="Candidates by score band"></canvas></div>
               </div>
               <div class="ea-chart-card">
                 <h2>Pass / Fail Breakdown</h2>
-                <div id="ea-pass-fail-chart" x-ref="eaPassFailChart"></div>
+                <div class="ea-chart"><canvas id="ea-pass-fail-chart" x-ref="eaPassFailChart" role="img" aria-label="Passed, failed and pending candidates"></canvas></div>
               </div>
             </div>
           </div>
@@ -236,7 +236,7 @@
             <div class="ea-charts">
               <div class="ea-chart-card">
                 <h2>Incidents by Type</h2>
-                <div id="ea-incident-type-chart" x-ref="eaIncidentTypeChart"></div>
+                <div class="ea-chart"><canvas id="ea-incident-type-chart" x-ref="eaIncidentTypeChart" role="img" aria-label="Incidents by type"></canvas></div>
               </div>
               <div>
                 <button class="outline small" @click="exportIncidentsCsv()">
@@ -323,7 +323,7 @@
             <!-- Trend chart -->
             <div class="ea-chart-card ea-chart-wide">
               <h2>Performance Trends Across Schedules</h2>
-              <div id="ea-schedule-trend-chart" x-ref="eaScheduleTrendChart"></div>
+              <div class="ea-chart"><canvas id="ea-schedule-trend-chart" x-ref="eaScheduleTrendChart" role="img" aria-label="Pass rate and average score of each schedule"></canvas></div>
             </div>
 
             <!-- Table -->

@@ -60,7 +60,7 @@ func TestExamAnalytics(t *testing.T) {
 
 	r = s.mgr.get("/exam-analytics?exam=" + s.exam + "&schedule=" + s.sched)
 	wantPage(t, "analytics", r, "Finals", "Sitting", "examAnalyticsData", "/static/js/exam-analytics.js",
-		"/static/vendor/frappe-charts-2.0.0-rc27.umd.js", "/static/css/exam-analytics.css")
+		"https://cdn.jsdelivr.net/npm/chart.js@4.6.3/", "/static/css/exam-analytics.css")
 	wantPage(t, "no exam", s.mgr.get("/exam-analytics"), "No exam selected")
 	wantPage(t, "unknown exam", s.mgr.get("/exam-analytics?exam=nope"), "No exam selected")
 	// A schedule of some other exam is dropped from the scope.

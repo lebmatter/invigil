@@ -1,5 +1,5 @@
 /**
- * Bootstrap Calculator - an Alpine component.
+ * The exam calculator - an Alpine component.
  *
  * The markup lives in the page (templates/pages/exam.html); this is its
  * state and arithmetic:

@@ -243,6 +243,6 @@ Every page on the Oat layouts (`public.html`, `console.html`) with our own CSS o
 - [x] Proctor dashboard and archive (native dialogs; the review of one candidate is one shared partial)
 - [x] Exam page and practice (native dialogs; high contrast only changes tokens; e2e for text size and contrast)
 - [x] Remove `base.html`, Bootstrap, Feather, flatpickr and `frappe-website.css`, and the code that served them
-- [ ] Chart.js (jsDelivr, pinned, SRI) instead of frappe-charts
+- [x] Chart.js 4.6.3 (jsDelivr, pinned, SRI) instead of frappe-charts; charts use the theme's colours and follow light/dark
 - [x] `bootstrap-calculator.js` renamed to `calculator.js`
 - [ ] Dead scripts removed

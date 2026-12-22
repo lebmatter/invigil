@@ -22,3 +22,5 @@
 .ea-stats-table td { font-variant-numeric: tabular-nums; }
 .ea-question-preview { max-width: 30rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-medium); }
 .empty-state .icon { width: 2rem; height: 2rem; margin-bottom: var(--space-2); }
+
+.ea-chart { position: relative; height: 15rem; color: var(--muted-foreground); }
