@@ -1,0 +1,31 @@
+<!-- Certificate templates -->
+<section class="view" x-show="tab === 'certificate-templates'" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Certificate templates</h1>
+      <p>The layouts certificates are drawn from, written in Typst. Managers edit them too, under Studio, Certificates.</p>
+    </div>
+    <div class="actions">
+      <button @click="openCertTemplate()">+ New template</button>
+    </div>
+  </div>
+  {{ template "datatable" "certTemplates" }}
+</section>
+
+<!-- Create or edit a certificate template (Typst) -->
+<dialog aria-labelledby="adminCertTemplateModal-title" id="adminCertTemplateModal" x-ref="adminCertTemplateModal" class="wide cert-editor-dialog">
+  <div class="dlg-head">
+    <h3 id="adminCertTemplateModal-title" x-text="certForm.isNew ? 'New certificate template' : certForm.name"></h3>
+    {{ template "dlg-close" }}
+  </div>
+  <div class="dlg-body">
+    {{ template "cert-editor" "admin" }}
+  </div>
+  <div class="dlg-foot">
+    <button class="outline" data-variant="danger" x-show="!certForm.isNew && !certForm.stock" @click="deleteCertTemplate()" :disabled="certBusy">Delete</button>
+    <button class="outline" x-show="!certForm.isNew" @click="copyCertTemplate()">Make a copy</button>
+    <button class="outline" @click="previewCertTemplate()" :disabled="certChecking">Preview</button>
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+    <button @click="saveCertTemplate()" :disabled="certBusy">Save template</button>
+  </div>
+</dialog>

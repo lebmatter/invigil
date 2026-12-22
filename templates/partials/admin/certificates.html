@@ -3,80 +3,16 @@
   <div class="page-head">
     <div>
       <h1>Certificates</h1>
-      <p>Certificates are issued from a completed schedule, under Schedules.</p>
+      <p>Certificates are issued from a completed schedule, under Schedules. Their layouts are under <a href="/admin/certificate-templates" data-nav="admin" data-section="certificate-templates" x-bind="navLink">Certificate templates</a>.</p>
     </div>
     <div class="actions">
-      <button x-show="certView === 'templates'" @click="openCertTemplate()">+ New template</button>
       <div class="seg" role="group" aria-label="View">
         <button :aria-pressed="certView === 'issued'" @click="showCerts('issued')">Issued</button>
-        <button :aria-pressed="certView === 'templates'" @click="showCerts('templates')">Templates</button>
         <button :aria-pressed="certView === 'log'" @click="showCerts('log')">Verification log</button>
       </div>
     </div>
   </div>
 
   <div x-show="certView === 'issued'">{{ template "datatable" "certificates" }}</div>
-  <div x-show="certView === 'templates'">{{ template "datatable" "certTemplates" }}</div>
   <div x-show="certView === 'log'">{{ template "datatable" "verifications" }}</div>
 </section>
-
-<!-- Create or edit a certificate template (Typst) -->
-<dialog aria-labelledby="adminCertTemplateModal-title" id="adminCertTemplateModal" x-ref="adminCertTemplateModal" class="wide cert-editor-dialog">
-  <div class="dlg-head">
-    <h3 id="adminCertTemplateModal-title" x-text="certForm.isNew ? 'New certificate template' : certForm.name"></h3>
-    {{ template "dlg-close" }}
-  </div>
-  <div class="dlg-body cert-editor">
-    <div>
-      <div data-field x-show="certForm.isNew">
-        <label for="cert-tpl-name" class="req">Name</label>
-        <input id="cert-tpl-name" type="text" x-model="certForm.name" maxlength="140">
-      </div>
-      <div data-field>
-        <label for="cert-tpl-source">Template, in Typst (reference: typst.app/docs)</label>
-        <textarea id="cert-tpl-source" x-ref="certSource" class="code" rows="22" spellcheck="false"
-                  x-model="certForm.template" @input="certStale = true"
-                  @keydown.ctrl.enter.prevent="previewCertTemplate()" @keydown.meta.enter.prevent="previewCertTemplate()"></textarea>
-        <small data-hint>
-          The certificate's values are in <code>data.json</code>: read them with <code>#let d = json("data.json")</code>, then write <code>#d.student_name</code>.
-          Click a value to insert it. Ctrl+Enter previews.
-        </small>
-        <div class="cert-fields">
-          <template x-for="f in certFields" :key="f">
-            <button type="button" class="chip-button" @click="insertCertField(f)" x-text="f"></button>
-          </template>
-        </div>
-      </div>
-      <ul class="cert-diagnostics" x-show="certCheck.errors.length || certCheck.warnings.length">
-        <template x-for="(d, i) in certCheck.errors.concat(certCheck.warnings)" :key="i">
-          <li :class="d.severity">
-            <button type="button" @click="goToCertLine(d)" :disabled="!d.line">
-              <strong x-text="d.severity === 'error' ? 'Error' : 'Warning'"></strong>
-              <span x-show="d.line" x-text="'line ' + d.line + ', column ' + d.column"></span>
-              <span x-text="d.message"></span>
-            </button>
-          </li>
-        </template>
-      </ul>
-    </div>
-    <div class="cert-preview">
-      <div class="cert-preview-head">
-        <strong>Preview</strong>
-        <span class="muted small-text" x-show="certCheck.image && certStale">Changed since this preview</span>
-        <span class="muted small-text" x-show="certChecking">Compiling…</span>
-      </div>
-      <!-- An image, so nothing in the drawing can run or reach this page. -->
-      <img x-show="certCheck.image" :src="certCheck.image" alt="Certificate preview with sample values" :class="{ stale: certStale }">
-      <div class="cert-preview-empty" x-show="!certCheck.image">
-        <p x-show="certCheck.errors.length">The template does not compile. Fix the errors on the left, then preview again.</p>
-        <p x-show="!certCheck.errors.length">Click Preview to compile the template with sample values.</p>
-      </div>
-    </div>
-  </div>
-  <div class="dlg-foot">
-    <button class="outline" data-variant="danger" x-show="!certForm.isNew" @click="deleteCertTemplate()" :disabled="busy">Delete</button>
-    <button class="outline" @click="previewCertTemplate()" :disabled="certChecking">Preview</button>
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-    <button @click="saveCertTemplate()" :disabled="busy || certChecking">Save template</button>
-  </div>
-</dialog>

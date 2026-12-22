@@ -521,6 +521,22 @@ dialog.cert-editor-dialog { width: min(100% - 2rem, 80rem); }
 .cert-preview img { display: block; width: 100%; height: auto; max-height: 75vh; object-fit: contain; border: 1px solid var(--border); border-radius: var(--radius-medium); background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 0.06); }
 .cert-preview img.stale { opacity: 0.55; }
 .cert-preview-empty { display: grid; place-items: center; aspect-ratio: 297 / 210; padding: var(--space-5); border: 1px dashed var(--border); border-radius: var(--radius-medium); color: var(--muted-foreground); text-align: center; }
+.cert-source-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; justify-content: space-between; }
+.cert-source-head .cert-live { display: inline-flex; gap: var(--space-1); align-items: center; font-size: 0.8125rem; font-weight: normal; color: var(--muted-foreground); }
+.cert-source-head .cert-live input { margin: 0; }
+/* The studio's gallery of templates. */
+.cert-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
+.cert-card { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--card, var(--background)); overflow: hidden; transition: box-shadow 0.15s, border-color 0.15s; }
+.cert-card:hover { border-color: var(--primary); box-shadow: 0 4px 16px rgb(0 0 0 / 0.08); }
+.cert-thumb { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 13rem; padding: var(--space-3); overflow: hidden; border: 0; border-radius: 0; border-bottom: 1px solid var(--border); background: var(--faint); cursor: zoom-in; }
+.cert-thumb img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
+.cert-thumb-broken { color: var(--muted-foreground); font-size: 0.8125rem; text-align: center; }
+.cert-card-body { flex: 1; padding: var(--space-3) var(--space-4) 0; }
+.cert-card-title { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; }
+.cert-card-actions { display: flex; gap: var(--space-2); justify-content: flex-end; padding: var(--space-3) var(--space-4); }
+dialog.cert-viewer { width: min(100% - 2rem, 72rem); }
+.cert-viewer .dlg-body { display: grid; place-items: center; background: var(--faint); }
+.cert-viewer .dlg-body img { display: block; max-width: 100%; max-height: 74vh; background: #fff; box-shadow: 0 2px 12px rgb(0 0 0 / 0.12); }
 
 /* ---------- Studio ---------- */
 

@@ -1,0 +1,56 @@
+{{- /* The certificate template editor: Typst source on the left, the
+       drawing with sample values on the right. The admin page's dialog and
+       the studio's certificates tab both show it; the state and methods it
+       uses come from certEditor() (static/js/cert-editor.js). */ -}}
+{{ define "cert-editor" }}
+<div class="cert-editor">
+  <div>
+    <div data-field x-show="certForm.isNew">
+      <label for="cert-tpl-name-{{ . }}" class="req">Name</label>
+      <input id="cert-tpl-name-{{ . }}" type="text" x-model="certForm.name" maxlength="140">
+    </div>
+    <div data-field>
+      <div class="cert-source-head">
+        <label for="cert-tpl-source-{{ . }}">Template, in Typst (reference: typst.app/docs)</label>
+        <label class="cert-live"><input type="checkbox" x-model="certLive"> Live preview</label>
+      </div>
+      <textarea id="cert-tpl-source-{{ . }}" x-ref="certSource" class="code" rows="22" spellcheck="false"
+                x-model="certForm.template" @input="certEdited()"
+                @keydown.ctrl.enter.prevent="previewCertTemplate()" @keydown.meta.enter.prevent="previewCertTemplate()"></textarea>
+      <small data-hint>
+        The certificate's values are in <code>data.json</code>: read them with <code>#let d = json("data.json")</code>, then write <code>#d.student_name</code>.
+        Click a value to insert it. Ctrl+Enter previews.
+      </small>
+      <div class="cert-fields">
+        <template x-for="f in certFields" :key="f">
+          <button type="button" class="chip-button" @click="insertCertField(f)" x-text="f"></button>
+        </template>
+      </div>
+    </div>
+    <ul class="cert-diagnostics" x-show="certCheck.errors.length || certCheck.warnings.length">
+      <template x-for="(d, i) in certCheck.errors.concat(certCheck.warnings)" :key="i">
+        <li :class="d.severity">
+          <button type="button" @click="goToCertLine(d)" :disabled="!d.line">
+            <strong x-text="d.severity === 'error' ? 'Error' : 'Warning'"></strong>
+            <span x-show="d.line" x-text="'line ' + d.line + ', column ' + d.column"></span>
+            <span x-text="d.message"></span>
+          </button>
+        </li>
+      </template>
+    </ul>
+  </div>
+  <div class="cert-preview">
+    <div class="cert-preview-head">
+      <strong>Preview</strong>
+      <span class="muted small-text" x-show="certCheck.image && certStale && !certChecking">Changed since this preview</span>
+      <span class="muted small-text" x-show="certChecking">Compiling…</span>
+    </div>
+    <!-- An image, so nothing in the drawing can run or reach this page. -->
+    <img x-show="certCheck.image" :src="certCheck.image" alt="Certificate preview with sample values" :class="{ stale: certStale }">
+    <div class="cert-preview-empty" x-show="!certCheck.image">
+      <p x-show="certCheck.errors.length">The template does not compile. Fix the errors on the left, then preview again.</p>
+      <p x-show="!certCheck.errors.length">Click Preview to compile the template with sample values.</p>
+    </div>
+  </div>
+</div>
+{{ end }}

@@ -6,8 +6,16 @@ which is also attached to their email, with an ID anyone can verify.
 
 ## Setting it up
 
-1. In **Admin > Certificates > Templates**, edit the default template or press
-   **+ New template**.
+1. Pick a template. Invigil comes with three, each drawn on A4:
+   - **Default Certificate**: landscape, navy and gold, with a double frame
+     and a seal.
+   - **Modern Landscape**: landscape, with a deep band on the left for the
+     logo, the issuer and the certificate's ID.
+   - **Elegant Portrait**: portrait on cream, with a rosette and a seal.
+
+   Use one as it is, edit it, or make a copy and change that. Admins do this
+   in **Admin > Certificate templates**; managers and admins in
+   **Studio > Certificates**.
 2. On the exam's **Certificate** tab, tick **Issue a certificate to candidates
    who pass**, choose the template and set **Valid for (years)**; 0 means no
    expiry.
@@ -21,8 +29,8 @@ Everyone who passed and has no certificate yet gets one, with an email linking
 to it. Running it again is safe. For exams that need evaluation, finish the
 evaluation first.
 
-Issued certificates are listed under **Admin > Certificates > Issued**, where
-one can be sent again.
+Issued certificates are listed under **Admin > Certificates**, where one can
+be sent again.
 
 ## Templates
 
@@ -53,13 +61,26 @@ values are in a file next to it, `data.json`, all of them text:
 | `site_name`, `partner_name` | Who issues it |
 | `site_logo`, `partner_logo` | Image file names, for `image(d.partner_logo)`; `""` when there is none |
 
-The default template shows most of them, and a new template starts as a copy
-of it.
+The stock templates show most of them. A new template starts as a copy of
+the default one; **Make a copy** starts one from any other.
+
+Templates belong to the site, not to a team: an edit changes the certificates
+of every exam that uses the template, including those already issued, the
+next time they are drawn. The three stock templates can be edited but not
+deleted, because each upgrade would put them back. Any other template can be
+deleted once no exam uses it.
+
+### The gallery
+
+**Studio > Certificates** shows every template drawn with sample values.
+Click one to see it full size, and use the arrows (or the arrow keys) to step
+through them. **Edit** opens it in the editor.
 
 ### Editing and previewing
 
 The editor compiles the template with sample values and shows the result
-beside it: it does so when a template is opened, on **Preview**, and on
+beside it. It compiles when a template is opened, a moment after you stop
+typing (untick **Live preview** to stop that), on **Preview**, and on
 Ctrl+Enter (Cmd+Enter on a Mac). Click a value under the editor to insert it
 at the cursor.
 
@@ -77,6 +98,8 @@ too, but do not stop the template. A template is saved only if it compiles.
 - It cannot use the network, so `#import "@preview/..."` packages from Typst
   Universe do not load.
 - Templates are not HTML, and no script runs in them or in the drawing.
+- A logo that Typst cannot read, such as a damaged upload, is left out, and
+  the preview warns about it. The certificate is still drawn.
 
 ### Templates from before Typst
 

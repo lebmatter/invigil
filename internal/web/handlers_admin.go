@@ -67,6 +67,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 var adminSections = map[string]bool{
 	"exams": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
 	"partners": true, "teams": true, "tokens": true, "users": true, "settings": true, "email": true,
+	"certificate-templates": true,
 }
 
 type adminPage struct {

@@ -362,7 +362,8 @@ function adminApp() {
       });
   }
 
-  return {
+  // The certificate template editor (cert-editor.js) is mixed in below.
+  return Object.assign({
     tab: data.tab || "schedules",
     roles: data.roles || [],
     me: data.me,
@@ -478,6 +479,7 @@ function adminApp() {
         open: function (r) { app.openCertTemplate(r); },
         columns: [
           { key: "name", label: "Template", value: function (r) { return r.name; } },
+          { key: "kind", label: "Kind", type: "badge", value: function (r) { return r.stock ? "Stock" : "Custom"; } },
           { key: "exams", label: "Used by", cls: "num", value: function (r) { return plural(r.exam_count, "exam", "exams"); }, order: function (r) { return r.exam_count; } },
           { key: "updated", label: "Updated", value: function (r) { return when(r.updated_at); }, order: function (r) { return r.updated_at; } },
         ],
@@ -784,15 +786,6 @@ function adminApp() {
 
     // certificates
     certView: "issued",
-    certForm: { name: "", template: "", isNew: false },
-    // certCheck is the last preview: the drawing, or Typst's errors.
-    certCheck: { image: "", errors: [], warnings: [] },
-    certStale: false,
-    certChecking: false,
-    // certFields are the values in a certificate's data.json.
-    certFields: ["student_name", "exam_title", "score", "marks_obtained", "total_marks", "pass_percentage",
-      "completion_date", "exam_duration", "certificate_id", "issue_date", "expiry_date",
-      "site_name", "site_logo", "partner_name", "partner_logo", "verify_url"],
 
     // schedules
     board: null,
@@ -877,12 +870,13 @@ function adminApp() {
       if (tab === "users") t.users.load(1);
       if (tab === "settings") this.loadSettings();
       if (tab === "email") t.email.load(1);
+      if (tab === "certificate-templates") t.certTemplates.load(1);
     },
 
-    // The certificates section has three lists; each loads when first shown.
+    // The certificates section has two lists; each loads when first shown.
     showCerts: function (view) {
       this.certView = view;
-      var t = view === "templates" ? this.tables.certTemplates : view === "log" ? this.tables.verifications : null;
+      var t = view === "log" ? this.tables.verifications : null;
       if (t && !this.loaded["cert-" + view]) {
         this.loaded["cert-" + view] = true;
         t.load(1);
@@ -1225,86 +1219,21 @@ function adminApp() {
       });
     },
 
-    // openCertTemplate shows a template's form, or a new one started from
-    // the stock template, and previews it.
+    // openCertTemplate shows a template in the editor dialog, or a new one
+    // started from the default template, and previews it (cert-editor.js).
     openCertTemplate: function (t) {
-      var self = this;
-      var stock = (self.tables.certTemplates.all || []).find(function (r) { return r.name === "Default Certificate"; });
-      self.certForm = t ? { name: t.name, template: t.template, isNew: false } : { name: "", template: stock ? stock.template : "", isNew: true };
-      self.certCheck = { image: "", errors: [], warnings: [] };
-      self.certStale = false;
-      self.$refs.adminCertTemplateModal.showModal();
-      if (self.certForm.template.trim()) self.previewCertTemplate();
+      var stock = (this.tables.certTemplates.all || []).find(function (r) { return r.name === "Default Certificate"; });
+      this.certOpen(t, stock ? stock.template : "");
+      this.$refs.adminCertTemplateModal.showModal();
     },
 
-    saveCertTemplate: function () {
-      var self = this;
-      var args = { name: self.certForm.name, template: self.certForm.template };
-      self.run(call("save_certificate_template", args)).then(function (t) {
-        alertOK("Template saved");
-        self.certForm = { name: t.name, template: t.template, isNew: false };
-        self.tables.certTemplates.reload();
-      }, function () {
-        // The reason is shown already; the preview shows where.
-        self.previewCertTemplate();
-      });
+    certSaved: function () {
+      this.tables.certTemplates.reload();
     },
 
-    // previewCertTemplate compiles the template with sample values on the
-    // server and shows the drawing, or Typst's errors.
-    previewCertTemplate: function () {
-      var self = this;
-      if (self.certChecking) return;
-      self.certChecking = true;
-      self.certStale = false;
-      call("preview_certificate_template", { template: self.certForm.template })
-        .then(function (r) {
-          self.certCheck = { image: r.image || "", errors: r.errors || [], warnings: r.warnings || [] };
-        })
-        .catch(function (err) {
-          self.certCheck = { image: "", errors: [{ severity: "error", line: 0, column: 0, message: err.message }], warnings: [] };
-        })
-        .finally(function () {
-          self.certChecking = false;
-        });
-    },
-
-    // goToCertLine selects the line of a diagnostic in the editor, with the
-    // cursor at its column.
-    goToCertLine: function (d) {
-      var ta = this.$refs.certSource;
-      var lines = this.certForm.template.split("\n");
-      var start = 0;
-      for (var i = 0; i < d.line - 1 && i < lines.length; i++) start += lines[i].length + 1;
-      var len = (lines[d.line - 1] || "").length;
-      ta.focus();
-      ta.setSelectionRange(start + Math.max(0, Math.min(d.column - 1, len)), start + len);
-      // Scroll the line into view: rows are one line-height tall.
-      var lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
-      ta.scrollTop = Math.max(0, (d.line - 4) * lh);
-    },
-
-    // insertCertField writes #d.<field> at the cursor.
-    insertCertField: function (f) {
-      var ta = this.$refs.certSource;
-      var text = "#d." + f;
-      var at = ta.selectionStart, end = ta.selectionEnd;
-      this.certForm.template = this.certForm.template.slice(0, at) + text + this.certForm.template.slice(end);
-      this.certStale = true;
-      this.$nextTick(function () {
-        ta.focus();
-        ta.setSelectionRange(at + text.length, at + text.length);
-      });
-    },
-
-    deleteCertTemplate: function () {
-      var self = this;
-      frappe.confirm("<strong>" + frappe.utils.escape_html(self.certForm.name) + "</strong><br>Delete this certificate template?", function () {
-        self.run(call("delete_certificate_template", { name: self.certForm.name })).then(function () {
-          self.$refs.adminCertTemplateModal.close();
-          self.tables.certTemplates.reload();
-        });
-      });
+    certDeleted: function () {
+      this.$refs.adminCertTemplateModal.close();
+      this.tables.certTemplates.reload();
     },
 
     // ---- payments ----------------------------------------------------------
@@ -1898,5 +1827,5 @@ function adminApp() {
         self.tables.email.reload();
       });
     },
-  };
+  }, certEditor(call));
 }

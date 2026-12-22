@@ -36,6 +36,27 @@ func (a *App) certificateRoutes(g *echo.Group) {
 	o.POST("/save_certificate_template", a.adSaveCertTemplate)
 	o.POST("/preview_certificate_template", a.adPreviewCertTemplate)
 	o.POST("/delete_certificate_template", a.adDeleteCertTemplate)
+
+	// The certificates tab of the studio: the same templates, for staff
+	// (admins and managers; core checks).
+	st := g.Group("/api/studio", login)
+	st.POST("/get_certificate_templates", a.adCertTemplates)
+	st.POST("/save_certificate_template", a.adSaveCertTemplate)
+	st.POST("/preview_certificate_template", a.adPreviewCertTemplate)
+	st.POST("/delete_certificate_template", a.adDeleteCertTemplate)
+	g.GET("/studio/certificate-template.svg", a.certTemplateImage, login)
+}
+
+// certTemplateImage is a saved template drawn with sample values, for the
+// studio's gallery. The gallery asks with the template's last change in
+// the URL, so the browser may keep it.
+func (a *App) certTemplateImage(c echo.Context) error {
+	svg, err := a.core.CertificateTemplateImage(c.Request().Context(), auth.User(c), c.QueryParam("name"))
+	if err != nil {
+		return err
+	}
+	drawingHeaders(c)
+	return c.Blob(http.StatusOK, "image/svg+xml", svg)
 }
 
 // drawingHeaders go with a certificate drawn by Typst. It may be kept a
@@ -109,7 +130,7 @@ func (a *App) certVerify(c echo.Context) error {
 	return ok(c, v)
 }
 
-// --- admin: certificates tab -----------------------------------------------
+// --- admin and studio: certificate templates ---------------------------------
 
 func (a *App) adCertTemplates(c echo.Context) error {
 	list, err := a.core.CertificateTemplates(auth.User(c))
@@ -124,7 +145,7 @@ func (a *App) adSaveCertTemplate(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	t, err := a.core.SaveCertificateTemplate(c.Request().Context(), auth.User(c), in.str("name"), in.str("template"))
+	t, err := a.core.SaveCertificateTemplate(c.Request().Context(), auth.User(c), in.str("name"), in.str("template"), in.flag("new"))
 	if err != nil {
 		return err
 	}

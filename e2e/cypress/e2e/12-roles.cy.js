@@ -34,6 +34,8 @@ const pages = {
   "/admin":               [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
   "/admin/users":         [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
   "/admin/settings":      [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
+  "/admin/certificate-templates": [HOME, HOME, HOME,   HOME,   HOME,   OK],
+  "/studio/certificates": [HOME,        HOME,   HOME,     "/studio", OK,  OK],
 };
 
 // The same for the API: 200 or the status of the refusal.
@@ -43,6 +45,7 @@ const calls = {
   "admin.get_settings":                 [403,     403,    403,      403,    403,    200],
   "admin.get_schedules":                [403,     403,    403,      403,    403,    200],
   "admin.get_certificate_templates":    [403,     403,    403,      403,    403,    200],
+  "studio.get_certificate_templates":   [403,     403,    403,      403,    200,    200],
   "studio.get_exams":                   [403,     403,    403,      200,    200,    200],
   "studio.get_batches":                 [403,     403,    403,      200,    200,    200],
   "studio.search_examiners":            [403,     403,    403,      403,    200,    200],
@@ -114,10 +117,12 @@ describe("roles", () => {
         cy.get("aside a[data-studio]").should("have.length", 1).and("have.attr", "aria-current", "page");
         cy.get("aside").contains("a", "My exams");
         cy.get("aside").contains("a", "Calendar").should(runs ? "exist" : "not.exist");
-        cy.get(".studio-tabs a").should("have.length", runs ? 5 : 1);
+        // Certificates (the site's templates) is a tab for staff only.
+        const staff = ["manager", "admin"].includes(role);
+        cy.get(".studio-tabs a").should("have.length", staff ? 6 : runs ? 5 : 1);
         cy.get('aside a[data-nav="studio"]').should("not.exist");
         cy.get("aside").contains("h6", "Admin").should(role === "admin" ? "exist" : "not.exist");
-        cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 11 : 0);
+        cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 12 : 0);
 
         const subheading = {
           proctor: "Your assigned candidates",
