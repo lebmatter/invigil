@@ -85,6 +85,25 @@ func run(lo *log.Logger, port int, spec, browser string, open, serve bool) (int,
 		return 1, err
 	}
 
+	// ---- ports -------------------------------------------------------------
+	// Before the database, which is named after the port: a run on ports
+	// another run is using must stop here, not drop that run's database.
+	// The control port is held to the very end, after the database is
+	// dropped, so the next run cannot begin in between.
+	controlAddr := fmt.Sprintf("127.0.0.1:%d", port+1)
+	ctl, err := net.Listen("tcp", controlAddr)
+	if err != nil {
+		return 1, fmt.Errorf("port %d is in use, perhaps by another run; choose another with --port (E2E_PORT): %w", port+1, err)
+	}
+	defer ctl.Close()
+	ctlSrv := &http.Server{ReadHeaderTimeout: 10 * time.Second}
+	defer ctlSrv.Close()
+	probe, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return 1, fmt.Errorf("port %d is in use, perhaps by another run; choose another with --port (E2E_PORT): %w", port, err)
+	}
+	probe.Close() // for the server, started below
+
 	// ---- database ----------------------------------------------------------
 	admin, err := serverDSN()
 	if err != nil {
@@ -133,7 +152,6 @@ func run(lo *log.Logger, port int, spec, browser string, open, serve bool) (int,
 	}
 
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", port)
-	controlAddr := fmt.Sprintf("127.0.0.1:%d", port+1)
 	controlURL := "http://" + controlAddr
 	uploads := filepath.Join(tmp, fmt.Sprintf("uploads-%d", port))
 	os.RemoveAll(uploads)
@@ -198,13 +216,8 @@ func run(lo *log.Logger, port int, spec, browser string, open, serve bool) (int,
 		return 1, err
 	}
 
-	ctl, err := net.Listen("tcp", controlAddr)
-	if err != nil {
-		return 1, fmt.Errorf("control API: %w", err)
-	}
-	ctlSrv := &http.Server{Handler: controlHandler(db, lo), ReadHeaderTimeout: 10 * time.Second}
+	ctlSrv.Handler = controlHandler(db, lo)
 	go ctlSrv.Serve(ctl)
-	defer ctlSrv.Close()
 
 	logPath := filepath.Join(tmp, fmt.Sprintf("server-%d.log", port))
 	logFile, err := os.Create(logPath)
