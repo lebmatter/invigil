@@ -476,7 +476,7 @@
           <template x-if="storageReport">
             <div>
               <template x-for="w in storageReport.warnings" :key="w">
-                <p role="alert" style="color:var(--danger)" x-text="w"></p>
+                <p role="alert" class="error-text" x-text="w"></p>
               </template>
               <p x-show="storageReport.usage_error" x-text="storageReport.usage_error"></p>
               <template x-if="storageReport.usage">

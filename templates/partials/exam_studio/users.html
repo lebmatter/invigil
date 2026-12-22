@@ -145,7 +145,7 @@
             <template x-if="csvFile">
               <div>
                 <div class="line mb-2">
-                  <strong style="flex:1" x-text="csvFile.name"></strong>
+                  <strong class="grow" x-text="csvFile.name"></strong>
                   <button class="ghost small icon" @click="removeCsvFile()" aria-label="Remove file" :disabled="importingCsv">&times;</button>
                 </div>
                 <div role="alert" data-variant="danger" class="mb-2" x-show="csvError" x-text="csvError"></div>

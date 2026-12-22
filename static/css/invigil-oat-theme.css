@@ -49,6 +49,22 @@
     --warning:            light-dark(#A65B00, #F0A030);
     --warning-foreground: #0E0D1F;
 
+    /* Pastel tints (the overview's cards, chips and charts): the fill, the
+       strong shade beside it, and text on the fill */
+    --sky:        light-dark(#E7F3FF, #1F3148);
+    --lav:        light-dark(#F0EFFF, #2A2950);
+    --lav-ink:    #AAA8FF;
+    --sun:        light-dark(#FFF6DC, #3A3220);
+    --sun-ink:    #FFCF48;
+    --sun-text:   light-dark(#8A6100, #FFCF48);
+    --coral:      light-dark(#FFEFEB, #3D2724);
+    --coral-ink:  #FF9986;
+    --coral-text: light-dark(#C2412D, #FF9986);
+    --mint:       light-dark(#E5F8F1, #1D3530);
+    --mint-ink:   #65CFAD;
+    --line-soft:  light-dark(#1B1A3A0E, #E7E6F70E);   /* edge of a tinted card */
+    --line-hover: light-dark(#1B1A3A45, #E7E6F745);
+
     /* Lines and focus */
     --border: light-dark(#E3E2F0, #2B2A48);
     --input:  light-dark(#D8D7EA, #36355A);

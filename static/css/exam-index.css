@@ -134,6 +134,15 @@ html[data-high-contrast="true"] :focus-visible { outline: 3px solid #fff; outlin
   .exam-layout { grid-template-columns: minmax(0, 1fr); }
   .exam-main { order: -1; }
 }
+/* Phones: "Review later" above the buttons, so Next stays beside Previous;
+   the navigator's counts under its title. */
+@media (max-width: 600px) {
+  .site-main:has(.exam-page) { padding-inline: var(--space-4); }
+  .quiz-footer { justify-content: flex-end; }
+  .review-later { flex-basis: 100%; }
+  #navigation-card h2 { flex: 1 1 60%; }
+  #navigation-card .exam-count { order: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
   .exam-page, .exam-page * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

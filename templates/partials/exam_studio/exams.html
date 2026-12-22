@@ -253,14 +253,14 @@
     <!-- Questions -->
     <div x-show="examModalTab === 'questions'">
       <div class="line mb-4">
-        <p class="muted" style="flex:1;margin:0">Which categories to pull questions from, and how many from each.</p>
+        <p class="muted grow">Which categories to pull questions from, and how many from each.</p>
         <button class="outline small" @click="addExamCategory()">+ Add category</button>
       </div>
       <div class="empty" x-show="examForm.select_questions.length === 0"><strong>No categories added</strong>Add a category to pull questions into this exam.</div>
 
       <template x-for="(cat, ci) in examForm.select_questions" :key="'ecat-' + ci">
         <div class="line mb-2">
-          <select x-model="cat.question_category" aria-label="Category" style="flex:3">
+          <select x-model="cat.question_category" aria-label="Category" class="grow-3">
             <option value="">Select a category…</option>
             <template x-for="c in examCategories" :key="'ecc-' + ci + '-' + c.name">
               <option :value="c.name" x-text="c.title" :selected="c.name === cat.question_category"></option>
@@ -484,7 +484,7 @@
         <label for="schedule-examiner-search">Examiners</label>
         <template x-for="(ex, ei) in scheduleExaminers" :key="'ex-' + ex.examiner">
           <div class="line box">
-            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis" x-text="(ex.full_name || ex.examiner) + ' (' + ex.examiner + ')'"></span>
+            <span class="grow ellipsis" x-text="(ex.full_name || ex.examiner) + ' (' + ex.examiner + ')'"></span>
             <label><input type="checkbox" x-model="ex.can_proctor"> Proctor</label>
             <label><input type="checkbox" x-model="ex.can_evaluate"> Evaluate</label>
             <button type="button" class="ghost small icon" @click="removeExaminer(ei)" aria-label="Remove examiner">&times;</button>

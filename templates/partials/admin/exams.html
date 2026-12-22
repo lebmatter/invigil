@@ -104,13 +104,13 @@
     <!-- Questions -->
     <div x-show="examTab === 'questions'">
       <div class="line mb-4">
-        <p class="muted" style="flex:1;margin:0">Which categories to pull questions from, and how many from each. Changing this draws the exam's questions again.</p>
+        <p class="muted grow">Which categories to pull questions from, and how many from each. Changing this draws the exam's questions again.</p>
         <button type="button" class="outline small" @click="addExamCategory()">+ Add category</button>
       </div>
       <div class="empty" x-show="examForm.select_questions.length === 0"><strong>No categories added</strong>Add a category to pull questions into this exam.</div>
       <template x-for="(cat, ci) in examForm.select_questions" :key="ci">
         <div class="line mb-2">
-          <select x-model="cat.question_category" aria-label="Category" style="flex:3">
+          <select x-model="cat.question_category" aria-label="Category" class="grow-3">
             <option value="">Select a category…</option>
             <template x-for="c in examOptions.categories" :key="ci + '-' + c">
               <option :value="c" x-text="c" :selected="c === cat.question_category"></option>

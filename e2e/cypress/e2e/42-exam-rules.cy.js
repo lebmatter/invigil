@@ -73,6 +73,28 @@ describe("exam tools", () => {
     });
   });
 
+  it("fits a phone: Next beside Previous, and buttons a finger can hit", () => {
+    cy.viewport(390, 844);
+    seedSitting(["choice", "choice", "choice"]).then(() => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      cy.get("#nextQs").click();
+      onQuestion(2);
+      cy.get("#prevQs").should("be.visible");
+      cy.document().then((d) => {
+        const top = (id) => Math.round(d.getElementById(id).getBoundingClientRect().top);
+        expect(top("nextQs"), "Next is on Previous's line").to.equal(top("prevQs"));
+        expect(d.documentElement.scrollWidth, "nothing wider than the screen").to.be.at.most(390);
+        const small = [...d.querySelectorAll(".exam-page button")]
+          .map((b) => [b.getAttribute("aria-label") || b.textContent.trim(), b.getBoundingClientRect()])
+          .filter(([, r]) => r.width && Math.min(r.width, r.height) < 24)
+          .map(([name]) => name);
+        expect(small, "buttons under 24px").to.deep.equal([]);
+      });
+    });
+  });
+
   it("offers a working calculator when the exam enables it", () => {
     seedSitting(["choice"], { enable_calculator: 1 }).then(() => {
       openExam();

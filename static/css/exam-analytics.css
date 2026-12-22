@@ -17,7 +17,7 @@
 
 .ea-stats-table { margin: 0; }
 .ea-stats-table th { cursor: pointer; }
-.ea-stats-table th button { height: auto; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; font: inherit; white-space: nowrap; }
+.ea-stats-table th button { height: auto; min-height: 1.5rem; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; font: inherit; white-space: nowrap; }
 .ea-stats-table th button:hover:not(:disabled) { background: none; color: var(--primary); }
 .ea-stats-table td { font-variant-numeric: tabular-nums; }
 .ea-question-preview { max-width: 30rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-medium); }
