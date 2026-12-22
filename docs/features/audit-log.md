@@ -2,7 +2,8 @@
 
 The audit log records who changed what, for the history of a site's exams,
 schedules, questions and people. Open it from **Audit log** in the sidebar
-(`/audit`). Admins, managers and partner users have it.
+(`/audit`): admins find it in the Admin list, managers and partner users
+under Calendar.
 
 ## What is recorded
 

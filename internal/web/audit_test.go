@@ -16,6 +16,11 @@ func TestAuditPage(t *testing.T) {
 		wantPage(t, name+" audit page", b.get("/audit"), `x-data="auditApp(`, `/static/js/audit.js`)
 		wantPage(t, name+" sidebar", b.get("/calendar"), `href="/audit"`)
 	}
+	// An admin has it once, in the Admin list.
+	side := adm.get("/calendar").body
+	if n := strings.Count(side, `href="/audit"`); n != 1 || strings.Index(side, `href="/audit"`) < strings.Index(side, `href="/admin/tokens"`) {
+		t.Fatalf("admin's audit links: %d", n)
+	}
 	// Exams, schedules, attempts and users link to their history.
 	wantPage(t, "admin history links", adm.get("/admin"), `historyURL('exam'`, `historyURL('schedule'`, `historyURL('submission'`, `historyURL('user'`)
 	wantPage(t, "studio history links", s.mgr.get("/studio/exams"), `/audit?entity=exam&id=`, `/audit?entity=schedule&id=`)
