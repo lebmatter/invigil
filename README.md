@@ -105,7 +105,7 @@ Optional integrations are off until configured:
 | Section | What it turns on |
 |---|---|
 | `[smtp]` | Sending email. Without it, mail is written to the log. |
-| `[storage]` | The Garage cluster for webcam video and screenshots. |
+| `[storage]` | Where webcam video and screenshots go: a directory on this server (the default), Garage, Amazon S3 or Cloudflare R2. |
 | `[recordings]` | How many recording uploads and playbacks stream at once, and how long one may take. |
 | `[oidc]` | Single sign-on next to password login. |
 | `[payments]` | Razorpay for paid public exams. |

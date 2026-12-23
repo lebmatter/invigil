@@ -8,8 +8,10 @@ that terminates TLS in front of it.
 - PostgreSQL 14 or newer, with a database and a user that owns it.
 - A reverse proxy with a certificate (TLS 1.2 or newer).
 - SMTP, to send invitations, password links and certificates.
-- A [Garage](https://garagehq.deuxfleurs.fr) cluster on the private network,
-  only if exams use video proctoring or screen recording.
+- For video proctoring or screen recording, room for the recordings: a
+  directory on the server's disk (the default), or a
+  [Garage](https://garagehq.deuxfleurs.fr) cluster, an Amazon S3 bucket or a
+  Cloudflare R2 bucket ([Recordings storage](#recordings-storage)).
 
 ## Install
 
@@ -36,9 +38,11 @@ unprivileged user. Configure it with `INVIGIL_*` variables; a
 config file mounted at `/etc/invigil/config.toml` is read if present. Pin
 the base images in the `Dockerfile` by digest for release builds.
 
-With `INVIGIL_STORAGE_SETUP_TOKEN` set and a bucket configured,
-`--install` (and `--upgrade`) also set up Garage for recordings: see
-[Recordings storage](#setting-it-up).
+Recordings go to `/data/recordings` in the container (`recordings` next to
+the binary) unless `storage.provider` says otherwise: see
+[Recordings storage](#recordings-storage). With `storage.provider = "garage"`
+and `INVIGIL_STORAGE_SETUP_TOKEN` set, `--install` (and `--upgrade`) also
+set up Garage: see [Garage](#garage).
 
 `--install` prints a one-time link for the first admin to set a password.
 The link is valid for 7 days and is the only thing in that output that
@@ -122,7 +126,7 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
-    # Recording uploads stream through to Garage as they arrive.
+    # Recording uploads stream through to storage as they arrive.
     location /api/media/upload/ {
         limit_req  zone=invigil_upload burst=20 nodelay;
         limit_req  zone=invigil_media_ip burst=500 nodelay;
@@ -233,13 +237,38 @@ Invigil. So:
   are trusted by pinned version; `static/vendor/VENDORED.md` lists them.
 - Face tracking needs WebGL. On a browser without it, it is not started.
 
-### Recordings storage (Garage)
+### Recordings storage
 
-Webcam video and screenshots are kept in [Garage](https://garagehq.deuxfleurs.fr),
-an open-source object store you run yourself. Garage stays on the private
-network: **no browser ever reaches it**. The exam page uploads each file to
-Invigil, which checks it and streams it into Garage; proctors play
-recordings from Invigil, which checks their access on every request.
+Webcam video and screenshots go where `storage.provider` says, which an
+admin can also change in **Admin > Settings > Storage**:
+
+| Provider | Where | Good for |
+|---|---|---|
+| `filesystem` (default) | Files in `storage.path` on the server (`/data/recordings` in the container) | One server. Nothing more to run. |
+| `garage` | A [Garage](https://garagehq.deuxfleurs.fr) cluster you run on the private network | Your own hardware, copies on several machines, room grown by adding nodes. |
+| `s3` | An Amazon S3 bucket, or any server that speaks the S3 API | Managed, durable storage. Playback is AWS egress, billed. |
+| `r2` | A Cloudflare R2 bucket | Managed, durable storage without egress fees. |
+| `none` | Nowhere | Sites that never record. |
+
+Whichever it is, **no browser ever reaches the store**. The exam page
+uploads each file to Invigil, which checks it and streams it on; proctors
+play recordings from Invigil, which checks their access on every request.
+A bucket therefore needs no CORS rule, no public access and no presigned
+URLs: keep it private.
+
+A config written before there was a choice, with `storage.bucket` set and no
+provider, still means Garage. Changing the provider does not move recordings
+already made: they stay where they are, and cannot be played from Invigil
+until it is switched back. Change it before recordings matter, or copy them
+across yourself (keys are the same in every provider:
+`<attempt>/<time>-<random>.webm` and `<attempt>/screenshots/...jpg`).
+
+::: warning Recordings are personal data
+Webcam video and screen captures of candidates are personal data. Keeping
+them with S3 or R2 hands them to a third party: choose the region or
+jurisdiction to suit your data protection obligations, and check the
+provider's data processing terms before you use it.
+:::
 
 The exam page records the webcam at up to 480 pixels wide, 10 frames a
 second and 100 kbps (about 45 KB a second), cut into 10-second chunks. Each
@@ -274,17 +303,18 @@ How an upload works:
    takes exactly the declared number of bytes, checks that the file starts
    like a WebM video or a JPEG, and streams it into Garage.
 
-What Garage enforces, as `invigil --install` sets it up:
+**Room.** Recordings can never fill the store:
 
-- Invigil's access key can read and write the one bucket and nothing else:
-  not delete or reconfigure it, not see other buckets.
-- The bucket has a hard size limit (`storage.max_size`, or 90% of the
-  smallest data disk). Garage refuses
-  uploads beyond it, so recordings can never fill its disks.
-- No CORS rule and no anonymous access.
-- Invigil's admin token can only read the cluster's status and health and
-  the bucket's size (`GetClusterStatus`, `GetClusterHealth`,
-  `GetBucketInfo`).
+- `filesystem`: Invigil keeps 5% of the disk (at least 1 GiB) free, and to
+  `storage.max_size` if it is set.
+- `s3`, `r2`: Invigil keeps to `storage.max_size` (no limit if empty), as
+  counted from what attempts have uploaded.
+- `garage`: the bucket's hard limit, which Garage enforces
+  ([Garage](#garage)).
+
+When there is no room, the exam page is told to try later: it keeps the
+files in the browser (up to 200 MB) and sends them once an admin has made
+room or raised the limit. **Admin > Settings > Storage** warns at 80%.
 
 **Each attempt's recording allowance.** What one attempt may upload is capped
 at 16 MiB plus, per minute of the exam (with extra time and 10 minutes of
@@ -314,13 +344,59 @@ while a file arrives: at about a second per chunk, 1,024 slots carry some
 kept in the database and used up there, so they would work across several
 servers, but live updates, rate limits and the background jobs do not yet.
 To carry more candidates, give the one server more room, and move
-PostgreSQL and Garage to their own machines ([Sizing](#sizing-how-many-candidates-at-once)).
+PostgreSQL and the recordings to their own machines or a bucket
+([Sizing](#sizing-how-many-candidates-at-once)). Should several servers
+ever share the work, `filesystem` needs a directory they all mount (NFS,
+EFS); the buckets need nothing.
 
-#### Setting it up
+#### On the server's disk
+
+The default. Set `storage.path` (`INVIGIL_STORAGE__PATH`), or keep the
+container's `/data/recordings` on the `/data` volume. Invigil makes the
+directory and writes each file under a temporary name, flushes it to disk
+and renames it, so a crash never leaves half a recording. Files are
+readable by the app's user and group only (`0640`). Put the directory on a
+volume of its own, so recordings cannot fill the disk PostgreSQL is on, and
+include it in your backups if recordings must survive losing the server.
+
+#### Amazon S3
+
+1. Make a bucket in the region you want (e.g. `ap-south-1`). Leave Block
+   Public Access on; add no bucket policy, CORS rule or website settings.
+2. Make an IAM user (or role) whose policy allows `s3:GetObject`,
+   `s3:PutObject`, `s3:DeleteObject` and `s3:ListBucket` on that bucket
+   alone (`arn:aws:s3:::<bucket>` and `arn:aws:s3:::<bucket>/*`), and
+   nothing else.
+3. Set `storage.provider = "s3"`, `storage.region`, `storage.bucket`, and
+   the key in `INVIGIL_STORAGE__ACCESS_KEY` / `INVIGIL_STORAGE__SECRET_KEY`
+   (or in **Admin > Settings > Storage**). Leave `storage.endpoint` empty.
+   For another S3 server, give its URL in `storage.endpoint` instead.
+4. Set `storage.max_size` to what you are willing to pay to keep.
+
+#### Cloudflare R2
+
+1. Make an R2 bucket; choose a jurisdiction if you need one. Leave public
+   access and custom domains off; add no CORS policy.
+2. Make an R2 API token with **Object Read & Write**, limited to that
+   bucket.
+3. Set `storage.provider = "r2"`, `storage.bucket`, `storage.endpoint`
+   (`https://<account id>.r2.cloudflarestorage.com`, as the bucket's
+   settings show it, with the jurisdiction in it if you chose one), and the
+   token's access key ID and secret as the keys.
+4. Set `storage.max_size`.
+
+Playback from R2 costs no egress fees, which matters when proctors watch a
+lot of video.
+
+`go test ./internal/media -run S3Live -v` checks a bucket end to end before
+you use it: see the comment on `TestS3Live` for the variables it reads.
+
+#### Garage
 
 `invigil --install` and `invigil --upgrade` set Garage up themselves, every
-time they run, when a bucket is configured and they are given Garage's
-admin token. Nothing else needs doing.
+time they run, when `storage.provider` is `garage` (or a bucket is
+configured with no provider) and they are given Garage's admin token.
+Nothing else needs doing.
 
 1. Run Garage on the private network, with an `admin_token` in its config.
    Expose its ports (3900 S3, 3901 RPC, 3903 admin) to Invigil and the
@@ -328,7 +404,7 @@ admin token. Nothing else needs doing.
    starting point. A cluster of several nodes needs its layout first
    (`garage layout assign`, `garage layout apply`); a single node is laid
    out by Invigil.
-2. Set `storage.bucket`, `storage.endpoint` (Garage's S3 API, e.g.
+2. Set `storage.provider = "garage"`, `storage.bucket`, `storage.endpoint` (Garage's S3 API, e.g.
    `http://10.0.0.5:3900`) and `storage.admin_endpoint` (e.g.
    `http://10.0.0.5:3903`) in `config.toml`. Plain http is accepted only to
    this machine, a private address or a `.internal` name.
@@ -354,6 +430,18 @@ admin token. Nothing else needs doing.
    tests the bucket and shows the disks, the bucket against its limit, and
    whether the next week's proctored exams fit.
 
+What Garage enforces, as `invigil --install` sets it up:
+
+- Invigil's access key can read and write the one bucket and nothing else:
+  not delete or reconfigure it, not see other buckets.
+- The bucket has a hard size limit (`storage.max_size`, or 90% of the
+  smallest data disk). Garage refuses
+  uploads beyond it, so recordings can never fill its disks.
+- No CORS rule and no anonymous access.
+- Invigil's admin token can only read the cluster's status and health and
+  the bucket's size (`GetClusterStatus`, `GetClusterHealth`,
+  `GetBucketInfo`).
+
 #### Retention
 
 Recordings are personal data. **Admin > Settings > Storage > Retention**
@@ -363,16 +451,17 @@ and notes on the attempt when it did.
 
 #### Monitoring
 
-The Storage settings page is for planning, not alarms. Watch the Garage
-nodes' disks with your own monitoring too: node_exporter on each node, and
-Garage's Prometheus metrics at `/metrics` on the admin port (set
-`metrics_token`). Alert well before a disk is full.
+The Storage settings page is for planning, not alarms. Watch the disk that
+holds recordings with your own monitoring too: node_exporter on the server
+(or on each Garage node, with Garage's Prometheus metrics at `/metrics` on
+the admin port, `metrics_token` set), or the bucket's size and bill for S3
+and R2. Alert well before a disk is full.
 
 Studio image uploads (question and exam images) are separate: with
 `uploads.provider = "filesystem"` they are files under `uploads.path`
 (`/data/uploads` in the container), served at `/uploads/...` to anyone who
-has the unguessable file name. With `"garage"` they go to the same bucket
-under `uploads/`.
+has the unguessable file name. With `"storage"` they go to the recordings
+bucket (Garage, S3 or R2) under `uploads/`.
 
 ### Payments
 
@@ -421,10 +510,10 @@ it on only if that is acceptable for your question content.
   are in the database. Open pages reconnect on their own. Rate-limit
   counters start again from zero.
 - **Back up** the database, and `uploads.path` if images are on the
-  filesystem. Recordings are deleted after the retention period; back up
-  Garage's metadata directory if you need them to survive losing the
-  cluster (Garage keeps snapshots of it with
-  `metadata_auto_snapshot_interval`).
+  filesystem. Recordings are deleted after the retention period; to have
+  them survive losing the server, back up `storage.path` (filesystem) or
+  Garage's metadata directory (Garage keeps snapshots of it with
+  `metadata_auto_snapshot_interval`). S3 and R2 keep their own copies.
 - **Logs** go to standard output. Without SMTP, outgoing mail (including
   password links) is written there, so configure SMTP before real use.
 - **Upgrading.** Back up the database, replace the binary, run
@@ -455,7 +544,7 @@ For a candidate with video proctoring and screen recording on:
 | | Per candidate | Per 1,000 at once |
 |---|---|---|
 | API requests (answers, tracking, tickets, messages) | about 0.26 a second | about 260 a second, about 1,300 SQL statements a second |
-| Recordings in (webcam 100 kbps, screenshots about 30 kbps) | about 16 KB a second | about 130 Mbps in, and the same again into Garage |
+| Recordings in (webcam 100 kbps, screenshots about 30 kbps) | about 16 KB a second | about 130 Mbps in, and the same again into a bucket (not with `filesystem`) |
 | Recording storage | about 58 MB an hour | about 115 GB for a two-hour exam |
 | Open connections | 2 to 3 | 2,000 to 3,000 |
 | At exam start: sign-in | one bcrypt check, 40 ms of CPU | 40 CPU-seconds, spread over however long sign-in takes |
@@ -473,7 +562,7 @@ and memory are not tight at these sizes.
 
 ### Starting points
 
-All on one machine (Invigil, PostgreSQL, Garage and nginx), with dedicated
+All on one machine (Invigil, PostgreSQL and nginx, recordings on its disk or in Garage there too), with dedicated
 CPUs. Shared-CPU sizes (DigitalOcean Basic droplets, EC2 `t3`/`t4g`) run
 out of CPU credit or get throttled under a long, steady load: use them for
 trials, not for exams.
@@ -489,10 +578,12 @@ Memory-heavier equivalents (DigitalOcean General Purpose, EC2 `m7i`) work
 as well and leave PostgreSQL more cache. A 2 vCPU size is enough only if
 candidates sign in over several minutes (open the exam's doors early).
 
-Disk: put Garage's data on its own volume (DigitalOcean Volumes, EBS
-`gp3`, a Railway volume), sized for your exams over the retention period:
-for example, four two-hour exams of 1,000 candidates a month, kept a year,
-is about 5.5 TB. Garage's metadata wants an SSD.
+Disk: put recordings (`storage.path`, or Garage's data) on a volume of
+their own (DigitalOcean Volumes, EBS `gp3`, a Railway volume), sized for
+your exams over the retention period: for example, four two-hour exams of
+1,000 candidates a month, kept a year, is about 5.5 TB. Garage's metadata
+wants an SSD. With S3 or R2 there is no disk to size; set
+`storage.max_size` to the budget instead.
 
 Network: inbound traffic (the recordings) is not charged on DigitalOcean
 or EC2; outbound (pages, files, proctors watching) counts against the
@@ -510,25 +601,30 @@ plan.
 | PostgreSQL `max_connections` | 50 | 100 | 100 |
 | PostgreSQL `shared_buffers` (same machine) | 512MB | 2GB | 4GB |
 | nginx `worker_connections`, `LimitNOFILE` | 4096, 65536 | 8192, 65536 | 16384, 65536 |
-| `storage.max_size` | empty: 90% of the Garage volume | | |
+| `storage.max_size` | filesystem: empty (the disk, less 5%); Garage: empty (90% of its volume); S3, R2: your budget | | |
 
 Sign-in checks run at most half the CPUs at once, so a sign-in rush queues
 instead of starving candidates already writing.
 
 ### Provider notes
 
-- **DigitalOcean.** Use the droplet's VPC address for Garage when it runs
-  on another droplet (`http://10.x.x.x:3900` is accepted); keep its ports
-  closed to the internet with a cloud firewall. Spaces is not needed.
-- **EC2.** Keep Garage's ports to the security group of the Invigil
-  instance, not `0.0.0.0/0`. The smaller sizes' network is "up to" a burst
+- **DigitalOcean.** Recordings on a Volume mounted at `storage.path` need
+  nothing else. For Garage on another droplet, use its VPC address
+  (`http://10.x.x.x:3900` is accepted) and keep its ports closed to the
+  internet with a cloud firewall. Spaces speaks S3 (`storage.provider =
+  "s3"` with its endpoint) but is not needed.
+- **EC2.** Recordings on an EBS volume at `storage.path`, or in S3 in the
+  instance's region (inbound to S3 and transfer within a region are free;
+  proctors' playback is not). For Garage, keep its ports to the security
+  group of the Invigil instance, not `0.0.0.0/0`. The smaller sizes' network is "up to" a burst
   figure with a lower baseline; 1,000 candidates (about 130 Mbps in) is
   within the baseline of the sizes above. Put a CDN (CloudFront) in front
   of `/static/` for exams over about 1,000 candidates, to take the
   exam-start download off the instance.
-- **Railway.** Run Invigil, PostgreSQL and Garage as three services, with
-  a volume on Garage and Garage reached over the private network
-  (`http://garage.railway.internal:3900` is accepted). Railway's own proxy
+- **Railway.** Run Invigil and PostgreSQL, with a volume on Invigil for
+  `/data` (uploads and recordings), or Garage as a third service with its
+  own volume, reached over the private network
+  (`http://garage.railway.internal:3900` is accepted), or an R2 bucket. Railway's own proxy
   stands in for nginx, so the nginx limits above do not apply and Invigil's
   own limits are the only ones; check its limits on request size and
   duration against 10 MB uploads and hour-long event streams. Service and

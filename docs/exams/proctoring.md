@@ -7,13 +7,14 @@ in Exam mode. See [Exams](/exams/exams#proctoring) for the switches.
 
 - A proctor: a user named as an examiner with **Proctor** ticked on the
   [schedule](/exams/schedules#examiners).
-- For video proctoring or screen recording, a Garage cluster. Set it up as in
-  [Deployment](/deployment#recordings-storage-garage) and test it in
+- For video proctoring or screen recording, somewhere to keep recordings: a
+  directory on the server (the default), Garage, Amazon S3 or Cloudflare R2.
+  See [Deployment](/deployment#recordings-storage) and test it in
   **Admin > Settings > Storage**.
 
-Recordings go from the candidate's browser to Invigil, which stores them in
-Garage on the private network. Proctors watch them through Invigil, which
-checks on every request that they may.
+Recordings go from the candidate's browser to Invigil, which stores them.
+No browser reaches the store itself: proctors watch recordings through
+Invigil, which checks on every request that they may.
 
 ## The proctor dashboard
 

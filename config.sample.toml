@@ -62,39 +62,67 @@ tls = "starttls"
 
 [uploads]
 # Where images uploaded in the studio (question and exam images) are kept:
-# "filesystem", or "garage" to keep them in the [storage]
-# The Garage cluster (https://garagehq.deuxfleurs.fr) that holds proctoring
-# recordings: webcam video and screenshots. Leave bucket empty to run
-# without it; exams with video proctoring or screen recording then cannot
-# upload. Garage stays on the private network: browsers upload to and play
-# from Invigil, which streams to and from Garage.
+# "filesystem" (in path), or "storage" to keep them in the [storage]
+# bucket, under uploads/ (needs a garage, s3 or r2 provider).
+provider = "filesystem"
+path = "uploads"
+
+[storage]
+# Where proctoring recordings (webcam video and screenshots) are kept.
+# Browsers upload to and play from Invigil, which stores them: no browser
+# ever reaches the store, so a bucket stays private (no CORS rule, no
+# public access, no presigned URLs).
 #
-# `invigil --install` (and --upgrade) set Garage up when run with Garage's
-# admin token in INVIGIL_STORAGE_SETUP_TOKEN: the layout of a one-node
-# cluster, the bucket, an access key that can only read and write it, the
-# size limit and a read-only admin token, saved in the database. See
+#   "filesystem"  files in path on this server (the default). One server:
+#                 with several, they must share the directory (NFS, EFS).
+#   "garage"      a self-hosted Garage cluster (https://garagehq.deuxfleurs.fr)
+#                 on the private network. `invigil --install` (and
+#                 --upgrade) set it up when given Garage's admin token in
+#                 INVIGIL_STORAGE_SETUP_TOKEN: the layout of a one-node
+#                 cluster, the bucket, an access key that can only read and
+#                 write it, the size limit and a read-only admin token.
+#   "s3"          an Amazon S3 bucket, or any server that speaks the S3 API.
+#   "r2"          a Cloudflare R2 bucket.
+#   "none"        no recordings: exams with video proctoring or screen
+#                 recording cannot upload.
+#
+# Left empty, a config with a bucket means "garage" (as before there was a
+# choice) and one without means "filesystem". Admin > Settings > Storage
+# can change the provider; the directory is set here only. See
 # docs/deployment.md.
+provider = "filesystem"
+# The filesystem provider's directory. Put it on its own volume.
+path = "recordings"
+# How much recordings may take in all, such as "500GiB". Past it, new
+# recordings wait in the candidates' browsers until there is room.
+# filesystem, s3, r2: Invigil keeps to it (empty: no limit; a local disk
+#   always keeps 5%, at least 1 GiB, free).
+# garage: the bucket's hard limit, set by --install (empty: a new bucket
+#   gets 90% of the smallest data disk; a limit set later is kept).
+max_size = ""
+
+# The bucket (garage, s3, r2).
 bucket = ""
-# Garage's S3 API. http is allowed only to this machine or a private
-# address or name (http://garage:3900, http://10.0.0.5:3900,
+# The S3 API. Garage: http://garage:3900. R2:
+# https://<account id>.r2.cloudflarestorage.com. S3: empty for Amazon S3,
+# or another S3 server's URL. http is allowed only to this machine or a
+# private address or name (http://garage:3900, http://10.0.0.5:3900,
 # http://garage.railway.internal:3900); https otherwise.
 endpoint = ""
-# Garage's s3_region.
-region = "garage"
-# Set by --install, or with INVIGIL_STORAGE__ACCESS_KEY and
-# INVIGIL_STORAGE__SECRET_KEY. The key needs read and write on this bucket
-# only, never owner.
+# What requests are signed for. Empty: "garage" for Garage, "auto" for R2,
+# "us-east-1" for S3 (set the bucket's region, e.g. "ap-south-1").
+region = ""
+# Set by --install for Garage, or with INVIGIL_STORAGE__ACCESS_KEY and
+# INVIGIL_STORAGE__SECRET_KEY. The key needs read, write and delete on this
+# bucket only: never owner or admin, never other buckets.
 access_key = ""
 secret_key = ""
-# Garage's admin API, for disk usage and health in Admin > Settings > Storage
-# (same http rule as endpoint). Keep it off the internet.
+# Garage only: its admin API, for disk usage and health in Admin > Settings
+# > Storage (same http rule as endpoint). Keep it off the internet.
 admin_endpoint = ""
-# A token scoped to GetClusterStatus, GetClusterHealth and GetBucketInfo;
-# --install makes one. Never the full admin token.
+# Garage only: a token scoped to GetClusterStatus, GetClusterHealth and
+# GetBucketInfo; --install makes one. Never the full admin token.
 admin_token = ""
-# The bucket's hard size limit, such as "500GiB". Empty: a new bucket gets
-# 90% of the smallest Garage data disk; a limit set later is kept.
-max_size = ""
 
 [recordings]
 # Webcam chunks and screenshots stream through this server to and from

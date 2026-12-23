@@ -43,8 +43,9 @@ COPY --from=build /out/usr/local/bin/typst /usr/local/bin/typst
 # mode everywhere, and some builders make an empty folder anew (hence .keep).
 COPY --from=build --chown=65534:65534 /out/tmp /tmp
 COPY --from=build /out/invigil /invigil
-# Uploaded images live here when uploads.provider is "filesystem": mount a
-# volume on /data.
+# Uploaded images (uploads.provider "filesystem") and proctoring recordings
+# (storage.provider "filesystem", the default) live here: mount a volume on
+# /data.
 COPY --from=build --chown=65534:65534 /out/data /data
 
 # Runs as an unprivileged user. Inside the container the server listens on
@@ -53,6 +54,7 @@ COPY --from=build --chown=65534:65534 /out/data /data
 USER 65534:65534
 ENV INVIGIL_APP__ADDRESS=0.0.0.0:9000 \
     INVIGIL_UPLOADS__PATH=/data/uploads \
+    INVIGIL_STORAGE__PATH=/data/recordings \
     INVIGIL_CERTIFICATES__TYPST=/usr/local/bin/typst \
     TMPDIR=/tmp
 EXPOSE 9000

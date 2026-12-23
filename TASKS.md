@@ -230,8 +230,24 @@ Decided 2026-12-21: recordings move from S3/R2 to a self-hosted Garage cluster (
 - [x] `--install` and `--upgrade` set Garage up on their own when given `INVIGIL_STORAGE_SETUP_TOKEN` (wait up to 2 min for Garage, lay out a one-node cluster, bucket, key, limit, monitor token; repair on every run); `storage.max_size`, default 90% of the smallest data disk for a new bucket, a later limit kept; `--storage-single-node`, `--storage-max-size` and the compose `storage-setup` step removed; checked on a fresh stack with empty volumes
 - [ ] Later (decided 2026-12-21): one-click installs without an `/install` web page: install on first start (`app.auto_install`, admin from `INVIGIL_ADMIN_EMAIL`, link in the log or by email, a database lock so one instance installs), a Railway template, and cloud-init for DigitalOcean and EC2
 - [ ] Load test: simulate recording uploads (ticket + PUT of a 125 KB chunk every 10 s), then replace the sizing estimates with measurements
-- [ ] Watch a real exam's recordings go through the development stack in a browser (webcam upload and proctor playback); only HTTP and unit level so far
+- [x] A real exam's webcam chunks go through to storage and play back in a browser (e2e, filesystem provider)
 - [ ] Prometheus alerting on Garage's `/metrics` and node disks in the real deployment
+
+## Recordings: filesystem by default, Garage, S3 or R2 (decided 2026-12-23)
+
+Garage is optional: every recording already passes through Invigil, so a directory on the server does the job for one server. `storage.provider`: `filesystem` (default, `storage.path`), `garage`, `s3`, `r2`, `none`; a config with a bucket and no provider stays Garage. Buckets stay private (no CORS, no presigned URLs) whichever provider.
+
+- [x] `media.Disk`: keys as paths under one directory through `os.Root` (no escape by name or link), temporary file + fsync + rename, Range reads, empty directories removed; `Space` (statfs) and `Usage` (walk)
+- [x] `media.Bucket` (was `Garage`): one S3 client for Garage, S3 (virtual-hosted on AWS, path style with an endpoint) and R2 (region `auto`); `media.Open` picks the store
+- [x] Size limit kept by Invigil for filesystem, S3 and R2 (`storage.max_size`, from `submissions.media_bytes`, cached 30 s), 5% (at least 1 GiB) of a local disk kept free; no room → 503 on the ticket, so the page keeps the file and retries
+- [x] Usage report: filesystem (files, disk), S3/R2 (uploaded bytes against the limit), Garage as before
+- [x] Admin > Settings > Storage: provider choice, size limit, directory shown read-only (config only); keys not carried to another provider
+- [x] `uploads.provider` `"storage"` (`"garage"` still accepted); `--setup-storage` only for Garage
+- [x] Container: `INVIGIL_STORAGE__PATH=/data/recordings`; dev compose on the filesystem, `docker-compose.garage.yml` adds Garage
+- [x] Tests: disk store (escapes, links, partial uploads, ranges, concurrency), provider signing and addressing, `TestS3Live` against any bucket (run against Garage as s3 and r2), core room and report, settings, recording over HTTP on disk, e2e settings and a real webcam chunk stored and played back
+- [x] Docs: deployment (providers, room, S3 and R2 setup with least-privilege keys, data protection note), configuration, proctoring, sample config
+- [ ] Run `TestS3Live` against a real Amazon S3 bucket and a real R2 bucket (only Garage, as s3 and r2, so far)
+- [ ] A tool to copy recordings from one provider to another (switching does not move them)
 
 ## Phase: One design system (Oat), no Bootstrap (decided 2026-12-22)
 
