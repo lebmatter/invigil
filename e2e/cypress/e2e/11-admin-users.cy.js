@@ -229,6 +229,10 @@ describe("admin: users", () => {
 
     cy.contains("button", "Import CSV").click();
     cy.get("#adminImportModal").should("have.attr", "open");
+    cy.get("#adminImportModal")
+      .contains("a", "Download the template")
+      .should("have.attr", "href").and("match", /^\/static\/templates\/users\.csv\?v=/)
+      .then((href) => cy.request(href).its("body").should("match", /^email,first_name,last_name,roles\n/));
     cy.get("#import-file").selectFile({ contents: Cypress.Buffer.from(csv), fileName: "users.csv", mimeType: "text/csv" });
     cy.get("#adminImportModal").within(() => {
       // The users are created by the background worker; the dialog follows it.

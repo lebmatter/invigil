@@ -18,8 +18,6 @@ function usersStudioApp() {
     batchImport: null,
     importTimer: null,
 
-    addMode: "new",
-
     existingAddMode: "search",
     searchQuery: "",
     searchResults: [],
@@ -95,7 +93,6 @@ function usersStudioApp() {
         silent: true,
         callback: function(r) {
           if (self.isSelected(batch.name) && !self.batchImport && self.importRunning(r.message)) {
-            self.addMode = "csv";
             self.followImport(batch.name, r.message);
           }
         },
@@ -392,14 +389,15 @@ function usersStudioApp() {
       this.csvParsed = parsed;
     },
 
-    downloadCsvTemplate() {
-      var csv = "email,first_name,last_name\n";
-      var blob = new Blob([csv], { type: "text/csv" });
-      var a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "users_template.csv";
-      a.click();
-      URL.revokeObjectURL(a.href);
+    // openBatchImportModal opens the CSV import of the selected batch. A
+    // finished import's result is cleared; a running one is shown.
+    openBatchImportModal() {
+      if (!this.selectedBatch) return;
+      if (!this.importRunning(this.batchImport)) {
+        this.batchImport = null;
+        this.removeCsvFile();
+      }
+      this.$refs.batchImportModal.showModal();
     },
 
     removeCsvFile() {

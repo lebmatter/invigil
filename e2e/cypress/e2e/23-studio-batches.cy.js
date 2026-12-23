@@ -29,6 +29,13 @@ const members = (batch) =>
     .sql("SELECT u.email FROM batch_users bu JOIN users u ON u.id = bu.user_id WHERE bu.batch_id = $1", [batch])
     .then((rows) => rows.map((r) => r.email).sort());
 const newUsers = () => panel("Add new users");
+// importDialog is the open CSV import of the selected batch.
+const importDialog = () => cy.get("#batchImportModal[open]");
+// openImport opens it from the "Add new users" panel.
+const openImport = () => {
+  newUsers().contains("button", "Import CSV").click();
+  importDialog().should("be.visible");
+};
 
 // openBatch opens the section and picks a batch that was seeded.
 function openBatch(name) {
@@ -257,42 +264,47 @@ describe("studio batches, as an admin", () => {
     ].join("\r\n");
 
     openBatch(batch);
-    newUsers().contains("button", exactly("CSV")).click();
-    newUsers().contains("Drop a CSV file here, or click to browse").should("be.visible");
-    newUsers().contains("Columns: email, first_name, last_name.");
-    newUsers().find('input[type=file][accept=".csv"]').selectFile(textFile(csv, "people.csv", "text/csv"), { force: true });
+    openImport();
+    importDialog().contains("Drop a CSV file here, or click to browse").should("be.visible");
+    importDialog()
+      .contains("a", "Download the template")
+      .should("have.attr", "href").and("match", /^\/static\/templates\/batch_users\.csv\?v=/)
+      .then((href) => cy.request(href).its("body").should("match", /^email,first_name,last_name\n/));
+    importDialog().find('input[type=file][accept=".csv"]').selectFile(textFile(csv, "people.csv", "text/csv"), { force: true });
 
     // The file is read and shown before anything is created.
-    newUsers().contains("strong", "people.csv").should("be.visible");
-    newUsers().find("tbody tr").should("have.length", 5);
-    newUsers().find("tbody tr").eq(0).find("td").then(($td) => {
+    importDialog().contains("strong", "people.csv").should("be.visible");
+    importDialog().find("tbody tr").should("have.length", 5);
+    importDialog().find("tbody tr").eq(0).find("td").then(($td) => {
       expect([...$td].map((td) => td.textContent)).to.deep.eq(["2", one, "Ada", "Lovelace", ""]);
     });
-    newUsers().find("tbody tr").eq(1).find("td").then(($td) => {
+    importDialog().find("tbody tr").eq(1).find("td").then(($td) => {
       expect([...$td].map((td) => td.textContent)).to.deep.eq(["3", two, "Grace", "", ""]);
     });
-    newUsers().find("tbody tr").eq(4).within(() => {
+    importDialog().find("tbody tr").eq(4).within(() => {
       cy.get("td").first().should("have.text", "6");
       cy.get("td").last().should("have.text", "Missing first name");
     });
-    newUsers().contains("5 row(s) read").should("be.visible");
+    importDialog().contains("5 row(s) read").should("be.visible");
     cy.sql("SELECT id FROM users WHERE email = ANY($1::TEXT[])", [`{${one},${two}}`]).should("have.length", 0);
 
-    newUsers().contains("button", "Import 5 users").click();
+    importDialog().contains("button", "Import 5 users").click();
     cy.toast("2 created, 1 existing skipped, 2 errors").should("have.attr", "data-variant", "success");
 
     // The drop zone is back, the rows that failed are listed with their
     // line in the file, and the batch has the three good rows.
-    newUsers().contains("Drop a CSV file here, or click to browse").should("be.visible");
-    newUsers().contains("Last import: 2 created, 1 already had an account, 2 not imported.").should("be.visible");
-    newUsers().find(".import-result tbody tr").should("have.length", 2);
-    newUsers().find(".import-result tbody tr").eq(1).find("td").then(($td) => {
+    importDialog().contains("Drop a CSV file here, or click to browse").should("be.visible");
+    importDialog().contains("Last import: 2 created, 1 already had an account, 2 not imported.").should("be.visible");
+    importDialog().find(".import-result tbody tr").should("have.length", 2);
+    importDialog().find(".import-result tbody tr").eq(1).find("td").then(($td) => {
       expect([...$td].map((td) => td.textContent).slice(0, 1)).to.deep.eq(["6"]);
       expect($td[2].textContent).to.eq("First name is required");
     });
     cy.sql("SELECT status, total, csv FROM user_imports WHERE batch_id = $1", [batch]).should("deep.eq", [
       { status: "Done", total: 5, csv: "" },
     ]);
+    importDialog().find(".dlg-foot").contains("button", "Close").click();
+    cy.get("#batchImportModal").should("not.have.attr", "open");
     panel("Users in batch").find("h2 .count").should("have.text", "3");
     userRow(one).find(".item-title").should("have.text", "Ada Lovelace");
     userRow(two).find(".item-title").should("have.text", "Grace");
@@ -306,42 +318,42 @@ describe("studio batches, as an admin", () => {
   it("explains what is wrong with a CSV file it cannot use", () => {
     const batch = seedBatch([]);
     openBatch(batch);
-    newUsers().contains("button", exactly("CSV")).click();
+    openImport();
     const pick = (text) =>
-      newUsers().find('input[type=file][accept=".csv"]').selectFile(textFile(text, "people.csv", "text/csv"), { force: true });
+      importDialog().find('input[type=file][accept=".csv"]').selectFile(textFile(text, "people.csv", "text/csv"), { force: true });
     const reset = () => {
-      newUsers().find('button[aria-label="Remove file"]').click();
-      newUsers().contains("Drop a CSV file here, or click to browse").should("be.visible");
+      importDialog().find('button[aria-label="Remove file"]').click();
+      importDialog().contains("Drop a CSV file here, or click to browse").should("be.visible");
     };
 
     pick("email,first_name\n");
-    newUsers().find('[role="alert"]').should("be.visible").and("have.text", "CSV must have a header row and at least one data row");
-    newUsers().contains("button", /^Import/).should("not.exist");
+    importDialog().find('[role="alert"]').should("be.visible").and("have.text", "CSV must have a header row and at least one data row");
+    importDialog().contains("button", /^Import/).should("not.exist");
     reset();
 
     pick("name,first_name\nsomeone,Some\n");
-    newUsers().find('[role="alert"]').should("have.text", "CSV must have an 'email' column");
+    importDialog().find('[role="alert"]').should("have.text", "CSV must have an 'email' column");
     reset();
 
     pick("email,name\nsomeone@e2e.test,Some\n");
-    newUsers().find('[role="alert"]').should("have.text", "CSV must have a 'first_name' column");
+    importDialog().find('[role="alert"]').should("have.text", "CSV must have a 'first_name' column");
     reset();
 
     // A good file after the bad ones is read cleanly.
     pick(`email,first_name\n${email("csv")},Fine\n`);
-    newUsers().find('[role="alert"]').should("not.be.visible");
-    newUsers().contains("button", "Import 1 users").should("be.enabled");
+    importDialog().find('[role="alert"]').should("not.be.visible");
+    importDialog().contains("button", "Import 1 users").should("be.enabled");
     members(batch).should("have.length", 0);
   });
 
   it("says so when the file is not a CSV file", () => {
     const batch = seedBatch([]);
     openBatch(batch);
-    newUsers().contains("button", exactly("CSV")).click();
-    newUsers().find('input[type=file][accept=".csv"]').selectFile(textFile("email,first_name\na@e2e.test,A\n", "people.txt"), {
+    openImport();
+    importDialog().find('input[type=file][accept=".csv"]').selectFile(textFile("email,first_name\na@e2e.test,A\n", "people.txt"), {
       force: true,
     });
-    newUsers().contains("Please upload a .csv file").should("be.visible");
+    importDialog().contains("Please upload a .csv file").should("be.visible");
   });
 
   it("filters the users of a batch and removes one", () => {

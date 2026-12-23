@@ -63,17 +63,20 @@
     <article class="panel">
       <div class="panel-head">
         <h2>Add new users</h2>
-        <div class="seg" role="group" aria-label="How to add" x-show="selectedBatch">
-          <button type="button" :aria-pressed="addMode === 'new'" @click="addMode = 'new'">One user</button>
-          <button type="button" :aria-pressed="addMode === 'csv'" @click="addMode = 'csv'">CSV</button>
-        </div>
+        <button class="outline small" x-show="selectedBatch" @click="openBatchImportModal()">Import CSV</button>
       </div>
       <div class="empty" x-show="!selectedBatch"><strong>Select a batch</strong>New users are added to it.</div>
 
       <template x-if="selectedBatch">
         <div class="panel-pad">
+          <!-- An import into this batch is still running -->
+          <p class="import-progress mb-2" x-show="importRunning(batchImport)">
+            <span aria-busy="true" data-spinner="small">Importing users:</span>
+            <strong x-text="batchImport?.processed"></strong> of <strong x-text="batchImport?.total"></strong>.
+            <a href="#" @click.prevent="openBatchImportModal()">Show</a>
+          </p>
           <!-- One user -->
-          <div x-show="addMode === 'new'">
+          <div>
             <div data-field>
               <label class="req" for="batch-user-email">Email</label>
               <input id="batch-user-email" type="email" x-model="newUserForm.email" placeholder="user@example.com">
@@ -90,97 +93,108 @@
                     :disabled="creatingUser || !newUserForm.email || !newUserForm.first_name">Create and add</button>
           </div>
 
-          <!-- Many users from a CSV file -->
-          <div x-show="addMode === 'csv'">
-            <!-- The import runs on the server; this follows it. -->
-            <template x-if="batchImport">
-              <div class="mb-2">
-                <div x-show="importRunning(batchImport)" class="import-progress">
-                  <p aria-busy="true" data-spinner="small">
-                    Importing: <strong x-text="batchImport.processed"></strong> of
-                    <strong x-text="batchImport.total"></strong> users
-                  </p>
-                  <progress :value="batchImport.processed" :max="batchImport.total"></progress>
-                  <p class="muted small-text mt-2">You can leave this page; the import carries on.</p>
-                </div>
-                <div x-show="!importRunning(batchImport)" class="import-result">
-                  <p x-show="batchImport.status === 'Failed'" class="import-error">
-                    The import could not be completed. <span x-text="batchImport.error"></span>
-                  </p>
-                  <p class="import-summary">
-                    Last import: <strong x-text="batchImport.created"></strong> created,
-                    <strong x-text="batchImport.existing"></strong> already had an account,
-                    <strong x-text="batchImport.failed"></strong> not imported.
-                  </p>
-                  <div class="table log" x-show="batchImport.failures.length">
-                    <table>
-                      <thead><tr><th>Line</th><th>Email</th><th>Reason</th></tr></thead>
-                      <tbody>
-                        <template x-for="f in batchImport.failures" :key="'fail-' + f.line">
-                          <tr><td class="num" x-text="f.line"></td><td x-text="f.email"></td><td x-text="f.error"></td></tr>
-                        </template>
-                      </tbody>
-                    </table>
-                  </div>
-                  <p class="muted small-text" x-show="batchImport.failed > batchImport.failures.length">
-                    Only the first <span x-text="batchImport.failures.length"></span> rows that failed are listed.
-                  </p>
-                </div>
-              </div>
-            </template>
-            <template x-if="!csvFile && !importRunning(batchImport)">
-              <div>
-                <div role="alert" data-variant="danger" class="mb-2" x-show="csvError" x-text="csvError"></div>
-                <div class="drop" :class="{ over: csvDragOver }" @click="$refs.csvFileInput.click()"
-                     @dragover.prevent="csvDragOver = true" @dragleave.prevent="csvDragOver = false"
-                     @drop.prevent="csvDragOver = false; handleCsvDrop($event)">Drop a CSV file here, or click to browse</div>
-                <input type="file" accept=".csv" x-ref="csvFileInput" hidden @change="handleCsvSelect($event)">
-                <p class="muted small-text mt-2">
-                  Columns: email, first_name, last_name.
-                  <a href="#" @click.prevent="downloadCsvTemplate()">Download a template</a>
-                </p>
-              </div>
-            </template>
-
-            <template x-if="csvFile">
-              <div>
-                <div class="line mb-2">
-                  <strong class="grow" x-text="csvFile.name"></strong>
-                  <button class="ghost small icon" @click="removeCsvFile()" aria-label="Remove file" :disabled="importingCsv">&times;</button>
-                </div>
-                <div role="alert" data-variant="danger" class="mb-2" x-show="csvError" x-text="csvError"></div>
-                <template x-if="csvParsed.length > 0">
-                  <div>
-                    <div class="table log">
-                      <table>
-                        <thead><tr><th>Line</th><th>Email</th><th>First name</th><th>Last name</th><th>Issue</th></tr></thead>
-                        <tbody>
-                          <template x-for="(row, ri) in csvParsed.slice(0, 50)" :key="'csv-' + ri">
-                            <tr :style="(!row.email || !row.first_name) ? 'color:var(--danger)' : ''">
-                              <td class="num" x-text="row.line"></td>
-                              <td x-text="row.email"></td>
-                              <td x-text="row.first_name"></td>
-                              <td x-text="row.last_name"></td>
-                              <td x-text="[!row.email && 'Missing email', !row.first_name && 'Missing first name'].filter(Boolean).join(', ')"></td>
-                            </tr>
-                          </template>
-                        </tbody>
-                      </table>
-                    </div>
-                    <p class="muted small-text mt-2" x-text="csvParsed.length + ' row(s) read' + (csvParsed.length > 50 ? ', showing the first 50' : '')"></p>
-                    <button class="w-100" @click="importCsvUsers()" :aria-busy="importingCsv" data-spinner="small"
-                            :disabled="importingCsv || csvParsed.length === 0" x-text="'Import ' + csvParsed.length + ' users'"></button>
-                  </div>
-                </template>
-              </div>
-            </template>
-          </div>
-
           <p class="muted small-text mt-4">Newly created users get a welcome email with a link to set their password.</p>
         </div>
       </template>
     </article>
   </div>
+
+  <!-- Import users into the batch from a CSV file -->
+  <dialog aria-labelledby="batchImportModal-title" id="batchImportModal" x-ref="batchImportModal">
+    <div class="dlg-head">
+      <h3 id="batchImportModal-title">Import users into <span x-text="selectedBatch?.batch_name || selectedBatch?.name"></span></h3>
+      <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
+    </div>
+    <div class="dlg-body">
+      <p class="muted">
+        A CSV file whose first row names the columns: <code>email</code> and <code>first_name</code>
+        are required, <code>last_name</code> is optional. New accounts get a welcome email with a link
+        to set their password; existing accounts are just added to the batch.
+        <a href="{{ asset "/static/templates/batch_users.csv" }}" download="batch_users_template.csv">Download the template</a>
+      </p>
+      <!-- The import runs on the server; this follows it. -->
+      <template x-if="batchImport">
+        <div class="mb-2">
+          <div x-show="importRunning(batchImport)" class="import-progress">
+            <p aria-busy="true" data-spinner="small">
+              Importing: <strong x-text="batchImport.processed"></strong> of
+              <strong x-text="batchImport.total"></strong> users
+            </p>
+            <progress :value="batchImport.processed" :max="batchImport.total"></progress>
+            <p class="muted small-text mt-2">You can leave this page; the import carries on.</p>
+          </div>
+          <div x-show="!importRunning(batchImport)" class="import-result">
+            <p x-show="batchImport.status === 'Failed'" class="import-error">
+              The import could not be completed. <span x-text="batchImport.error"></span>
+            </p>
+            <p class="import-summary">
+              Last import: <strong x-text="batchImport.created"></strong> created,
+              <strong x-text="batchImport.existing"></strong> already had an account,
+              <strong x-text="batchImport.failed"></strong> not imported.
+            </p>
+            <div class="table log" x-show="batchImport.failures.length">
+              <table>
+                <thead><tr><th>Line</th><th>Email</th><th>Reason</th></tr></thead>
+                <tbody>
+                  <template x-for="f in batchImport.failures" :key="'fail-' + f.line">
+                    <tr><td class="num" x-text="f.line"></td><td x-text="f.email"></td><td x-text="f.error"></td></tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted small-text" x-show="batchImport.failed > batchImport.failures.length">
+              Only the first <span x-text="batchImport.failures.length"></span> rows that failed are listed.
+            </p>
+          </div>
+        </div>
+      </template>
+      <template x-if="!csvFile && !importRunning(batchImport)">
+        <div>
+          <div role="alert" data-variant="danger" class="mb-2" x-show="csvError" x-text="csvError"></div>
+          <div class="drop" :class="{ over: csvDragOver }" @click="$refs.csvFileInput.click()"
+               @dragover.prevent="csvDragOver = true" @dragleave.prevent="csvDragOver = false"
+               @drop.prevent="csvDragOver = false; handleCsvDrop($event)">Drop a CSV file here, or click to browse</div>
+          <input type="file" accept=".csv" x-ref="csvFileInput" hidden @change="handleCsvSelect($event)">
+        </div>
+      </template>
+
+      <template x-if="csvFile">
+        <div>
+          <div class="line mb-2">
+            <strong class="grow" x-text="csvFile.name"></strong>
+            <button class="ghost small icon" @click="removeCsvFile()" aria-label="Remove file" :disabled="importingCsv">&times;</button>
+          </div>
+          <div role="alert" data-variant="danger" class="mb-2" x-show="csvError" x-text="csvError"></div>
+          <template x-if="csvParsed.length > 0">
+            <div>
+              <div class="table log">
+                <table>
+                  <thead><tr><th>Line</th><th>Email</th><th>First name</th><th>Last name</th><th>Issue</th></tr></thead>
+                  <tbody>
+                    <template x-for="(row, ri) in csvParsed.slice(0, 50)" :key="'csv-' + ri">
+                      <tr :style="(!row.email || !row.first_name) ? 'color:var(--danger)' : ''">
+                        <td class="num" x-text="row.line"></td>
+                        <td x-text="row.email"></td>
+                        <td x-text="row.first_name"></td>
+                        <td x-text="row.last_name"></td>
+                        <td x-text="[!row.email && 'Missing email', !row.first_name && 'Missing first name'].filter(Boolean).join(', ')"></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+              <p class="muted small-text mt-2" x-text="csvParsed.length + ' row(s) read' + (csvParsed.length > 50 ? ', showing the first 50' : '')"></p>
+              <button class="w-100" @click="importCsvUsers()" :aria-busy="importingCsv" data-spinner="small"
+                      :disabled="importingCsv || csvParsed.length === 0" x-text="'Import ' + csvParsed.length + ' users'"></button>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+    </div>
+  </dialog>
 
   <!-- Add existing users to the batch -->
   <dialog aria-labelledby="addExistingUsersModal-title" id="addExistingUsersModal" x-ref="addExistingUsersModal">

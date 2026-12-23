@@ -603,13 +603,21 @@ describe("studio exams, as an admin", () => {
     const imported = `${exam.title} (Imported)`;
     openStudio("exams");
 
+    cy.get("section.view:visible .page-head").contains("button", "Import").click();
+    cy.get("#examImportModal[open]").within(() => {
+      cy.contains("a", "Download the template").should("have.attr", "href").and("match", /^\/static\/templates\/exam\.json\?v=/);
+      cy.contains("button", "Import exam").should("be.disabled");
+    });
     cy.request(`/api/studio/export_exam?name=${encodeURIComponent(exam.name)}`).then((res) => {
-      cy.get('input[type=file][accept*="json"]').selectFile(
+      cy.get("#examImportModal input[type=file]").selectFile(
         textFile(JSON.stringify(res.body), "exam.json", "application/json"),
         { force: true }
       );
     });
+    cy.get("#examImportModal").contains("strong", "exam.json");
+    cy.get("#examImportModal").contains("button", "Import exam").click();
     cy.toast(`Imported ${imported}`);
+    cy.get("#examImportModal").should("not.have.attr", "open");
     // The list is read again, with the import on it.
     examRow(imported).contains("span", "35 min");
 
@@ -629,8 +637,13 @@ describe("studio exams, as an admin", () => {
   it("refuses a file that is not an exam export", () => {
     const title = uid("Bad Import");
     openStudio("exams");
-    const pick = (text) =>
-      cy.get('input[type=file][accept*="json"]').selectFile(textFile(text, "exam.json", "application/json"), { force: true });
+    cy.get("section.view:visible .page-head").contains("button", "Import").click();
+    // Each file is refused in the dialog, which stays open for the next.
+    const pick = (text) => {
+      cy.get("#examImportModal input[type=file]").selectFile(textFile(text, "exam.json", "application/json"), { force: true });
+      cy.get("#examImportModal").contains("button", "Import exam").click();
+    };
+    const expectError = (text) => cy.get("#examImportModal[open] [role=alert]").should("be.visible").and("contain", text);
 
     pick("this is not json");
     expectError("The file is not a valid exam export");
@@ -653,7 +666,7 @@ describe("studio exams, as an admin", () => {
     expectError("The exam draws from category Nowhere, which is not in the file");
 
     // The button is usable again and nothing was created.
-    cy.contains("button", "Import").should("be.enabled");
+    cy.get("#examImportModal").contains("button", "Import exam").should("be.enabled");
     cy.sql("SELECT id FROM exams WHERE title LIKE $1", [`${title}%`]).should("have.length", 0);
   });
 

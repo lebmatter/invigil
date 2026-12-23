@@ -20,7 +20,7 @@ func TestStudioDeskGapsClosed(t *testing.T) {
 		`examModalTab === 'results'`, `x-model="examForm.show_result"`, `x-model="examForm.show_result_after_date"`,
 		`x-model="examForm.leaderboard"`, `x-model.number="examForm.leaderboard_rows"`,
 		`x-model.number="examForm.evaluation_ends_in_days"`, `x-model="examForm.disable_copy_paste"`,
-		`uploadExamImage($event)`, `importExam($event)`, `/api/studio/export_exam?name=`,
+		`uploadExamImage($event)`, `openExamImportModal()`, `importExam()`, `openQuestionImportModal()`, `/api/studio/export_exam?name=`,
 		`scheduleExaminers`, `searchExaminers()`, `toggleScheduleBatch(b.name)`, `x-model="scheduleAutoAssign"`,
 	} {
 		if !strings.Contains(page, want) {

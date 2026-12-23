@@ -10,6 +10,12 @@
 
   var extras = {
     importingExam: false,
+    examImportFile: null,
+    examImportError: "",
+    examImportDragOver: false,
+
+    // The question CSV import of the selected category.
+    questionImport: { file: null, busy: false, error: "", result: null, dragOver: false },
 
     // Schedule staffing, edited in the schedule modal.
     scheduleExaminers: [],
@@ -47,26 +53,106 @@
 
     // --- exam import ---
 
-    async importExam(event) {
-      var file = event.target.files[0];
-      event.target.value = "";
+    openExamImportModal() {
+      this.examImportFile = null;
+      this.examImportError = "";
+      this.$refs.examImportModal.showModal();
+    },
+
+    pickExamImportFile(file) {
       if (!file) return;
+      this.examImportError = "";
+      if (!/\.json$/i.test(file.name)) {
+        this.examImportFile = null;
+        this.examImportError = "Choose a .json file made by an exam's Export";
+        return;
+      }
+      this.examImportFile = file;
+    },
+
+    async importExam() {
+      if (!this.examImportFile || this.importingExam) return;
       this.importingExam = true;
+      this.examImportError = "";
       try {
-        var text = await file.text();
+        var text = await this.examImportFile.text();
         const r = await frappe.call({
           method: "studio.import_exam",
           args: { json_text: text },
+          silent: true,
         });
         if (r.message) {
           frappe.show_alert({ message: "Imported " + r.message.title, indicator: "green" });
+          this.$refs.examImportModal.close();
           const list = await frappe.call({ method: "studio.get_exams" });
           if (list.message) this.exams = list.message;
         }
       } catch (e) {
-        // error shown by frappe.call
+        this.examImportError = (e && e.message) || "The exam could not be imported";
       }
       this.importingExam = false;
+    },
+
+    // --- question import ---
+
+    openQuestionImportModal() {
+      if (!this.category || this.categoryReadOnly()) return;
+      this.questionImport = { file: null, busy: false, error: "", result: null, dragOver: false };
+      this.$refs.questionImportModal.showModal();
+    },
+
+    pickQuestionImportFile(file) {
+      if (!file) return;
+      this.questionImport.error = "";
+      this.questionImport.result = null;
+      if (!/\.csv$/i.test(file.name)) {
+        this.questionImport.file = null;
+        this.questionImport.error = "Choose a .csv file";
+        return;
+      }
+      this.questionImport.file = file;
+    },
+
+    // importQuestions sends the file to the server, which checks every row
+    // and saves all of them or none.
+    async importQuestions() {
+      var imp = this.questionImport;
+      if (!imp.file || imp.busy) return;
+      var category = this.category;
+      imp.busy = true;
+      imp.error = "";
+      imp.result = null;
+      try {
+        var text = await imp.file.text();
+        const r = await frappe.call({
+          method: "studio.import_questions",
+          args: { category: category, csv: text },
+          silent: true,
+        });
+        imp.result = r.message;
+        if (r.message && r.message.created > 0) {
+          imp.file = null;
+          frappe.show_alert({ message: r.message.created + " questions imported", indicator: "green" });
+          if (this.category === category) await this.reloadApprovedKeepingDrafts();
+        }
+      } catch (e) {
+        imp.error = (e && e.message) || "The questions could not be imported";
+      }
+      imp.busy = false;
+    },
+
+    // reloadApprovedKeepingDrafts lists the category's saved questions again,
+    // keeping questions approved here that are not saved yet.
+    async reloadApprovedKeepingDrafts() {
+      var drafts = this.approvedQuestions.filter(function (q) { return !q._existing; });
+      const r = await frappe.call({
+        method: "studio.get_category_questions",
+        args: { category: this.category },
+      });
+      if (r.message && r.message.questions) {
+        this.approvedQuestions = drafts.concat(r.message.questions);
+        this.persistState();
+      }
     },
 
     // --- schedule examiners and batches ---

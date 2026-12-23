@@ -653,3 +653,77 @@ describe("approving and saving drafts", () => {
     clearDraft();
   });
 });
+
+describe("importing questions from a CSV file", () => {
+  let manager;
+  before(() => {
+    newStaff("impmgr").then((who) => (manager = who));
+  });
+  beforeEach(() => {
+    cy.login(manager);
+    clearDraft();
+  });
+
+  const csvFile = (text) => ({ contents: Cypress.Buffer.from(text), fileName: "questions.csv", mimeType: "text/csv" });
+  const dialog = () => cy.get("#questionImportModal[open]");
+  const pick = (text) => dialog().find("input[type=file]").selectFile(csvFile(text), { force: true });
+
+  it("imports the downloadable template into the selected category", () => {
+    const cat = uid("Imp");
+    cy.api("studio.create_category", { title: cat });
+    openQuestions(cat);
+    panel("Approved").contains("button", "Import CSV").click();
+    dialog().contains("h3", cat);
+    dialog().contains("button", "Import questions").should("be.disabled");
+    dialog()
+      .contains("a", "Download the template")
+      .should("have.attr", "href").and("match", /^\/static\/templates\/questions\.csv\?v=/)
+      .then((href) => cy.request(href).its("body"))
+      .then((template) => {
+        pick(template);
+        dialog().contains("strong", "questions.csv");
+        dialog().contains("button", "Import questions").click();
+      });
+    cy.toast("3 questions imported");
+    dialog().contains(".import-summary", "3 questions imported");
+    dialog().find(".dlg-foot").contains("button", "Close").click();
+
+    panel("Approved").find("h2 .count").should("have.text", "3");
+    questionRows(cat).then((rows) => {
+      expect(rows.map((r) => r.question)).to.deep.eq([
+        "What is the capital of France?",
+        "What is the chemical symbol for water?",
+        "Which of these are prime numbers?",
+      ]);
+      expect(rows[2].multiple).to.eq(true);
+      expect(rows[1].type).to.eq("User Input");
+    });
+  });
+
+  it("lists the rows to fix and imports nothing when any row is wrong", () => {
+    const cat = uid("Imp");
+    cy.api("studio.create_category", { title: cat });
+    openQuestions(cat);
+    panel("Approved").contains("button", "Import CSV").click();
+
+    pick("question,option_1,option_2,correct\nFine,a,b,1\nNo answer,a,b,\nSame,x,x,1\n");
+    dialog().contains("button", "Import questions").click();
+    dialog().contains(".import-error", "Nothing was imported").should(($p) => {
+      expect($p.text().replace(/\s+/g, " ")).to.contain("2 of 3 rows need fixing");
+    });
+    dialog().find("tbody tr").should("have.length", 2);
+    dialog().find("tbody tr").eq(0).find("td").first().should("have.text", "3");
+    dialog().find("tbody tr").eq(1).find("td").last().should("have.text", "Duplicate options found for this question");
+    questionRows(cat).should("have.length", 0);
+
+    // A file the server cannot read says why.
+    pick("prompt,answer\nQ,A\n");
+    dialog().contains("button", "Import questions").click();
+    dialog().find("[role=alert]").should("be.visible").and("contain", "one must be \"question\"");
+
+    // A file that is not CSV is not sent.
+    dialog().find("input[type=file]").selectFile({ contents: Cypress.Buffer.from("x"), fileName: "q.txt" }, { force: true });
+    dialog().find("[role=alert]").should("have.text", "Choose a .csv file");
+    dialog().contains("button", "Import questions").should("be.disabled");
+  });
+});
