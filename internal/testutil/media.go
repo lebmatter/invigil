@@ -16,7 +16,7 @@ import (
 
 // Media is an in-memory recordings store for tests.
 type Media struct {
-	mu      sync.Mutex
+	mu sync.Mutex
 	// Limit is the size limit Invigil is to enforce (SizeLimit); 0 is none.
 	Limit int64
 	// DiskFree and DiskTotal are the disk's space (Space), as a store on a

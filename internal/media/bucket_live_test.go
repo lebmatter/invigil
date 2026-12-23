@@ -27,9 +27,13 @@ import (
 //
 //	podman run -d --name garage-test -p 127.0.0.1:13900:3900 -p 127.0.0.1:13903:3903 \
 //	  -e GARAGE_RPC_SECRET=$(openssl rand -hex 32) -e GARAGE_ADMIN_TOKEN=test-token \
-//	  -v ./dev/garage.toml:/etc/garage.toml:ro docker.io/dxflrs/garage:v2.6.0
+//	  -v ./dev/garage.toml:/etc/garage.toml:ro,z docker.io/dxflrs/garage:v2.6.0
 //	INVIGIL_TEST_GARAGE_S3=http://127.0.0.1:13900 INVIGIL_TEST_GARAGE_ADMIN=http://127.0.0.1:13903 \
 //	  INVIGIL_TEST_GARAGE_TOKEN=test-token go test ./internal/media -run Live -v
+//
+// Mount the config with ":z", the shared SELinux label: ":Z" would take
+// the file from the development stack's Garage, which could then not
+// restart.
 func TestGarageLive(t *testing.T) {
 	s3URL, adminURL, token := os.Getenv("INVIGIL_TEST_GARAGE_S3"), os.Getenv("INVIGIL_TEST_GARAGE_ADMIN"), os.Getenv("INVIGIL_TEST_GARAGE_TOKEN")
 	if s3URL == "" || adminURL == "" || token == "" {

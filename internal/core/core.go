@@ -50,9 +50,9 @@ type engine struct {
 	ticketMu     sync.Mutex
 	ticketSecret []byte
 	// stored is what recordings take, for the size limit (capacity.go).
-	stored       storedBytes
-	limit        *cache.Limiter
-	opt          Opt
+	stored storedBytes
+	limit  *cache.Limiter
+	opt    Opt
 
 	// mu protects the integration clients in opt, which admin settings
 	// replace at runtime.
