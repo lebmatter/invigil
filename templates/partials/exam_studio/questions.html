@@ -108,7 +108,7 @@
       <div class="panel-head">
         <h2>Approved <span class="count" x-text="approvedQuestions.length" x-show="approvedQuestions.length > 0"></span></h2>
         <div class="actions">
-          <button class="outline small" @click="openQuestionImportModal()" x-show="category && !categoryReadOnly()">Import CSV</button>
+          <button class="outline small" @click="openImport('questions', { target: category, choices: [currentCategory()] })" x-show="category && !categoryReadOnly()">Import CSV</button>
           <button class="small" @click="openNewQuestionModal()" x-show="currentPartner && category">+ New</button>
           <span class="badge" data-variant="secondary" x-show="categoryReadOnly()">Read only</span>
         </div>
@@ -406,65 +406,7 @@
 </dialog>
 
 <!-- Import questions from a CSV file -->
-<dialog aria-labelledby="questionImportModal-title" id="questionImportModal" x-ref="questionImportModal">
-  <div class="dlg-head">
-    <h3 id="questionImportModal-title">Import questions into <span x-text="currentCategory()?.title"></span></h3>
-    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
-  </div>
-  <div class="dlg-body">
-    <p class="muted">
-      A CSV file whose first row names the columns; only <code>question</code> is required.
-      <code>type</code> is Choices (the default) or User Input. A choice question needs
-      <code>option_1</code> and <code>option_2</code>, up to <code>option_4</code>, and <code>correct</code>
-      naming the right ones: <code>2</code>, or <code>1,3</code> for several. A User Input question takes its
-      accepted answers in <code>answer_1</code> to <code>answer_4</code>. Up to 2,000 questions; if any row is
-      wrong, nothing is imported. Images are added in the editor afterwards.
-      <a href="{{ asset "/static/templates/questions.csv" }}" download="questions_template.csv">Download the template</a>
-    </p>
-    <div role="alert" data-variant="danger" class="mb-2" x-show="questionImport.error" x-text="questionImport.error"></div>
-    <div class="drop" :class="{ over: questionImport.dragOver }" @click="$refs.questionImportFile.click()"
-         @dragover.prevent="questionImport.dragOver = true" @dragleave.prevent="questionImport.dragOver = false"
-         @drop.prevent="questionImport.dragOver = false; pickQuestionImportFile($event.dataTransfer.files[0])">
-      <span x-show="!questionImport.file">Drop a .csv file here, or click to browse</span>
-      <strong x-show="questionImport.file" x-text="questionImport.file?.name"></strong>
-    </div>
-    <input type="file" accept=".csv,text/csv" x-ref="questionImportFile" hidden @change="pickQuestionImportFile($event.target.files[0]); $event.target.value = ''">
-
-    <template x-if="questionImport.result">
-      <div class="mt-4">
-        <p class="import-summary" x-show="questionImport.result.created > 0">
-          <strong x-text="questionImport.result.created"></strong> questions imported.
-        </p>
-        <template x-if="questionImport.result.failed > 0">
-          <div>
-            <p class="import-error">
-              Nothing was imported: <strong x-text="questionImport.result.failed"></strong> of
-              <strong x-text="questionImport.result.rows"></strong> rows need fixing. Correct them and import the file again.
-            </p>
-            <div class="table log">
-              <table>
-                <thead><tr><th>Line</th><th>Question</th><th>Reason</th></tr></thead>
-                <tbody>
-                  <template x-for="f in questionImport.result.failures" :key="'qf-' + f.line">
-                    <tr><td class="num" x-text="f.line"></td><td x-text="f.question"></td><td x-text="f.error"></td></tr>
-                  </template>
-                </tbody>
-              </table>
-            </div>
-            <p class="muted small-text" x-show="questionImport.result.failed > questionImport.result.failures.length">
-              Only the first <span x-text="questionImport.result.failures.length"></span> rows that failed are listed.
-            </p>
-          </div>
-        </template>
-      </div>
-    </template>
-  </div>
-  <div class="dlg-foot">
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-    <button @click="importQuestions()" :aria-busy="questionImport.busy" data-spinner="small"
-            :disabled="questionImport.busy || !questionImport.file">Import questions</button>
-  </div>
-</dialog>
+{{ template "import-dialog-questions" . }}
 
 <!-- New category -->
 <dialog aria-labelledby="newCategoryModal-title" id="newCategoryModal" x-ref="newCategoryModal" class="narrow">

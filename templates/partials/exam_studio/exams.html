@@ -24,7 +24,7 @@
       </p>
     </div>
     <div class="actions" x-show="!currentPartner">
-      <button class="outline" title="Import an exam from a JSON export" @click="openExamImportModal()">Import</button>
+      <button class="outline" title="Import an exam from a JSON export" @click="openImport('exam')">Import</button>
       <button @click="openExamModal('create')">+ New exam</button>
     </div>
   </div>
@@ -580,29 +580,4 @@
 </dialog>
 
 <!-- Import an exam from a JSON export -->
-<dialog aria-labelledby="examImportModal-title" id="examImportModal" x-ref="examImportModal">
-  <div class="dlg-head">
-    <h3 id="examImportModal-title">Import an exam</h3>
-    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
-  </div>
-  <div class="dlg-body">
-    <p class="muted">
-      A JSON file made by an exam's Export, here or on another installation: the exam's settings,
-      its categories and their questions, with images. Categories whose names are taken here are
-      imported under a new name. Up to 5,000 questions.
-      <a href="{{ asset "/static/templates/exam.json" }}" download="exam_template.json">Download the template</a>
-    </p>
-    <div role="alert" data-variant="danger" class="mb-2" x-show="examImportError" x-text="examImportError"></div>
-    <div class="drop" :class="{ over: examImportDragOver }" @click="$refs.examImportFile.click()"
-         @dragover.prevent="examImportDragOver = true" @dragleave.prevent="examImportDragOver = false"
-         @drop.prevent="examImportDragOver = false; pickExamImportFile($event.dataTransfer.files[0])">
-      <span x-show="!examImportFile">Drop a .json file here, or click to browse</span>
-      <strong x-show="examImportFile" x-text="examImportFile?.name"></strong>
-    </div>
-    <input type="file" accept="application/json,.json" x-ref="examImportFile" hidden @change="pickExamImportFile($event.target.files[0]); $event.target.value = ''">
-  </div>
-  <div class="dlg-foot">
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-    <button @click="importExam()" :aria-busy="importingExam" data-spinner="small" :disabled="importingExam || !examImportFile">Import exam</button>
-  </div>
-</dialog>
+{{ template "import-dialog-exam" . }}

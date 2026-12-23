@@ -259,7 +259,7 @@ describe("admin: users", () => {
   it("shows an import that is still running when the dialog is reopened", () => {
     // An import nobody is running: a worker that died left it behind, a moment ago.
     cy.sql(
-      `INSERT INTO user_imports (status, csv, total, processed, existing)
+      `INSERT INTO bulk_imports (status, csv, total, processed, existing)
        VALUES ('Running', E'email\\ngone@e2e.test\\nlate@e2e.test\\n', 2, 1, 1) RETURNING id`
     );
     cy.contains("button", "Import CSV").click();
@@ -270,13 +270,13 @@ describe("admin: users", () => {
       cy.get("#import-file").should("be.disabled");
     });
     // Out of the way of the other tests.
-    cy.sql(`UPDATE user_imports SET status = 'Failed', csv = '' WHERE status = 'Running' RETURNING id`);
+    cy.sql(`UPDATE bulk_imports SET status = 'Failed', csv = '' WHERE status = 'Running' RETURNING id`);
   });
 
   it("refuses a file that is not a user list", () => {
     cy.contains("button", "Import CSV").click();
     cy.get("#import-file").selectFile({ contents: Cypress.Buffer.from("name\nSomebody\n"), fileName: "bad.csv", mimeType: "text/csv" });
-    cy.uiDialog().should("contain", 'one must be "email"');
+    cy.get("#adminImportModal [role=alert]").should("be.visible").and("contain", 'one must be "email"');
   });
 
   it("pages through a long list, by the page size chosen", () => {

@@ -1,0 +1,274 @@
+{{/* The bulk import dialogs (static/js/imports.js). The admin page, the
+     studio and the import history page include the ones they offer; a page
+     opens one with the open-import window event. */}}
+
+{{ define "import-dialog-users" }}
+<dialog aria-labelledby="adminImportModal-title" id="adminImportModal" x-data="userImportDialog()" @open-import.window="onOpenEvent($event.detail)">
+  <div class="dlg-head">
+    <h3 id="adminImportModal-title">Import users</h3>
+    <button type="button" class="ghost small icon" @click="close()" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="muted">
+      A CSV file whose first row names the columns. <code>email</code> is required;
+      <code>first_name</code>, <code>last_name</code> and <code>roles</code> are optional.
+      Separate several roles with a space. Without roles a user is a candidate.
+      Up to 20,000 users at a time; accounts that already exist are left as they are.
+      The import runs in the background: you can close this window and come back.
+      <a href="{{ asset "/static/templates/users.csv" }}" download="users_template.csv">Download the template</a>
+    </p>
+    <div data-field>
+      <label><input type="checkbox" x-model="invite"> Email each new user a link to set a password</label>
+    </div>
+    <div role="alert" data-variant="danger" class="mb-2" x-show="error" x-text="error"></div>
+    <div data-field>
+      <label for="import-file">CSV file</label>
+      <input id="import-file" type="file" accept=".csv,text/csv" @change="pick($event.target.files[0]); $event.target.value = ''" :disabled="busy || running(imp)">
+    </div>
+    <template x-if="imp">
+      <div>
+        <div x-show="running(imp)" class="import-progress">
+          <p aria-busy="true" data-spinner="small">
+            Importing: <strong x-text="imp.processed"></strong> of
+            <strong x-text="imp.total"></strong> users
+          </p>
+          <progress :value="imp.processed" :max="imp.total"></progress>
+        </div>
+        <p x-show="imp.status === 'Failed'" class="import-error">
+          The import could not be completed. <span x-text="imp.error"></span>
+        </p>
+        <p x-show="!running(imp)" class="import-summary">
+          <strong x-text="imp.created"></strong> created,
+          <strong x-text="imp.existing"></strong> already existed,
+          <strong x-text="imp.failed"></strong> not imported.
+        </p>
+        <div class="table log" x-show="imp.failures.length">
+          <table>
+            <thead><tr><th>Line</th><th>Email</th><th>Reason</th></tr></thead>
+            <tbody>
+              <template x-for="f in imp.failures" :key="f.line">
+                <tr><td class="num" x-text="f.line"></td><td x-text="f.email"></td><td x-text="f.error"></td></tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted" x-show="imp.failed > imp.failures.length">
+          Only the first <span x-text="imp.failures.length"></span> rows that failed are listed.
+        </p>
+      </div>
+    </template>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="outline push" @click="close()">Close</button>
+  </div>
+</dialog>
+{{ end }}
+
+{{ define "import-dialog-batch" }}
+<dialog aria-labelledby="batchImportModal-title" id="batchImportModal" x-data="batchImportDialog()"
+        @open-import.window="onOpenEvent($event.detail)" @follow-import.window="onFollowEvent($event.detail)">
+  <div class="dlg-head">
+    <h3 id="batchImportModal-title">Import users into <span x-text="fixedTarget ? targetTitle() : 'a batch'"></span></h3>
+    <button type="button" class="ghost small icon" @click="close()" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="muted">
+      A CSV file whose first row names the columns: <code>email</code> and <code>first_name</code>
+      are required, <code>last_name</code> is optional. New accounts get a welcome email with a link
+      to set their password; existing accounts are just added to the batch.
+      <a href="{{ asset "/static/templates/batch_users.csv" }}" download="batch_users_template.csv">Download the template</a>
+    </p>
+    <div data-field x-show="!fixedTarget">
+      <label class="req" for="batch-import-target">Batch</label>
+      <select id="batch-import-target" :value="target" @change="chooseTarget($event.target.value)" :disabled="importing">
+        <option value="">Choose a batch</option>
+        <template x-for="b in choices" :key="'bit-' + b.name">
+          <option :value="b.name" x-text="b.title || b.name" :selected="b.name === target"></option>
+        </template>
+      </select>
+      <small data-hint x-show="choices.length === 0">There is no batch yet: make one in Studio &gt; Batches.</small>
+    </div>
+    <!-- The import runs on the server; this follows it. -->
+    <template x-if="shown()">
+      <div class="mb-2">
+        <div x-show="running(shown())" class="import-progress">
+          <p aria-busy="true" data-spinner="small">
+            Importing: <strong x-text="shown().processed"></strong> of
+            <strong x-text="shown().total"></strong> users
+          </p>
+          <progress :value="shown().processed" :max="shown().total"></progress>
+          <p class="muted small-text mt-2">You can leave this page; the import carries on.</p>
+        </div>
+        <div x-show="!running(shown())" class="import-result">
+          <p x-show="shown().status === 'Failed'" class="import-error">
+            The import could not be completed. <span x-text="shown().error"></span>
+          </p>
+          <p class="import-summary">
+            Last import: <strong x-text="shown().created"></strong> created,
+            <strong x-text="shown().existing"></strong> already had an account,
+            <strong x-text="shown().failed"></strong> not imported.
+          </p>
+          <div class="table log" x-show="shown().failures.length">
+            <table>
+              <thead><tr><th>Line</th><th>Email</th><th>Reason</th></tr></thead>
+              <tbody>
+                <template x-for="f in shown().failures" :key="'fail-' + f.line">
+                  <tr><td class="num" x-text="f.line"></td><td x-text="f.email"></td><td x-text="f.error"></td></tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted small-text" x-show="shown().failed > shown().failures.length">
+            Only the first <span x-text="shown().failures.length"></span> rows that failed are listed.
+          </p>
+        </div>
+      </div>
+    </template>
+    <template x-if="target && !file && !running(shown())">
+      <div>
+        <div role="alert" data-variant="danger" class="mb-2" x-show="error" x-text="error"></div>
+        <div class="drop" :class="{ over: dragOver }" @click="$refs.batchCsvInput.click()"
+             @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false"
+             @drop.prevent="dragOver = false; pick($event.dataTransfer.files[0])">Drop a CSV file here, or click to browse</div>
+      </div>
+    </template>
+    <input type="file" accept=".csv" x-ref="batchCsvInput" hidden @change="pick($event.target.files[0])">
+
+    <template x-if="file">
+      <div>
+        <div class="line mb-2">
+          <strong class="grow" x-text="file.name"></strong>
+          <button class="ghost small icon" @click="removeFile()" aria-label="Remove file" :disabled="importing">&times;</button>
+        </div>
+        <div role="alert" data-variant="danger" class="mb-2" x-show="error" x-text="error"></div>
+        <template x-if="rows.length > 0">
+          <div>
+            <div class="table log">
+              <table>
+                <thead><tr><th>Line</th><th>Email</th><th>First name</th><th>Last name</th><th>Issue</th></tr></thead>
+                <tbody>
+                  <template x-for="(row, ri) in rows.slice(0, 50)" :key="'csv-' + ri">
+                    <tr :style="(!row.email || !row.first_name) ? 'color:var(--danger)' : ''">
+                      <td class="num" x-text="row.line"></td>
+                      <td x-text="row.email"></td>
+                      <td x-text="row.first_name"></td>
+                      <td x-text="row.last_name"></td>
+                      <td x-text="[!row.email && 'Missing email', !row.first_name && 'Missing first name'].filter(Boolean).join(', ')"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted small-text mt-2" x-text="rows.length + ' row(s) read' + (rows.length > 50 ? ', showing the first 50' : '')"></p>
+            <button class="w-100" @click="send()" :aria-busy="importing" data-spinner="small"
+                    :disabled="importing || rows.length === 0" x-text="'Import ' + rows.length + ' users'"></button>
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="outline push" @click="close()">Close</button>
+  </div>
+</dialog>
+{{ end }}
+
+{{ define "import-dialog-questions" }}
+<dialog aria-labelledby="questionImportModal-title" id="questionImportModal" x-data="questionImportDialog()" @open-import.window="onOpenEvent($event.detail)">
+  <div class="dlg-head">
+    <h3 id="questionImportModal-title">Import questions into <span x-text="fixedTarget ? targetTitle() : 'a category'"></span></h3>
+    <button type="button" class="ghost small icon" @click="close()" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="muted">
+      A CSV file whose first row names the columns; only <code>question</code> is required.
+      <code>type</code> is Choices (the default) or User Input. A choice question needs
+      <code>option_1</code> and <code>option_2</code>, up to <code>option_4</code>, and <code>correct</code>
+      naming the right ones: <code>2</code>, or <code>1,3</code> for several. A User Input question takes its
+      accepted answers in <code>answer_1</code> to <code>answer_4</code>. Up to 2,000 questions; if any row is
+      wrong, nothing is imported. Images are added in the editor afterwards.
+      <a href="{{ asset "/static/templates/questions.csv" }}" download="questions_template.csv">Download the template</a>
+    </p>
+    <div data-field x-show="!fixedTarget">
+      <label class="req" for="question-import-target">Category</label>
+      <select id="question-import-target" x-model="target" @change="result = null">
+        <option value="">Choose a category</option>
+        <template x-for="c in choices" :key="'qit-' + c.name">
+          <option :value="c.name" x-text="c.title || c.name" :selected="c.name === target"></option>
+        </template>
+      </select>
+      <small data-hint x-show="choices.length === 0">There is no category you can add to: make one in Studio &gt; Questions.</small>
+    </div>
+    <div role="alert" data-variant="danger" class="mb-2" x-show="error" x-text="error"></div>
+    <div class="drop" :class="{ over: dragOver }" @click="$refs.questionImportFile.click()"
+         @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false"
+         @drop.prevent="dragOver = false; pick($event.dataTransfer.files[0])">
+      <span x-show="!file">Drop a .csv file here, or click to browse</span>
+      <strong x-show="file" x-text="file?.name"></strong>
+    </div>
+    <input type="file" accept=".csv,text/csv" x-ref="questionImportFile" hidden @change="pick($event.target.files[0]); $event.target.value = ''">
+
+    <template x-if="result">
+      <div class="mt-4">
+        <p class="import-summary" x-show="result.created > 0">
+          <strong x-text="result.created"></strong> questions imported.
+        </p>
+        <template x-if="result.failed > 0">
+          <div>
+            <p class="import-error">
+              Nothing was imported: <strong x-text="result.failed"></strong> of
+              <strong x-text="result.rows"></strong> rows need fixing. Correct them and import the file again.
+            </p>
+            <div class="table log">
+              <table>
+                <thead><tr><th>Line</th><th>Question</th><th>Reason</th></tr></thead>
+                <tbody>
+                  <template x-for="f in result.failures" :key="'qf-' + f.line">
+                    <tr><td class="num" x-text="f.line"></td><td x-text="f.question"></td><td x-text="f.error"></td></tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted small-text" x-show="result.failed > result.failures.length">
+              Only the first <span x-text="result.failures.length"></span> rows that failed are listed.
+            </p>
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="outline push" @click="close()">Close</button>
+    <button @click="send()" :aria-busy="busy" data-spinner="small" :disabled="busy || !file || !target">Import questions</button>
+  </div>
+</dialog>
+{{ end }}
+
+{{ define "import-dialog-exam" }}
+<dialog aria-labelledby="examImportModal-title" id="examImportModal" x-data="examImportDialog()" @open-import.window="onOpenEvent($event.detail)">
+  <div class="dlg-head">
+    <h3 id="examImportModal-title">Import an exam</h3>
+    <button type="button" class="ghost small icon" @click="close()" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="muted">
+      A JSON file made by an exam's Export, here or on another installation: the exam's settings,
+      its categories and their questions, with images. Categories whose names are taken here are
+      imported under a new name. Up to 5,000 questions.
+      <a href="{{ asset "/static/templates/exam.json" }}" download="exam_template.json">Download the template</a>
+    </p>
+    <div role="alert" data-variant="danger" class="mb-2" x-show="error" x-text="error"></div>
+    <div class="drop" :class="{ over: dragOver }" @click="$refs.examImportFile.click()"
+         @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false"
+         @drop.prevent="dragOver = false; pick($event.dataTransfer.files[0])">
+      <span x-show="!file">Drop a .json file here, or click to browse</span>
+      <strong x-show="file" x-text="file?.name"></strong>
+    </div>
+    <input type="file" accept="application/json,.json" x-ref="examImportFile" hidden @change="pick($event.target.files[0]); $event.target.value = ''">
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="outline push" @click="close()">Close</button>
+    <button @click="send()" :aria-busy="busy" data-spinner="small" :disabled="busy || !file">Import exam</button>
+  </div>
+</dialog>
+{{ end }}

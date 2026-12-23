@@ -300,7 +300,7 @@ describe("studio batches, as an admin", () => {
       expect([...$td].map((td) => td.textContent).slice(0, 1)).to.deep.eq(["6"]);
       expect($td[2].textContent).to.eq("First name is required");
     });
-    cy.sql("SELECT status, total, csv FROM user_imports WHERE batch_id = $1", [batch]).should("deep.eq", [
+    cy.sql("SELECT status, total, csv FROM bulk_imports WHERE batch_id = $1", [batch]).should("deep.eq", [
       { status: "Done", total: 5, csv: "" },
     ]);
     importDialog().find(".dlg-foot").contains("button", "Close").click();

@@ -11,12 +11,9 @@ function usersStudioApp() {
     creatingUser: false,
     removingUser: null,
     creatingBatch: false,
-    // Set while the file is being handed to the server.
-    queueingCsv: false,
-    // The selected batch's import: the one running, or the last one that
-    // was followed to its end here.
+    // The selected batch's running import, as the import dialog follows it
+    // (static/js/imports.js), for the line in the "Add new users" panel.
     batchImport: null,
-    importTimer: null,
 
     existingAddMode: "search",
     searchQuery: "",
@@ -25,12 +22,6 @@ function usersStudioApp() {
     bulkEmailsText: "",
 
     newUserForm: { email: "", first_name: "", last_name: "" },
-
-    csvFile: null,
-    csvText: "",
-    csvParsed: [],
-    csvError: "",
-    csvDragOver: false,
 
     batchForm: { batch_name: "", description: "" },
 
@@ -50,12 +41,6 @@ function usersStudioApp() {
         return (u.full_name || "").toLowerCase().includes(q) ||
                (u.candidate || "").toLowerCase().includes(q);
       });
-    },
-
-    // An import is created by the server in the background; this is true
-    // from the upload until it has ended.
-    get importingCsv() {
-      return this.queueingCsv || this.importRunning(this.batchImport);
     },
 
     init() {
@@ -82,7 +67,6 @@ function usersStudioApp() {
       this.searchQuery = "";
       this.searchResults = [];
       this.selectedEmails = [];
-      clearTimeout(this.importTimer);
       this.batchImport = null;
       this.loadBatchUsers(batch.name);
       // Pick up an import that is still running, e.g. after a reload.
@@ -92,8 +76,11 @@ function usersStudioApp() {
         args: { batch_name: batch.name },
         silent: true,
         callback: function(r) {
-          if (self.isSelected(batch.name) && !self.batchImport && self.importRunning(r.message)) {
-            self.followImport(batch.name, r.message);
+          // The import dialog follows it and reports back (onImportChanged).
+          if (self.isSelected(batch.name) && self.importRunning(r.message)) {
+            window.dispatchEvent(new CustomEvent("follow-import", {
+              detail: { kind: "batch_users", target: batch.name, imp: r.message },
+            }));
           }
         },
       });
@@ -319,156 +306,13 @@ function usersStudioApp() {
       }
     },
 
-    handleCsvSelect(event) {
-      var file = event.target.files[0];
-      if (file) this.processCsvFile(file);
-    },
-
-    handleCsvDrop(event) {
-      var file = event.dataTransfer.files[0];
-      if (file) this.processCsvFile(file);
-    },
-
-    processCsvFile(file) {
-      if (!file.name.toLowerCase().endsWith(".csv")) {
-        this.csvError = "Please upload a .csv file";
-        if (this.$refs.csvFileInput) this.$refs.csvFileInput.value = "";
-        return;
-      }
-      var self = this;
-      self.csvFile = file;
-      self.csvText = "";
-      self.csvError = "";
-      self.csvParsed = [];
-      if (!self.importRunning(self.batchImport)) self.batchImport = null;
-
-      var reader = new FileReader();
-      reader.onload = function(e) {
-        self.parseCsv(e.target.result);
-      };
-      reader.readAsText(file);
-    },
-
-    // parseCsv reads the file for the preview only. The server reads the
-    // file itself when it is imported.
-    parseCsv(content) {
-      this.csvText = content;
-      var lines = content.split(/\r?\n/).map(function (text, index) {
-        return { text: text, line: index + 1 };
-      }).filter(function (row) { return row.text.trim(); });
-      if (lines.length < 2) {
-        this.csvError = "CSV must have a header row and at least one data row";
-        return;
-      }
-
-      var headerLine = lines[0].text.toLowerCase();
-      var headers = headerLine.split(",").map(function(h) { return h.trim().replace(/^["']|["']$/g, ""); });
-      var emailIdx = headers.indexOf("email");
-      var fnIdx = headers.indexOf("first_name");
-      var lnIdx = headers.indexOf("last_name");
-
-      if (emailIdx === -1) {
-        this.csvError = "CSV must have an 'email' column";
-        return;
-      }
-      if (fnIdx === -1) {
-        this.csvError = "CSV must have a 'first_name' column";
-        return;
-      }
-
-      var parsed = [];
-      for (var i = 1; i < lines.length; i++) {
-        var cols = lines[i].text.split(",").map(function(c) { return c.trim().replace(/^["']|["']$/g, ""); });
-        parsed.push({
-          line: lines[i].line,
-          email: cols[emailIdx] || "",
-          first_name: cols[fnIdx] || "",
-          last_name: lnIdx !== -1 ? (cols[lnIdx] || "") : "",
-        });
-      }
-      this.csvParsed = parsed;
-    },
-
-    // openBatchImportModal opens the CSV import of the selected batch. A
-    // finished import's result is cleared; a running one is shown.
-    openBatchImportModal() {
-      if (!this.selectedBatch) return;
-      if (!this.importRunning(this.batchImport)) {
-        this.batchImport = null;
-        this.removeCsvFile();
-      }
-      this.$refs.batchImportModal.showModal();
-    },
-
-    removeCsvFile() {
-      this.csvFile = null;
-      this.csvText = "";
-      this.csvParsed = [];
-      this.csvError = "";
-      if (this.$refs.csvFileInput) this.$refs.csvFileInput.value = "";
-    },
-
-    // importCsvUsers hands the file to the server, which creates the users
-    // in the background, and follows the import to its end.
-    importCsvUsers() {
-      var self = this;
-      if (self.csvParsed.length === 0 || !self.selectedBatch || self.importingCsv) return;
-      var batchName = self.selectedBatch.name;
-      self.queueingCsv = true;
-      frappe.call({
-        method: "studio.import_batch_users",
-        args: { batch_name: batchName, csv: self.csvText },
-        callback: function(r) {
-          self.queueingCsv = false;
-          if (self.isSelected(batchName)) self.followImport(batchName, r.message);
-        },
-        error: function() {
-          self.queueingCsv = false;
-        },
-      });
-    },
-
-    // followImport shows an import of the selected batch and asks again
-    // every second until it has ended.
-    followImport(batchName, imp) {
-      var self = this;
-      clearTimeout(self.importTimer);
-      if (!self.isSelected(batchName)) return;
-      self.batchImport = imp;
-      if (!self.importRunning(imp)) {
-        self.importEnded(batchName, imp);
-        return;
-      }
-      self.importTimer = setTimeout(function() {
-        frappe.call({
-          method: "studio.get_batch_import",
-          args: { batch_name: batchName, id: imp.id },
-          silent: true,
-          callback: function(r) { self.followImport(batchName, r.message || imp); },
-          error: function(err) {
-            // The batch or the import is gone: there is nothing to follow.
-            if (err && (err.status === 404 || err.status === 403)) {
-              if (self.isSelected(batchName)) self.batchImport = null;
-              return;
-            }
-            self.followImport(batchName, imp);
-          },
-        });
-      }, 1000);
-    },
-
-    importEnded(batchName, imp) {
-      if (imp.status === "Failed") {
-        frappe.show_alert({ message: "The import could not be completed", indicator: "red" });
-      } else {
-        var parts = [];
-        if (imp.created) parts.push(imp.created + " created");
-        if (imp.existing) parts.push(imp.existing + " existing skipped");
-        if (imp.failed) parts.push(imp.failed + " errors");
-        frappe.show_alert({ message: parts.join(", ") || "Done", indicator: imp.created ? "green" : "orange" });
-      }
-      this.removeCsvFile();
-      this.loadBatchUsers(batchName);
+    // onImportChanged hears from the import dialog: the panel shows a
+    // running import of the selected batch, and its users are read again
+    // when one ends.
+    onImportChanged(d) {
+      if (!d || d.kind !== "batch_users" || !this.isSelected(d.target)) return;
+      this.batchImport = this.importRunning(d.imp) ? d.imp : null;
+      if (!this.importRunning(d.imp)) this.loadBatchUsers(d.target);
     },
   };
 }

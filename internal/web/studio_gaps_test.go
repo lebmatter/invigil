@@ -20,7 +20,7 @@ func TestStudioDeskGapsClosed(t *testing.T) {
 		`examModalTab === 'results'`, `x-model="examForm.show_result"`, `x-model="examForm.show_result_after_date"`,
 		`x-model="examForm.leaderboard"`, `x-model.number="examForm.leaderboard_rows"`,
 		`x-model.number="examForm.evaluation_ends_in_days"`, `x-model="examForm.disable_copy_paste"`,
-		`uploadExamImage($event)`, `openExamImportModal()`, `importExam()`, `openQuestionImportModal()`, `/api/studio/export_exam?name=`,
+		`uploadExamImage($event)`, `openImport('exam')`, `id="examImportModal"`, `id="questionImportModal"`, `id="batchImportModal"`, `/api/studio/export_exam?name=`,
 		`scheduleExaminers`, `searchExaminers()`, `toggleScheduleBatch(b.name)`, `x-model="scheduleAutoAssign"`,
 	} {
 		if !strings.Contains(page, want) {
@@ -28,7 +28,7 @@ func TestStudioDeskGapsClosed(t *testing.T) {
 		}
 	}
 	extra := s.mgr.get("/static/js/exam-studio-extra.js")
-	if extra.code != 200 || !strings.Contains(extra.body, "studio.set_schedule_examiners") || !strings.Contains(extra.body, "studio.import_exam") {
+	if extra.code != 200 || !strings.Contains(extra.body, "studio.set_schedule_examiners") || !strings.Contains(extra.body, "onImportDone") {
 		t.Fatalf("extra script: %d", extra.code)
 	}
 

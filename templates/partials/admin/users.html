@@ -1,12 +1,12 @@
 <!-- Users -->
-<section class="view" x-show="tab === 'users'" x-cloak>
+<section class="view" x-show="tab === 'users'" x-cloak @import-done.window="if ($event.detail.kind === 'users') tables.users.load(1)">
   <div class="page-head">
     <div>
       <h1>Users <span class="count" x-text="tables.users.total" x-show="tables.users.total > 0"></span></h1>
       <p>Accounts, their roles and sign-in status.</p>
     </div>
     <div class="actions">
-      <button class="outline" @click="openImportModal()">Import CSV</button>
+      <button class="outline" @click="openImport('users')">Import CSV</button>
       <button @click="openUserModal()">+ New user</button>
     </div>
   </div>
@@ -59,61 +59,4 @@
 </dialog>
 
 <!-- Import users from CSV -->
-<dialog aria-labelledby="adminImportModal-title" id="adminImportModal" x-ref="adminImportModal">
-  <div class="dlg-head">
-    <h3 id="adminImportModal-title">Import users</h3>
-    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
-  </div>
-  <div class="dlg-body">
-    <p class="muted">
-      A CSV file whose first row names the columns. <code>email</code> is required;
-      <code>first_name</code>, <code>last_name</code> and <code>roles</code> are optional.
-      Separate several roles with a space. Without roles a user is a candidate.
-      Up to 20,000 users at a time; accounts that already exist are left as they are.
-      The import runs in the background: you can close this window and come back.
-      <a href="{{ asset "/static/templates/users.csv" }}" download="users_template.csv">Download the template</a>
-    </p>
-    <div data-field>
-      <label><input type="checkbox" x-model="importInvite"> Email each new user a link to set a password</label>
-    </div>
-    <div data-field>
-      <label for="import-file">CSV file</label>
-      <input id="import-file" type="file" accept=".csv,text/csv" @change="importUsers($event)" :disabled="busy || importRunning(importResult)">
-    </div>
-    <template x-if="importResult">
-      <div>
-        <div x-show="importRunning(importResult)" class="import-progress">
-          <p aria-busy="true" data-spinner="small">
-            Importing: <strong x-text="importResult.processed"></strong> of
-            <strong x-text="importResult.total"></strong> users
-          </p>
-          <progress :value="importResult.processed" :max="importResult.total"></progress>
-        </div>
-        <p x-show="importResult.status === 'Failed'" class="import-error">
-          The import could not be completed. <span x-text="importResult.error"></span>
-        </p>
-        <p x-show="!importRunning(importResult)" class="import-summary">
-          <strong x-text="importResult.created"></strong> created,
-          <strong x-text="importResult.existing"></strong> already existed,
-          <strong x-text="importResult.failed"></strong> not imported.
-        </p>
-        <div class="table log" x-show="importResult.failures.length">
-          <table>
-            <thead><tr><th>Line</th><th>Email</th><th>Reason</th></tr></thead>
-            <tbody>
-              <template x-for="f in importResult.failures" :key="f.line">
-                <tr><td class="num" x-text="f.line"></td><td x-text="f.email"></td><td x-text="f.error"></td></tr>
-              </template>
-            </tbody>
-          </table>
-        </div>
-        <p class="muted" x-show="importResult.failed > importResult.failures.length">
-          Only the first <span x-text="importResult.failures.length"></span> rows that failed are listed.
-        </p>
-      </div>
-    </template>
-  </div>
-  <div class="dlg-foot">
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-  </div>
-</dialog>
+{{ template "import-dialog-users" . }}

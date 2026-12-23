@@ -3,7 +3,7 @@
 {{ define "title" }}Studio - {{ .SiteName }}{{ end }}
 
 {{ define "content" }}
-<div class="studio" x-data="examStudioApp()" @console-nav.window="show($event.detail)">
+<div class="studio" x-data="examStudioApp()" @console-nav.window="show($event.detail)" @import-done.window="onImportDone($event.detail)">
   <div class="page-head">
     <div>
       <h1>Studio</h1>
@@ -22,6 +22,7 @@
 <script>
   window.examStudioData = {{ json .Data }};
 </script>
+<script src="{{ asset "/static/js/imports.js" }}"></script>
 <script src="{{ asset "/static/js/exam-studio.js" }}"></script>
 <script src="{{ asset "/static/js/exam-studio-extra.js" }}"></script>
 <script src="{{ asset "/static/js/quiz-studio.js" }}"></script>
