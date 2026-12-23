@@ -425,7 +425,7 @@ func (a *App) adImportUsers(c echo.Context) error {
 		return err
 	}
 	invite := !in.has("send_invite") || in.flag("send_invite")
-	imp, err := a.co(c).StartUserImport(auth.User(c).ID, in.str("csv"), invite)
+	imp, err := a.co(c).StartUserImport(auth.User(c).ID, in.str("csv"), invite, in.str("filename"))
 	if err != nil {
 		return err
 	}

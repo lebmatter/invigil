@@ -51,3 +51,56 @@ func TestImportTemplatesServed(t *testing.T) {
 		}
 	}
 }
+
+// The import history page: in the sidebar of those who import, with the
+// dialogs each may open, and its API scoped to the caller.
+func TestImportHistoryPage(t *testing.T) {
+	s := newStudioEnv(t)
+	must(t, s.mgr.st("create_category", map[string]any{"title": "Basics"}))
+	must(t, s.mgr.st("import_questions", map[string]any{"category": "Basics", "csv": "question,option_1,option_2,correct\nQ,a,b,1\n", "filename": "q.csv"}))
+
+	adm := s.adm()
+	page := adm.get("/imports")
+	wantPage(t, "imports (admin)", page, `data-app="imports"`, `href="/imports"`, "Bulk imports",
+		`id="adminImportModal"`, `id="batchImportModal"`, `id="questionImportModal"`, `id="examImportModal"`, "#file-upload")
+
+	page = s.mgr.get("/imports")
+	wantPage(t, "imports (manager)", page, `href="/imports"`, `id="questionImportModal"`, `id="examImportModal"`)
+	if strings.Contains(page.body, `id="adminImportModal"`) {
+		t.Error("a manager is offered the admin's user import")
+	}
+	page = s.acme.get("/imports")
+	wantPage(t, "imports (partner)", page, `id="batchImportModal"`)
+	if strings.Contains(page.body, `id="examImportModal"`) || strings.Contains(page.body, `id="adminImportModal"`) {
+		t.Error("a partner is offered staff imports")
+	}
+	if r := s.cand.get("/imports"); r.code == 200 && strings.Contains(r.body, "Bulk imports") {
+		t.Error("a candidate sees the import page")
+	}
+	if strings.Contains(s.cand.get("/my-exams").body, `href="/imports"`) {
+		t.Error("a candidate's sidebar links the import page")
+	}
+
+	// The manager sees their import; the partner sees none; the admin all.
+	rows := arr(t, must(t, s.mgr.post("/api/imports/get_imports", map[string]any{})))
+	if len(rows) != 1 || obj(t, rows[0])["filename"] != "q.csv" || obj(t, rows[0])["kind"] != "questions" {
+		t.Fatalf("manager's history: %v", rows)
+	}
+	id := obj(t, rows[0])["id"]
+	if got := arr(t, must(t, s.acme.post("/api/imports/get_imports", map[string]any{}))); len(got) != 0 {
+		t.Errorf("partner's history: %v", got)
+	}
+	if got := arr(t, must(t, adm.post("/api/imports/get_imports", map[string]any{"kind": "questions"}))); len(got) != 1 {
+		t.Errorf("admin's history: %v", got)
+	}
+	one := obj(t, must(t, s.mgr.post("/api/imports/get_import", map[string]any{"id": id})))
+	if one["created"].(float64) != 1 || one["created_by_email"] != "mgr@example.com" {
+		t.Errorf("detail: %v", one)
+	}
+	if r := s.acme.post("/api/imports/get_import", map[string]any{"id": id}); r.code != 404 {
+		t.Errorf("partner reads the manager's import: %d", r.code)
+	}
+	if r := s.guest.post("/api/imports/get_imports", map[string]any{}); r.code < 400 {
+		t.Errorf("guest: %d", r.code)
+	}
+}

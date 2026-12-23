@@ -362,7 +362,7 @@ func (a *App) stSaveQuestions(c echo.Context, sc core.Scope, in args) error {
 // columns are those of /static/templates/questions.csv. If any row is wrong
 // nothing is saved and the answer lists the rows to fix.
 func (a *App) stImportQuestions(c echo.Context, sc core.Scope, in args) error {
-	res, err := a.co(c).ImportQuestionsCSV(sc, in.str("category"), in.str("csv"))
+	res, err := a.co(c).ImportQuestionsCSV(sc, in.str("category"), in.str("csv"), in.str("filename"))
 	if err != nil {
 		return err
 	}
@@ -459,7 +459,7 @@ func (a *App) stImportExam(c echo.Context, sc core.Scope, in args) error {
 	if err := json.Unmarshal(in["json_text"], &text); err != nil || text == "" {
 		return core.Invalid("Choose an exam export file to import")
 	}
-	e, err := a.co(c).ImportExam(sc, []byte(text))
+	e, err := a.co(c).ImportExam(sc, []byte(text), in.str("filename"))
 	if err != nil {
 		return err
 	}
@@ -691,7 +691,7 @@ func (a *App) stCreateBatchUsers(c echo.Context, sc core.Scope, in args) error {
 // names the columns: email and first_name are required, last_name is
 // optional. The accounts are created in the background.
 func (a *App) stImportBatchUsers(c echo.Context, sc core.Scope, in args) error {
-	imp, err := a.co(c).StartBatchImport(sc, in.str("batch_name"), in.str("csv"))
+	imp, err := a.co(c).StartBatchImport(sc, in.str("batch_name"), in.str("csv"), in.str("filename"))
 	if err != nil {
 		return err
 	}
