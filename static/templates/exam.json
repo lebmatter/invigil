@@ -1,0 +1,54 @@
+{
+  "format_version": "1.0",
+  "exam": {
+    "title": "Sample exam",
+    "exam_mode": "Exam",
+    "description": "<p>A short exam to show the import format.</p>",
+    "instructions": "<p>Answer every question.</p>",
+    "duration": 30,
+    "pass_percentage": 50,
+    "question_type": "Choices",
+    "randomize_questions": true,
+    "show_result": "After Exam Submission",
+    "max_warning_count": 3,
+    "enable_calculator": false,
+    "enable_video_proctoring": true,
+    "enable_chat": true
+  },
+  "categories": [
+    { "name": "Sample geography", "title": "Sample geography" }
+  ],
+  "select_questions": [
+    { "question_category": "Sample geography", "no_of_questions": 2, "mark_per_question": 1 }
+  ],
+  "questions": [
+    {
+      "question": "<p>What is the capital of France?</p>",
+      "category": "Sample geography",
+      "type": "Choices",
+      "mark": 1,
+      "difficulty": "Simple",
+      "option_1": "Berlin", "option_2": "Paris", "option_3": "Madrid", "option_4": "Rome",
+      "is_correct_1": false, "is_correct_2": true, "is_correct_3": false, "is_correct_4": false,
+      "explanation_1": "", "explanation_2": "Paris has been the capital since 987.", "explanation_3": "", "explanation_4": "",
+      "possibility_1": "", "possibility_2": "", "possibility_3": "", "possibility_4": "",
+      "help_show": "Do not show",
+      "help_text": "",
+      "help_quiz": []
+    },
+    {
+      "question": "<p>Which river flows through Cairo?</p>",
+      "category": "Sample geography",
+      "type": "Choices",
+      "mark": 1,
+      "difficulty": "Simple",
+      "option_1": "Nile", "option_2": "Amazon", "option_3": "Danube", "option_4": "",
+      "is_correct_1": true, "is_correct_2": false, "is_correct_3": false, "is_correct_4": false,
+      "explanation_1": "", "explanation_2": "", "explanation_3": "", "explanation_4": "",
+      "possibility_1": "", "possibility_2": "", "possibility_3": "", "possibility_4": "",
+      "help_show": "Do not show",
+      "help_text": "",
+      "help_quiz": []
+    }
+  ]
+}

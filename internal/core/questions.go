@@ -393,11 +393,9 @@ func quizRows(in *[]HelpQuizInput) []models.HelpQuiz {
 	return out
 }
 
-// CreateQuestion adds a question to a category the caller owns.
-func (c *Core) CreateQuestion(sc Scope, in QuestionInput) (*models.Question, error) {
-	if _, err := c.GetCategory(sc, in.Category); err != nil {
-		return nil, err
-	}
+// newQuestion builds and checks a new question of in.Category; it does not
+// check that the caller may change the category.
+func newQuestion(sc Scope, in QuestionInput) (*models.Question, []models.HelpQuiz, error) {
 	q := &models.Question{
 		ID: NewID(10), CategoryID: in.Category, Type: in.Type, Mark: 1,
 		HelpShow: "Do not show", HelpType: "Text",
@@ -411,6 +409,18 @@ func (c *Core) CreateQuestion(sc Scope, in QuestionInput) (*models.Question, err
 	in.apply(q)
 	quiz := quizRows(in.HelpQuiz)
 	if err := validateQuestion(q, quiz); err != nil {
+		return nil, nil, err
+	}
+	return q, quiz, nil
+}
+
+// CreateQuestion adds a question to a category the caller owns.
+func (c *Core) CreateQuestion(sc Scope, in QuestionInput) (*models.Question, error) {
+	if _, err := c.GetCategory(sc, in.Category); err != nil {
+		return nil, err
+	}
+	q, quiz, err := newQuestion(sc, in)
+	if err != nil {
 		return nil, err
 	}
 

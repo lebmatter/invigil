@@ -66,6 +66,7 @@ func (a *App) studioRoutes(g *echo.Group) {
 	post("set_category_team", a.stSetCategoryTeam)
 	post("get_category_questions", a.stCategoryQuestions)
 	post("save_questions", a.stSaveQuestions)
+	post("import_questions", a.stImportQuestions)
 	post("update_question", a.stUpdateQuestion)
 	post("delete_question", a.stDeleteQuestion)
 	post("get_question_breakdown", a.stQuestionBreakdown)
@@ -355,6 +356,17 @@ func (a *App) stSaveQuestions(c echo.Context, sc core.Scope, in args) error {
 		return core.Invalid("At most 200 questions can be saved at once")
 	}
 	return ok(c, a.co(c).CreateQuestions(sc, qs))
+}
+
+// stImportQuestions adds the questions of a CSV file to a category. The
+// columns are those of /static/templates/questions.csv. If any row is wrong
+// nothing is saved and the answer lists the rows to fix.
+func (a *App) stImportQuestions(c echo.Context, sc core.Scope, in args) error {
+	res, err := a.co(c).ImportQuestionsCSV(sc, in.str("category"), in.str("csv"))
+	if err != nil {
+		return err
+	}
+	return ok(c, res)
 }
 
 func (a *App) stUpdateQuestion(c echo.Context, sc core.Scope, in args) error {
