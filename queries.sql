@@ -586,6 +586,12 @@ WHERE recordings_purged_at IS NULL AND exam_started_time IS NOT NULL AND status 
 ORDER BY COALESCE(exam_submitted_time, exam_started_time)
 LIMIT $2;
 
+-- name: stored-recording-bytes
+-- What attempts whose recordings are kept have uploaded (counted as each
+-- upload ticket is made), for the size limit Invigil enforces.
+SELECT COALESCE(SUM(media_bytes), 0)::BIGINT FROM submissions
+WHERE media_bytes > 0 AND recordings_purged_at IS NULL;
+
 -- name: mark-recordings-purged
 UPDATE submissions SET recordings_purged_at = NOW() WHERE id = $1;
 

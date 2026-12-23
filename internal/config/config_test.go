@@ -73,6 +73,10 @@ database = "d"
 	if r := c.Recordings; r.MaxUploads != 2000 || r.MaxPlaybacks != 256 || r.TransferTimeout != time.Minute {
 		t.Fatalf("recordings: %+v", r)
 	}
+	// Recordings go to a directory on this server unless told otherwise.
+	if c.Storage.Kind() != "filesystem" || !c.Storage.Ready() || c.Storage.DiskPath() != "recordings" || c.Uploads.Provider != UploadsFilesystem {
+		t.Fatalf("storage defaults: %+v", c.Storage)
+	}
 	if c.DB.Port != 5432 || c.DB.SSLMode != "disable" || c.DB.MaxOpen != 25 || c.DB.MaxIdle != 25 {
 		t.Fatalf("defaults not applied: %+v", c.DB)
 	}
@@ -173,11 +177,39 @@ user = "u"
 database = "d"
 [uploads]
 provider = "garage"`,
-		"s3 uploads are gone": `[db]
+		"s3 is not an uploads provider": `[db]
 user = "u"
 database = "d"
 [uploads]
 provider = "s3"`,
+		"bucket uploads with recordings on the filesystem": `[db]
+user = "u"
+database = "d"
+[uploads]
+provider = "storage"
+[storage]
+provider = "filesystem"`,
+		"unknown storage provider": `[db]
+user = "u"
+database = "d"
+[storage]
+provider = "dropbox"`,
+		"s3 without a bucket": `[db]
+user = "u"
+database = "d"
+[storage]
+provider = "s3"`,
+		"r2 without an endpoint": `[db]
+user = "u"
+database = "d"
+[storage]
+provider = "r2"
+bucket = "recordings"`,
+		"bad size limit": `[db]
+user = "u"
+database = "d"
+[storage]
+max_size = "plenty"`,
 		"bucket without endpoint": `[db]
 user = "u"
 database = "d"
@@ -231,7 +263,8 @@ admin_token = "placeholder-token"`))
 	if err != nil {
 		t.Fatalf("valid storage config without keys rejected: %v", err)
 	}
-	if !c.Storage.Enabled() || c.Storage.HasKeys() || c.Uploads.Provider != "garage" {
+	// "garage" is the older name of "storage".
+	if c.Storage.Kind() != "garage" || !c.Storage.Enabled() || c.Storage.HasKeys() || c.Uploads.Provider != UploadsStorage {
 		t.Fatalf("storage config: %+v", c.Storage)
 	}
 	// Or they come from the environment.
@@ -251,6 +284,40 @@ endpoint = "https://s3.garage.example.com"`))
 	}
 	t.Setenv("INVIGIL_STORAGE__ACCESS_KEY", "")
 	t.Setenv("INVIGIL_STORAGE__SECRET_KEY", "")
+
+	// Recordings in an R2 bucket, chosen from the environment, studio
+	// images with them.
+	t.Setenv("INVIGIL_STORAGE__PROVIDER", "r2")
+	t.Setenv("INVIGIL_STORAGE__ENDPOINT", "https://0123abcd.r2.cloudflarestorage.com")
+	c, err = Load(write(t, `[db]
+user = "u"
+database = "d"
+[uploads]
+provider = "storage"
+[storage]
+bucket = "recordings"
+max_size = "2TiB"`))
+	if err != nil {
+		t.Fatalf("r2 config rejected: %v", err)
+	}
+	if lim, _ := c.Storage.Limit(); c.Storage.Kind() != "r2" || c.Storage.SignRegion() != "auto" || lim != 2<<40 || c.Uploads.Provider != UploadsStorage {
+		t.Fatalf("r2 config: %+v", c.Storage)
+	}
+	// An empty variable would still override the file: unset them.
+	os.Unsetenv("INVIGIL_STORAGE__PROVIDER")
+	os.Unsetenv("INVIGIL_STORAGE__ENDPOINT")
+
+	// Amazon S3 needs no endpoint.
+	c, err = Load(write(t, `[db]
+user = "u"
+database = "d"
+[storage]
+provider = "s3"
+region = "ap-south-1"
+bucket = "recordings"`))
+	if err != nil || c.Storage.Kind() != "s3" || c.Storage.Ready() {
+		t.Fatalf("s3 config: %+v %v", c.Storage, err)
+	}
 
 	// A missing file is fine when the environment supplies the config.
 	t.Setenv("INVIGIL_DB__USER", "u")
@@ -379,7 +446,7 @@ enabled = true
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SMTP.Enabled() || c.Storage.Enabled() || c.OIDC.Enabled || c.AI.APIKey != "" || c.Payments.KeyID != "" ||
+	if c.SMTP.Enabled() || c.Storage.Enabled() || c.Storage.Kind() != "none" || c.OIDC.Enabled || c.AI.APIKey != "" || c.Payments.KeyID != "" ||
 		c.MCP.Enabled || c.API.Enabled || c.Uploads.Provider != "filesystem" {
 		t.Fatalf("left on in a demo: %+v", c)
 	}

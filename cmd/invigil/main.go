@@ -45,7 +45,7 @@ func main() {
 		upgrade    = flag.Bool("upgrade", false, "bring the database of an earlier version up to this one, then exit (back it up first)")
 		adminEmail = flag.String("admin-email", "", "email of the admin to create with --install")
 		newConfig  = flag.Bool("new-config", false, "write a sample config.toml and exit")
-		setupStore = flag.Bool("setup-storage", false, "only set up Garage, as --install and --upgrade do, then exit (needs INVIGIL_STORAGE_SETUP_TOKEN, Garage's admin token)")
+		setupStore = flag.Bool("setup-storage", false, "only set up the Garage bucket (storage.provider \"garage\"), as --install and --upgrade do, then exit (needs INVIGIL_STORAGE_SETUP_TOKEN, Garage's admin token)")
 		showVer    = flag.Bool("version", false, "print the version and exit")
 	)
 	flag.Parse()
@@ -136,23 +136,27 @@ func main() {
 		MaxUploads: cfg.Recordings.MaxUploads, MaxPlaybacks: cfg.Recordings.MaxPlaybacks, Log: lo,
 		NoRecording: cfg.Demo.Enabled,
 	}
-	if cfg.Storage.Enabled() && cfg.Storage.HasKeys() {
-		bucket, err := media.NewGarage(cfg.Storage)
+	switch st := cfg.Storage; {
+	case st.Ready():
+		store, err := media.Open(st)
 		if err != nil {
-			lo.Fatal(err)
+			lo.Fatalf("storage: %v", err)
 		}
-		opt.Media = bucket
-		if cfg.Uploads.Provider == "garage" {
-			opt.Uploads = bucket.Uploads()
+		opt.Media = store
+		if d, ok := store.(*media.Disk); ok {
+			lo.Printf("storage: recordings are kept in %s on this server", d.Dir())
 		}
-	} else if cfg.Storage.Enabled() {
-		// --install saves the keys in the database; they are picked up
-		// from there below (web.New).
+		if b, ok := store.(*media.Bucket); ok && cfg.Uploads.Provider == config.UploadsStorage {
+			opt.Uploads = b.Uploads()
+		}
+	case st.Enabled():
+		// --install saves Garage's keys in the database; they are picked
+		// up from there below (web.New).
 		if !*install && !*upgrade && !*setupStore {
-			lo.Println("storage: no access key in the config; using the one --install saved, if any")
+			lo.Printf("storage: no access key for the %s bucket in the config; using the one saved in the settings, if any", st.Kind())
 		}
-	} else {
-		lo.Println("storage: no bucket configured; video proctoring and screen recording uploads are off")
+	default:
+		lo.Println("storage: storage.provider is \"none\"; video proctoring and screen recording uploads are off")
 	}
 	if opt.Uploads == nil {
 		files, err := media.NewFS(cfg.Uploads.Path)

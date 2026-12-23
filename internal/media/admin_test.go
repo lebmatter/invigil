@@ -48,7 +48,7 @@ func TestUsage(t *testing.T) {
 			{"id":"eeeeeeeeeeeeeeeeeeeeeeee","isUp":true,"role":null}]}`,
 		"GetBucketInfo": `{"id":"b1","globalAliases":["recordings"],"objects":12,"bytes":3456,"quotas":{"maxSize":1000000,"maxObjects":null}}`,
 	})
-	g := &Garage{bucket: "recordings", admin: a}
+	g := &Bucket{bucket: "recordings", admin: a}
 	u, err := g.Usage(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -68,11 +68,11 @@ func TestUsage(t *testing.T) {
 	}
 
 	// Without the admin API there is no report.
-	if _, err := (&Garage{bucket: "recordings"}).Usage(context.Background()); err != ErrNoAdmin {
+	if _, err := (&Bucket{bucket: "recordings"}).Usage(context.Background()); err != ErrNoAdmin {
 		t.Fatalf("usage without admin API: %v", err)
 	}
 	// Errors carry Garage's message, and not-found is told apart.
-	_, err = (&Garage{bucket: "other", admin: fakeAdmin(t, map[string]string{
+	_, err = (&Bucket{bucket: "other", admin: fakeAdmin(t, map[string]string{
 		"GetClusterHealth": `{"status":"healthy"}`, "GetClusterStatus": `{"nodes":[]}`,
 	})}).Usage(context.Background())
 	if !isNotFound(err) || !strings.Contains(err.Error(), "no such bucket") {

@@ -214,7 +214,7 @@ func TestStorageReport(t *testing.T) {
 		t.Fatalf("estimate: %+v", rep)
 	}
 	text := strings.Join(rep.Warnings, "\n")
-	for _, want := range []string{"99% full", "90% of its size limit"} {
+	for _, want := range []string{"99% full", "90% of their size limit"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("warnings %q lack %q", text, want)
 		}

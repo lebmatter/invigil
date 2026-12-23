@@ -62,14 +62,17 @@ type Config struct {
 	OIDC auth.OIDCConfig `koanf:"oidc"`
 
 	Uploads struct {
-		// Provider is "filesystem" or "garage" (the [storage] bucket).
+		// Provider is "filesystem", or "storage" to keep them in the
+		// [storage] bucket (garage, s3 or r2). "garage" is the older
+		// name of "storage".
 		Provider string `koanf:"provider"`
 		// Path is the directory uploaded images are kept in.
 		Path string `koanf:"path"`
 	} `koanf:"uploads"`
 
-	// Storage is the Garage bucket for proctoring recordings.
-	Storage media.GarageConfig `koanf:"storage"`
+	// Storage is where proctoring recordings are kept: a directory on
+	// this server (the default), Garage, S3 or R2.
+	Storage media.StorageConfig `koanf:"storage"`
 
 	// Recordings bounds the webcam chunks and screenshots streaming
 	// through this server to and from storage.
@@ -217,8 +220,11 @@ func (c *Config) defaults() {
 	if c.API.RatePerMinute <= 0 {
 		c.API.RatePerMinute = 300
 	}
-	if c.Uploads.Provider == "" {
-		c.Uploads.Provider = "filesystem"
+	switch c.Uploads.Provider {
+	case "":
+		c.Uploads.Provider = UploadsFilesystem
+	case "garage":
+		c.Uploads.Provider = UploadsStorage
 	}
 	if c.Recordings.MaxUploads <= 0 {
 		c.Recordings.MaxUploads = 1024
@@ -249,13 +255,21 @@ func (c *Config) defaults() {
 func (c *Config) closeForDemo() {
 	c.SMTP = mailer.Config{}
 	c.OIDC = auth.OIDCConfig{}
-	c.Storage = media.GarageConfig{}
-	c.Uploads.Provider = "filesystem"
+	c.Storage = media.StorageConfig{Provider: media.ProviderNone}
+	c.Uploads.Provider = UploadsFilesystem
 	c.AI.APIKey = ""
 	c.Payments = payments.Config{}
 	c.MCP.Enabled = false
 	c.API.Enabled = false
 }
+
+// Where studio images are kept (uploads.provider).
+const (
+	// UploadsFilesystem keeps them in uploads.path.
+	UploadsFilesystem = "filesystem"
+	// UploadsStorage keeps them in the recordings bucket, under uploads/.
+	UploadsStorage = "storage"
+)
 
 func (c *Config) validate() error {
 	u, err := url.Parse(c.App.RootURL)
@@ -266,13 +280,13 @@ func (c *Config) validate() error {
 		return fmt.Errorf("db.user and db.database are required")
 	}
 	switch c.Uploads.Provider {
-	case "filesystem":
-	case "garage":
-		if !c.Storage.Enabled() {
-			return fmt.Errorf("uploads.provider \"garage\" needs the [storage] bucket to be configured")
+	case UploadsFilesystem:
+	case UploadsStorage:
+		if !c.Storage.IsBucket() || !c.Storage.Enabled() {
+			return fmt.Errorf("uploads.provider \"storage\" needs a [storage] bucket (garage, s3 or r2); with recordings on the filesystem use \"filesystem\"")
 		}
 	default:
-		return fmt.Errorf("uploads.provider %q is not supported (use \"filesystem\" or \"garage\")", c.Uploads.Provider)
+		return fmt.Errorf("uploads.provider %q is not supported (use \"filesystem\" or \"storage\")", c.Uploads.Provider)
 	}
 	// The keys may be missing here: `invigil --install` makes them
 	// and saves them in the database.

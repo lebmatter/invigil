@@ -49,6 +49,8 @@ type engine struct {
 	// ticketSecret is the upload ticket signing key, read once.
 	ticketMu     sync.Mutex
 	ticketSecret []byte
+	// stored is what recordings take, for the size limit (capacity.go).
+	stored       storedBytes
 	limit        *cache.Limiter
 	opt          Opt
 
@@ -93,7 +95,7 @@ type Opt struct {
 	BcryptCost int
 	// Uploads stores uploaded images. Nil disables uploads.
 	Uploads UploadStore
-	// Media is the recordings bucket. Nil disables video proctoring and
+	// Media is the recordings store. Nil disables video proctoring and
 	// screen recording uploads.
 	Media MediaStore
 	// Payments is the payment gateway. Nil, or one that is not enabled,
@@ -196,7 +198,7 @@ func (c *Core) paymentGateway() PaymentGateway {
 	return c.opt.Payments
 }
 
-// SetMedia swaps the recordings bucket at runtime.
+// SetMedia swaps the recordings store at runtime.
 func (c *Core) SetMedia(m MediaStore) {
 	c.mu.Lock()
 	c.opt.Media = m

@@ -62,7 +62,7 @@ func TestGarageLive(t *testing.T) {
 		t.Fatalf("second setup: %+v", again)
 	}
 
-	g, err := NewGarage(GarageConfig{
+	g, err := NewBucket(StorageConfig{
 		Endpoint: s3URL, Bucket: bucketName, AccessKey: res.AccessKeyID, SecretKey: res.SecretKey,
 		AdminEndpoint: adminURL, AdminToken: res.MonitorToken,
 	})

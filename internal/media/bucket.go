@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -23,153 +21,55 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-// GarageConfig describes the Garage cluster that holds proctoring
-// recordings (and, with uploads.provider "garage", studio images). Garage
-// speaks the S3 protocol, so the application talks to it with an S3 client;
-// no AWS or Cloudflare service is involved. Garage stays on a private
-// network: browsers never reach it, every recording passes through the
-// application. The keys and token come from the config file,
-// INVIGIL_STORAGE__* environment variables or Admin > Settings.
-type GarageConfig struct {
-	// Endpoint is Garage's S3 API on the private network, such as
-	// http://garage:3900.
-	Endpoint string `koanf:"endpoint"`
-	// Region is Garage's s3_region. Empty means "garage", its default.
-	Region    string `koanf:"region"`
-	Bucket    string `koanf:"bucket"`
-	AccessKey string `koanf:"access_key"`
-	SecretKey string `koanf:"secret_key"`
-	// AdminEndpoint is Garage's admin API, for disk usage and health.
-	// Empty turns those reports off.
-	AdminEndpoint string `koanf:"admin_endpoint"`
-	// AdminToken is an admin API token. The application only reads with
-	// it: give it a token scoped to GetClusterStatus, GetClusterHealth and
-	// GetBucketInfo (see docs/deployment.md), never the full admin token.
-	AdminToken string `koanf:"admin_token"`
-	// MaxSize is the bucket's hard size limit, such as "500GiB", set by
-	// setup. Empty gives a new bucket 90% of the smallest data disk and
-	// leaves an existing limit alone.
-	MaxSize string `koanf:"max_size"`
-}
-
-// DefaultRegion is Garage's default s3_region.
-const DefaultRegion = "garage"
-
-// Enabled reports whether a bucket is configured.
-func (c GarageConfig) Enabled() bool { return c.Bucket != "" }
-
-// HasAdmin reports whether the admin API is configured for usage reports.
-func (c GarageConfig) HasAdmin() bool { return c.AdminEndpoint != "" && c.AdminToken != "" }
-
-func (c GarageConfig) region() string {
-	if c.Region == "" {
-		return DefaultRegion
-	}
-	return c.Region
-}
-
-// Validate checks a configured bucket, keys included.
-func (c GarageConfig) Validate() error {
-	if c.Enabled() && (c.AccessKey == "" || c.SecretKey == "") {
-		return errors.New("storage.access_key and storage.secret_key are required when storage.bucket is set")
-	}
-	if c.AdminEndpoint != "" && c.AdminToken == "" {
-		return errors.New("storage.admin_token is required when storage.admin_endpoint is set")
-	}
-	return c.ValidateEndpoints()
-}
-
-// HasKeys reports whether the bucket's access key is set.
-func (c GarageConfig) HasKeys() bool { return c.AccessKey != "" && c.SecretKey != "" }
-
-// ValidateEndpoints checks everything but the access key and admin token,
-// which may come later, from Admin > Settings or `invigil --install`.
-//
-// Garage's endpoints may use plain http only on a private network: this
-// machine, a private IP address, or a one-word host name such as a
-// container's ("garage"). Anywhere else they must be https.
-func (c GarageConfig) ValidateEndpoints() error {
-	if !c.Enabled() {
-		if c.AdminEndpoint != "" || c.Endpoint != "" {
-			return errors.New("storage.bucket is required when storage is configured")
-		}
-		return nil
-	}
-	if c.Endpoint == "" {
-		return errors.New("storage.endpoint is required: the URL of Garage's S3 API")
-	}
-	if err := checkURL("storage.endpoint", c.Endpoint, true); err != nil {
-		return err
-	}
-	if c.AdminEndpoint != "" {
-		if err := checkURL("storage.admin_endpoint", c.AdminEndpoint, true); err != nil {
-			return err
-		}
-	}
-	if _, err := ParseSize(c.MaxSize); err != nil {
-		return fmt.Errorf("storage.max_size: %w", err)
-	}
-	return nil
-}
-
-// checkURL checks an endpoint: https, or http to this machine or a private
-// address.
-func checkURL(name, raw string, _ bool) error {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil {
-		return fmt.Errorf("%s %q is not a URL", name, raw)
-	}
-	if u.Scheme == "https" {
-		return nil
-	}
-	if u.Scheme == "http" {
-		host := u.Hostname()
-		ip := net.ParseIP(host)
-		if host == "localhost" || ip != nil && ip.IsLoopback() {
-			return nil
-		}
-		// A private address, a single-label name (a container), or a name
-		// under .internal, the suffix reserved for private networks
-		// (garage.railway.internal, ip-10-0-0-5.ec2.internal).
-		if ip != nil && ip.IsPrivate() || ip == nil && (!strings.Contains(host, ".") || strings.HasSuffix(strings.ToLower(host), ".internal")) {
-			return nil
-		}
-	}
-	return fmt.Errorf("%s must use https, or http only to this machine or a private address", name)
-}
-
 // maxListed bounds how many objects one List call returns.
 const maxListed = 20000
 
-// Garage is the recordings bucket. Recordings pass through the
-// application on their way in (Put) and out (Get).
-type Garage struct {
-	bucket string
-	client *s3.Client
-	admin  *Admin
+// Bucket is a recordings bucket that speaks the S3 protocol: Garage,
+// Amazon S3 or Cloudflare R2. Recordings pass through the application on
+// their way in (Put) and out (Get); no browser reaches the bucket, so it
+// needs no CORS rule, public access or presigned URL.
+type Bucket struct {
+	provider string
+	bucket   string
+	client   *s3.Client
+	// admin is Garage's admin API, for usage reports; nil elsewhere.
+	admin *Admin
+	// limit is MaxSize for the providers whose size Invigil enforces
+	// (Garage enforces its own); 0 is none.
+	limit int64
 }
 
-func newS3Client(endpoint, region, access, secret string) *s3.Client {
-	return s3.New(s3.Options{
-		Region:       region,
-		Credentials:  credentials.NewStaticCredentialsProvider(access, secret, ""),
-		UsePathStyle: true,
+func newS3Client(cfg StorageConfig) *s3.Client {
+	o := s3.Options{
+		Region:      cfg.SignRegion(),
+		Credentials: credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, ""),
+		// Path style (endpoint/bucket/key) for any endpoint given: Garage,
+		// R2 and most S3 servers take it, and it needs no DNS name per
+		// bucket. Amazon S3 itself gets the virtual-hosted style it wants.
+		UsePathStyle: cfg.Endpoint != "",
 		// A recording streams for as long as the browser sends or reads
 		// it; the request's context bounds it.
-		HTTPClient:   &http.Client{Timeout: 10 * time.Minute, Transport: storageTransport()},
-		BaseEndpoint: aws.String(strings.TrimRight(endpoint, "/")),
-		// Checksums only where the API demands them: Garage does not need
-		// the optional ones.
+		HTTPClient: &http.Client{Timeout: 10 * time.Minute, Transport: transportFor()},
+		// Checksums only where the API demands them: the optional ones
+		// cost a pass over every upload and not every S3 server knows them.
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
-	})
+	}
+	if cfg.Endpoint != "" {
+		o.BaseEndpoint = aws.String(strings.TrimRight(cfg.Endpoint, "/"))
+	}
+	return s3.New(o)
 }
 
-// storageIdleConns is how many connections to Garage are kept open
+// storageIdleConns is how many connections to the bucket are kept open
 // between requests. Go's default keeps 2 per host, so with hundreds of
 // uploads streaming at once nearly every one would open a new connection
 // and close it after; keeping as many as run at once lets them be reused.
 const storageIdleConns = 2048
+
+// transportFor makes the connection pool of a bucket client; tests replace
+// it to see the requests made.
+var transportFor = func() http.RoundTripper { return storageTransport() }
 
 func storageTransport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
@@ -179,26 +79,44 @@ func storageTransport() *http.Transport {
 	return t
 }
 
-// NewGarage returns a client for the configured bucket. It makes no request.
-func NewGarage(cfg GarageConfig) (*Garage, error) {
-	if !cfg.Enabled() {
+// NewBucket returns a client for the configured bucket. It makes no request.
+func NewBucket(cfg StorageConfig) (*Bucket, error) {
+	if !cfg.IsBucket() || !cfg.Enabled() {
 		return nil, errors.New("media: storage bucket is not configured")
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	g := &Garage{bucket: cfg.Bucket, client: newS3Client(cfg.Endpoint, cfg.region(), cfg.AccessKey, cfg.SecretKey)}
+	b := &Bucket{provider: cfg.Kind(), bucket: cfg.Bucket, client: newS3Client(cfg)}
 	if cfg.HasAdmin() {
-		g.admin = NewAdmin(cfg.AdminEndpoint, cfg.AdminToken)
+		b.admin = NewAdmin(cfg.AdminEndpoint, cfg.AdminToken)
 	}
-	return g, nil
+	if b.provider != ProviderGarage {
+		limit, err := cfg.Limit()
+		if err != nil {
+			return nil, err
+		}
+		b.limit = limit
+	}
+	return b, nil
 }
+
+// Provider is "garage", "s3" or "r2".
+func (s *Bucket) Provider() string { return s.provider }
+
+// SizeLimit is how much recordings may take in all, which Invigil
+// enforces; 0 is no limit (Garage enforces its own quota).
+func (s *Bucket) SizeLimit() int64 { return s.limit }
+
+// ReportsUsage reports whether Usage can answer: only Garage, with its
+// admin API configured, reports disks and the bucket's size.
+func (s *Bucket) ReportsUsage() bool { return s.admin != nil }
 
 // Put streams one object of exactly size bytes into the bucket. The body
 // is not hashed for the signature (it is a stream, read once); the
-// application has checked its size and kind, and Garage is on a private
-// network.
-func (s *Garage) Put(ctx context.Context, key, contentType string, size int64, body io.Reader) error {
+// application has checked its size and kind, and the connection is https
+// or on a private network.
+func (s *Bucket) Put(ctx context.Context, key, contentType string, size int64, body io.Reader) error {
 	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:        aws.String(s.bucket),
 		Key:           aws.String(key),
@@ -215,7 +133,7 @@ func (s *Garage) Put(ctx context.Context, key, contentType string, size int64, b
 // Get opens one object, or the part of it that byteRange (an HTTP Range
 // header, or empty) asks for. A missing object is fs.ErrNotExist. The
 // caller closes the body.
-func (s *Garage) Get(ctx context.Context, key, byteRange string) (*models.MediaObject, error) {
+func (s *Bucket) Get(ctx context.Context, key, byteRange string) (*models.MediaObject, error) {
 	in := &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)}
 	if byteRange != "" {
 		in.Range = aws.String(byteRange)
@@ -242,7 +160,7 @@ func (s *Garage) Get(ctx context.Context, key, byteRange string) (*models.MediaO
 }
 
 // List returns the objects under a key prefix, in key order.
-func (s *Garage) List(ctx context.Context, prefix string) ([]models.StoredObject, error) {
+func (s *Bucket) List(ctx context.Context, prefix string) ([]models.StoredObject, error) {
 	var out []models.StoredObject
 	p := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
 		Bucket: aws.String(s.bucket),
@@ -266,7 +184,7 @@ func (s *Garage) List(ctx context.Context, prefix string) ([]models.StoredObject
 
 // DeletePrefix removes every object under a key prefix and returns how
 // many it removed. An empty prefix is refused: it would empty the bucket.
-func (s *Garage) DeletePrefix(ctx context.Context, prefix string) (int, error) {
+func (s *Bucket) DeletePrefix(ctx context.Context, prefix string) (int, error) {
 	if strings.Trim(prefix, "/") == "" {
 		return 0, errors.New("media: refusing to delete with an empty prefix")
 	}
@@ -299,7 +217,7 @@ func (s *Garage) DeletePrefix(ctx context.Context, prefix string) (int, error) {
 }
 
 // Ping checks that the bucket is reachable with the configured keys.
-func (s *Garage) Ping(ctx context.Context) error {
+func (s *Bucket) Ping(ctx context.Context) error {
 	_, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(s.bucket)})
 	if err != nil {
 		return fmt.Errorf("media: bucket check failed: %w", err)
@@ -311,14 +229,14 @@ func (s *Garage) Ping(ctx context.Context) error {
 const uploadsPrefix = "uploads/"
 
 // Uploads returns the bucket as a store for studio images.
-func (s *Garage) Uploads() *GarageUploads { return &GarageUploads{s} }
+func (s *Bucket) Uploads() *BucketUploads { return &BucketUploads{s} }
 
-// GarageUploads keeps uploaded images in the bucket, under uploads/. The
+// BucketUploads keeps uploaded images in the bucket, under uploads/. The
 // application still serves them itself, so the bucket stays private.
-type GarageUploads struct{ s *Garage }
+type BucketUploads struct{ s *Bucket }
 
 // Provider implements core.UploadStore.
-func (u *GarageUploads) Provider() string { return "garage" }
+func (u *BucketUploads) Provider() string { return u.s.provider }
 
 func uploadKey(name string) (string, error) {
 	if name == "" || strings.ContainsAny(name, "/\\") || strings.HasPrefix(name, ".") {
@@ -328,7 +246,7 @@ func uploadKey(name string) (string, error) {
 }
 
 // Put implements core.UploadStore.
-func (u *GarageUploads) Put(name string, data []byte, contentType string) error {
+func (u *BucketUploads) Put(name string, data []byte, contentType string) error {
 	key, err := uploadKey(name)
 	if err != nil {
 		return err
@@ -353,7 +271,7 @@ const maxUploadRead = 32 << 20
 
 // Get implements core.UploadStore. A missing file is reported as
 // fs.ErrNotExist, as the filesystem store does.
-func (u *GarageUploads) Get(name string) ([]byte, error) {
+func (u *BucketUploads) Get(name string) ([]byte, error) {
 	key, err := uploadKey(name)
 	if err != nil {
 		return nil, err
@@ -373,7 +291,7 @@ func (u *GarageUploads) Get(name string) ([]byte, error) {
 }
 
 // Delete implements core.UploadStore. Deleting a missing file is not an error.
-func (u *GarageUploads) Delete(name string) error {
+func (u *BucketUploads) Delete(name string) error {
 	key, err := uploadKey(name)
 	if err != nil {
 		return err

@@ -191,8 +191,13 @@ type MicrosoftGraphSettings struct {
 	From         string `json:"from"`
 }
 
-// StorageSettings configures the Garage cluster that holds recordings.
+// StorageSettings says where recordings are kept: the filesystem, Garage,
+// S3 or R2. The filesystem's directory is the config file's alone.
 type StorageSettings struct {
+	// Provider is "filesystem", "garage", "s3", "r2" or "none". Saved
+	// settings from before it existed have none, and a bucket: Garage.
+	Provider      string `json:"provider"`
+	MaxSize       string `json:"max_size"`
 	Endpoint      string `json:"endpoint"`
 	Region        string `json:"region"`
 	Bucket        string `json:"bucket"`
@@ -209,15 +214,18 @@ const DefaultRecordingRetentionDays = 365
 // MaxRecordingRetentionDays bounds the retention setting at ten years.
 const MaxRecordingRetentionDays = 3650
 
-// StorageUsage is the recordings cluster's size and free space, from
-// Garage's admin API.
+// StorageUsage is what recordings take and the room left: from Garage's
+// admin API, from the recordings directory's disk, or (S3, R2) from what
+// attempts have uploaded.
 type StorageUsage struct {
-	// Health is "healthy", "degraded" or "unavailable".
+	// Health is Garage's "healthy", "degraded" or "unavailable"; empty
+	// for the other providers.
 	Health         string `json:"health"`
 	StorageNodes   int    `json:"storage_nodes"`
 	StorageNodesUp int    `json:"storage_nodes_up"`
 	BucketBytes    int64  `json:"bucket_bytes"`
-	BucketObjects  int64  `json:"bucket_objects"`
+	// BucketObjects is how many files there are; -1 when unknown.
+	BucketObjects int64 `json:"bucket_objects"`
 	// QuotaBytes and QuotaObjects are the bucket's hard limits; nil is none.
 	QuotaBytes   *int64 `json:"quota_bytes"`
 	QuotaObjects *int64 `json:"quota_objects"`

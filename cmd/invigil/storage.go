@@ -29,7 +29,9 @@ const garageWait = 2 * time.Minute
 // access key and read-only admin token in the database settings, where the
 // server picks them up. --install and --upgrade run it on their own
 // (explicit false): with no bucket configured, or no setup token, it only
-// says so. --setup-storage (explicit true) insists on both.
+// says so. --setup-storage (explicit true) insists on both. The other
+// providers need no setup: a directory is made when the server starts,
+// and an S3 or R2 bucket is made in its own console.
 func setupStorage(co *core.Core, cfg *config.Config, explicit bool, lo *log.Logger) error {
 	saved, err := co.GetSettings()
 	if err != nil {
@@ -37,6 +39,23 @@ func setupStorage(co *core.Core, cfg *config.Config, explicit bool, lo *log.Logg
 	}
 	st := mergeStorage(cfg.Storage, saved.Storage)
 	token := os.Getenv(setupTokenEnv)
+	if kind := st.Kind(); kind != media.ProviderGarage {
+		if explicit {
+			return fmt.Errorf("--setup-storage sets up Garage, and storage.provider is %q", kind)
+		}
+		if err := st.ValidateEndpoints(); err != nil {
+			return err
+		}
+		switch kind {
+		case media.ProviderFilesystem:
+			lo.Printf("storage: recordings are kept in the directory %s", st.DiskPath())
+		case media.ProviderNone:
+			lo.Println("storage: recordings are off (storage.provider \"none\")")
+		default:
+			lo.Printf("storage: recordings are kept in the %s bucket %s", kind, st.Bucket)
+		}
+		return nil
+	}
 	switch {
 	case !st.Enabled() && explicit:
 		return errors.New("storage.bucket is not set")
@@ -91,6 +110,7 @@ func setupStorage(co *core.Core, cfg *config.Config, explicit bool, lo *log.Logg
 		return err
 	}
 	saved.Storage = &models.StorageSettings{
+		Provider: media.ProviderGarage, MaxSize: st.MaxSize,
 		Endpoint: st.Endpoint, Region: st.Region, Bucket: st.Bucket,
 		AccessKey: st.AccessKey, SecretKey: st.SecretKey,
 		AdminEndpoint: st.AdminEndpoint, AdminToken: st.AdminToken,
@@ -104,8 +124,20 @@ func setupStorage(co *core.Core, cfg *config.Config, explicit bool, lo *log.Logg
 
 // mergeStorage takes the config file's storage settings and fills what it
 // leaves empty from what was saved before (keys made by an earlier setup).
-func mergeStorage(cfg media.GarageConfig, saved *models.StorageSettings) media.GarageConfig {
+//
+// Saved settings for another provider than the config file's are left
+// out: they are an admin's choice in Admin > Settings, and setup is only
+// for Garage.
+func mergeStorage(cfg media.StorageConfig, saved *models.StorageSettings) media.StorageConfig {
 	if saved == nil {
+		return cfg
+	}
+	if cfg.Provider == "" && cfg.Bucket == "" && saved.Provider != "" {
+		// The config file chose nothing: the saved choice stands.
+		cfg.Provider = saved.Provider
+	}
+	savedKind := (media.StorageConfig{Provider: saved.Provider, Bucket: saved.Bucket}).Kind()
+	if cfg.Kind() != savedKind {
 		return cfg
 	}
 	fill := func(dst *string, v string) {
@@ -117,6 +149,7 @@ func mergeStorage(cfg media.GarageConfig, saved *models.StorageSettings) media.G
 	fill(&cfg.Region, saved.Region)
 	fill(&cfg.Bucket, saved.Bucket)
 	fill(&cfg.AdminEndpoint, saved.AdminEndpoint)
+	fill(&cfg.MaxSize, saved.MaxSize)
 	if cfg.AccessKey == "" && cfg.SecretKey == "" {
 		cfg.AccessKey, cfg.SecretKey = saved.AccessKey, saved.SecretKey
 	}
@@ -128,7 +161,7 @@ func mergeStorage(cfg media.GarageConfig, saved *models.StorageSettings) media.G
 
 // monitorTokenWorks reports whether the saved read-only token still reads
 // the cluster's health; if not, setup makes a new one.
-func monitorTokenWorks(ctx context.Context, st media.GarageConfig) bool {
+func monitorTokenWorks(ctx context.Context, st media.StorageConfig) bool {
 	if st.AdminToken == "" {
 		return false
 	}

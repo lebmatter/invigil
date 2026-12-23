@@ -17,7 +17,7 @@ var ErrNoAdmin = errors.New("media: storage.admin_endpoint and storage.admin_tok
 
 // Usage reports the bucket's size and every storage node's data disk.
 // It needs the admin API; without it the answer is ErrNoAdmin.
-func (s *Garage) Usage(ctx context.Context) (*models.StorageUsage, error) {
+func (s *Bucket) Usage(ctx context.Context) (*models.StorageUsage, error) {
 	if s.admin == nil {
 		return nil, ErrNoAdmin
 	}

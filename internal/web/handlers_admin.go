@@ -644,7 +644,7 @@ func (a *App) adRemovePartnerUser(c echo.Context) error {
 
 // --- settings --------------------------------------------------------------
 
-// adTestStorage makes one call to the recordings bucket and reports
+// adTestStorage makes one call to the recordings store and reports
 // whether it worked. The cause of a failure goes to the server log only.
 func (a *App) adTestStorage(c echo.Context) error {
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 10*time.Second)
@@ -655,14 +655,15 @@ func (a *App) adTestStorage(c echo.Context) error {
 	}
 	if err != nil {
 		a.lo.Printf("error: storage check: %v", err)
-		return ok(c, map[string]any{"ok": false, "message": "The bucket could not be reached. The server log has the reason."})
+		return ok(c, map[string]any{"ok": false, "message": "Recording storage could not be reached or written. The server log has the reason."})
 	}
-	return ok(c, map[string]any{"ok": true, "message": "The bucket is reachable."})
+	return ok(c, map[string]any{"ok": true, "message": "Recording storage is reachable."})
 }
 
-// adStorageReport shows the recordings cluster's disks, the bucket's size
-// and whether the coming week's exams fit. When Garage's admin API fails,
-// the rest of the report still comes back; the cause goes to the log.
+// adStorageReport shows what recordings take, the room left and whether
+// the coming week's exams fit. When measuring fails (Garage's admin API,
+// the directory), the rest of the report still comes back; the cause goes
+// to the log.
 func (a *App) adStorageReport(c echo.Context) error {
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 15*time.Second)
 	defer cancel()

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/internal/media"
 	"github.com/lebmatter/invigil/internal/realtime"
 	"github.com/lebmatter/invigil/internal/testutil"
 	"github.com/lebmatter/invigil/internal/web"
@@ -57,6 +59,8 @@ type env struct {
 	// aiCalls counts the requests it received.
 	aiReply string
 	aiCalls int
+	// storageDir is the filesystem provider's directory (storage.path).
+	storageDir string
 }
 
 // mcpConfig is the MCP setting of the next env; MCP is on in tests.
@@ -80,7 +84,7 @@ func newEnv(t *testing.T) *env {
 	tdb.Reset(t)
 	clock.Set(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
 
-	e := &env{t: t, files: testutil.NewUploads()}
+	e := &env{t: t, files: testutil.NewUploads(), storageDir: filepath.Join(t.TempDir(), "recordings")}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.aiCalls++
 		io.WriteString(w, `{"choices":[{"message":`+e.aiReply+`}]}`)
@@ -105,7 +109,7 @@ func newEnv(t *testing.T) *env {
 	}
 	logs := &bytes.Buffer{}
 	app, err := web.New(co, au, tdb.FS, web.Config{RootURL: "http://invigil.test", AI: aiClient,
-		Hub: e.hub, EventPing: 20 * time.Millisecond, Configured: map[string]bool{"ai": true, "smtp": false}, MCP: mcpConfig, API: apiConfig, TransferTimeout: transferTimeout, Demo: demoConfig}, log.New(logs, "", 0))
+		Hub: e.hub, EventPing: 20 * time.Millisecond, Configured: map[string]bool{"ai": true, "smtp": false}, Storage: media.StorageConfig{Path: e.storageDir}, MCP: mcpConfig, API: apiConfig, TransferTimeout: transferTimeout, Demo: demoConfig}, log.New(logs, "", 0))
 	if err != nil {
 		t.Fatal(err)
 	}

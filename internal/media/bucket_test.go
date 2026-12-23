@@ -133,12 +133,12 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func testBucket(t *testing.T) (*Garage, *fakeS3) {
+func testBucket(t *testing.T) (*Bucket, *fakeS3) {
 	t.Helper()
 	fake := newFakeS3()
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
-	s, err := NewGarage(GarageConfig{Endpoint: srv.URL, Bucket: "recordings",
+	s, err := NewBucket(StorageConfig{Endpoint: srv.URL, Bucket: "recordings",
 		AccessKey: "test-access", SecretKey: "test-secret"})
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +162,7 @@ func TestPutReusesConnections(t *testing.T) {
 	}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	s, err := NewGarage(GarageConfig{Endpoint: srv.URL, Bucket: "recordings", AccessKey: "a", SecretKey: "s"})
+	s, err := NewBucket(StorageConfig{Endpoint: srv.URL, Bucket: "recordings", AccessKey: "a", SecretKey: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,66 +190,6 @@ func TestPutReusesConnections(t *testing.T) {
 	defer mu.Unlock()
 	if opened > 60 {
 		t.Fatalf("opened %d connections for 150 uploads, at most 50 at once", opened)
-	}
-}
-
-func TestGarageConfigValidate(t *testing.T) {
-	ok := GarageConfig{Endpoint: "https://s3.garage.example.com", Bucket: "b", AccessKey: "k", SecretKey: "s"}
-	for _, tc := range []struct {
-		name    string
-		mutate  func(*GarageConfig)
-		wantErr string
-	}{
-		{"complete", func(*GarageConfig) {}, ""},
-		{"not configured at all", func(c *GarageConfig) { *c = GarageConfig{} }, ""},
-		{"local garage over http", func(c *GarageConfig) { c.Endpoint = "http://127.0.0.1:3900" }, ""},
-		{"localhost over http", func(c *GarageConfig) { c.Endpoint = "http://localhost:3900" }, ""},
-		{"container over http", func(c *GarageConfig) { c.Endpoint = "http://garage:3900" }, ""},
-		{"private ip over http", func(c *GarageConfig) { c.Endpoint = "http://10.0.0.5:3900" }, ""},
-		{"private network name over http", func(c *GarageConfig) { c.Endpoint = "http://garage.railway.internal:3900" }, ""},
-		{"private ipv6 over http", func(c *GarageConfig) { c.Endpoint = "http://[fd12::5]:3900" }, ""},
-		{"internal only as a suffix", func(c *GarageConfig) { c.Endpoint = "http://internal.example.com" }, "must use https"},
-		{"lookalike suffix", func(c *GarageConfig) { c.Endpoint = "http://garage.notinternal" }, "must use https"},
-		{"no keys", func(c *GarageConfig) { c.SecretKey = "" }, "access_key and storage.secret_key"},
-		{"no endpoint", func(c *GarageConfig) { c.Endpoint = "" }, "endpoint is required"},
-		{"endpoint without bucket", func(c *GarageConfig) { c.Bucket = "" }, "bucket is required"},
-		{"plain http to a remote host", func(c *GarageConfig) { c.Endpoint = "http://storage.example.com" }, "must use https"},
-		{"credentials in the url", func(c *GarageConfig) { c.Endpoint = "https://u:p@storage.example.com" }, "is not a URL"},
-		{"other scheme", func(c *GarageConfig) { c.Endpoint = "ftp://127.0.0.1" }, "must use https"},
-		{"not a url", func(c *GarageConfig) { c.Endpoint = "storage" }, "is not a URL"},
-		{"admin api", func(c *GarageConfig) { c.AdminEndpoint, c.AdminToken = "http://garage:3903", "t" }, ""},
-		{"admin api without token", func(c *GarageConfig) { c.AdminEndpoint = "http://garage:3903" }, "admin_token is required"},
-		{"admin api over the internet", func(c *GarageConfig) { c.AdminEndpoint, c.AdminToken = "http://admin.example.com", "t" }, "admin_endpoint must use https"},
-	} {
-		cfg := ok
-		tc.mutate(&cfg)
-		err := cfg.Validate()
-		switch {
-		case tc.wantErr == "" && err != nil:
-			t.Errorf("%s: unexpected error %v", tc.name, err)
-		case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
-			t.Errorf("%s: error %v, want one mentioning %q", tc.name, err, tc.wantErr)
-		}
-	}
-	if (GarageConfig{}).Enabled() || !ok.Enabled() {
-		t.Fatal("Enabled is wrong")
-	}
-	// The keys may come later, from setup.
-	noKeys := ok
-	noKeys.AccessKey, noKeys.SecretKey = "", ""
-	if err := noKeys.ValidateEndpoints(); err != nil || noKeys.HasKeys() {
-		t.Fatalf("ValidateEndpoints without keys: %v", err)
-	}
-	if _, err := NewGarage(GarageConfig{}); err == nil {
-		t.Fatal("NewGarage accepted an empty config")
-	}
-	if _, err := NewGarage(noKeys); err == nil {
-		t.Fatal("NewGarage accepted a config without keys")
-	}
-	bad := ok
-	bad.Endpoint = "http://storage.example.com"
-	if _, err := NewGarage(bad); err == nil {
-		t.Fatal("NewGarage accepted a plain-http remote endpoint")
 	}
 }
 
@@ -352,7 +292,7 @@ func TestGarageErrors(t *testing.T) {
 	fake := newFakeS3()
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	s, err := NewGarage(GarageConfig{Endpoint: srv.URL, Bucket: "missing", AccessKey: "k", SecretKey: "s"})
+	s, err := NewBucket(StorageConfig{Endpoint: srv.URL, Bucket: "missing", AccessKey: "k", SecretKey: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}

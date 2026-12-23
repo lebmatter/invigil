@@ -16,9 +16,9 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-// MediaStore is the Garage bucket that holds proctoring recordings. It is
-// on a private network: browsers upload to and play from the application,
-// which streams to and from the bucket.
+// MediaStore holds proctoring recordings: a directory on this server, or a
+// Garage, S3 or R2 bucket (internal/media). Browsers upload to and play
+// from the application, which streams to and from the store.
 type MediaStore interface {
 	Put(ctx context.Context, key, contentType string, size int64, body io.Reader) error
 	// Get opens an object, or the part byteRange asks for. A missing
@@ -96,14 +96,14 @@ func (c *Core) media() (MediaStore, error) {
 	return c.mediaStore(), nil
 }
 
-// CheckStorage makes one real call to the recordings bucket, to find out
+// CheckStorage makes one real call to the recordings store, to find out
 // whether it is reachable with the configured keys. Admins only.
 func (c *Core) CheckStorage(ctx context.Context, u *models.User) error {
 	if u == nil || !u.HasRole(models.RoleAdmin) {
 		return Forbidden("")
 	}
 	if c.mediaStore() == nil {
-		return Invalid("No recordings bucket is configured")
+		return Invalid("Recording storage is off")
 	}
 	if p, ok := c.mediaStore().(interface{ Ping(context.Context) error }); ok {
 		return p.Ping(ctx)
@@ -112,7 +112,7 @@ func (c *Core) CheckStorage(ctx context.Context, u *models.User) error {
 	return err
 }
 
-// HasMedia reports whether a recordings bucket is configured.
+// HasMedia reports whether recordings are stored anywhere.
 func (c *Core) HasMedia() bool { return c.mediaStore() != nil }
 
 // mintUpload makes a single-use upload ticket for a proctoring file.
@@ -148,12 +148,16 @@ func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size i
 	if size < 1 || size > max {
 		return nil, Invalid("File size must be between 1 and %d bytes.", max)
 	}
-	// Without a bucket there is nowhere to put the file.
-	if _, err := c.media(); err != nil {
+	// Without a store there is nowhere to put the file.
+	store, err := c.media()
+	if err != nil {
 		return nil, err
 	}
 	if !c.limit.Allow("mint:"+dir+sub.ID, 1, every) {
 		return nil, Errorf(http.StatusTooManyRequests, "Upload URL requested too frequently.")
+	}
+	if err := c.roomFor(store, size); err != nil {
+		return nil, err
 	}
 	// Count the upload against the attempt's budget before signing. The
 	// size is signed into the URL, so what is counted is the most that
@@ -268,12 +272,13 @@ func (c *Core) deleteRecordings(ctx context.Context, submission string) error {
 	return err
 }
 
-// StorageReport is Admin > Settings > Storage: the cluster's disks and the
-// bucket's size from Garage, and what the coming week's proctored exams
-// may record.
+// StorageReport is Admin > Settings > Storage: what recordings take and
+// the room left, and what the coming week's proctored exams may record.
 type StorageReport struct {
-	// Usage is nil when Garage's admin API is not configured or did not
-	// answer; UsageError then says why.
+	// Provider is where recordings are kept: "filesystem", "garage", "s3"
+	// or "r2"; empty when nowhere.
+	Provider string `json:"provider"`
+	// Usage is nil when the store could not say; UsageError then says why.
 	Usage      *models.StorageUsage `json:"usage"`
 	UsageError string               `json:"usage_error,omitempty"`
 	// Upcoming is the next week's estimate.
@@ -292,8 +297,8 @@ type RecordingEstimate struct {
 	Bytes     int64 `json:"bytes"`
 }
 
-// usageReporter is a store that can report the cluster's disk usage
-// (media.Garage with the admin API configured).
+// usageReporter is a store that can report its own usage: media.Disk, and
+// media.Bucket for Garage with its admin API.
 type usageReporter interface {
 	Usage(ctx context.Context) (*models.StorageUsage, error)
 }
@@ -320,22 +325,25 @@ func (c *Core) StorageReport(ctx context.Context, u *models.User) (*StorageRepor
 
 	store := c.mediaStore()
 	if store == nil {
-		rep.UsageError = "No recordings bucket is configured."
+		rep.UsageError = "Recording storage is off."
 		if est.Attempts > 0 {
-			rep.Warnings = append(rep.Warnings, fmt.Sprintf("%s in the next %d days record video or screens, but no recordings bucket is configured.", plural(est.Attempts, "attempt"), est.Days))
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("%s in the next %d days record video or screens, but recording storage is off.", plural(est.Attempts, "attempt"), est.Days))
 		}
 		return rep, nil
 	}
-	ur, ok := store.(usageReporter)
-	if !ok {
-		rep.UsageError = "This storage does not report usage."
-		return rep, nil
-	}
-	usage, err := ur.Usage(ctx)
-	if err != nil {
-		// The cause (which may name the admin endpoint) is for the log.
-		rep.UsageError = "Garage's admin API did not answer. Check storage.admin_endpoint and storage.admin_token."
-		return rep, fmt.Errorf("%w: %v", errUsage, err)
+	rep.Provider = storeProvider(store)
+	var usage *models.StorageUsage
+	if ur, ok := reportsOwnUsage(store); ok {
+		if usage, err = ur.Usage(ctx); err != nil {
+			// The cause (which may name the admin endpoint) is for the log.
+			rep.UsageError = "The recordings directory could not be measured."
+			if rep.Provider == "garage" {
+				rep.UsageError = "Garage's admin API did not answer. Check storage.admin_endpoint and storage.admin_token."
+			}
+			return rep, fmt.Errorf("%w: %v", errUsage, err)
+		}
+	} else if usage, err = c.storedUsage(store); err != nil {
+		return nil, err
 	}
 	rep.Usage = usage
 	rep.Warnings = append(rep.Warnings, capacityWarnings(usage, est)...)
@@ -380,18 +388,22 @@ func capacityWarnings(u *models.StorageUsage, est *RecordingEstimate) []string {
 	}
 	for _, n := range u.Nodes {
 		if n.Total > 0 && float64(n.Total-n.Available) >= warnFullFraction*float64(n.Total) {
-			out = append(out, fmt.Sprintf("Node %s's data disk is %d%% full.", n.ID, 100*(n.Total-n.Available)/n.Total))
+			if n.ID == "local" {
+				out = append(out, fmt.Sprintf("The recordings disk is %d%% full.", 100*(n.Total-n.Available)/n.Total))
+			} else {
+				out = append(out, fmt.Sprintf("Node %s's data disk is %d%% full.", n.ID, 100*(n.Total-n.Available)/n.Total))
+			}
 		}
 	}
 	if u.QuotaBytes != nil && *u.QuotaBytes > 0 && float64(u.BucketBytes) >= warnFullFraction*float64(*u.QuotaBytes) {
-		out = append(out, fmt.Sprintf("The bucket is at %d%% of its size limit.", 100*u.BucketBytes / *u.QuotaBytes))
+		out = append(out, fmt.Sprintf("Recordings are at %d%% of their size limit.", 100*u.BucketBytes / *u.QuotaBytes))
 	}
 	need := int64(float64(est.Bytes) * warnHeadroom)
 	if est.Bytes > 0 && u.FreeBytes >= 0 && need > u.FreeBytes {
 		out = append(out, fmt.Sprintf("The next %d days' exams may record about %s, more than the %s free on the fullest disk.", est.Days, humanBytes(est.Bytes), humanBytes(u.FreeBytes)))
 	}
 	if est.Bytes > 0 && u.QuotaBytes != nil && *u.QuotaBytes > 0 && need > *u.QuotaBytes-u.BucketBytes {
-		out = append(out, fmt.Sprintf("The next %d days' exams may record about %s, more than the %s left under the bucket's size limit.", est.Days, humanBytes(est.Bytes), humanBytes(max(*u.QuotaBytes-u.BucketBytes, 0))))
+		out = append(out, fmt.Sprintf("The next %d days' exams may record about %s, more than the %s left under the size limit.", est.Days, humanBytes(est.Bytes), humanBytes(max(*u.QuotaBytes-u.BucketBytes, 0))))
 	}
 	return out
 }
@@ -441,6 +453,7 @@ func (c *Core) PurgeRecordings(ctx context.Context, limit int) (int, error) {
 		if _, err := c.q.MarkRecordingsPurged.Exec(id); err != nil {
 			return done, err
 		}
+		c.forgetStored()
 		done++
 	}
 	return done, nil

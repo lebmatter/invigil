@@ -123,6 +123,7 @@ type Queries struct {
 	GetSchedule                      *sqlx.Stmt `query:"get-schedule"`
 	ReserveMediaBytes                *sqlx.Stmt `query:"reserve-media-bytes"`
 	ListRecordingsDue                *sqlx.Stmt `query:"list-recordings-due"`
+	StoredRecordingBytes             *sqlx.Stmt `query:"stored-recording-bytes"`
 	EnsureAppSecret                  *sqlx.Stmt `query:"ensure-app-secret"`
 	GetAppSecret                     *sqlx.Stmt `query:"get-app-secret"`
 	ClaimUpload                      *sqlx.Stmt `query:"claim-upload"`

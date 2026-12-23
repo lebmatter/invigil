@@ -14,9 +14,18 @@ import (
 	"github.com/lebmatter/invigil/models"
 )
 
-// Media is an in-memory Garage recordings bucket for tests.
+// Media is an in-memory recordings store for tests.
 type Media struct {
 	mu      sync.Mutex
+	// Limit is the size limit Invigil is to enforce (SizeLimit); 0 is none.
+	Limit int64
+	// DiskFree and DiskTotal are the disk's space (Space), as a store on a
+	// local disk reports it; with DiskTotal 0 it is not known.
+	DiskFree, DiskTotal int64
+	// Name is the provider's name; "memory" when empty.
+	Name string
+	// NoUsage makes ReportsUsage false, as for S3 and R2.
+	NoUsage bool
 	Objects map[string]int64
 	// Data holds what was uploaded with Put.
 	Data map[string][]byte
@@ -37,6 +46,34 @@ type Media struct {
 	UsageReport *models.StorageUsage
 	UsageErr    error
 }
+
+// Provider names the store.
+func (m *Media) Provider() string {
+	if m.Name == "" {
+		return "memory"
+	}
+	return m.Name
+}
+
+// SizeLimit is Limit.
+func (m *Media) SizeLimit() int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Limit
+}
+
+// Space reports DiskFree and DiskTotal.
+func (m *Media) Space() (free, total int64, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.DiskTotal == 0 {
+		return 0, 0, fmt.Errorf("testutil: no disk")
+	}
+	return m.DiskFree, m.DiskTotal, nil
+}
+
+// ReportsUsage is false with NoUsage.
+func (m *Media) ReportsUsage() bool { return !m.NoUsage }
 
 // Usage reports disk usage, as Garage's admin API would.
 func (m *Media) Usage(context.Context) (*models.StorageUsage, error) {

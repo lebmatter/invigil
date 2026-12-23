@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 
 	"github.com/lebmatter/invigil/internal/ai"
 	"github.com/lebmatter/invigil/internal/auth"
+	"github.com/lebmatter/invigil/internal/config"
 	"github.com/lebmatter/invigil/internal/core"
 	"github.com/lebmatter/invigil/internal/mailer"
 	"github.com/lebmatter/invigil/internal/media"
@@ -34,6 +37,7 @@ func (a *App) baselineSettings() models.Settings {
 	}
 	st := a.cfg.Storage
 	s.Storage = &models.StorageSettings{
+		Provider: st.Kind(), MaxSize: st.MaxSize,
 		Endpoint: st.Endpoint, Region: st.Region, Bucket: st.Bucket,
 		AccessKey: st.AccessKey, SecretKey: st.SecretKey,
 		AdminEndpoint: st.AdminEndpoint, AdminToken: st.AdminToken,
@@ -162,11 +166,15 @@ func emailConfigFromSettings(s models.Settings) mailer.EmailConfig {
 	return out
 }
 
-func storageConfigFromSettings(s models.Settings) media.GarageConfig {
+// storageConfigFromSettings is the storage the settings name. The
+// filesystem provider's directory is path, from the config file: it is
+// never set from the web.
+func storageConfigFromSettings(s models.Settings, path string) media.StorageConfig {
 	if s.Storage == nil {
-		return media.GarageConfig{}
+		return media.StorageConfig{Path: path}
 	}
-	return media.GarageConfig{
+	return media.StorageConfig{
+		Provider: s.Storage.Provider, Path: path, MaxSize: s.Storage.MaxSize,
 		Endpoint: s.Storage.Endpoint, Region: s.Storage.Region,
 		Bucket: s.Storage.Bucket, AccessKey: s.Storage.AccessKey, SecretKey: s.Storage.SecretKey,
 		AdminEndpoint: s.Storage.AdminEndpoint, AdminToken: s.Storage.AdminToken,
@@ -224,8 +232,7 @@ func configuredFromSettings(s models.Settings) map[string]bool {
 	ec := emailConfigFromSettings(s)
 	oc := oidcConfigFromSettings(s)
 	pc := paymentsConfigFromSettings(s)
-	sc := storageConfigFromSettings(s)
-	storageOn := sc.Enabled() && sc.HasKeys()
+	storageOn := storageConfigFromSettings(s, "").Ready()
 	aiOn := s.AI != nil && s.AI.APIKey != ""
 	oidcOn := oc.Enabled && oc.ProviderURL != "" && oc.ClientID != "" && oc.ClientSecret != ""
 	payOn := pc.KeyID != "" && pc.KeySecret != ""
@@ -302,8 +309,10 @@ func (a *App) settingsResponse(s models.Settings) map[string]any {
 	}
 	if s.Storage != nil {
 		st := *s.Storage
-		if st.Region == "" {
-			st.Region = media.DefaultRegion
+		sc := storageConfigFromSettings(s, "")
+		st.Provider = sc.Kind()
+		if st.Region == "" && sc.IsBucket() {
+			st.Region = sc.SignRegion()
 		}
 		st.AccessKey = ""
 		st.SecretKey = ""
@@ -338,9 +347,21 @@ func (a *App) settingsResponse(s models.Settings) map[string]any {
 		"settings":   payload,
 		"configured": configuredFromSettings(s),
 		"secrets":    settingsSecrets(s),
+		// The filesystem provider's directory, from the config file.
+		"storage_path": a.storagePath(),
 		// What an empty App field falls back to.
 		"site_defaults": a.siteDefaults(),
 	}
+}
+
+// storagePath is the recordings directory of the filesystem provider, as
+// an absolute path where it can be made one.
+func (a *App) storagePath() string {
+	p := a.cfg.Storage.DiskPath()
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return p
 }
 
 // siteDefaults are what the App settings fall back to when left empty.
@@ -370,19 +391,20 @@ func (a *App) applyStoredIntegrations() {
 		}
 	}
 	if st.Storage != nil {
-		sc := storageConfigFromSettings(st)
-		if sc.Enabled() {
-			bucket, err := media.NewGarage(sc)
+		sc := storageConfigFromSettings(st, a.cfg.Storage.Path)
+		switch {
+		case sc.Ready():
+			store, err := media.Open(sc)
 			if err != nil {
 				a.lo.Printf("settings: storage: %v", err)
-			} else {
-				a.core.SetMedia(bucket)
-				if a.cfg.UploadsProvider == "garage" {
-					a.core.SetUploads(bucket.Uploads())
-				}
+				break
 			}
-		} else {
-			a.core.SetMedia(nil)
+			a.setStore(a.core, store)
+		case sc.Enabled():
+			a.lo.Printf("settings: storage: the %s bucket %s has no access key; recordings cannot be stored", sc.Kind(), sc.Bucket)
+			a.setStore(a.core, nil)
+		default:
+			a.setStore(a.core, nil)
 		}
 	}
 	if st.OIDC != nil {
@@ -510,6 +532,8 @@ func (a *App) adSaveSettings(c echo.Context) error {
 		if err := in.decode("storage", &st); err != nil {
 			return err
 		}
+		st.Provider = strings.ToLower(strings.TrimSpace(st.Provider))
+		st.MaxSize = strings.TrimSpace(st.MaxSize)
 		st.Endpoint = strings.TrimSpace(st.Endpoint)
 		st.Region = strings.TrimSpace(st.Region)
 		st.Bucket = strings.TrimSpace(st.Bucket)
@@ -517,7 +541,12 @@ func (a *App) adSaveSettings(c echo.Context) error {
 		st.SecretKey = strings.TrimSpace(st.SecretKey)
 		st.AdminEndpoint = strings.TrimSpace(st.AdminEndpoint)
 		st.AdminToken = strings.TrimSpace(st.AdminToken)
-		if prev.Storage != nil {
+		if st.Provider == "" {
+			st.Provider = storageConfigFromSettings(models.Settings{Storage: &st}, "").Kind()
+		}
+		// Saved keys are kept only for the same provider, bucket and
+		// endpoint they were given for.
+		if prev.Storage != nil && st.Provider == storageConfigFromSettings(prev, "").Kind() {
 			if st.AccessKey == "" && st.Bucket == prev.Storage.Bucket && st.Endpoint == prev.Storage.Endpoint {
 				st.AccessKey = prev.Storage.AccessKey
 			}
@@ -583,7 +612,7 @@ func (a *App) adSaveSettings(c echo.Context) error {
 
 	// Validate every changed integration before writing anything.
 	var (
-		bucket       *media.Garage
+		store        media.Store
 		newOIDC      *auth.OIDC
 		newGateway   *payments.Client
 		oidcChanged  bool
@@ -597,17 +626,21 @@ func (a *App) adSaveSettings(c echo.Context) error {
 		}
 	}
 	if in.has("storage") {
-		sc := storageConfigFromSettings(next)
+		sc := storageConfigFromSettings(next, a.cfg.Storage.Path)
+		if !slices.Contains(media.Providers, sc.Kind()) {
+			return core.Invalid("Choose where recordings are kept: %s", strings.Join(media.Providers, ", "))
+		}
 		if err := sc.Validate(); err != nil {
 			return core.Invalid("%s", err)
 		}
-		if sc.Enabled() {
-			b, err := media.NewGarage(sc)
-			if err != nil {
-				return core.Invalid("%s", err)
-			}
-			bucket = b
+		if a.cfg.UploadsProvider == config.UploadsStorage && !sc.IsBucket() {
+			return core.Invalid("Studio images are kept in the recordings bucket (uploads.provider \"storage\"), so recordings need a bucket")
 		}
+		s, err := media.Open(sc)
+		if err != nil {
+			return core.Invalid("%s", err)
+		}
+		store = s
 		storageReady = true
 	}
 	if in.has("oidc") {
@@ -647,17 +680,7 @@ func (a *App) adSaveSettings(c echo.Context) error {
 		}
 	}
 	if storageReady {
-		if bucket != nil {
-			a.co(c).SetMedia(bucket)
-			if a.cfg.UploadsProvider == "garage" {
-				a.co(c).SetUploads(bucket.Uploads())
-			}
-		} else {
-			a.co(c).SetMedia(nil)
-			if a.cfg.UploadsProvider == "garage" {
-				a.co(c).SetUploads(nil)
-			}
-		}
+		a.setStore(a.co(c), store)
 	}
 	if in.has("oidc") && oidcChanged {
 		if newOIDC != nil {
@@ -672,4 +695,22 @@ func (a *App) adSaveSettings(c echo.Context) error {
 
 	eff := a.effectiveSettingsFrom(next)
 	return ok(c, a.settingsResponse(eff))
+}
+
+// setStore puts a recordings store in place (nil turns recordings off),
+// and with uploads.provider "storage" keeps studio images in its bucket.
+func (a *App) setStore(co *core.Core, store media.Store) {
+	if store == nil {
+		co.SetMedia(nil)
+	} else {
+		co.SetMedia(store)
+	}
+	if a.cfg.UploadsProvider != config.UploadsStorage {
+		return
+	}
+	if b, ok := store.(*media.Bucket); ok {
+		co.SetUploads(b.Uploads())
+	} else {
+		co.SetUploads(nil)
+	}
 }
