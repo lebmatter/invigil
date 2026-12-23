@@ -49,8 +49,9 @@ An LMS or an ERP can register a course's roster for a schedule through the
 A batch is a named group of candidates, managed in **Studio > Batches**.
 
 - **+ New batch**, then add existing users or create new ones.
-- New users can be typed one at a time or imported from a CSV with the columns
-  `email`, `first_name`, `last_name`. New accounts get a welcome email with a
+- New users can be typed one at a time, or imported with **Import CSV** from a
+  file with the columns `email`, `first_name`, `last_name` (the dialog links a
+  template). New accounts get a welcome email with a
   link to set their password.
 - Attach a batch to a schedule to register all its members. Tick **Also
   register people added to these batches later** to keep the schedule in step.

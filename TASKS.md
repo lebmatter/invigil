@@ -299,3 +299,10 @@ Decided 2026-12-22: a public demo is the ordinary program with `[demo] enabled`,
 - [x] `dev/docker-compose.demo.yml` (port 9001), docs (deployment, configuration), tests (config, reset and seed, pages and locked calls)
 - [x] `public` profile of the demo compose file: Caddy with its certificates, on a fixed address that is the app's one trusted proxy
 - [ ] Put demo.invigil.app on demo mode
+
+
+## Import dialogs
+
+- [x] Studio > Questions: **Import CSV** into the selected category (`studio.import_questions`); columns as `static/templates/questions.csv`; up to 2,000 rows; every row is checked and all or none are saved, failures listed by line
+- [x] Every file import opens a dialog that links a template served from `/static/templates/` (users, batch users, questions, exam JSON); the batch CSV import and the exam import moved into dialogs; core tests import the shipped templates
+

@@ -28,6 +28,30 @@ Select a category and press **+ New**. A question has three tabs:
 - **Images**: an image for the question and for each option. Upload one or
   generate it with AI.
 
+## Importing from a CSV file
+
+Select a category and press **Import CSV** in the *Approved* panel. The dialog
+links a template with three sample questions; only the `question` column is
+required.
+
+```csv
+question,type,mark,difficulty,option_1,option_2,option_3,option_4,correct,explanation_1,...,answer_1,...,help_show,help_type,help_text,help_link
+What is the capital of France?,Choices,1,Simple,Berlin,Paris,Madrid,Rome,2,...
+Which of these are prime numbers?,Choices,2,Medium,2,4,7,9,"1,3",...
+What is the chemical symbol for water?,User Input,1,Simple,,,,,,...,H2O,...
+```
+
+- `type` is `Choices` (the default) or `User Input`.
+- A choice question needs `option_1` and `option_2`, up to `option_4`, and
+  `correct` naming the right ones: `2`, or `1,3` for several (`B` or `A,C` work
+  too). `explanation_1` to `explanation_4` go with the options.
+- A User Input question lists its accepted answers in `answer_1` to `answer_4`.
+- `difficulty`, `help_show` and `help_type` take the values the editor offers.
+- Up to 2,000 questions at a time. Every row is checked first: if any is wrong,
+  nothing is imported and the dialog lists each row to fix with its line
+  number, so the corrected file can be imported again without duplicates.
+- Images and help quizzes are added in the editor afterwards.
+
 ## Help text
 
 Help turns a question into a small lesson, which suits
@@ -57,4 +81,5 @@ the marks in a category consistent. Difficulty is used in analytics.
 ## Moving questions between sites
 
 An exam's menu has **Export JSON**; **Import** in the Studio brings the exam,
-its category and its questions into another Invigil site.
+its category and its questions into another Invigil site. The import dialog
+links a small sample export to show the format.

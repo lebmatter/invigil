@@ -26,7 +26,8 @@ password** and the user gets a link valid for 7 days.
 
 ### Importing a CSV
 
-**Import CSV** takes a file whose first row names the columns:
+**Import CSV** takes a file whose first row names the columns (the dialog
+links a template):
 
 ```csv
 email,first_name,last_name,roles
