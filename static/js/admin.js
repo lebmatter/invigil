@@ -31,7 +31,7 @@ function adminApp() {
         microsoft: { tenant_id: "", client_id: "", client_secret: "", from: "" },
       },
       recording_retention_days: 365,
-      storage: { endpoint: "", region: "garage", bucket: "", access_key: "", secret_key: "", admin_endpoint: "", admin_token: "" },
+      storage: { provider: "filesystem", max_size: "", endpoint: "", region: "", bucket: "", access_key: "", secret_key: "", admin_endpoint: "", admin_token: "" },
       oidc: { enabled: false, provider_url: "", client_id: "", client_secret: "", provider_name: "SSO", auto_create: false },
       ai: { provider: "openrouter", api_key: "", base_url: "" },
       payments: { key_id: "", key_secret: "" },
@@ -755,6 +755,16 @@ function adminApp() {
       huggingface: "Uses a Hugging Face access token with Inference Providers enabled.",
       custom: "Connect any OpenAI-compatible API by entering its base URL.",
     },
+    storageProviders: [
+      { key: "filesystem", label: "This server", covers: "Files in a directory on this server's disk" },
+      { key: "garage", label: "Garage", covers: "Your own Garage cluster on the private network" },
+      { key: "s3", label: "Amazon S3", covers: "Amazon S3, or another server that speaks the S3 API" },
+      { key: "r2", label: "Cloudflare R2", covers: "An R2 bucket, with no fees for playback" },
+      { key: "none", label: "Off", covers: "Record nothing" },
+    ],
+    // The filesystem provider's directory, from the config file.
+    storagePath: "",
+
     emailAdapters: [
       { key: "smtp", label: "SMTP", covers: "SES, Resend, ZeptoMail, Brevo, SendGrid, Mailgun, Postmark and custom servers" },
       { key: "gmail", label: "Gmail API", covers: "Gmail and Google Workspace" },
@@ -1658,6 +1668,7 @@ function adminApp() {
       if (r && r.configured) this.configured = r.configured;
       if (r && r.secrets) this.secrets = Object.assign({}, this.secrets, r.secrets);
       if (r && r.site_defaults) this.siteDefaults = r.site_defaults;
+      if (r && r.storage_path) this.storagePath = r.storage_path;
     },
 
     loadSettings: function () {
@@ -1753,6 +1764,32 @@ function adminApp() {
       this.settingsForm.email.adapter = adapter;
     },
 
+    selectStorageProvider: function (provider) {
+      this.settingsForm.storage.provider = provider;
+      this.storageCheck = null;
+    },
+
+    isBucketProvider: function (p) {
+      return p === "garage" || p === "s3" || p === "r2";
+    },
+
+    // The provider saved on the server, which the test button checks.
+    get storageSavedProvider() {
+      return this.settingsSaved.storage.provider;
+    },
+
+    storageRegionHint: function () {
+      return { garage: "garage", s3: "us-east-1", r2: "auto" }[this.settingsForm.storage.provider] || "";
+    },
+
+    storageEndpointHint: function () {
+      return {
+        garage: "http://garage:3900",
+        s3: "Amazon S3",
+        r2: "https://<account id>.r2.cloudflarestorage.com",
+      }[this.settingsForm.storage.provider] || "";
+    },
+
     loadStorageReport: function () {
       var self = this;
       self.run(call("get_storage_report")).then(function (r) {
@@ -1788,6 +1825,10 @@ function adminApp() {
         self.applySettings(data.settings);
         self.applySettingsMeta(data);
         alertOK("Settings saved");
+        // The store may have changed: what it holds, and its last test,
+        // are of the new one.
+        self.storageCheck = null;
+        if (self.settingsSection === "storage") self.loadStorageReport();
       });
     },
 

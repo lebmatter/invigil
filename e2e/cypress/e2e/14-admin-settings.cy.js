@@ -107,7 +107,8 @@ describe("admin: settings", () => {
     // The test server has the (fake) AI provider and nothing else.
     state("AI generation").invoke("text").should("match", /^\s*Set\s*$/);
     state("Outgoing email").should("contain.text", "Not set");
-    state("Recordings (Garage)").should("contain.text", "Not set");
+    // Recordings go to the server's disk unless told otherwise.
+    state("Recordings").invoke("text").should("match", /^\s*Set\s*$/);
     state("Single sign-on (OIDC)").should("contain.text", "Not set");
     state("Online payments (Razorpay)").should("contain.text", "Not set");
 
@@ -118,14 +119,20 @@ describe("admin: settings", () => {
     cy.contains("button", "Connect Hugging Face").should("be.visible");
     cy.contains("button", "Bring your own API key").should("be.visible");
 
-    // Storage: no public endpoint (browsers never reach Garage), a year's
-    // retention by default, and a usage report that copes without Garage.
+    // Storage: the server's disk by default, in the directory the config
+    // file names (shown, not editable); no public endpoint (browsers never
+    // reach a bucket); a year's retention; a report of the disk.
     cy.get('[data-setting="storage"]').click();
-    cy.get("#set-st-endpoint").should("be.visible");
+    cy.contains("[data-storage-providers] button", "This server").should("have.attr", "aria-pressed", "true");
+    cy.get("#set-st-path").should("have.attr", "readonly");
+    cy.get("#set-st-path").invoke("val").should("match", /recordings-\d+$/);
+    cy.get("#set-st-endpoint").should("not.be.visible");
     cy.get("#set-st-public").should("not.exist");
     cy.get("#set-retention").should("have.value", "365");
-    cy.get("[data-storage-report]").should("contain.text", "No recordings bucket is configured.");
+    cy.get("[data-storage-report]").should("contain.text", "Recordings take");
     cy.get("[data-storage-report]").should("contain.text", "Recordings are kept 365 days.");
+    cy.contains("button", "Test recording storage").click();
+    cy.contains('[role="status"]', "Recording storage is reachable.").should("be.visible");
 
     cy.get('[data-setting="email"]').click();
     cy.contains("button", "SMTP").should("be.visible");
@@ -134,9 +141,62 @@ describe("admin: settings", () => {
 
     cy.api("admin.get_settings").then((r) => {
       expect(JSON.stringify(r)).not.to.contain("e2e-fake-key");
-      expect(r.configured).to.deep.eq({ ai: true, smtp: false, storage: false, oidc: false, payments: false });
+      expect(r.configured).to.deep.eq({ ai: true, smtp: false, storage: true, oidc: false, payments: false });
+      expect(r.settings.storage.provider).to.eq("filesystem");
       expect(r.settings.recording_retention_days).to.eq(365);
     });
+  });
+
+  it("chooses where recordings are kept", () => {
+    cy.visit("/admin/settings");
+    cy.get('[data-setting="storage"]').click();
+    // From this server, whatever an earlier attempt left.
+    cy.contains("[data-storage-providers] button", "This server").click();
+    cy.get("#set-st-max").clear();
+    cy.contains("button", "Save settings").click();
+    cy.api("admin.get_settings").its("settings.storage.provider").should("eq", "filesystem");
+    // Each provider shows the fields it needs.
+    cy.contains("[data-storage-providers] button", "Cloudflare R2").click();
+    cy.get("#set-st-endpoint").should("be.visible").and("have.attr", "placeholder", "https://<account id>.r2.cloudflarestorage.com");
+    cy.get("#set-st-region").should("have.attr", "placeholder", "auto");
+    cy.get("#set-st-admin").should("not.be.visible");
+    cy.get("#set-st-path").should("not.be.visible");
+    cy.contains("[data-storage-providers] button", "Garage").click();
+    cy.get("#set-st-admin").should("be.visible");
+    cy.get("#set-st-max").should("not.be.visible");
+    cy.contains("[data-storage-providers] button", "Amazon S3").click();
+    cy.get("#set-st-region").should("have.attr", "placeholder", "us-east-1");
+    // An R2 bucket without its endpoint is refused, and nothing changes.
+    cy.contains("[data-storage-providers] button", "Cloudflare R2").click();
+    cy.get("#set-st-bucket").clear().type("invigil-recordings");
+    cy.get("#set-st-access").clear().type("placeholder-access");
+    cy.get("#set-st-secret").clear().type("placeholder-secret");
+    cy.contains("button", "Save settings").click();
+    cy.uiDialog().should("contain", "r2.cloudflarestorage.com");
+    closeDialog();
+    cy.api("admin.get_settings").its("settings.storage.provider").should("eq", "filesystem");
+
+    // Off: nothing is recorded, and the page says so.
+    cy.contains("[data-storage-providers] button", "Off").click();
+    cy.contains("Recordings are off").should("be.visible");
+    cy.contains("button", "Save settings").click();
+    cy.api("admin.get_settings").then((r) => {
+      expect(r.settings.storage.provider).to.eq("none");
+      expect(r.configured.storage).to.eq(false);
+    });
+    cy.get("[data-storage-report]").should("contain.text", "Recording storage is off.");
+
+    // Back to this server, with a size limit, for the other specs.
+    cy.contains("[data-storage-providers] button", "This server").click();
+    cy.get("#set-st-max").clear().type("50GiB");
+    cy.contains("button", "Save settings").click();
+    cy.api("admin.get_settings").then((r) => {
+      expect(r.settings.storage.provider).to.eq("filesystem");
+      expect(r.settings.storage.max_size).to.eq("50GiB");
+      expect(r.configured.storage).to.eq(true);
+    });
+    cy.contains("button", "Test recording storage").click();
+    cy.contains('[role="status"]', "Recording storage is reachable.").should("be.visible");
   });
 
   it("keeps the recording retention it is given", () => {

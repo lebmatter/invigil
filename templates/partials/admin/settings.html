@@ -402,42 +402,68 @@
 
         <div class="setting-part" x-show="settingsSection === 'storage'">
           <div class="setting-part-head">
-            <h3>Recordings (Garage)</h3>
+            <h3>Recordings</h3>
             <span class="setting-state" :class="{ 'is-set': isPartSet('storage') }">
               {{ template "icon" "check" }}
               <span x-text="isPartSet('storage') ? 'Set' : 'Not set'"></span>
             </span>
           </div>
-          <small data-hint>Webcam video and screenshots go from the exam page to this server, which stores them in a Garage cluster on the private network. <code>invigil --setup-storage</code> fills in the access key and admin token below.</small>
-          <div class="row">
-            <div class="col-6" data-field>
-              <label for="set-st-bucket">Bucket</label>
-              <input id="set-st-bucket" type="text" x-model="settingsForm.storage.bucket">
-            </div>
-            <div class="col-6" data-field>
-              <label for="set-st-region">Region</label>
-              <input id="set-st-region" type="text" x-model="settingsForm.storage.region" placeholder="garage">
-              <small data-hint>Garage's <code>s3_region</code>.</small>
+          <p class="muted small-text mb-2">Where webcam video and screenshots are kept. The exam page uploads them to this server, which stores them; proctors play them from this server. Browsers never reach the store, so a bucket stays private.</p>
+          <div class="adapter-list" data-storage-providers>
+            <template x-for="p in storageProviders" :key="p.key">
+              <button type="button" class="adapter-option" :aria-pressed="settingsForm.storage.provider === p.key" @click="selectStorageProvider(p.key)">
+                <span class="adapter-name" x-text="p.label"></span>
+                <span class="adapter-covers" x-text="p.covers"></span>
+              </button>
+            </template>
+          </div>
+
+          <div x-show="settingsForm.storage.provider === 'filesystem'">
+            <div data-field>
+              <label for="set-st-path">Directory</label>
+              <input id="set-st-path" type="text" :value="storagePath" readonly aria-describedby="set-st-path-hint">
+              <small id="set-st-path-hint" data-hint>Set in the config file (<code>storage.path</code>), not here. Put it on its own volume and back it up. With several servers, they must all share this directory.</small>
             </div>
           </div>
-          <div data-field>
-            <label for="set-st-endpoint">S3 API</label>
-            <input id="set-st-endpoint" type="url" x-model="settingsForm.storage.endpoint" placeholder="http://garage:3900">
-            <small data-hint>Garage on the private network. Browsers never reach it: recordings pass through this server. Plain http only to this machine or a private address.</small>
-          </div>
-          <div class="row">
-            <div class="col-6" data-field>
-              <label for="set-st-access">Access key</label>
-              <input id="set-st-access" type="password" autocomplete="off" x-model="settingsForm.storage.access_key" aria-describedby="set-st-access-hint">
-              <small id="set-st-access-hint" data-hint x-show="secrets.storage.access_key">Saved. Leave blank to keep the current value.</small>
+
+          <div x-show="isBucketProvider(settingsForm.storage.provider)">
+            <div class="row">
+              <div class="col-6" data-field>
+                <label for="set-st-bucket">Bucket</label>
+                <input id="set-st-bucket" type="text" x-model="settingsForm.storage.bucket">
+              </div>
+              <div class="col-6" data-field>
+                <label for="set-st-region">Region</label>
+                <input id="set-st-region" type="text" x-model="settingsForm.storage.region" :placeholder="storageRegionHint()">
+                <small data-hint x-show="settingsForm.storage.provider === 'garage'">Garage's <code>s3_region</code>.</small>
+                <small data-hint x-show="settingsForm.storage.provider === 's3'">The bucket's region, such as <code>ap-south-1</code>.</small>
+                <small data-hint x-show="settingsForm.storage.provider === 'r2'">R2 uses <code>auto</code>.</small>
+              </div>
             </div>
-            <div class="col-6" data-field>
-              <label for="set-st-secret">Secret key</label>
-              <input id="set-st-secret" type="password" autocomplete="off" x-model="settingsForm.storage.secret_key" aria-describedby="set-st-secret-hint">
-              <small id="set-st-secret-hint" data-hint x-show="secrets.storage.secret_key">Saved. Leave blank to keep the current value.</small>
+            <div data-field>
+              <label for="set-st-endpoint">S3 API</label>
+              <input id="set-st-endpoint" type="url" x-model="settingsForm.storage.endpoint" :placeholder="storageEndpointHint()">
+              <small data-hint x-show="settingsForm.storage.provider === 'garage'">Garage on the private network. Plain http only to this machine or a private address.</small>
+              <small data-hint x-show="settingsForm.storage.provider === 's3'">Leave empty for Amazon S3. Another S3 server: its URL, https unless it is on the private network.</small>
+              <small data-hint x-show="settingsForm.storage.provider === 'r2'">From the bucket's settings in Cloudflare: <code>https://&lt;account id&gt;.r2.cloudflarestorage.com</code>.</small>
             </div>
+            <div class="row">
+              <div class="col-6" data-field>
+                <label for="set-st-access">Access key</label>
+                <input id="set-st-access" type="password" autocomplete="off" x-model="settingsForm.storage.access_key" aria-describedby="set-st-access-hint">
+                <small id="set-st-access-hint" data-hint x-show="secrets.storage.access_key">Saved. Leave blank to keep the current value.</small>
+              </div>
+              <div class="col-6" data-field>
+                <label for="set-st-secret">Secret key</label>
+                <input id="set-st-secret" type="password" autocomplete="off" x-model="settingsForm.storage.secret_key" aria-describedby="set-st-secret-hint">
+                <small id="set-st-secret-hint" data-hint x-show="secrets.storage.secret_key">Saved. Leave blank to keep the current value.</small>
+              </div>
+            </div>
+            <small data-hint x-show="settingsForm.storage.provider !== 'garage'">Give a key that can only read, write and delete in this one bucket. Keep the bucket private: no public access, no CORS rule.</small>
+            <small data-hint x-show="settingsForm.storage.provider === 'garage'"><code>invigil --install</code> fills in the access key and admin token when given Garage's admin token.</small>
           </div>
-          <div class="row">
+
+          <div class="row" x-show="settingsForm.storage.provider === 'garage'">
             <div class="col-6" data-field>
               <label for="set-st-admin">Admin API</label>
               <input id="set-st-admin" type="url" x-model="settingsForm.storage.admin_endpoint" placeholder="http://garage:3903">
@@ -450,11 +476,20 @@
               <small data-hint x-show="!secrets.storage.admin_token">Scoped to GetClusterStatus, GetClusterHealth and GetBucketInfo. Never the full admin token.</small>
             </div>
           </div>
-          <div class="actions mt-4" x-show="settingsForm.storage.bucket">
-            <button type="button" class="outline small" @click="testStorage()" :disabled="busy">Test recordings bucket</button>
+
+          <div data-field x-show="settingsForm.storage.provider !== 'none' && settingsForm.storage.provider !== 'garage'">
+            <label for="set-st-max">Size limit</label>
+            <input id="set-st-max" type="text" x-model="settingsForm.storage.max_size" placeholder="No limit" aria-describedby="set-st-max-hint">
+            <small id="set-st-max-hint" data-hint>Such as <code>500GiB</code>. Past it, new recordings wait in the candidates' browsers until there is room.<span x-show="settingsForm.storage.provider === 'filesystem'"> The disk always keeps 5% (at least 1 GiB) free.</span></small>
+          </div>
+          <p class="muted small-text" x-show="settingsForm.storage.provider === 'none'">Recordings are off: exams with video proctoring or screen recording cannot upload.</p>
+
+          <div class="actions mt-4" x-show="settingsForm.storage.provider !== 'none'">
+            <button type="button" class="outline small" @click="testStorage()" :disabled="busy">Test recording storage</button>
             <span role="status" x-show="storageCheck" :style="'color:var(--' + (storageCheck && storageCheck.ok ? 'success' : 'danger') + ')'"
                   x-text="storageCheck ? storageCheck.message : ''"></span>
           </div>
+          <small data-hint x-show="settingsForm.storage.provider !== storageSavedProvider">Save the settings to test the new choice.</small>
         </div>
 
         <div class="setting-part setting-part-next" x-show="settingsSection === 'storage'">
@@ -482,12 +517,13 @@
               <template x-if="storageReport.usage">
                 <div>
                   <p>
-                    Cluster <strong x-text="storageReport.usage.health"></strong>,
-                    <span x-text="storageReport.usage.storage_nodes_up + ' of ' + storageReport.usage.storage_nodes + ' storage nodes up'"></span>.
-                    The bucket holds <strong x-text="bytes(storageReport.usage.bucket_bytes)"></strong>
-                    in <span x-text="storageReport.usage.bucket_objects.toLocaleString()"></span> files<span x-show="storageReport.usage.quota_bytes"> of a <span x-text="bytes(storageReport.usage.quota_bytes)"></span> limit</span>.
+                    <span x-show="storageReport.usage.health">
+                      Cluster <strong x-text="storageReport.usage.health"></strong>,
+                      <span x-text="storageReport.usage.storage_nodes_up + ' of ' + storageReport.usage.storage_nodes + ' storage nodes up'"></span>.
+                    </span>
+                    Recordings take <strong x-text="bytes(storageReport.usage.bucket_bytes)"></strong><span x-show="storageReport.usage.bucket_objects >= 0"> in <span x-text="Math.max(storageReport.usage.bucket_objects, 0).toLocaleString()"></span> files</span><span x-show="storageReport.usage.quota_bytes"> of a <span x-text="bytes(storageReport.usage.quota_bytes)"></span> limit</span><span x-show="storageReport.usage.bucket_objects < 0"> (as uploaded; the bucket itself is not measured)</span>.
                   </p>
-                  <div class="meter-row" x-show="storageReport.usage.quota_bytes" :aria-label="'Bucket ' + percent(storageReport.usage.bucket_bytes, storageReport.usage.quota_bytes) + '% of its limit'">
+                  <div class="meter-row" x-show="storageReport.usage.quota_bytes" :aria-label="'Recordings ' + percent(storageReport.usage.bucket_bytes, storageReport.usage.quota_bytes) + '% of their limit'">
                     <div class="track"><div class="fill" :class="{ right: percent(storageReport.usage.bucket_bytes, storageReport.usage.quota_bytes) < 80 }" :style="'width:' + percent(storageReport.usage.bucket_bytes, storageReport.usage.quota_bytes) + '%'"></div></div>
                     <span x-text="percent(storageReport.usage.bucket_bytes, storageReport.usage.quota_bytes) + '%'"></span>
                   </div>

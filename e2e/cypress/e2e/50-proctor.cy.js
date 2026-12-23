@@ -1,7 +1,7 @@
 // The proctor's pages: the live board at /proctor, the archive of a
 // completed schedule at /proctor-archive, and the proctor's overview cards.
-// No recordings bucket is configured in tests, so the pages are also
-// checked to cope without one.
+// The exams here record no video, so the pages are also checked to cope
+// with attempts that have no recordings.
 import { email } from "../support/commands";
 import { person, people, choiceExam, startExam, submissionOf, warn, pageStatus, sentAway } from "../support/ops";
 
@@ -128,8 +128,8 @@ describe("proctor: live board", () => {
         cy.contains(".message-text", "Exam started");
       });
 
-      // The exam has no video proctoring and the site no bucket: the tile
-      // says so and its player buttons are off, but chat is on.
+      // The exam has no video proctoring: the tile says so and its player
+      // buttons are off, but chat is on.
       cy.get("#tab-live .video-card").within(() => {
         cy.contains(".video-disabled-overlay", "Video proctoring disabled").should("be.visible");
         cy.get('button[title="Play / Pause"]').should("be.disabled");
@@ -352,8 +352,8 @@ describe("proctor: archive", () => {
       cy.get(".video-card").should("have.length", 2);
       cy.get("body").should("not.contain", s.c.name);
 
-      // The chat history of a finished exam opens read-only; with no bucket
-      // there is nothing to play.
+      // The chat history of a finished exam opens read-only; with no
+      // recordings there is nothing to play.
       cy.get(`.message-card[data-submission="${s.a.submission}"]`).click();
       cy.get("#archiveModal[open]").within(() => {
         cy.contains(".dlg-head", s.a.name);

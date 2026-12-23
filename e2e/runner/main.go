@@ -156,6 +156,11 @@ func run(lo *log.Logger, port int, spec, browser string, open, serve bool) (int,
 	uploads := filepath.Join(tmp, fmt.Sprintf("uploads-%d", port))
 	os.RemoveAll(uploads)
 	defer os.RemoveAll(uploads)
+	// Recordings go to the filesystem, the default provider, in a
+	// directory of this run's own.
+	recordings := filepath.Join(tmp, fmt.Sprintf("recordings-%d", port))
+	os.RemoveAll(recordings)
+	defer os.RemoveAll(recordings)
 
 	pw, _ := admin.User.Password()
 	dbPort := admin.Port()
@@ -181,6 +186,8 @@ func run(lo *log.Logger, port int, spec, browser string, open, serve bool) (int,
 		"INVIGIL_DB__DATABASE=" + dbName,
 		"INVIGIL_DB__SSL_MODE=" + sslmode,
 		"INVIGIL_UPLOADS__PATH=" + uploads,
+		"INVIGIL_STORAGE__PROVIDER=filesystem",
+		"INVIGIL_STORAGE__PATH=" + recordings,
 		// The AI provider is the fake one served by this program.
 		"INVIGIL_AI__API_KEY=e2e-fake-key",
 		"INVIGIL_AI__BASE_URL=" + controlURL + "/ai",

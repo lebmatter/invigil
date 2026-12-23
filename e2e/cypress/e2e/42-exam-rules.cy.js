@@ -696,8 +696,8 @@ const queueHas = (check, tries = 120) =>
     });
 
 describe("video proctoring", () => {
-  // The runner gives the browser a fake camera. The test server has no
-  // storage bucket, so recording chunks cannot be uploaded.
+  // The runner gives the browser a fake camera, and the test server keeps
+  // recordings on its disk (the filesystem provider).
   const start = () => {
     openExam();
     cy.get("#preExamModal").should("be.visible").and("contain", "Before you begin");
@@ -794,7 +794,7 @@ describe("video proctoring", () => {
   it("keeps a chunk the server cannot take yet, across a reload, and sends it later", () => {
     seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
       // The server is busy until `up`; then it hands out tickets and takes
-      // the files. Both are stubbed: the test server has no bucket.
+      // the files. Both are stubbed, to control when.
       let up = false;
       const tickets = [];
       cy.intercept("POST", "/api/submission/get_video_upload_url", (req) => {
@@ -829,9 +829,38 @@ describe("video proctoring", () => {
     });
   });
 
+  it("sends the webcam's chunks to the server, which keeps them for the proctor", () => {
+    seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      cy.intercept("PUT", "/api/media/upload/*").as("put");
+      start();
+      // The first chunk (2 to 10 seconds) is stored for real.
+      cy.wait("@put", { timeout: 30000 }).its("response.statusCode").should("eq", 204);
+      queueHas((n) => n === 0);
+      cy.sql("SELECT media_bytes FROM submissions WHERE id = $1", [sub]).its("0.media_bytes").should("be.gt", 0);
+      cy.get("dialog[open] .msgprint").should("not.exist");
+
+      // Staff see it in the list and can play it: a WebM, whole or in part.
+      cy.loginAdmin();
+      cy.api("submission.exam_video_list", { exam_submission: sub }).then((r) => {
+        const urls = Object.values(r.videos);
+        expect(urls.length).to.be.gte(1);
+        cy.request(urls[0]).then((res) => {
+          expect(res.status).to.eq(200);
+          expect(res.headers["content-type"]).to.eq("video/webm");
+          expect(Number(res.headers["content-length"])).to.be.gt(100);
+        });
+        cy.request({ url: urls[0], headers: { Range: "bytes=0-3" }, encoding: "binary" }).then((res) => {
+          expect(res.status).to.eq(206);
+          // A WebM file starts with the EBML header.
+          expect(res.body).to.eq("\x1a\x45\xdf\xa3");
+        });
+      });
+    });
+  });
+
   it("carries on quietly when a recording chunk cannot be uploaded", () => {
     seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
-      cy.intercept("POST", "/api/submission/get_video_upload_url").as("ticket");
+      cy.intercept("POST", "/api/submission/get_video_upload_url", { statusCode: 500, body: { message: "storage is down" } }).as("ticket");
       start();
       // The first chunk is offered after ten seconds and refused.
       cy.wait("@ticket", { timeout: 30000 }).its("response.statusCode").should("be.gte", 400);
