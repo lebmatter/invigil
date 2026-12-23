@@ -153,35 +153,63 @@ WHERE id = $1;
 SELECT id, recipient, subject, body, status, attempts, last_error, certificate_id FROM email_outbox WHERE id = $1;
 
 -- ---------------------------------------------------------------------------
--- user imports
+-- bulk imports
 -- ---------------------------------------------------------------------------
 -- name: insert-user-import
--- $6 is the batch the users join, or NULL for an import of the admin page.
-INSERT INTO user_imports (created_by, send_invite, csv, total, created_at, updated_at, batch_id)
-VALUES ($1, $2, $3, $4, $5, $5, $6) RETURNING id;
+-- A user list for the worker. $6 is the batch the users join, or NULL for an
+-- import of the admin page; $7 the kind, $8 the file's name.
+INSERT INTO bulk_imports (created_by, send_invite, csv, total, created_at, updated_at, batch_id, kind, target, filename)
+VALUES ($1, $2, $3, $4, $5, $5, $6, $7, COALESCE($6, ''), $8) RETURNING id;
+
+-- name: insert-finished-import
+-- A question or exam file, checked and saved (or refused) in the request:
+-- recorded as it ended. $1 kind, $2 by, $3 Done or Failed, $4 target, $5 file
+-- name, $6 rows, $7 created, $8 failed, $9 failures, $10 error, $11 now.
+INSERT INTO bulk_imports (kind, created_by, status, target, filename, csv, total, processed, created, failed, failures, error,
+                          created_at, updated_at, finished_at)
+VALUES ($1, $2, $3, $4, $5, '', $6, $6, $7, $8, $9, $10, $11, $11, $11) RETURNING id;
 
 -- name: get-user-import
-SELECT id, status, send_invite, total, processed, created, existing, failed, failures, error, created_at, finished_at
-FROM user_imports WHERE id = $1;
+SELECT id, kind, status, send_invite, target, filename, total, processed, created, existing, failed, failures, error, created_at, finished_at
+FROM bulk_imports WHERE id = $1;
 
 -- name: get-latest-user-import
 -- The latest import of the admin page; those into a batch belong to the
 -- studio.
-SELECT id, status, send_invite, total, processed, created, existing, failed, failures, error, created_at, finished_at
-FROM user_imports WHERE batch_id IS NULL ORDER BY id DESC LIMIT 1;
+SELECT id, kind, status, send_invite, target, filename, total, processed, created, existing, failed, failures, error, created_at, finished_at
+FROM bulk_imports WHERE kind = 'users' ORDER BY id DESC LIMIT 1;
 
 -- name: get-batch-user-import
 -- An import into batch $1: the one with id $2, or the latest when $2 is 0.
-SELECT id, status, send_invite, total, processed, created, existing, failed, failures, error, created_at, finished_at
-FROM user_imports WHERE batch_id = $1 AND ($2 = 0 OR id = $2) ORDER BY id DESC LIMIT 1;
+SELECT id, kind, status, send_invite, target, filename, total, processed, created, existing, failed, failures, error, created_at, finished_at
+FROM bulk_imports WHERE batch_id = $1 AND ($2 = 0 OR id = $2) ORDER BY id DESC LIMIT 1;
+
+-- name: query-bulk-imports
+-- The import history, newest first: those of user $1 (0 = everyone's), of
+-- kind $2 ('' = any), older than id $3 (0 = from the newest), $4 at most.
+-- The failures are left out: get-bulk-import has them.
+SELECT i.id, i.kind, i.status, i.send_invite, i.target, i.filename, i.total, i.processed, i.created, i.existing,
+       i.failed, i.error, i.created_at, i.finished_at,
+       i.created_by, COALESCE(u.email, '') AS created_by_email, COALESCE(u.full_name, '') AS created_by_name
+FROM bulk_imports i LEFT JOIN users u ON u.id = i.created_by
+WHERE ($1 = 0 OR i.created_by = $1) AND ($2 = '' OR i.kind = $2) AND ($3 = 0 OR i.id < $3)
+ORDER BY i.id DESC LIMIT $4;
+
+-- name: get-bulk-import
+-- One import of the history, with its failures and who ran it.
+SELECT i.id, i.kind, i.status, i.send_invite, i.target, i.filename, i.total, i.processed, i.created, i.existing,
+       i.failed, i.failures, i.error, i.created_at, i.finished_at,
+       i.created_by, COALESCE(u.email, '') AS created_by_email, COALESCE(u.full_name, '') AS created_by_name
+FROM bulk_imports i LEFT JOIN users u ON u.id = i.created_by
+WHERE i.id = $1;
 
 -- name: claim-user-import
 -- Takes the oldest import that is waiting, or that is Running but has not
 -- been touched since $2 (its worker died). $1 is now. SKIP LOCKED keeps two
--- workers from taking the same one.
-UPDATE user_imports SET status = 'Running', updated_at = $1
+-- workers from taking the same one. Only user lists ever wait.
+UPDATE bulk_imports SET status = 'Running', updated_at = $1
 WHERE id = (
-    SELECT id FROM user_imports
+    SELECT id FROM bulk_imports
     WHERE status = 'Pending' OR (status = 'Running' AND updated_at < $2)
     ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
@@ -191,19 +219,19 @@ RETURNING id, send_invite, csv, processed, batch_id;
 -- Records one row: $2, $3 and $4 are 0 or 1 (created, existing, failed), $5
 -- is a JSON array holding the failure, or an empty one. Only the first $6
 -- failures are kept.
-UPDATE user_imports SET processed = processed + 1, created = created + $2, existing = existing + $3,
+UPDATE bulk_imports SET processed = processed + 1, created = created + $2, existing = existing + $3,
        failed = failed + $4, updated_at = $7,
        failures = CASE WHEN jsonb_array_length(failures) < $6 THEN failures || $5::JSONB ELSE failures END
 WHERE id = $1 AND status = 'Running';
 
 -- name: release-user-import
 -- Hands a Running import back, for the next worker to carry on with.
-UPDATE user_imports SET status = 'Pending' WHERE id = $1 AND status = 'Running';
+UPDATE bulk_imports SET status = 'Pending' WHERE id = $1 AND status = 'Running';
 
 -- name: finish-user-import
 -- $2 is Done or Failed, $3 the reason it failed, $4 now. The uploaded file
 -- is dropped: it holds names and addresses and is of no further use.
-UPDATE user_imports SET status = $2, error = $3, csv = '', updated_at = $4, finished_at = $4
+UPDATE bulk_imports SET status = $2, error = $3, csv = '', updated_at = $4, finished_at = $4
 WHERE id = $1 AND status = 'Running';
 
 -- ---------------------------------------------------------------------------

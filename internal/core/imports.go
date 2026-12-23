@@ -94,13 +94,13 @@ func parseUserCSV(text string) ([]importRow, error) {
 // are created in the background by RunNextUserImport; GetUserImport reports
 // how far it has got. by is the admin who uploaded it. With invite, each new
 // user is emailed a link to set a password.
-func (c *Core) StartUserImport(by int64, csvText string, invite bool) (*models.UserImport, error) {
+func (c *Core) StartUserImport(by int64, csvText string, invite bool, filename string) (*models.UserImport, error) {
 	rows, err := parseUserCSV(csvText)
 	if err != nil {
 		return nil, err
 	}
 	var id int64
-	if err := c.q.InsertUserImport.Get(&id, by, invite, csvText, len(rows), c.now(), nil); err != nil {
+	if err := c.q.InsertUserImport.Get(&id, by, invite, csvText, len(rows), c.now(), nil, models.ImportUsers, cleanFilename(filename)); err != nil {
 		return nil, err
 	}
 	c.event("user_import", "import_users", strconv.FormatInt(id, 10), map[string]any{"rows": len(rows), "invite": invite})
@@ -113,7 +113,7 @@ func (c *Core) StartUserImport(by int64, csvText string, invite bool) (*models.U
 // for each row that has none, emails the new ones a link to set a password,
 // and adds everyone to the batch. A row needs a first name; a roles column
 // is ignored, so the file cannot hand out roles.
-func (c *Core) StartBatchImport(sc Scope, batch, csvText string) (*models.UserImport, error) {
+func (c *Core) StartBatchImport(sc Scope, batch, csvText, filename string) (*models.UserImport, error) {
 	b, err := c.GetBatch(sc, batch)
 	if err != nil {
 		return nil, err
@@ -124,7 +124,7 @@ func (c *Core) StartBatchImport(sc Scope, batch, csvText string) (*models.UserIm
 	}
 	var id int64
 	by := sql.NullInt64{Int64: sc.UserID, Valid: sc.UserID != 0}
-	if err := c.q.InsertUserImport.Get(&id, by, true, csvText, len(rows), c.now(), b.ID); err != nil {
+	if err := c.q.InsertUserImport.Get(&id, by, true, csvText, len(rows), c.now(), b.ID, models.ImportBatchUsers, cleanFilename(filename)); err != nil {
 		return nil, err
 	}
 	c.event("batch", "import_batch_users", b.ID, map[string]any{"import": id, "rows": len(rows)})

@@ -612,18 +612,26 @@ ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NO
 -- mail is sent.
 ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS certificate_id TEXT REFERENCES certificates(id) ON DELETE SET NULL;
 
--- Bulk user imports. The upload is stored here and a background worker
--- creates the accounts row by row, so an import of any size survives a
--- restart and never holds a request open.
-CREATE TABLE IF NOT EXISTS user_imports (
+-- Bulk imports: every file imported, whatever it held, for the history on
+-- /imports. User lists (kind users and batch_users) are stored here and a
+-- background worker creates the accounts row by row, so an import of any
+-- size survives a restart and never holds a request open. Question and exam
+-- files are checked and saved inside the request and only recorded here.
+CREATE TABLE IF NOT EXISTS bulk_imports (
     id          BIGSERIAL PRIMARY KEY,
+    kind        TEXT NOT NULL DEFAULT 'users' CHECK (kind IN ('users', 'batch_users', 'questions', 'exam')),
     created_by  BIGINT REFERENCES users(id) ON DELETE SET NULL,
     status      TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Running', 'Done', 'Failed')),
     send_invite BOOLEAN NOT NULL DEFAULT TRUE,
     -- Set on an import from the studio's Batches section: every user of the
     -- file is made a candidate and joins this batch.
     batch_id    TEXT REFERENCES batches(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    -- The uploaded CSV. Emptied when the import ends.
+    -- What the file went into, for the history: the batch, the category, or
+    -- the exam an exam file made. A name, so it outlives what it names.
+    target      TEXT NOT NULL DEFAULT '',
+    -- The name of the uploaded file, as the browser gave it.
+    filename    TEXT NOT NULL DEFAULT '',
+    -- The uploaded CSV of a user list. Emptied when the import ends.
     csv         TEXT NOT NULL,
     total       INT NOT NULL,
     -- Rows dealt with so far: where a restarted import carries on from.
@@ -631,7 +639,7 @@ CREATE TABLE IF NOT EXISTS user_imports (
     created     INT NOT NULL DEFAULT 0,
     existing    INT NOT NULL DEFAULT 0,
     failed      INT NOT NULL DEFAULT 0,
-    -- The first rows that failed, as [{"line", "email", "error"}].
+    -- The first rows that failed, as [{"line", "email" or "question", "error"}].
     failures    JSONB NOT NULL DEFAULT '[]',
     error       TEXT NOT NULL DEFAULT '',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -640,9 +648,9 @@ CREATE TABLE IF NOT EXISTS user_imports (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     finished_at TIMESTAMPTZ
 );
-ALTER TABLE user_imports ADD COLUMN IF NOT EXISTS batch_id TEXT REFERENCES batches(id) ON DELETE CASCADE ON UPDATE CASCADE;
-CREATE INDEX IF NOT EXISTS idx_user_imports_open ON user_imports (id) WHERE status IN ('Pending', 'Running');
-CREATE INDEX IF NOT EXISTS idx_user_imports_batch ON user_imports (batch_id, id) WHERE batch_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bulk_imports_open ON bulk_imports (id) WHERE status IN ('Pending', 'Running');
+CREATE INDEX IF NOT EXISTS idx_bulk_imports_batch ON bulk_imports (batch_id, id) WHERE batch_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bulk_imports_by ON bulk_imports (created_by, id);
 
 CREATE TABLE IF NOT EXISTS uploads (
     id           BIGSERIAL PRIMARY KEY,

@@ -211,7 +211,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	}
 
 	filesBefore := files.Len()
-	imp, err := c.ImportExam(sc, doc)
+	imp, err := c.ImportExam(sc, doc, "")
 	noErr(t, err)
 	if imp.Title != "Finals (Imported)" || imp.ID != "finals-imported" || imp.ID == src.ID {
 		t.Fatalf("imported identity: %q %q", imp.ID, imp.Title)
@@ -266,7 +266,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	}
 
 	// A second import gets fresh names again.
-	imp2, err := c.ImportExam(sc, doc)
+	imp2, err := c.ImportExam(sc, doc, "")
 	noErr(t, err)
 	if imp2.ID != "finals-imported-2" || imp2.SelectQuestions[0].QuestionCategory != "Net (Imported 2)" {
 		t.Fatalf("second import: %q %+v", imp2.ID, imp2.SelectQuestions)
@@ -276,7 +276,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	acme := mkPartner(t, c, "Beta")
 	_, err = c.ExportExam(acme, src.ID)
 	wantCode(t, err, 403)
-	_, err = c.ImportExam(acme, doc)
+	_, err = c.ImportExam(acme, doc, "")
 	wantCode(t, err, 403)
 	_, err = c.ExportExam(sc, "ghost")
 	wantCode(t, err, 404)
@@ -306,7 +306,7 @@ func TestImportExamproFormat(t *testing.T) {
 	     "option_1": "a", "option_2": "b", "is_correct_1": 0, "is_correct_2": 1, "help_quiz": []}
 	  ]
 	}`
-	e, err := c.ImportExam(staff, []byte(doc))
+	e, err := c.ImportExam(staff, []byte(doc), "")
 	noErr(t, err)
 	if e.Title != "Legacy (Imported)" || e.Duration != 45 || e.PassPercentage != 40 || !e.EnableVideoProctoring || e.EnableCalculator ||
 		e.MaxWarningCount != 5 || e.ShowResult != models.ShowAfterSubmission || !e.RandomizeQuestions || e.TotalQuestions != 2 {
@@ -386,7 +386,7 @@ func TestImportRejectsAndRollsBack(t *testing.T) {
 		}),
 	}
 	for name, doc := range bad {
-		if _, err := c.ImportExam(staff, doc); core.ErrCode(err) != 400 {
+		if _, err := c.ImportExam(staff, doc, ""); core.ErrCode(err) != 400 {
 			t.Errorf("%s: got %v, want a 400", name, err)
 		}
 	}
@@ -410,10 +410,10 @@ func TestImportRejectsAndRollsBack(t *testing.T) {
 		}
 		d["questions"] = qs
 	})
-	_, err := c.ImportExam(staff, tooMany)
+	_, err := c.ImportExam(staff, tooMany, "")
 	wantCode(t, err, 400)
 
 	// The valid document imports.
-	_, err = c.ImportExam(staff, build(func(map[string]any) {}))
+	_, err = c.ImportExam(staff, build(func(map[string]any) {}), "")
 	noErr(t, err)
 }

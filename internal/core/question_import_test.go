@@ -20,7 +20,7 @@ func readTemplate(t *testing.T, name string) string {
 func TestImportQuestionsTemplate(t *testing.T) {
 	c := setup(t)
 	mkCategory(t, c, staff, "Basics")
-	res, err := c.ImportQuestionsCSV(staff, "Basics", readTemplate(t, "questions.csv"))
+	res, err := c.ImportQuestionsCSV(staff, "Basics", readTemplate(t, "questions.csv"), "")
 	noErr(t, err)
 	if res.Created != 3 || res.Failed != 0 || res.Rows != 3 {
 		t.Fatalf("result: %+v", res)
@@ -58,7 +58,7 @@ func TestImportQuestionsAllOrNothing(t *testing.T) {
 		"Bad difficulty,Choices,a,b,1,,easy\n" +
 		",Choices,a,b,1,,\n" +
 		"Bad type,Essay,a,b,1,,\n"
-	res, err := c.ImportQuestionsCSV(staff, "Basics", csv)
+	res, err := c.ImportQuestionsCSV(staff, "Basics", csv, "")
 	noErr(t, err)
 	if res.Created != 0 || res.Failed != 6 || len(res.Failures) != 6 {
 		t.Fatalf("result: %+v", res)
@@ -82,12 +82,12 @@ func TestImportQuestionsFileErrors(t *testing.T) {
 		"header only":        "question,type\n",
 		"blank rows only":    "question,type\n,\n",
 	} {
-		if _, err := c.ImportQuestionsCSV(staff, "Basics", csv); core.ErrCode(err) != 400 {
+		if _, err := c.ImportQuestionsCSV(staff, "Basics", csv, ""); core.ErrCode(err) != 400 {
 			t.Errorf("%s: err %v", name, err)
 		}
 	}
 	// A spreadsheet's byte order mark and blank trailing rows are fine.
-	res, err := c.ImportQuestionsCSV(staff, "Basics", "\ufeffQuestion,Option_1,Option_2,Correct\nQ1,a,b,2\n,,,\n")
+	res, err := c.ImportQuestionsCSV(staff, "Basics", "\ufeffQuestion,Option_1,Option_2,Correct\nQ1,a,b,2\n,,,\n", "")
 	noErr(t, err)
 	if res.Created != 1 {
 		t.Fatalf("result: %+v", res)
@@ -99,11 +99,11 @@ func TestImportQuestionsScope(t *testing.T) {
 	c := setup(t)
 	mkCategory(t, c, staff, "Staff bank")
 	acme := mkPartner(t, c, "Acme")
-	_, err := c.ImportQuestionsCSV(acme, "Staff bank", "question,option_1,option_2,correct\nQ,a,b,1\n")
+	_, err := c.ImportQuestionsCSV(acme, "Staff bank", "question,option_1,option_2,correct\nQ,a,b,1\n", "")
 	if core.ErrCode(err) != 403 {
 		t.Fatalf("partner into staff category: %v", err)
 	}
-	if _, err := c.ImportQuestionsCSV(staff, "Missing", "question\nQ\n"); core.ErrCode(err) != 404 {
+	if _, err := c.ImportQuestionsCSV(staff, "Missing", "question\nQ\n", ""); core.ErrCode(err) != 404 {
 		t.Fatalf("missing category: %v", err)
 	}
 }
@@ -111,7 +111,7 @@ func TestImportQuestionsScope(t *testing.T) {
 // The exam template offered for download imports as it is.
 func TestImportExamTemplate(t *testing.T) {
 	c := setup(t)
-	e, err := c.ImportExam(staff, []byte(readTemplate(t, "exam.json")))
+	e, err := c.ImportExam(staff, []byte(readTemplate(t, "exam.json")), "")
 	noErr(t, err)
 	if !strings.HasPrefix(e.Title, "Sample exam") || len(e.SelectQuestions) != 1 {
 		t.Fatalf("exam: %+v", e)

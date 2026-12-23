@@ -40,6 +40,37 @@ type Migration struct {
 var Migrations = []Migration{
 	{ID: 1, Name: "team grants per channel; team API tokens", Up: teamGrantsPerChannel},
 	{ID: 2, Name: "certificate templates are Typst: html_template becomes source", Up: certificateTemplateSource},
+	{ID: 3, Name: "user_imports becomes bulk_imports, the history of every import", Up: bulkImports},
+}
+
+// bulkImports renames user_imports to bulk_imports and adds what the import
+// history shows: the kind of file, what it went into and its name. Imports
+// into a batch become kind batch_users.
+func bulkImports(tx *sqlx.Tx) error {
+	var old bool
+	if err := tx.QueryRowx(`SELECT to_regclass('user_imports') IS NOT NULL`).Scan(&old); err != nil {
+		return err
+	}
+	if !old {
+		return nil
+	}
+	for _, q := range []string{
+		`ALTER TABLE user_imports RENAME TO bulk_imports`,
+		`ALTER SEQUENCE IF EXISTS user_imports_id_seq RENAME TO bulk_imports_id_seq`,
+		`ALTER INDEX IF EXISTS user_imports_pkey RENAME TO bulk_imports_pkey`,
+		`ALTER INDEX IF EXISTS idx_user_imports_open RENAME TO idx_bulk_imports_open`,
+		`ALTER INDEX IF EXISTS idx_user_imports_batch RENAME TO idx_bulk_imports_batch`,
+		`ALTER TABLE bulk_imports ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'users'
+			CHECK (kind IN ('users', 'batch_users', 'questions', 'exam'))`,
+		`ALTER TABLE bulk_imports ADD COLUMN IF NOT EXISTS target TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE bulk_imports ADD COLUMN IF NOT EXISTS filename TEXT NOT NULL DEFAULT ''`,
+		`UPDATE bulk_imports SET kind = 'batch_users', target = batch_id WHERE batch_id IS NOT NULL`,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // certificateTemplateSource renames certificate_templates.html_template to

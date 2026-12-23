@@ -321,3 +321,64 @@ func TestCertificateTemplateSource(t *testing.T) {
 		}
 	}
 }
+
+// Migration 3 renames user_imports to bulk_imports, keeping its rows, and
+// marks the imports into a batch as such.
+func TestBulkImports(t *testing.T) {
+	db := emptyDB(t)
+	if _, err := store.Install(db.DB, db.FS, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	// Back to the shape of the release before.
+	for _, q := range []string{
+		`DELETE FROM schema_migrations WHERE id >= 3`,
+		`DROP INDEX idx_bulk_imports_by`,
+		`ALTER TABLE bulk_imports DROP COLUMN kind, DROP COLUMN target, DROP COLUMN filename`,
+		`ALTER TABLE bulk_imports RENAME TO user_imports`,
+		`ALTER SEQUENCE bulk_imports_id_seq RENAME TO user_imports_id_seq`,
+		`ALTER INDEX bulk_imports_pkey RENAME TO user_imports_pkey`,
+		`ALTER INDEX idx_bulk_imports_open RENAME TO idx_user_imports_open`,
+		`ALTER INDEX idx_bulk_imports_batch RENAME TO idx_user_imports_batch`,
+		`INSERT INTO batches (id) VALUES ('Cohort')`,
+		`INSERT INTO user_imports (status, csv, total) VALUES ('Done', '', 3)`,
+		`INSERT INTO user_imports (status, csv, total, batch_id) VALUES ('Running', 'email', 1, 'Cohort')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
+	if err != nil || len(done) != 1 {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	var rows []struct {
+		ID     int64  `db:"id"`
+		Kind   string `db:"kind"`
+		Target string `db:"target"`
+		Total  int    `db:"total"`
+	}
+	if err := db.Select(&rows, `SELECT id, kind, target, total FROM bulk_imports ORDER BY id`); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Kind != "users" || rows[0].Total != 3 || rows[1].Kind != "batch_users" || rows[1].Target != "Cohort" {
+		t.Fatalf("rows: %+v", rows)
+	}
+	// The sequence carries on after the rows that were there.
+	var next int64
+	if err := db.Get(&next, `INSERT INTO bulk_imports (csv, total) VALUES ('', 0) RETURNING id`); err != nil || next != 3 {
+		t.Fatalf("next id: %d %v", next, err)
+	}
+	var old bool
+	if err := db.Get(&old, `SELECT to_regclass('user_imports') IS NOT NULL`); err != nil || old {
+		t.Fatalf("user_imports is still there: %v", err)
+	}
+	// Run again on a database that has it, it changes nothing.
+	tx, err := db.Beginx()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := store.Migrations[2].Up(tx); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+}

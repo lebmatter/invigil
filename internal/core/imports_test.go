@@ -29,7 +29,7 @@ func TestUserImport(t *testing.T) {
 		"bad quote": "email\n\"open@example.com\n",
 		"too many":  "email\n" + strings.Repeat("x@example.com\n", core.MaxImportUsers+1),
 	} {
-		if _, err := c.StartUserImport(admin.ID, text, true); core.ErrCode(err) != 400 {
+		if _, err := c.StartUserImport(admin.ID, text, true, ""); core.ErrCode(err) != 400 {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -47,7 +47,7 @@ func TestUserImport(t *testing.T) {
 		"old@example.com,Someone,Else,admin\n" +
 		"not-an-address,X,Y,\n" +
 		"wiz@example.com,W,Z,wizard\n"
-	imp, err := c.StartUserImport(admin.ID, text, true)
+	imp, err := c.StartUserImport(admin.ID, text, true, "")
 	noErr(t, err)
 	if imp.Status != models.ImportPending || imp.Total != 5 || imp.Processed != 0 || !imp.SendInvite {
 		t.Fatalf("queued import: %+v", imp)
@@ -93,7 +93,7 @@ func TestUserImport(t *testing.T) {
 	}
 	// The uploaded file is not kept once the import is over.
 	var kept string
-	noErr(t, tdb.Get(&kept, `SELECT csv FROM user_imports WHERE id = $1`, imp.ID))
+	noErr(t, tdb.Get(&kept, `SELECT csv FROM bulk_imports WHERE id = $1`, imp.ID))
 	if kept != "" {
 		t.Fatal("the uploaded file was kept after the import")
 	}
@@ -106,7 +106,7 @@ func TestUserImport(t *testing.T) {
 	}
 
 	// With invites off nobody is mailed. The latest import is the default.
-	quiet, err := c.StartUserImport(admin.ID, "email\nquiet@example.com\n", false)
+	quiet, err := c.StartUserImport(admin.ID, "email\nquiet@example.com\n", false, "")
 	noErr(t, err)
 	latest, err := c.GetUserImport(0)
 	noErr(t, err)
@@ -137,7 +137,7 @@ func TestUserImportResumes(t *testing.T) {
 	c := setup(t)
 	admin := mkUser(t, c, "boss@example.com")
 
-	imp, err := c.StartUserImport(admin.ID, "email\none@example.com\ntwo@example.com\nthree@example.com\n", false)
+	imp, err := c.StartUserImport(admin.ID, "email\none@example.com\ntwo@example.com\nthree@example.com\n", false, "")
 	noErr(t, err)
 
 	// The server is shutting down: the import is handed back untouched.
@@ -151,7 +151,7 @@ func TestUserImportResumes(t *testing.T) {
 	}
 
 	// A worker took it, did the first row and died.
-	_, err = tdb.Exec(`UPDATE user_imports SET status = 'Running', processed = 1, existing = 1, updated_at = $2 WHERE id = $1`,
+	_, err = tdb.Exec(`UPDATE bulk_imports SET status = 'Running', processed = 1, existing = 1, updated_at = $2 WHERE id = $1`,
 		imp.ID, clock.Now())
 	noErr(t, err)
 	// While it may still be alive, nobody else takes the import.
@@ -181,7 +181,7 @@ func TestUserImportResumes(t *testing.T) {
 func TestUserImportFailureCap(t *testing.T) {
 	c := setup(t)
 	admin := mkUser(t, c, "boss@example.com")
-	imp, err := c.StartUserImport(admin.ID, "email\n"+strings.Repeat("nope\n", 510), false)
+	imp, err := c.StartUserImport(admin.ID, "email\n"+strings.Repeat("nope\n", 510), false, "")
 	noErr(t, err)
 	_, err = c.RunNextUserImport(context.Background(), noLog(t))
 	noErr(t, err)
@@ -211,18 +211,18 @@ func TestBatchImport(t *testing.T) {
 	noErr(t, err)
 	ctx := context.Background()
 
-	_, err = c.StartBatchImport(acme, "Ghost", "email,first_name\na@example.com,A\n")
+	_, err = c.StartBatchImport(acme, "Ghost", "email,first_name\na@example.com,A\n", "")
 	wantCode(t, err, 404)
-	_, err = c.StartBatchImport(beta, "Cohort", "email,first_name\na@example.com,A\n")
+	_, err = c.StartBatchImport(beta, "Cohort", "email,first_name\na@example.com,A\n", "")
 	wantCode(t, err, 403)
-	_, err = c.StartBatchImport(acme, "Cohort", "first_name\nA\n")
+	_, err = c.StartBatchImport(acme, "Cohort", "first_name\nA\n", "")
 	wantCode(t, err, 400)
 	_, err = c.GetBatchImport(acme, "Cohort", 0)
 	wantCode(t, err, 404)
 
 	// An import of the admin page is not one of the batch.
 	admin := mkUser(t, c, "boss@example.com")
-	other, err := c.StartUserImport(admin.ID, "email\nplain@example.com\n", false)
+	other, err := c.StartUserImport(admin.ID, "email\nplain@example.com\n", false, "")
 	noErr(t, err)
 	_, err = c.GetBatchImport(acme, "Cohort", other.ID)
 	wantCode(t, err, 404)
@@ -234,7 +234,7 @@ func TestBatchImport(t *testing.T) {
 		"old@example.com,Someone,Else,\n" +
 		"nofirst@example.com,,Name,\n" +
 		"broken,B,,\n"
-	imp, err := c.StartBatchImport(acme, "Cohort", text)
+	imp, err := c.StartBatchImport(acme, "Cohort", text, "")
 	noErr(t, err)
 	if imp.Status != models.ImportPending || imp.Total != 4 || !imp.SendInvite {
 		t.Fatalf("queued import: %+v", imp)
@@ -290,7 +290,7 @@ func TestBatchImport(t *testing.T) {
 	}
 
 	// Deleting the batch takes a waiting import with it.
-	_, err = c.StartBatchImport(acme, "Cohort", "email,first_name\nlate@example.com,Late\n")
+	_, err = c.StartBatchImport(acme, "Cohort", "email,first_name\nlate@example.com,Late\n", "")
 	noErr(t, err)
 	noErr(t, c.DeleteBatch(acme, "Cohort"))
 	if ran, _ := c.RunNextUserImport(ctx, noLog(t)); ran {

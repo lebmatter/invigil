@@ -211,12 +211,24 @@ func (c *Core) freeCategoryName(name string, taken map[string]bool) (string, err
 
 // ImportExam creates an exam, its categories and questions from an export
 // document (staff only). The import is all-or-nothing.
-func (c *Core) ImportExam(sc Scope, doc []byte) (*models.Exam, error) {
-	e, err := c.quiet().importExam(sc, doc, "")
-	if err == nil {
-		c.created("exam", "import_exam", e.ID, nil)
+// Every attempt by staff is recorded in the import history.
+func (c *Core) ImportExam(sc Scope, doc []byte, filename string) (*models.Exam, error) {
+	if err := sc.requireStaff(); err != nil {
+		return nil, err
 	}
-	return e, err
+	e, err := c.quiet().importExam(sc, doc, "")
+	if err != nil {
+		c.recordImport(sc, models.ImportExam, "", filename, 0, 0, nil, 0, err)
+		return nil, err
+	}
+	c.created("exam", "import_exam", e.ID, nil)
+	// The history counts the questions the file brought.
+	var n struct {
+		Questions []json.RawMessage `json:"questions"`
+	}
+	_ = json.Unmarshal(doc, &n)
+	c.recordImport(sc, models.ImportExam, e.ID, filename, len(n.Questions), len(n.Questions), nil, 0, nil)
+	return e, nil
 }
 
 // importExam does the import. With demoKey the exam is one of the built-in

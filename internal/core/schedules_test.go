@@ -516,7 +516,7 @@ func TestBatches(t *testing.T) {
 		"add":    func() error { _, err := c.AddBatchUsers(acme, "Beta Batch", []string{"x@example.com"}); return err },
 		"create": func() error { _, err := c.CreateBatchUsers(acme, "Beta Batch", nil); return err },
 		"import": func() error {
-			_, err := c.StartBatchImport(acme, "Beta Batch", "email,first_name\nx@example.com,X\n")
+			_, err := c.StartBatchImport(acme, "Beta Batch", "email,first_name\nx@example.com,X\n", "")
 			return err
 		},
 		"import status": func() error { _, err := c.GetBatchImport(acme, "Beta Batch", 0); return err },

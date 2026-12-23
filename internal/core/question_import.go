@@ -220,10 +220,24 @@ func questionCSVRow(line int, category string, cell func(string) string) questio
 // caller may change. Every row is checked first; if any is wrong, none is
 // saved and the result lists the rows to fix. Otherwise all are saved
 // together.
-func (c *Core) ImportQuestionsCSV(sc Scope, category, text string) (*QuestionImportResult, error) {
+//
+// Every attempt on a category the caller may change is recorded in the
+// import history, saved or not.
+func (c *Core) ImportQuestionsCSV(sc Scope, category, text, filename string) (*QuestionImportResult, error) {
 	if _, err := c.GetCategory(sc, category); err != nil {
 		return nil, err
 	}
+	res, err := c.importQuestionsCSV(sc, category, text)
+	switch {
+	case err != nil:
+		c.recordImport(sc, models.ImportQuestions, category, filename, 0, 0, nil, 0, err)
+	default:
+		c.recordImport(sc, models.ImportQuestions, category, filename, res.Rows, res.Created, res.Failures, res.Failed, nil)
+	}
+	return res, err
+}
+
+func (c *Core) importQuestionsCSV(sc Scope, category, text string) (*QuestionImportResult, error) {
 	rows, err := parseQuestionCSV(text, category)
 	if err != nil {
 		return nil, err

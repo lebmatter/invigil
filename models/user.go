@@ -310,21 +310,43 @@ const (
 	ImportFailed  = "Failed"
 )
 
-// UserImport is a bulk user import and how far it has got.
+// Kinds of bulk import.
+const (
+	ImportUsers      = "users"
+	ImportBatchUsers = "batch_users"
+	ImportQuestions  = "questions"
+	ImportExam       = "exam"
+)
+
+// UserImport is a bulk import and how far it has got. User lists (kinds
+// users and batch_users) run in the background; question and exam files are
+// recorded when they end.
 type UserImport struct {
 	ID         int64  `db:"id" json:"id"`
+	Kind       string `db:"kind" json:"kind"`
 	Status     string `db:"status" json:"status"`
 	SendInvite bool   `db:"send_invite" json:"send_invite"`
-	Total      int    `db:"total" json:"total"`
-	Processed  int    `db:"processed" json:"processed"`
-	Created    int    `db:"created" json:"created"`
-	Existing   int    `db:"existing" json:"existing"`
-	Failed     int    `db:"failed" json:"failed"`
+	// Target is what the file went into: a batch, a category or the exam made.
+	Target    string `db:"target" json:"target"`
+	Filename  string `db:"filename" json:"filename"`
+	Total     int    `db:"total" json:"total"`
+	Processed int    `db:"processed" json:"processed"`
+	Created   int    `db:"created" json:"created"`
+	Existing  int    `db:"existing" json:"existing"`
+	Failed    int    `db:"failed" json:"failed"`
 	// Failures are the first rows that failed: [{"line", "email", "error"}].
 	Failures   json.RawMessage `db:"failures" json:"failures"`
 	Error      string          `db:"error" json:"error"`
 	CreatedAt  time.Time       `db:"created_at" json:"created_at"`
 	FinishedAt *time.Time      `db:"finished_at" json:"finished_at"`
+}
+
+// BulkImport is a row of the import history, with who ran it.
+type BulkImport struct {
+	UserImport
+	CreatedBy      *int64 `db:"created_by" json:"created_by"`
+	CreatedByEmail string `db:"created_by_email" json:"created_by_email"`
+	CreatedByName  string `db:"created_by_name" json:"created_by_name"`
 }
 
 // ImportFailure is a row of an import that could not be created.
