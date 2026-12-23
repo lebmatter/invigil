@@ -3,7 +3,7 @@
 {{ define "title" }}Audit log - {{ .SiteName }}{{ end }}
 
 {{ define "content" }}
-<div class="audit" x-data="auditApp({{ if .IsAdmin }}true{{ else }}false{{ end }})">
+<div class="audit view" x-data="auditApp({{ if .IsAdmin }}true{{ else }}false{{ end }})">
   <div class="page-head">
     <div>
       <h1>Audit log</h1>
