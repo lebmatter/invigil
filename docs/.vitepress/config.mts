@@ -57,6 +57,7 @@ export default defineConfig({
           { text: 'Users & Roles', link: '/features/users-roles' },
           { text: 'Teams & Partners', link: '/features/teams-partners' },
           { text: 'Audit Log', link: '/features/audit-log' },
+          { text: 'Bulk Imports', link: '/features/bulk-imports' },
           { text: 'AI Agents (MCP)', link: '/features/mcp' },
           { text: 'REST API (ERP & LMS)', link: '/features/api' },
         ],
