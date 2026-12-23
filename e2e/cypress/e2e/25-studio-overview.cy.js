@@ -99,25 +99,15 @@ describe("studio overview", () => {
       cy.get("#activityPeriod").select("24h");
       stat("held").should("have.text", "1");
       stat("candidates").should("have.text", "2");
-      cy.contains(".ov-chart h3", "by hour");
-      cy.get(".ov-chart .bar-slot").should("have.length", 24);
       cy.get("#activityPeriod").select("30d");
       stat("held").should("have.text", "2");
       stat("candidates").should("have.text", "3");
       stat("done").should("have.text", "2");
-      cy.get(".ov-chart .bar-slot").should("have.length", 30);
       cy.get("#activityPeriod").select("all");
       stat("held").should("have.text", "2");
-      cy.get(".ov-chart .bar-slot").should("have.length", 12);
 
-      // The authoring charts: their exam is the busiest, and opens its
-      // analytics; nothing site-wide (load, partners and teams).
-      cy.get("#topExams .rank a.name").should("have.length", 1).first()
-        .should("contain", t.exam.title).and("have.attr", "href").and("include", "/exam-analytics?exam=");
-      cy.get("#funnel svg.chart").should("exist");
-      cy.get("#ahead svg.chart .bar-slot").should("have.length", 14);
-      cy.get("#backlog .ov-big strong").invoke("text").should("match", /^\d+$/);
-      cy.get("#load, #groups").should("not.exist");
+      // The chart cards are hidden until they are redone.
+      cy.get("#analysis .ov-cards, .ov-chart, #topExams, #funnel, #ahead, #backlog, #load, #groups").should("not.exist");
     });
   });
 
@@ -128,7 +118,8 @@ describe("studio overview", () => {
       cy.contains(".page-head p", "Your assigned candidates");
       cy.get(".studio-tabs a").should("have.length", 1);
       cy.get("#proctoring").should("exist");
-      cy.get("#analysis #alertTypes, #analysis #noisySessions").should("have.length", 2);
+      cy.get("#analysis .ov-stats").should("exist");
+      cy.get("#analysis .ov-cards, #alertTypes, #noisySessions").should("not.exist");
       cy.get("#topExams, #funnel, #ahead, #backlog, #load").should("not.exist");
       cy.get("#admin, #authoring, #evaluation").should("not.exist");
 
@@ -151,8 +142,10 @@ describe("studio overview", () => {
     cy.visit("/studio");
     cy.get(".page-head h1").should("have.text", "Studio");
     cy.get(".page-head p").should("not.exist");
-    // Site-wide charts are the admin's.
-    cy.get("#load svg.chart, #groups").should("exist");
+    // The stats stay; the chart cards (site-wide ones too) are hidden
+    // until they are redone.
+    cy.get("#analysis .ov-stats").should("exist");
+    cy.get("#analysis .ov-cards, #load, #groups").should("not.exist");
     // No admin section: the site-wide counts sit beside the sidebar's links.
     cy.get("#admin").should("not.exist");
     cy.contains("aside a", "Users").find(".nav-count").invoke("text").should("match", /^\d+$/);

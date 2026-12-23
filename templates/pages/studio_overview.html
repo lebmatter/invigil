@@ -144,6 +144,8 @@
         <span class="chip">{{ template "icon" "check" }}</span><small>Awaiting evaluation</small><strong class="num" data-stat="pending">{{ $d.Pending }}</strong><span class="stat-note">right now</span>
       {{ if $d.PendingHref }}</a>{{ else }}</div>{{ end }}
     </div>
+    {{/* The chart cards are hidden until they are redone; the stats above stay. */}}
+    {{ if false }}
     <div class="ov-cards">
       <div class="ov-card wide ov-chart">
         <h3 x-text="chartTitle()"></h3>
@@ -258,6 +260,7 @@
       </div>
       {{ end }}
     </div>
+    {{ end }}
   </section>
   </div>
 </div>
