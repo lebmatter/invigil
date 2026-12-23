@@ -104,11 +104,6 @@
   <section class="ov-section" id="authoring">
     <div class="ov-head">
       <div><h2>Exam authoring</h2><p>Exams, questions and the people who sit them.</p></div>
-      <span class="grow"></span>
-      <div class="ov-head-actions">
-        <a class="button outline small" href="/calendar">{{ template "icon" "calendar" }} Calendar{{ with $d.Upcoming }} <span class="count" title="Upcoming schedules">{{ . }}</span>{{ end }}</a>
-        {{ if $d.NewExam }}<a class="button small" href="/studio/exams?new=1">+ New exam</a>{{ end }}
-      </div>
     </div>
     <div class="feature-grid">
       {{ range $d.Author }}

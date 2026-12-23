@@ -137,7 +137,7 @@ describe("studio overview", () => {
     });
   });
 
-  it("gives an admin counters in the sidebar and the New exam shortcut", () => {
+  it("gives an admin counters in the sidebar, and no Calendar or New exam buttons", () => {
     cy.loginAdmin();
     cy.visit("/studio");
     cy.get(".page-head h1").should("have.text", "Studio");
@@ -161,9 +161,6 @@ describe("studio overview", () => {
       .find(".feature-count")
       .invoke("text")
       .should("match", /^\d+ templates$/);
-    cy.contains("#authoring a", "New exam").click();
-    cy.location("pathname").should("eq", "/studio/exams");
-    cy.location("search").should("eq", "");
-    cy.get("#examEditorModal-title").should("be.visible").and("have.text", "New exam");
+    cy.get("#authoring .ov-head").should("not.contain", "New exam").and("not.contain", "Calendar");
   });
 });

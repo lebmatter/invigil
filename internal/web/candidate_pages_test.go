@@ -320,9 +320,7 @@ func TestStudioOverviewByRole(t *testing.T) {
 		wantNot(t, name+" sidebar", b.get("/studio"), "nav-count")
 	}
 
-	// Only staff make exams.
-	wantPage(t, "manager", s.mgr.get("/studio"), `href="/studio/exams?new=1"`)
-	wantNot(t, "partner", s.acme.get("/studio"), `href="/studio/exams?new=1"`, `href="/admin`)
+	wantNot(t, "partner", s.acme.get("/studio"), `href="/admin`)
 	wantNot(t, "proctor", s.proctor.get("/studio"), `href="/admin`, `href="/calendar"`, "Acme Quiz")
 
 	// Who may not: guests log in, candidates go to My exams; proctors and
@@ -357,16 +355,12 @@ func TestStudioOverviewByRole(t *testing.T) {
 		t.Errorf("exam counts: admin %q, Acme %q, Beta %q", a, p, o)
 	}
 
-	// The upcoming count on the calendar button is scoped.
-	upcoming := func(b *browser) string {
-		m := regexp.MustCompile(`(?s)href="/calendar">.*?Calendar(?: <span class="count" title="Upcoming schedules">(\d+)</span>)?</a>`).FindStringSubmatch(b.get("/studio").body)
-		if m == nil {
-			t.Fatal("no calendar button")
+	// The overview has no Calendar or New exam buttons: the sidebar and
+	// the exams page have them.
+	for _, b := range []*browser{s.adm(), s.mgr, s.acme} {
+		if body := b.get("/studio").body; strings.Contains(body, `href="/studio/exams?new=1"`) || strings.Contains(body, `<span class="count" title="Upcoming schedules">`) {
+			t.Error("the overview still has the Calendar or New exam button")
 		}
-		return m[1]
-	}
-	if a, m, p, o := upcoming(s.adm()), upcoming(s.mgr), upcoming(s.acme), upcoming(s.beta); a != "2" || m != "2" || p != "1" || o != "" {
-		t.Errorf("upcoming schedules: admin %s, manager %s, Acme %s, Beta %s", a, m, p, o)
 	}
 
 	// Live: an admin opens the live board, the others the schedule page, a

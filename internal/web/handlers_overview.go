@@ -21,10 +21,6 @@ type overviewPage struct {
 	// them and switches the period.
 	Charts overviewCharts
 	Author []featureCard
-	// NewExam shows the New exam button (staff only); Upcoming is the
-	// calendar button's count ("" for none).
-	NewExam  bool
-	Upcoming string
 	// EvalCount is the evaluator's waiting papers ("" for none).
 	EvalCount string
 	// PendingHref is where the awaiting-evaluation tile leads, if anywhere
@@ -135,10 +131,7 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 	}
 	if h.Authoring {
 		// The main work, as large cards in the website's colours and
-		// drawings; making an exam (staff only) and the calendar are
-		// buttons in the section's head.
-		p.NewExam = u.IsStaff()
-		p.Upcoming = count(h.Upcoming)
+		// drawings.
 		p.Author = []featureCard{
 			{Title: "Exams", Text: "Build papers, schedule them, invite candidates and follow the results.", Art: "exams", Tint: "lav",
 				Href: "/studio/exams", Count: h.Exams, Noun: "exam"},

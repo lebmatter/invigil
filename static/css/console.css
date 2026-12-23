@@ -942,9 +942,6 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: var(--line-hover); 
 
 
 /* The overview's authoring cards: the website's feature cards. */
-.ov-head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
-.ov-head-actions .button { display: inline-flex; align-items: center; gap: var(--space-2); }
-.ov-head-actions .count { padding: 0 6px; border-radius: 999px; background: var(--sun); color: var(--foreground); font-size: 12px; font-weight: 600; }
 .feature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5); }
 /* Staff have a fifth card, Certificates: five across where there is room,
    else three and two rather than four and one. */
