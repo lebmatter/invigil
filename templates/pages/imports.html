@@ -3,7 +3,7 @@
 {{ define "title" }}Bulk imports - {{ .SiteName }}{{ end }}
 
 {{ define "content" }}
-<div class="imports" x-data="importHistoryApp()"
+<div class="imports view" x-data="importHistoryApp()"
      @import-changed.window="onChanged($event.detail)" @import-done.window="onDone($event.detail)">
   <div class="page-head">
     <div>
@@ -11,14 +11,16 @@
       <p x-show="data.isAdmin">Every file imported on this site: users, users into batches, questions and exams, newest first.</p>
       <p x-show="!data.isAdmin">The files you have imported, newest first.</p>
     </div>
-    <ot-dropdown>
-      <button popovertarget="import-menu" data-import-menu>Import &#9662;</button>
-      <div popover id="import-menu">
-        <template x-for="k in kinds()" :key="'menu-' + k.kind">
-          <button role="menuitem" type="button" @click="start(k.kind)" x-text="k.menu"></button>
-        </template>
+    <div class="actions">
+      <div class="menu-wrap" @keydown.escape.stop="menuOpen = false; $el.querySelector('button').focus()">
+        <button type="button" data-import-menu @click.stop="toggleMenu()" aria-haspopup="menu" :aria-expanded="menuOpen">Import &#9662;</button>
+        <div class="menu" id="import-menu" role="menu" :style="menuStyle" x-show="menuOpen" @click.outside="menuOpen = false" x-cloak>
+          <template x-for="k in kinds()" :key="'menu-' + k.kind">
+            <button type="button" role="menuitem" @click.stop="start(k.kind)" x-text="k.menu"></button>
+          </template>
+        </div>
       </div>
-    </ot-dropdown>
+    </div>
   </div>
 
   <article class="panel datatable">

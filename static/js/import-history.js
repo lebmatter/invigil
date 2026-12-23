@@ -28,6 +28,8 @@
       loading: false,
       detail: null,
       timer: null,
+      menuOpen: false,
+      menuStyle: {},
 
       importRunning: window.importRunning,
 
@@ -53,11 +55,20 @@
         });
       },
 
-      start: function (kind) {
-        var menu = document.getElementById("import-menu");
-        if (menu && menu.hidePopover) {
-          try { menu.hidePopover(); } catch (e) { /* already closed */ }
+      // toggleMenu opens the Import menu (position: fixed) under its button,
+      // aligned to the button's right edge, as the studio's row menus are.
+      toggleMenu: function () {
+        if (this.menuOpen) {
+          this.menuOpen = false;
+          return;
         }
+        var rect = this.$event.currentTarget.getBoundingClientRect();
+        this.menuStyle = { top: (rect.bottom + 2) + "px", right: (window.innerWidth - rect.right) + "px", left: "auto" };
+        this.menuOpen = true;
+      },
+
+      start: function (kind) {
+        this.menuOpen = false;
         var detail = {};
         if (kind === "batch_users") {
           detail.choices = (data.batches || []).map(function (b) { return { name: b.name, title: b.batch_name }; });
