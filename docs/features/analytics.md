@@ -1,16 +1,56 @@
 # Analytics & Leaderboards
 
-## Exam analytics
+## Analysis page
 
-Open analytics from the Studio: **Analyse exam** in an exam's menu for all its
-schedules, or **Analyse schedule** for one.
+**Analyse** in the sidebar opens `/analyse`, for admins, managers and partner
+users. A row of three lists picks what to look at:
 
-| Tab | What it shows |
-|---|---|
-| Questions | Per question: attempts, success rate and discrimination index. |
-| Summary | Submitted, pass rate, average score and time, score distribution. |
-| Schedules | Pass rate and average score compared across schedules. |
-| Incidents | Proctoring warnings by type and by candidate, with a CSV export. |
+| Exam | Schedule | Candidate | Shows |
+|---|---|---|---|
+| All exams | | | Every exam you may read, over the last 24 hours, 7 days, 30 days or all time. |
+| An exam | All schedules | | That exam across its schedules. |
+| An exam | A schedule | All candidates | That sitting and everyone in it. |
+| An exam | A schedule | A candidate | One candidate's attempt. |
+
+The choice is kept in the address (`/analyse?exam=…&schedule=…&candidate=…`),
+so a view can be bookmarked or shared with someone who may read it. The
+Studio's **Analyse exam** and **Analyse schedule**, the calendar and the live
+monitor link here. The old `/exam-analytics` address sends you here too.
+
+The cards, all the same width:
+
+- **All exams**: headline counts, attempts started by outcome, drop-off from
+  registration to pass, the busiest exams, the hardest and easiest exams (at
+  least five papers with a result), candidates scheduled for the next 14
+  days, and the evaluation backlog.
+- **An exam**: headline numbers, how the papers came out, drop-off, score
+  distribution (in tenths of the total, with the pass mark), schedules
+  compared, time taken, the hardest questions, questions to review, every
+  question's statistics, success by category, and tagged against actual
+  difficulty.
+- **A schedule**: the exam's cards for that sitting, plus a ranking of its
+  candidates and when they started and submitted.
+- **A candidate**: their result with rank and percentile, where they stand in
+  the score distribution, each answer right, wrong, skipped or waiting for
+  marks, success by category against the sitting, and timing against the
+  median.
+
+Clicking an exam, schedule or candidate in a card opens it.
+
+What each person sees:
+
+- **Admins** see every exam. They also get the load by hour of day and the
+  attempts by partner and team.
+- **Managers** see the exams of their teams, exams of no team, and the
+  results other teams share with them.
+- **Partner users** see their partner's exams.
+- **Proctoring figures** are for admins and managers, as in the live monitor:
+  warnings by type, the noisiest sessions, the most flagged candidates,
+  attention against score, warnings over time, proctors' and evaluators'
+  workloads, and a candidate's attention, gaze and proctor log. The most
+  flagged candidates card links the incidents CSV.
+- **Question cards** follow question sharing. A team that shares only its
+  results shows the other team no question statistics.
 
 ### Reading the D-index
 
@@ -27,8 +67,6 @@ A question most people get wrong with a poor D-index is usually a faulty
 question, not a hard one. Fix it, then **Recompute results** in
 **Admin > Schedules**.
 
-The Schedules tab needs at least two completed schedules with submissions.
-
 ## Studio overview
 
 `/studio` opens on the **Overview**, the home page of everyone who runs,
@@ -43,9 +81,9 @@ proctors or marks exams. It has:
   Admins have no section of their own: the sidebar's admin links carry the
   site-wide counts (exams, upcoming schedules, submissions awaiting
   evaluation, partners, teams and active users).
-- **Activity** for the last 24 hours, 7 days, 30 days or all time: exams
+- **Analysis** for the last 24 hours, 7 days, 30 days or all time: exams
   held, candidates who started, exams done, the pass rate and papers awaiting
-  evaluation, with a chart of exams started (by hour, day or month, in UTC).
+  evaluation. The charts are on the analysis page.
 
 Every number is limited to what the user may see: the whole site for admins,
 their teams (and exams of no team) for managers, their own partner's exams

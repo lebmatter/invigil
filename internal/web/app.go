@@ -274,7 +274,7 @@ func (a *App) routes(g *echo.Group) {
 	a.evaluateRoutes(g)
 	a.adminRoutes(g)
 	a.certificateRoutes(g)
-	a.analyticsRoutes(g)
+	a.analyseRoutes(g)
 	a.quizRoutes(g)
 	a.monitorRoutes(g)
 	a.auditRoutes(g)

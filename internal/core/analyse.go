@@ -115,6 +115,8 @@ type analyser struct {
 	exam     *models.Exam
 	schedule *models.Schedule
 	attempt  *analysis.Attempt
+	// attempts are the chosen schedule's, read once for the picker.
+	attempts []analysis.Attempt
 	x        analysis.Exam
 	// questions is whether the caller may see the exam's questions.
 	questions bool
@@ -198,11 +200,10 @@ func (an *analyser) pick(q AnalyseQuery) error {
 	}
 	out.Level, out.Schedule, out.ScheduleLabel = LevelSchedule, an.schedule.ID, scheduleLabel(an.schedule, loc)
 	an.x.Schedule = an.schedule.ID
-	attempts, err := c.an.Attempts(an.x, attemptCap)
-	if err != nil {
+	if an.attempts, err = c.an.Attempts(an.x, attemptCap); err != nil {
 		return err
 	}
-	for _, t := range attempts {
+	for _, t := range an.attempts {
 		label := t.Name
 		if t.Name != t.Email {
 			label += " (" + t.Email + ")"
@@ -232,9 +233,9 @@ func hasOption(list []AnalyseOption, id string) bool {
 	return false
 }
 
-// scheduleLabel names a schedule by its badge and start.
+// scheduleLabel names a schedule by its name and start.
 func scheduleLabel(s *models.Schedule, loc *time.Location) string {
-	return s.Badge + " · " + s.StartDateTime.Time.In(loc).Format("02 Jan 2006, 15:04")
+	return s.ID + " · " + s.StartDateTime.Time.In(loc).Format("02 Jan 2006, 15:04")
 }
 
 // ---- every exam ----------------------------------------------------------
@@ -421,7 +422,7 @@ func (an *analyser) group() error {
 	if err != nil {
 		return err
 	}
-	attempts, err := c.an.Attempts(an.x, attemptCap)
+	attempts, err := an.allAttempts()
 	if err != nil {
 		return err
 	}
@@ -487,6 +488,14 @@ func (an *analyser) group() error {
 	}
 	out.add("attention", an.scatter(attempts))
 	return nil
+}
+
+// allAttempts are the attempts of the exam, or of the chosen schedule.
+func (an *analyser) allAttempts() ([]analysis.Attempt, error) {
+	if an.x.Schedule != "" {
+		return an.attempts, nil
+	}
+	return an.c.an.Attempts(an.x, attemptCap)
 }
 
 func (an *analyser) summary(st *analysis.Statuses, attempts []analysis.Attempt) summaryCard {
@@ -773,7 +782,7 @@ type (
 
 func (an *analyser) one() error {
 	c, out, me := an.c, an.out, an.attempt
-	attempts, err := c.an.Attempts(an.x, attemptCap)
+	attempts, err := an.allAttempts()
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,82 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}analyse{{ end }}
+{{ define "title" }}Analyse - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="{{ asset "/static/css/analyse.css" }}" />
+{{ end }}
+
+{{ define "content" }}
+{{ $d := .Data }}
+<div class="analyse" x-data="analyse()">
+  <div class="page-head">
+    <div>
+      <h1>Analyse</h1>
+      <p class="an-trail">
+        <button type="button" class="link" @click="up(0)" x-show="p.level > 0">All exams</button><span x-show="p.level === 0">All exams</span>
+        <template x-if="p.level > 0"><span> / <button type="button" class="link" @click="up(1)" x-show="p.level > 1" x-text="p.exam_title"></button><span x-show="p.level === 1" x-text="p.exam_title"></span></span></template>
+        <template x-if="p.level > 1"><span> / <button type="button" class="link" @click="up(2)" x-show="p.level > 2" x-text="p.schedule_label"></button><span x-show="p.level === 2" x-text="p.schedule_label"></span></span></template>
+        <template x-if="p.level > 2"><span> / <span x-text="p.candidate_label"></span></span></template>
+      </p>
+    </div>
+  </div>
+
+  {{ with $d.Notice }}<div role="alert" class="an-notice">{{ . }}</div>{{ end }}
+  <div role="alert" class="an-notice" x-show="error" x-text="error" x-cloak></div>
+
+  <form class="an-picker" @submit.prevent :aria-busy="loading">
+    <label>
+      <span>Exam</span>
+      <select id="anExam" x-model="exam" @change="pickExam()" :disabled="loading">
+        <option value="">All exams</option>
+        <template x-for="o in p.exams" :key="o.id"><option :value="o.id" x-text="o.label" :selected="o.id === exam"></option></template>
+      </select>
+    </label>
+    <label>
+      <span>Schedule</span>
+      <select id="anSchedule" x-model="schedule" @change="pickSchedule()" :disabled="loading || !p.exam">
+        <option value="" x-text="p.exam ? 'All schedules' : 'Pick an exam first'"></option>
+        <template x-for="o in p.schedules" :key="o.id"><option :value="o.id" x-text="o.label + (o.note ? ' · ' + o.note : '')" :selected="o.id === schedule"></option></template>
+      </select>
+    </label>
+    <label>
+      <span>Candidate</span>
+      <select id="anCandidate" x-model="candidate" @change="pickCandidate()" :disabled="loading || !p.schedule">
+        <option value="" x-text="p.schedule ? 'All candidates' : 'Pick a schedule first'"></option>
+        <template x-for="o in p.candidates" :key="o.id"><option :value="o.id" x-text="o.label" :selected="o.id === candidate"></option></template>
+      </select>
+    </label>
+    <label x-show="p.level === 0">
+      <span>Period</span>
+      <select id="anPeriod" x-model="period" @change="pickPeriod()" :disabled="loading">
+        <option value="24h">Last 24 hours</option>
+        <option value="7d">Last 7 days</option>
+        <option value="30d">Last 30 days</option>
+        <option value="all">All time</option>
+      </select>
+    </label>
+  </form>
+
+  {{/* Every card is the same width (static/css/analyse.css); the server
+       sends only the cards the caller may see. */}}
+  <div class="an-grid" id="anCards" @click="click($event)" @keydown="key($event)" :aria-busy="loading">
+    <template x-for="(card, i) in p.cards" :key="p.level + ':' + p.exam + ':' + p.schedule + ':' + p.candidate + ':' + card.kind + ':' + i">
+      <section class="an-card" :data-kind="card.kind" x-show="known(card)">
+        <h3 x-text="title(card)"></h3>
+        <p class="sub" x-show="sub(card)" x-text="sub(card)"></p>
+        <div class="an-body" x-html="body(card)"></div>
+      </section>
+    </template>
+  </div>
+  <p class="an-none" x-show="!p.cards.length">Nothing to show here.</p>
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script>
+  window.analyseData = {{ json $.Data.Analysed }};
+</script>
+<script src="{{ asset "/static/js/charts.js" }}"></script>
+<script src="{{ asset "/static/js/gaze_charts.js" }}"></script>
+<script src="{{ asset "/static/js/analyse.js" }}"></script>
+{{ end }}

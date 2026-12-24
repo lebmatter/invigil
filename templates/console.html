@@ -140,6 +140,7 @@
       {{ if or .IsManager .IsPartner }}
       <li><a href="/monitor" :aria-current="$store.nav.app === 'monitor' && 'page'">{{ template "icon" "activity" }} Live monitor</a></li>
       <li><a href="/calendar" :aria-current="$store.nav.app === 'calendar' && 'page'">{{ template "icon" "calendar" }} Calendar</a></li>
+      <li><a href="/analyse" :aria-current="$store.nav.app === 'analyse' && 'page'">{{ template "icon" "chart-bar" }} Analyse</a></li>
       {{ end }}
       {{/* Admins find the audit log in the Admin list below. */}}
       {{ if and (not .IsAdmin) (or .IsManager .IsPartner) }}

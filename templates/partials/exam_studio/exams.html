@@ -81,7 +81,7 @@
                 <button x-show="exam.partner_manages_questions && !resultsOnly(exam)" @click.stop="openExamQuestions(exam); examDropdownOpen = null">Questions</button>
                 <button x-show="!currentPartner && !resultsOnly(exam)" @click.stop="duplicateExam(exam); examDropdownOpen = null">Duplicate</button>
                 <a x-show="!currentPartner && !resultsOnly(exam)" :href="'/api/studio/export_exam?name=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Export JSON</a>
-                <a :href="'/exam-analytics?exam=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Analyse exam</a>
+                <a :href="'/analyse?exam=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Analyse exam</a>
               </div>
             </div>
           </div>
@@ -126,7 +126,7 @@
                 <button x-show="sch.certificate_template && !resultsOnly(selectedExam)" :disabled="sch.status !== 'Completed'" @click.stop="sendScheduleCertificates(sch); scheduleDropdownOpen = null">Send certificates</button>
                 <button :disabled="sch.status !== 'Completed'" @click.stop="exportScheduleResultsCsv(sch); scheduleDropdownOpen = null">Export results (CSV)</button>
                 <a :class="{ off: sch.status === 'Upcoming' }" :href="sch.status === 'Upcoming' ? '#' : '/monitor/' + encodeURIComponent(sch.name)" @click.stop="scheduleDropdownOpen = null">Live monitor</a>
-                <a :class="{ off: sch.status !== 'Completed' }" :href="sch.status === 'Completed' ? '/exam-analytics?exam=' + encodeURIComponent(selectedExam.name) + '&schedule=' + encodeURIComponent(sch.name) : '#'" @click.stop="scheduleDropdownOpen = null">Analyse schedule</a>
+                <a :class="{ off: sch.status !== 'Completed' }" :href="sch.status === 'Completed' ? '/analyse?exam=' + encodeURIComponent(selectedExam.name) + '&schedule=' + encodeURIComponent(sch.name) : '#'" @click.stop="scheduleDropdownOpen = null">Analyse schedule</a>
               </div>
             </div>
           </div>

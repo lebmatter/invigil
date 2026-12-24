@@ -1,0 +1,106 @@
+/* The analysis page (templates/pages/analyse.html), drawn by
+   static/js/analyse.js with the charts of static/js/charts.js. */
+
+.analyse { --c-pass: var(--mint-ink); --c-fail: var(--coral-ink); --c-wait: var(--sun-ink); --c-term: #9a99b3;
+           --c-other: light-dark(#dcdbe8, #3a3950); --c-you: var(--foreground); --an-gap: var(--space-4); }
+
+.analyse { display: flex; flex-direction: column; gap: var(--an-gap); }
+.analyse > * { margin: 0; }
+
+.an-trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0; color: var(--muted-foreground); }
+.an-trail button.link { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer; }
+.an-trail button.link:hover { text-decoration: underline; }
+.an-notice { padding: var(--space-3) var(--space-4); border-radius: var(--round); background: var(--sun); color: var(--sun-text); }
+
+/* The picker: a row of lists. */
+.an-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-3); }
+.an-picker label { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; }
+.an-picker label > span { color: var(--muted-foreground); font-size: var(--text-8); font-weight: 600; }
+.an-picker select { width: 100%; min-width: 0; }
+
+/* Every card the same width: as many columns as fit at 22rem or more, and
+   no card spans two. Cards in a row share its height. */
+.an-grid { display: grid; gap: var(--an-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+.an-grid[aria-busy="true"] { opacity: .6; transition: opacity .2s; }
+.an-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
+           padding: var(--space-4) var(--space-5); background: var(--card); border: 1px solid var(--border); border-radius: var(--round); }
+.an-card h3 { margin: 0; font-size: var(--text-7); font-weight: 600; letter-spacing: -0.01em; }
+.an-card .sub { margin: -2px 0 0; color: var(--muted-foreground); font-size: var(--text-8); }
+.an-body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.an-body .foot { margin: 0; color: var(--muted-foreground); font-size: var(--text-8); }
+.an-body .foot a { color: var(--primary); }
+.an-none { margin: 0; padding: var(--space-4) 0; color: var(--muted-foreground); font-size: var(--text-7); }
+.an-h4 { margin: var(--space-2) 0 0; font-size: var(--text-8); font-weight: 600; color: var(--muted-foreground); }
+
+/* Numbers */
+.an-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--space-2); }
+.an-tile { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); border-radius: 10px; background: var(--muted); min-width: 0; }
+.an-tile strong { font-size: var(--text-4); font-weight: 700; letter-spacing: -0.04em; line-height: 1.15; overflow-wrap: anywhere; }
+.an-tile small { color: var(--muted-foreground); font-size: var(--text-8); line-height: 1.3; }
+.an-tile.sun { background: var(--sun); } .an-tile.sun small { color: var(--sun-text); }
+.an-tile.coral { background: var(--coral); } .an-tile.coral small { color: var(--coral-text); }
+.an-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-3); }
+.an-big strong { font-size: var(--text-3); font-weight: 700; letter-spacing: -0.045em; line-height: 1.1; }
+.an-big small { color: var(--muted-foreground); font-size: var(--text-7); }
+.an-body p { margin: 0; }
+.an-dl { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--space-3); margin: 0; font-size: var(--text-7); }
+.an-dl dt { color: var(--muted-foreground); } .an-dl dd { margin: 0; }
+
+/* Tables: scroll inside the card, so a long one keeps the card's size. */
+.an-scroll { max-height: 20rem; overflow: auto; margin: 0 calc(-1 * var(--space-2)); }
+.an-table { width: 100%; border-collapse: collapse; font-size: var(--text-8); }
+.an-table th, .an-table td { padding: 6px var(--space-2); text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.an-table th { position: sticky; top: 0; background: var(--card); color: var(--muted-foreground); font-weight: 600; white-space: nowrap; }
+.an-table th button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.an-table th button:hover { color: var(--foreground); }
+.an-table .r { text-align: right; }
+.an-table td:first-child { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-table tr.pick { cursor: pointer; }
+.an-table tr.pick:hover td, .an-table tr.pick:focus-visible td { background: var(--lav); }
+.an-table tr.pick:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.analyse .muted { color: var(--muted-foreground); }
+.analyse .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: var(--text-8); font-weight: 600; white-space: nowrap; }
+.analyse .pill.sun { background: var(--sun); color: var(--sun-text); } .analyse .pill.coral { background: var(--coral); color: var(--coral-text); }
+.analyse .pill.mint { background: var(--mint); color: var(--success); } .analyse .pill.lav { background: var(--lav); color: var(--primary); }
+.analyse .pill.muted { background: var(--muted); color: var(--muted-foreground); font-weight: 500; }
+
+/* A candidate's answers, one square each */
+.an-cells { display: flex; flex-wrap: wrap; gap: 4px; }
+.an-cell { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; font-size: 11px; font-weight: 600; color: white; }
+.an-cell.right { background: var(--c-pass); } .an-cell.wrong { background: var(--c-fail); }
+.an-cell.pending { background: var(--c-wait); } .an-cell.skipped { background: var(--c-other); color: var(--foreground); }
+
+/* Charts */
+.analyse svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+.analyse svg.chart text { font-size: 11px; fill: var(--muted-foreground); }
+.analyse svg.chart text.label { fill: var(--foreground); }
+.analyse svg.chart text.val { fill: var(--foreground); font-weight: 600; }
+.analyse svg.chart text.on-bar { fill: white; font-weight: 600; font-size: 12px; }
+.analyse svg.chart text.small { font-size: 10px; }
+.analyse svg.chart text.big { fill: var(--foreground); font-size: 20px; font-weight: 700; }
+.analyse svg.chart .grid { stroke: var(--border); stroke-width: 1; }
+.analyse svg.chart .mark { stroke: var(--foreground); stroke-dasharray: 4 3; }
+.analyse svg.chart line.you { stroke: var(--c-you); stroke-width: 2; }
+.analyse svg.chart circle.you { fill: var(--c-you); }
+.analyse svg.chart text.you { fill: var(--c-you); }
+.analyse svg.chart .hit { fill: transparent; }
+.analyse svg.chart .bar-slot:hover rect:not(.hit) { opacity: .85; }
+.analyse svg.chart .ring { stroke: var(--muted); }
+.analyse svg.chart .dot { opacity: .75; } .analyse svg.chart .dot:hover { opacity: 1; }
+.analyse .c-primary { fill: var(--primary); background: var(--primary); }
+.analyse .c-pass { fill: var(--c-pass); background: var(--c-pass); }
+.analyse .c-fail { fill: var(--c-fail); background: var(--c-fail); }
+.analyse .c-wait { fill: var(--c-wait); background: var(--c-wait); }
+.analyse .c-term { fill: var(--c-term); background: var(--c-term); }
+.analyse .c-other { fill: var(--c-other); background: var(--c-other); }
+.analyse .c-you { fill: var(--c-you); background: var(--c-you); }
+.analyse svg.chart .arc.c-primary { stroke: var(--primary); fill: none; } .analyse svg.chart .arc.c-pass { stroke: var(--c-pass); fill: none; }
+.analyse svg.chart .arc.c-fail { stroke: var(--c-fail); fill: none; } .analyse svg.chart .arc.c-wait { stroke: var(--c-wait); fill: none; }
+.analyse svg.chart .arc.c-term { stroke: var(--c-term); fill: none; } .analyse svg.chart .arc.c-other { stroke: var(--c-other); fill: none; }
+.analyse svg.chart .step1 { opacity: .85; } .analyse svg.chart .step2 { opacity: .7; } .analyse svg.chart .step3 { opacity: .55; }
+.analyse svg.chart .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.analyse svg.chart .line.c-primary { stroke: var(--primary); } .analyse svg.chart .line.c-wait { stroke: var(--c-wait); }
+.analyse svg.chart .line.c-pass { stroke: var(--c-pass); }
+.analyse svg.chart .area { opacity: .15; } .analyse svg.chart .area.c-wait { opacity: .3; }
+.analyse .legend { display: flex; flex-wrap: wrap; gap: 4px var(--space-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-8); color: var(--muted-foreground); }
+.analyse .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 5px; vertical-align: -1px; }

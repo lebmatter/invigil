@@ -36,7 +36,7 @@
                 </span>
               </button>
               <a x-show="sch.status === 'Completed'" @click.stop
-                 :href="'/exam-analytics?exam=' + encodeURIComponent(sch.exam) + '&schedule=' + encodeURIComponent(sch.name)">Analyse</a>
+                 :href="'/analyse?exam=' + encodeURIComponent(sch.exam) + '&schedule=' + encodeURIComponent(sch.name)">Analyse</a>
             </div>
           </template>
         </div>

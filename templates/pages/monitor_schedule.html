@@ -29,7 +29,7 @@
   <div class="mon-links">
     {{ if $d.Proctoring }}<a class="button outline small" href="/proctor">{{ template "icon" "eye" }} Proctor view</a>{{ end }}
     {{ if $d.Admin }}<a class="button outline small" :href="'/admin/schedules/' + encodeURIComponent(m.schedule.name)">{{ template "icon" "calendar-clock" }} Admin board</a>{{ end }}
-    <a class="button outline small" :href="'/exam-analytics?exam=' + encodeURIComponent(m.schedule.exam) + '&schedule=' + encodeURIComponent(m.schedule.name)">{{ template "icon" "chart-bar" }} Analytics</a>
+    <a class="button outline small" :href="'/analyse?exam=' + encodeURIComponent(m.schedule.exam) + '&schedule=' + encodeURIComponent(m.schedule.name)">{{ template "icon" "chart-bar" }} Analyse</a>
   </div>
 
   {{/* Where the candidates are. */}}

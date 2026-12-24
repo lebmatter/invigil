@@ -99,7 +99,7 @@ func TestExamTeams(t *testing.T) {
 		"new cat there": ops.st("create_category", map[string]any{"title": "Planted", "team": "Risk"}),
 		"export exam":   ops.get("/api/studio/export_exam?name=" + name),
 		"results csv":   ops.get("/api/studio/export_results?schedule=" + sched),
-		"analytics":     ops.post("/api/analytics/get_exam_summary", map[string]any{"exam_name": name}),
+		"analytics":     ops.post("/api/analyse/get", map[string]any{"exam": name}),
 	}
 	for what, r := range denied {
 		if r.code != 403 {
@@ -121,11 +121,11 @@ func TestExamTeams(t *testing.T) {
 	}
 	must(t, ops.st("get_exam_schedules", map[string]any{"exam": name}))
 	must(t, ops.st("get_schedule_candidates", map[string]any{"schedule": sched}))
-	must(t, ops.post("/api/analytics/get_exam_summary", map[string]any{"exam_name": name}))
+	must(t, ops.post("/api/analyse/get", map[string]any{"exam": name}))
 	if r := ops.get("/api/studio/export_results?schedule=" + sched); r.code != 200 {
 		t.Fatalf("shared results csv: %d %s", r.code, r.body)
 	}
-	if r := ops.get("/exam-analytics?exam=" + name); r.code != 200 || !strings.Contains(r.body, "Risk exam") {
+	if r := ops.get("/analyse?exam=" + name); r.code != 200 || !strings.Contains(r.body, "Risk exam") {
 		t.Fatalf("shared analytics page: %d", r.code)
 	}
 	for what, r := range map[string]resp{
