@@ -382,8 +382,12 @@ describe("studio schedules, as an admin", () => {
     cy.contains('section.view:visible > [role="alert"]', live.title).within(() => {
       cy.contains("Live");
       cy.contains("2 candidates");
-      cy.contains("a", "See live dashboard").should("have.attr", "href", `/admin/schedules/${encodeURIComponent(name)}`);
+      cy.contains("button", "Open schedule").click();
     });
+    // It opens the schedule in the studio, the same view as everyone's.
+    cy.get("section.view:visible .selection-path").should("contain", live.title).and("contain", name);
+    scheduleRow(name).should("have.class", "active");
+    panel("Candidates").find(".item").should("have.length", 2);
     cy.contains('section.view:visible > [role="alert"]', later.title).should("not.exist");
 
     cy.shiftSchedule(name, -600);
@@ -790,7 +794,7 @@ describe("studio schedules, as a manager", () => {
     cy.contains('section.view:visible > [role="alert"]', exam.title).within(() => {
       cy.contains("Live");
       cy.contains("0 candidates");
-      cy.contains("a", "See live dashboard").should("not.exist");
+      cy.contains("button", "Open schedule").should("be.visible");
     });
   });
 });

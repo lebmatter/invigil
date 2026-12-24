@@ -1,8 +1,12 @@
-// A partner's side of the site: the limited studio, writing questions by
-// hand, the question pool of an exam at /partner/exam/<name>, the schedule
-// page at /partner/schedule/<name>, and the wall around each partner.
+// A partner's side of the site, all of it in the studio: the limited
+// studio, writing questions by hand, picking an exam's questions in its
+// Questions dialog, running a schedule, and the wall around each partner.
 import { uid, email, choice } from "../support/commands";
 import { person, people, sitExam, csv, pageStatus, sentAway } from "../support/ops";
+import {
+  openStudio, findExam, examRow, examMenu, selectExam, scheduleRow, selectSchedule, openScheduleMenu, closeScheduleMenu,
+  scheduleMenu, candidateRow, candidateDialog, panel,
+} from "../support/studio";
 
 // tenant seeds a partner with one member, and an exam of that partner whose
 // questions the partner manages (it certifies with the default template),
@@ -47,6 +51,18 @@ function bank(t, count) {
 // questionId yields the id of a question by its text.
 const questionId = (text) => cy.sql("SELECT id FROM questions WHERE question LIKE '%' || $1 || '%'", [text]).its("0.id");
 
+// The Questions dialog of an exam whose partner manages its questions.
+const poolDialog = () => cy.get("#examQuestionsModal");
+
+// openQuestions opens an exam's Questions dialog from the studio.
+function openQuestions(title) {
+  openStudio("exams");
+  findExam(title);
+  examMenu(title, "Questions").click();
+  poolDialog().should("have.attr", "open");
+  poolDialog().find('[aria-busy="true"]').should("not.be.visible");
+}
+
 // The "+ New" button of the studio's list of approved questions.
 const newQuestion = () => cy.contains("section.view article.panel h2", /^Approved/).closest(".panel-head").contains("button", "+ New");
 
@@ -63,20 +79,37 @@ describe("partner: studio", () => {
           cy.contains("button", "+ New exam").should("not.be.visible");
           cy.contains("button", "Import").should("not.be.visible");
 
-          // The exam's schedule is listed, without the staff's menus.
-          cy.contains("section.view .item", mine.exam.title).click();
-          cy.contains("section.view .item", mine.schedule).should("be.visible");
-          cy.get('button[aria-label="Exam actions"]').should("not.be.visible");
+          // The exam's menu holds what a partner may do with it: pick its
+          // questions and read its analytics, not change or copy it.
+          examRow(mine.exam.title).find('button[aria-label="Exam actions"]').click();
+          examRow(mine.exam.title).find(".menu").within(() => {
+            cy.contains("button", "Questions").should("be.visible");
+            cy.contains("a", "Analyse exam").should("be.visible");
+            cy.contains("button", "Edit").should("not.be.visible");
+            cy.contains("button", "Duplicate").should("not.be.visible");
+            cy.contains("a", "Export JSON").should("not.be.visible");
+          });
+          examRow(mine.exam.title).find('button[aria-label="Exam actions"]').click();
+
+          // The exam's schedule is listed; its menu has no Edit or invite link.
+          selectExam(mine.exam.title);
+          scheduleRow(mine.schedule).should("be.visible");
+          panel("Schedules").contains("button", "+ New").should("not.be.visible");
+          openScheduleMenu(mine.schedule).within(() => {
+            cy.contains("button", "Export results (CSV)").should("exist");
+            cy.contains("button", "Send certificates").should("be.visible");
+            cy.contains("button", "Edit").should("not.be.visible");
+            cy.contains("button", "Copy invite link").should("not.be.visible");
+          });
+          closeScheduleMenu(mine.schedule);
 
           // The admin pages are not theirs.
           cy.get('aside a[data-nav="admin"]').should("not.exist");
           sentAway("/admin/schedules");
           cy.api("admin.get_schedules", {}, { raw: true }).its("status").should("eq", 403);
-          // /partner leads to the studio.
-          cy.request({ url: "/partner", followRedirect: false }).then((res) => {
-            expect(res.status).to.eq(302);
-            expect(res.headers.location).to.eq("/studio");
-          });
+          // The old partner pages are gone.
+          pageStatus("/partner", 404);
+          pageStatus(`/partner/schedule/${encodeURIComponent(mine.schedule)}`, 404);
         });
       });
     });
@@ -169,9 +202,9 @@ describe("partner: studio", () => {
       ]);
 
       // And it can be put on the partner's exam.
-      cy.visit(`/partner/exam/${encodeURIComponent(t.exam.name)}`);
-      cy.get("#question-category").select(category);
-      cy.get("#question-select option").should("have.length", 2).last().should("contain", "Which planet is known as the red planet?").and("contain", "(2 marks)");
+      openQuestions(t.exam.title);
+      cy.get("#pool-category").select(category);
+      cy.get("#pool-question option").should("have.length", 2).last().should("contain", "Which planet is known as the red planet?").and("contain", "(2 marks)");
     });
   });
 });
@@ -183,47 +216,44 @@ describe("partner: an exam's questions", () => {
         bank(other, 1);
         bank(t, 2);
 
-        cy.visit(`/partner/exam/${encodeURIComponent(t.exam.name)}`);
-        cy.contains("h1", t.exam.title);
-        cy.contains("p", "Manage questions for this exam.").should("contain", "Type: Choices");
-        cy.get("#question-total").should("have.text", "0");
-        cy.contains("#no-questions-msg", "No questions added yet.");
+        openQuestions(t.exam.title);
+        poolDialog().within(() => {
+          cy.contains("h3", t.exam.title);
+          cy.contains("p", "0 questions in this exam.");
+          cy.contains(".empty", "No questions yet");
+        });
 
         // Only the partner's own categories are offered.
-        cy.get("#question-category option").then(($o) => {
+        cy.get("#pool-category option").then(($o) => {
           const names = [...$o].map((o) => o.value);
           expect(names).to.include(t.category);
           expect(names).not.to.include(other.category);
         });
 
         // Nothing can be added before a question is chosen.
-        cy.get("#question-select").should("be.disabled");
-        cy.get("#btn-add-question").should("be.disabled");
-        cy.get("#question-category").select(t.category);
-        cy.get("#question-select").should("be.enabled").find("option").should("have.length", 3);
-        cy.get("#btn-add-question").should("be.disabled");
+        cy.get("#pool-question").should("be.disabled");
+        cy.get("#pool-add").should("be.disabled");
+        cy.get("#pool-category").select(t.category);
+        cy.get("#pool-question").should("be.enabled").find("option").should("have.length", 3);
+        cy.get("#pool-add").should("be.disabled");
 
-        cy.get("#question-select").select(`${t.questions[0]} (1 mark)`);
-        cy.get("#btn-add-question").should("be.enabled").click();
+        cy.get("#pool-question").select(`${t.questions[0]} (1 mark)`);
+        cy.get("#pool-add").should("be.enabled").click();
         cy.toast("Question added.");
-
-        // The page reloads with the question in the table.
-        cy.get("#questions-table tbody tr").should("have.length", 1).within(() => {
+        cy.get("#pool-questions tbody tr").should("have.length", 1).within(() => {
           cy.contains("td", t.questions[0]);
           cy.contains("td", t.category);
         });
-        cy.get("#question-total").should("have.text", "1");
+        poolDialog().contains("p", "1 question in this exam.");
 
         // A question already on the exam is not offered again.
-        cy.get("#question-category").select(t.category);
-        cy.get("#question-select option").should("have.length", 2).last().should("have.text", `${t.questions[1]} (1 mark)`);
-        cy.get("#question-select").select(`${t.questions[1]} (1 mark)`);
-        cy.get("#btn-add-question").click();
+        cy.get("#pool-question option").should("have.length", 2).last().should("have.text", `${t.questions[1]} (1 mark)`);
+        cy.get("#pool-question").select(`${t.questions[1]} (1 mark)`);
+        cy.get("#pool-add").click();
         cy.toast("Question added.");
-        cy.get("#questions-table tbody tr").should("have.length", 2);
-        cy.get("#question-total").should("have.text", "2");
-        cy.get("#question-category").select(t.category);
-        cy.contains("#question-select option", "No questions to add");
+        cy.get("#pool-questions tbody tr").should("have.length", 2);
+        poolDialog().contains("p", "2 questions in this exam.");
+        cy.contains("#pool-question option", "No questions to add");
         cy.sql("SELECT total_questions, total_marks FROM exams WHERE id = $1", [t.exam.name]).should("deep.equal", [
           { total_questions: 2, total_marks: 2 },
         ]);
@@ -235,17 +265,16 @@ describe("partner: an exam's questions", () => {
           asked(q);
           return answer;
         });
-        cy.contains("#questions-table tbody tr", t.questions[0]).find(".btn-remove-question").click();
+        cy.contains("#pool-questions tbody tr", t.questions[0]).find('button[aria-label="Remove question"]').click();
         cy.get("@asked").should("have.been.calledWith", "Remove this question from the exam?");
-        cy.contains("#questions-table tbody tr", t.questions[0]).should("be.visible");
+        cy.contains("#pool-questions tbody tr", t.questions[0]).should("be.visible");
         cy.then(() => {
           answer = true;
         });
-        cy.contains("#questions-table tbody tr", t.questions[0]).find(".btn-remove-question").click();
+        cy.contains("#pool-questions tbody tr", t.questions[0]).find('button[aria-label="Remove question"]').click();
         cy.toast("Question removed.");
-        cy.contains("#questions-table tbody tr", t.questions[0]).should("not.be.visible");
-        cy.contains("#questions-table tbody tr", t.questions[1]).should("be.visible");
-        cy.get("#question-total").should("have.text", "1");
+        cy.get("#pool-questions tbody tr").should("have.length", 1).and("contain", t.questions[1]);
+        poolDialog().contains("p", "1 question in this exam.");
         cy.sql(
           "SELECT q.question FROM exam_questions eq JOIN questions q ON q.id = eq.question_id WHERE eq.exam_id = $1",
           [t.exam.name]
@@ -256,7 +285,7 @@ describe("partner: an exam's questions", () => {
 
         // Another partner's question cannot be slipped in through the API.
         questionId(other.questions[0]).then((id) => {
-          cy.api("partner.add_question_to_exam", { exam_name: t.exam.name, question_name: id }, { raw: true })
+          cy.api("studio.add_exam_question", { exam: t.exam.name, question: id }, { raw: true })
             .its("status")
             .should("eq", 403);
         });
@@ -269,12 +298,17 @@ describe("partner: an exam's questions", () => {
     tenant().then((t) => {
       cy.seedExam({ title: uid("Managed for partner"), partner: t.partner, partner_manages_questions: 0 }).then((managed) => {
         bank(t, 1);
-        cy.request({ url: `/partner/exam/${encodeURIComponent(managed.name)}`, failOnStatusCode: false }).then((res) => {
+        // No Questions entry in its menu, and the calls are refused.
+        openStudio("exams");
+        findExam(managed.title);
+        examRow(managed.title).find('button[aria-label="Exam actions"]').click();
+        examRow(managed.title).find(".menu").contains("button", "Questions").should("not.be.visible");
+        cy.api("studio.get_exam_questions", { exam: managed.name }, { raw: true }).then((res) => {
           expect(res.status).to.eq(403);
-          expect(res.body).to.include("Question management for this exam is handled by the exam administrator.");
+          expect(res.body.message).to.include("Question management for this exam is handled by the exam administrator.");
         });
         questionId(t.questions[0]).then((id) => {
-          cy.api("partner.add_question_to_exam", { exam_name: managed.name, question_name: id }, { raw: true }).its("status").should("eq", 403);
+          cy.api("studio.add_exam_question", { exam: managed.name, question: id }, { raw: true }).its("status").should("eq", 403);
         });
         cy.sql("SELECT COUNT(*)::int AS n FROM exam_questions WHERE exam_id = $1", [managed.name]).its("0.n").should("eq", 0);
       });
@@ -288,32 +322,33 @@ describe("partner: a schedule", () => {
       const unknown = email("nobody");
       people("cand", 3).then(([a, b, c]) => {
         cy.login(t.member.email);
-        cy.visit(`/partner/schedule/${encodeURIComponent(t.schedule)}`);
-        cy.contains("h1", t.exam.title);
-        cy.contains(".badge", "Ongoing");
-        cy.contains("span.muted", t.schedule);
-        cy.contains(".score-card", "Total").find(".score-card-value").should("have.text", "0");
-        cy.contains("No candidates registered yet.");
-        cy.get("#btn-send-certs").should("not.exist");
+        openStudio("exams");
+        selectExam(t.exam.title);
+        scheduleRow(t.schedule).contains(".badge", "Ongoing");
+        selectSchedule(t.schedule);
+        panel("Candidates").contains(".empty", "No candidates");
 
         // Two accounts and one address nobody has: the two are added, the
-        // third is named, and the page waits for it to be corrected.
-        cy.get("#email-list").type(`${a.email}, ${b.email}\n${unknown}`);
-        cy.get("#btn-add-candidates").click();
-        cy.contains("#add-result [data-variant=warning]", `2 added · no account for: ${unknown}`);
+        // third is named.
+        panel("Candidates").contains("button", "+ Add").click();
+        candidateDialog().within(() => {
+          cy.contains("button", "By email").click();
+          cy.get("#candidate-emails").type(`${a.email}, ${b.email}\n${unknown}`);
+          cy.contains("button", "Add candidates").click();
+        });
+        cy.toast(`2 candidate(s) added, not added: ${unknown}`);
         cy.sql("SELECT COUNT(*)::int AS n FROM submissions WHERE schedule_id = $1", [t.schedule]).its("0.n").should("eq", 2);
 
-        // One already there and one new: the page reloads with all three.
-        cy.get("#email-list").clear().type(`${a.email}\n${c.email}`);
-        cy.get("#btn-add-candidates").click();
-        cy.contains("#add-result [data-variant=success]", "1 added · 1 already registered");
-        cy.get("table tbody tr", { timeout: 10000 }).should("have.length", 3);
-        [a, b, c].forEach((who) => {
-          cy.contains("table tbody tr", who.email).should("contain", who.name).and("contain", "Registered");
+        // One already there and one new.
+        panel("Candidates").contains("button", "+ Add").click();
+        candidateDialog().within(() => {
+          cy.contains("button", "By email").click();
+          cy.get("#candidate-emails").type(`${a.email}\n${c.email}`);
+          cy.contains("button", "Add candidates").click();
         });
-        cy.contains(".score-card", "Total").find(".score-card-value").should("have.text", "3");
-        cy.contains(".score-card", "Pending").find(".score-card-value").should("have.text", "3");
-        cy.get("#email-list").should("have.value", "");
+        cy.toast("1 candidate(s) added, 1 already registered");
+        panel("Candidates").find(".item").should("have.length", 3);
+        [a, b, c].forEach((who) => candidateRow(who.name).contains(".badge", "Registered"));
       });
     });
   });
@@ -325,38 +360,47 @@ describe("partner: a schedule", () => {
         // passes, b fails, c stays away.
         bank(t, 2);
         t.questions.forEach((q) => {
-          questionId(q).then((id) => cy.api("partner.add_question_to_exam", { exam_name: t.exam.name, question_name: id }));
+          questionId(q).then((id) => cy.api("studio.add_exam_question", { exam: t.exam.name, question: id }));
         });
-        cy.api("partner.add_candidates", { schedule_name: t.schedule, email_list: [a.email, b.email, c.email].join(",") });
+        cy.api("studio.add_candidates_to_schedule", { schedule_name: t.schedule, emails: [a.email, b.email, c.email].join(",") });
         sitExam(t.schedule, a.email, () => "1").then((id) => (a.submission = id));
         sitExam(t.schedule, b.email, () => "2");
 
         cy.login(t.member.email);
-        cy.visit(`/partner/schedule/${encodeURIComponent(t.schedule)}`);
-        const card = (label) => cy.contains(".score-card", label).find(".score-card-value");
-        const cells = (who) =>
-          cy.contains("table tbody tr", who.email).then(($tr) => [...$tr[0].querySelectorAll("td")].map((td) => td.textContent.replace(/\s+/g, " ").trim()));
-        card("Total").should("have.text", "3");
-        card("Passed").should("have.text", "1");
-        card("Failed").should("have.text", "1");
-        card("Pending").should("have.text", "1");
-        // Name, email, status, result, score, certificate.
-        cells(a).should("deep.equal", [a.name, a.email, "Submitted", "Passed", "2 / 2", "—"]);
-        cells(b).should("deep.equal", [b.name, b.email, "Submitted", "Failed", "0 / 2", "—"]);
-        cells(c).should("deep.equal", [c.name, c.email, "Registered", "—", "—", "—"]);
-        cy.contains("table tbody tr", a.email).contains(".badge[data-variant=success]", "Passed");
-        cy.contains("table tbody tr", b.email).contains(".badge[data-variant=danger]", "Failed");
-        // Certificates wait for the end of the schedule.
-        cy.get("#btn-send-certs").should("not.exist");
+        openStudio("exams");
+        selectExam(t.exam.title);
+        selectSchedule(t.schedule);
+        candidateRow(a.name).within(() => {
+          cy.contains(".badge", "Submitted");
+          cy.contains(".badge", "Passed").should("have.attr", "data-variant", "success");
+          cy.contains("strong.num", "2/2");
+        });
+        candidateRow(b.name).within(() => {
+          cy.contains(".badge", "Failed").should("have.attr", "data-variant", "danger");
+          cy.contains("strong.num", "0/2");
+        });
+        candidateRow(c.name).contains(".badge", "Registered");
+        // No submission links: those are the admin's.
+        panel("Candidates").contains("a", "Open submission").should("not.exist");
+        // Certificates and the download wait for the end of the schedule.
+        openScheduleMenu(t.schedule).within(() => {
+          cy.contains("button", "Send certificates").should("be.disabled");
+          cy.contains("button", "Export results (CSV)").should("be.disabled");
+        });
+        closeScheduleMenu(t.schedule);
 
         // Time passes: the schedule is over.
         cy.shiftSchedule(t.schedule, -180);
         cy.reload();
-        cy.contains(".badge", "Completed");
-        cy.get("#btn-add-candidates").should("not.exist");
+        selectExam(t.exam.title);
+        scheduleRow(t.schedule).contains(".badge", "Completed");
+        selectSchedule(t.schedule);
+        panel("Candidates").contains("button", "+ Add").should("not.be.visible");
 
-        // The results as a download.
-        csv(`/partner/export/results?schedule=${encodeURIComponent(t.schedule)}`).then((rows) => {
+        // The results as a download: candidates and results, no proctoring.
+        openScheduleMenu(t.schedule).contains("button", "Export results (CSV)").should("be.enabled");
+        closeScheduleMenu(t.schedule);
+        csv(`/api/studio/export_results?schedule=${encodeURIComponent(t.schedule)}`).then((rows) => {
           expect(rows[0]).to.deep.equal(["Candidate", "Email", "Status", "Result", "Marks", "Out of", "Certificate"]);
           expect(rows).to.have.length(4);
           const of = (who) => rows.find((r) => r[1] === who.email);
@@ -368,8 +412,9 @@ describe("partner: a schedule", () => {
         });
 
         // Send the certificates: one, to the candidate who passed.
-        cy.get("#btn-send-certs").should("be.visible").click();
-        cy.uiDialog().should("contain", "1 issued, 1 emailed.");
+        scheduleMenu(t.schedule, "Send certificates").click();
+        cy.confirmDialog("Yes");
+        cy.toast("1 certificate(s) issued, 1 emailed.");
         cy.sql("SELECT c.id FROM certificates c WHERE c.schedule_id = $1", [t.schedule]).then((rows) => {
           expect(rows).to.have.length(1);
           const cert = rows[0].id;
@@ -379,24 +424,34 @@ describe("partner: a schedule", () => {
           });
           cy.mail(b.email).should("have.length", 0);
 
-          cy.reload();
-          card("Passed").should("have.text", "1");
-          cy.contains("table tbody tr", a.email)
-            .contains("a.badge[data-variant=success]", "Issued")
-            .should("have.attr", "href", `/certificate/${cert}`);
-          cy.contains("table tbody tr", b.email).find("a").should("not.exist");
+          selectSchedule(t.schedule);
+          candidateRow(a.name).contains("a", "Certificate").should("be.visible");
+          candidateRow(b.name).contains("a", "Certificate").should("not.be.visible");
 
           // The partner may open the certificate of their own exam.
           cy.request(`/certificate/${cert}`).its("body").should("include", a.name).and("include", t.exam.title);
-          csv(`/partner/export/results?schedule=${encodeURIComponent(t.schedule)}`).then((rows) => {
+          csv(`/api/studio/export_results?schedule=${encodeURIComponent(t.schedule)}`).then((rows) => {
             expect(rows.find((r) => r[1] === a.email)[6]).to.eq(cert);
           });
         });
 
         // Sending again issues nothing.
-        cy.get("#btn-send-certs").click();
-        cy.uiDialog().should("contain", "0 issued, 0 emailed.");
+        scheduleMenu(t.schedule, "Send certificates").click();
+        cy.confirmDialog("Yes");
+        cy.toast("0 certificate(s) issued, 0 emailed.");
       });
+    });
+  });
+
+  it("opens the schedule a live card links to", () => {
+    tenant().then((t) => {
+      cy.login(t.member.email);
+      cy.visit("/studio");
+      cy.get("#live .live-card").contains("a", "Open schedule").click();
+      cy.location("pathname").should("eq", "/studio/exams");
+      cy.get("section.view:visible .selection-path").should("contain", t.exam.title).and("contain", t.schedule);
+      scheduleRow(t.schedule).should("have.class", "active");
+      panel("Candidates").should("be.visible");
     });
   });
 });
@@ -412,23 +467,20 @@ describe("partner: the wall between partners", () => {
               bank(theirs, 1);
               cy.login(mine.member.email);
 
+              const refused = (method, args) => cy.api(method, args, { raw: true }).its("status").should("eq", 403);
               [theirs, house].forEach((x) => {
-                pageStatus(`/partner/exam/${encodeURIComponent(x.exam.name)}`, 403);
-                pageStatus(`/partner/schedule/${encodeURIComponent(x.schedule)}`, 403);
-                pageStatus(`/partner/export/results?schedule=${encodeURIComponent(x.schedule)}`, 403);
-                cy.api("partner.add_candidates", { schedule_name: x.schedule, email_list: a.email }, { raw: true }).its("status").should("eq", 403);
-                cy.api("partner.send_certificates", { schedule_name: x.schedule }, { raw: true }).its("status").should("eq", 403);
-                cy.api("partner.get_questions_by_category", { exam_name: x.exam.name, category: theirs.category }, { raw: true })
-                  .its("status")
-                  .should("eq", 403);
-                cy.api("analytics.get_exam_summary", { exam_name: x.exam.name }, { raw: true }).its("status").should("eq", 403);
+                refused("studio.get_exam_questions", { exam: x.exam.name });
+                refused("studio.get_exam_question_options", { exam: x.exam.name, category: theirs.category });
+                refused("studio.get_schedule_candidates", { schedule: x.schedule });
+                refused("studio.add_candidates_to_schedule", { schedule_name: x.schedule, emails: a.email });
+                refused("studio.send_certificates", { schedule: x.schedule });
+                refused("analytics.get_exam_summary", { exam_name: x.exam.name });
+                pageStatus(`/api/studio/export_results?schedule=${encodeURIComponent(x.schedule)}`, 403);
                 cy.sql("SELECT COUNT(*)::int AS n FROM submissions WHERE schedule_id = $1", [x.schedule]).its("0.n").should("eq", 0);
               });
 
               // Their own exam cannot draw on the other partner's category.
-              cy.api("partner.get_questions_by_category", { exam_name: mine.exam.name, category: theirs.category }, { raw: true })
-                .its("status")
-                .should("eq", 403);
+              refused("studio.get_exam_question_options", { exam: mine.exam.name, category: theirs.category });
 
               // Analytics of another exam look like no exam at all.
               cy.visit(`/exam-analytics?exam=${encodeURIComponent(theirs.exam.name)}`);
@@ -437,28 +489,27 @@ describe("partner: the wall between partners", () => {
               cy.visit(`/exam-analytics?exam=${encodeURIComponent(mine.exam.name)}`);
               cy.contains("h1", mine.exam.title);
 
-              // Their own pages open.
-              pageStatus(`/partner/exam/${encodeURIComponent(mine.exam.name)}`, 200);
-              pageStatus(`/partner/schedule/${encodeURIComponent(mine.schedule)}`, 200);
+              // Their own exam and schedule open.
+              cy.api("studio.get_exam_questions", { exam: mine.exam.name }).its("total").should("eq", 0);
+              pageStatus(`/api/studio/export_results?schedule=${encodeURIComponent(mine.schedule)}`, 200);
 
-              // Someone who is no partner at all is sent away.
+              // Someone who is no partner at all gets none of it.
               cy.login(a.email);
-              sentAway(`/partner/exam/${encodeURIComponent(mine.exam.name)}`);
-              sentAway(`/partner/schedule/${encodeURIComponent(mine.schedule)}`);
-              sentAway(`/partner/export/results?schedule=${encodeURIComponent(mine.schedule)}`);
+              sentAway("/studio/exams");
+              refused("studio.get_exam_questions", { exam: mine.exam.name });
+              refused("studio.get_schedule_candidates", { schedule: mine.schedule });
+              pageStatus(`/api/studio/export_results?schedule=${encodeURIComponent(mine.schedule)}`, 403);
             });
           });
       });
     });
   });
 
-  it("lets staff open a partner's pages", () => {
+  it("lets staff pick the questions of a partner's exam in the studio", () => {
     tenant().then((t) => {
-      cy.visit(`/partner/exam/${encodeURIComponent(t.exam.name)}`);
-      cy.contains("h1", t.exam.title);
-      cy.visit(`/partner/schedule/${encodeURIComponent(t.schedule)}`);
-      cy.contains("h1", t.exam.title);
-      cy.contains("span.muted", t.schedule);
+      openQuestions(t.exam.title);
+      poolDialog().contains("h3", t.exam.title);
+      poolDialog().contains("p", "0 questions in this exam.");
     });
   });
 });

@@ -30,7 +30,7 @@ const pages = {
   "/proctor":             [HOME,    OK,     HOME,     HOME,   OK,     OK],
   "/evaluate":            [HOME,    HOME,   OK,       HOME,   OK,     OK],
   "/exam-analytics":      [HOME,    HOME,   HOME,     OK,     OK,     OK],
-  "/partner":             [HOME,    HOME,   HOME,     "/studio", "/studio", "/studio"],
+  "/partner":             [404,     404,    404,      404,    404,    404],
   "/admin":               [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
   "/admin/users":         [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
   "/admin/settings":      [HOME,    HOME,   HOME,     HOME,   HOME,   OK],

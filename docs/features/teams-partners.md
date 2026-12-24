@@ -53,8 +53,17 @@ To hand an exam to a partner, choose it on the exam's **Partner** tab. Tick
 **Partner manages the questions** to let the partner pick the exam's questions
 one by one instead of drawing them from categories.
 
-Partner users see their exams and schedules, add candidates and download
-results. They do not see proctoring data.
+Partner users work in the Studio, which shows them only their partner's
+exams, schedules and question categories. There they:
+
+- add candidates to a schedule (**+ Add** under Candidates),
+- send certificates and download the results (CSV) from a schedule's menu
+  once it is over,
+- pick the questions of an exam that has **Partner manages the questions**
+  ticked, from the exam's menu: **Questions**.
+
+They cannot create, edit or copy exams or schedules, and they do not see
+proctoring data.
 
 ## Audit log
 

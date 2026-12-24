@@ -317,3 +317,13 @@ Decided 2026-12-24: one table component for every list, UI only; the list calls 
 - [x] Audit log (`/audit`): the table with "Older"; old links (`?entity=&id=`, `?token=`, `?team=`) still open the right view
 - [x] Bulk imports (`/imports`): the table with "Older", filtered by kind
 
+
+## Partners in the studio
+
+Decided 2026-12-24: no separate partner pages; partners work in the studio, which shows each role what its scope allows.
+
+- [x] `/partner/exam/:name`, `/partner/schedule/:name`, `/partner/export/results`, the `partner` API group and `static/js/partner.js` removed
+- [x] Studio calls `get_exam_questions`, `get_exam_question_options`, `add_exam_question`, `remove_exam_question` (an exam's Questions dialog, for exams whose partner manages the questions), `send_certificates` and `GET /api/studio/export_results` (full export for staff, candidates and results for a partner)
+- [x] Partners get the exam menu (Questions, Analyse exam), the schedule menu (certificates, results CSV, analytics; no Edit or invite link) and "+ Add" candidates; the add result names the addresses it could not add
+- [x] The overview's live card opens `/studio/exams?exam=&schedule=` for admins, managers and partners, and the studio's Live banner has "Open schedule" for everyone (in place of the admin-only link to the admin board); the studio opens that exam and schedule
+- [x] Go tests and the partner e2e spec drive the studio

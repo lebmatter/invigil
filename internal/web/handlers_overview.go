@@ -110,13 +110,11 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 		if end.YearDay() != now.YearDay() || end.Year() != now.Year() {
 			card.Ends = end.Format("02 Jan, 15:04")
 		}
-		// Admins open the live board, other content users the schedule
-		// page, a proctor without content scope their proctor view.
+		// Admins, managers and partners open the schedule in the studio, a
+		// proctor without content scope their proctor view.
 		switch {
-		case h.Admin:
-			card.Href, card.LinkText = "/admin/schedules/"+url.PathEscape(l.ID), "Open live board"
 		case h.Authoring:
-			card.Href, card.LinkText = "/partner/schedule/"+url.PathEscape(l.ID), "Open schedule"
+			card.Href, card.LinkText = "/studio/exams?"+url.Values{"exam": {l.ExamID}, "schedule": {l.ID}}.Encode(), "Open schedule"
 		default:
 			card.Href, card.LinkText = "/proctor", "Open proctor view"
 		}

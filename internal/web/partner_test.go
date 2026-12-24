@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-func (b *browser) pt(fn string, body any) resp { return b.post("/api/partner/"+fn, body) }
-
 // partnerExam saves an exam owned by a partner, drawing two questions from
 // a category, and says whether the partner manages its questions.
 func (s *studioEnv) partnerExam(title, category, partner string, manages bool) string {
@@ -21,156 +19,152 @@ func (s *studioEnv) partnerExam(title, category, partner string, manages bool) s
 	return obj(s.t, must(s.t, s.mgr.st("save_exam", map[string]any{"data": jsonStr(payload)})))["name"].(string)
 }
 
-var partnerCalls = []string{"get_questions_by_category", "add_question_to_exam", "remove_question_from_exam", "add_candidates", "send_certificates"}
+// The calls a partner makes in the studio on their own exams and schedules.
+var partnerCalls = []string{"get_exam_questions", "get_exam_question_options", "add_exam_question", "remove_exam_question",
+	"add_candidates_to_schedule", "send_certificates"}
 
-func TestPartnerExamPage(t *testing.T) {
+// The partner pages are gone: partners work in the studio.
+func TestPartnerPagesGone(t *testing.T) {
+	s := newStudioEnv(t)
+	for _, u := range []string{"/partner", "/partner/exam/x", "/partner/schedule/x", "/partner/export/results?schedule=x", "/static/js/partner.js"} {
+		if r := s.acme.get(u); r.code != 404 {
+			t.Errorf("%s: %d", u, r.code)
+		}
+	}
+	if r := s.acme.post("/api/partner/add_candidates", map[string]any{}); r.code != 404 {
+		t.Errorf("/api/partner: %d", r.code)
+	}
+}
+
+// A partner hand-picks the questions of their exams that say so, in the
+// studio's Questions dialog.
+func TestPartnerPicksQuestions(t *testing.T) {
 	s := newStudioEnv(t)
 	seed(t, s.acme, "Acme Bank", 4)
 	seed(t, s.beta, "Beta Bank", 1)
 	exam := s.partnerExam("Acme Exam", "Acme Bank", "Acme", true)
 	locked := s.partnerExam("Locked Exam", "Acme Bank", "Acme", false)
-	page := "/partner/exam/" + exam
 
-	if r := s.guest.get(page); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
-		t.Fatalf("guest: %d", r.code)
-	}
-	if r := s.cand.get(page); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
-		t.Fatalf("candidate: %d", r.code)
-	}
 	for _, fn := range partnerCalls {
-		if r := s.guest.pt(fn, map[string]any{}); r.code != 401 {
-			t.Errorf("guest calls partner.%s: %d", fn, r.code)
+		if r := s.guest.st(fn, map[string]any{}); r.code != 401 {
+			t.Errorf("guest calls studio.%s: %d", fn, r.code)
 		}
-		if r := s.cand.pt(fn, map[string]any{}); r.code != 403 {
-			t.Errorf("candidate calls partner.%s: %d", fn, r.code)
+		if r := s.cand.st(fn, map[string]any{}); r.code != 403 {
+			t.Errorf("candidate calls studio.%s: %d", fn, r.code)
 		}
 	}
-	if r := s.acme.get("/partner"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
-		t.Fatalf("/partner: %d %s", r.code, r.hdr.Get("Location"))
+	// The exam's flag reaches the studio, which offers the dialog on it.
+	got := names(t, must(t, s.acme.st("get_exams", map[string]any{})))
+	if got[exam]["partner_manages_questions"] != true || got[locked]["partner_manages_questions"] != false {
+		t.Fatalf("exams: %v", got)
 	}
-	// Another partner's exam, and one whose questions the partner does not manage.
-	if r := s.beta.get(page); r.code != 403 {
-		t.Fatalf("another partner: %d", r.code)
+
+	m := obj(t, must(t, s.acme.st("get_exam_questions", map[string]any{"exam": exam})))
+	if m["total"] != float64(2) || len(arr(t, m["questions"])) != 2 {
+		t.Fatalf("questions: %v", m)
 	}
-	if r := s.acme.get("/partner/exam/" + locked); r.code != 403 {
-		t.Fatalf("an exam the partner does not manage: %d", r.code)
+	if q := arr(t, m["questions"])[0].(map[string]any); strings.Contains(q["question"].(string), "<") || q["category"] != "Acme Bank" {
+		t.Fatalf("question listed as %v", q)
 	}
-	if r := s.acme.get("/partner/exam/nope"); r.code != 404 {
+	if r := s.acme.st("get_exam_questions", map[string]any{"exam": "nope"}); r.code != 404 {
 		t.Fatalf("unknown exam: %d", r.code)
 	}
 
-	r := s.acme.get(page)
-	wantPage(t, "partner exam", r, "Acme Exam", `id="partner-exam"`, `data-exam="`+exam+`"`, "Acme Bank question",
-		`<option value="Acme Bank">`, "/static/js/partner.js", `id="question-total">2<`)
-	// Only their own categories are on offer, and questions are listed as text.
-	wantNot(t, "partner exam", r, "Beta Bank", "&lt;p&gt;")
-	wantPage(t, "staff view", s.mgr.get("/partner/exam/"+locked), "Locked Exam")
-
-	args := map[string]any{"exam_name": exam, "category": "Acme Bank"}
-	opts := arr(t, must(t, s.acme.pt("get_questions_by_category", args)))
+	opts := arr(t, must(t, s.acme.st("get_exam_question_options", map[string]any{"exam": exam, "category": "Acme Bank"})))
 	if len(opts) != 2 || strings.Contains(opts[0].(map[string]any)["question"].(string), "<") {
 		t.Fatalf("options: %v", opts)
 	}
 	extra := opts[0].(map[string]any)["name"].(string)
-	if r := s.acme.pt("get_questions_by_category", map[string]any{"exam_name": exam, "category": "Beta Bank"}); r.code != 403 {
+	if r := s.acme.st("get_exam_question_options", map[string]any{"exam": exam, "category": "Beta Bank"}); r.code != 403 {
 		t.Fatalf("options from another partner's bank: %d", r.code)
 	}
-	for _, fn := range []string{"get_questions_by_category", "add_question_to_exam", "remove_question_from_exam"} {
-		body := map[string]any{"exam_name": exam, "category": "Acme Bank", "question_name": extra}
-		if r := s.beta.pt(fn, body); r.code != 403 {
-			t.Errorf("another partner calls partner.%s: %d", fn, r.code)
+	for _, fn := range partnerCalls[:4] {
+		body := map[string]any{"exam": exam, "category": "Acme Bank", "question": extra}
+		if r := s.beta.st(fn, body); r.code != 403 {
+			t.Errorf("another partner calls studio.%s: %d", fn, r.code)
 		}
-		body["exam_name"] = locked
-		if r := s.acme.pt(fn, body); r.code != 403 {
-			t.Errorf("partner.%s on an exam the partner does not manage: %d", fn, r.code)
+		body["exam"] = locked
+		if r := s.acme.st(fn, body); r.code != 403 {
+			t.Errorf("studio.%s on an exam the partner does not manage: %d", fn, r.code)
 		}
 	}
+	// Staff may pick the questions of any exam.
+	must(t, s.mgr.st("get_exam_questions", map[string]any{"exam": locked}))
 
-	add := map[string]any{"exam_name": exam, "question_name": extra}
-	m := obj(t, must(t, s.acme.pt("add_question_to_exam", add)))
-	if m["success"] != true || m["total"] != float64(3) {
+	add := map[string]any{"exam": exam, "question": extra}
+	if m := obj(t, must(t, s.acme.st("add_exam_question", add))); m["total"] != float64(3) {
 		t.Fatalf("add: %v", m)
 	}
-	if r := s.acme.pt("add_question_to_exam", add); r.code != 409 {
+	if r := s.acme.st("add_exam_question", add); r.code != 409 {
 		t.Fatalf("adding twice: %d", r.code)
 	}
-	if r := s.acme.postWith("/api/partner/remove_question_from_exam", add, ""); r.code == 200 {
+	if r := s.acme.postWith("/api/studio/remove_exam_question", add, ""); r.code == 200 {
 		t.Fatal("removed without a CSRF token")
 	}
-	wantPage(t, "after adding", s.acme.get(page), `id="question-total">3<`)
-	m = obj(t, must(t, s.acme.pt("remove_question_from_exam", add)))
-	if m["total"] != float64(2) {
+	if m := obj(t, must(t, s.acme.st("get_exam_questions", map[string]any{"exam": exam}))); m["total"] != float64(3) {
+		t.Fatalf("after adding: %v", m)
+	}
+	if m := obj(t, must(t, s.acme.st("remove_exam_question", add))); m["total"] != float64(2) {
 		t.Fatalf("remove: %v", m)
 	}
-	if r := s.acme.pt("remove_question_from_exam", add); r.code != 404 {
+	if r := s.acme.st("remove_exam_question", add); r.code != 404 {
 		t.Fatalf("removing twice: %d", r.code)
 	}
 
-	js := s.guest.get("/static/js/partner.js").body
-	if strings.Contains(js, "innerHTML") || strings.Contains(js, "exampro.") || !strings.Contains(js, `"partner.add_question_to_exam"`) {
-		t.Fatal("partner.js writes markup or calls the old API")
+	js := s.guest.get("/static/js/exam-studio.js").body
+	for _, call := range []string{`"studio.get_exam_questions"`, `"studio.add_exam_question"`, `"studio.remove_exam_question"`, `"studio.send_certificates"`, "/api/studio/export_results"} {
+		if !strings.Contains(js, call) {
+			t.Errorf("exam-studio.js does not call %s", call)
+		}
+	}
+	if strings.Contains(js, `"partner.`) {
+		t.Error("exam-studio.js still calls the partner API")
 	}
 }
 
-func TestPartnerSchedulePage(t *testing.T) {
+// A partner runs their schedules in the studio: candidates, certificates and
+// the results download, and nothing of anyone else's.
+func TestPartnerRunsSchedules(t *testing.T) {
 	s := newStudioEnv(t)
 	seed(t, s.acme, "Acme Bank", 2)
 	seed(t, s.mgr, "Networking", 2)
 	exam := s.partnerExam("Acme Exam", "Acme Bank", "Acme", false)
 	sched := s.mkSchedule("Acme Sitting", exam, 1)
 	ours := s.mkSchedule("Our Sitting", s.mkExam("Net Basics", "Networking", ""), 1)
-	page := "/partner/schedule/" + sched
 
-	if r := s.guest.get(page); r.code != 302 || !strings.HasPrefix(r.hdr.Get("Location"), "/login") {
-		t.Fatalf("guest: %d", r.code)
+	// Their schedule is in the studio, the other is not.
+	if got := names(t, must(t, s.acme.st("get_exam_schedules", map[string]any{"exam": exam}))); got[sched] == nil {
+		t.Fatalf("schedules: %v", got)
 	}
-	if r := s.cand.get(page); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
-		t.Fatalf("candidate: %d", r.code)
+	if r := s.acme.st("get_schedule_candidates", map[string]any{"schedule": ours}); r.code == 200 {
+		t.Fatal("a partner read the candidates of a schedule that is not theirs")
 	}
-	if r := s.beta.get(page); r.code == 200 {
-		t.Fatal("another partner opened the schedule")
+	if r := s.beta.st("get_schedule_candidates", map[string]any{"schedule": sched}); r.code == 200 {
+		t.Fatal("another partner read the candidates")
 	}
-	if r := s.acme.get("/partner/schedule/" + ours); r.code == 200 {
-		t.Fatal("a partner opened a schedule that is not theirs")
-	}
-	if r := s.acme.get("/partner/schedule/nope"); r.code != 404 {
-		t.Fatalf("unknown schedule: %d", r.code)
-	}
-
-	r := s.acme.get(page)
-	wantPage(t, "partner schedule", r, "Acme Exam", "Upcoming", `id="partner-schedule"`, `data-schedule="`+sched+`"`,
-		`id="btn-add-candidates"`, "No candidates registered yet.", "/static/js/partner.js")
-	wantNot(t, "partner schedule", r, `id="btn-send-certs"`)
 
 	// Candidates are added from free text; people without an account are named.
-	list := map[string]any{"schedule_name": sched, "email_list": "cand@example.com, beta@example.com\nnobody@example.com;cand@example.com"}
-	for name, b := range map[string]*browser{"another partner": s.beta} {
-		if r := b.pt("add_candidates", list); r.code == 200 {
-			t.Errorf("%s added candidates", name)
-		}
-		if r := b.pt("send_certificates", list); r.code == 200 {
-			t.Errorf("%s sent certificates", name)
-		}
+	list := map[string]any{"schedule_name": sched, "emails": "cand@example.com, beta@example.com\nnobody@example.com;cand@example.com"}
+	if r := s.beta.st("add_candidates_to_schedule", list); r.code == 200 {
+		t.Error("another partner added candidates")
 	}
-	if r := s.acme.pt("add_candidates", map[string]any{"schedule_name": ours, "email_list": "cand@example.com"}); r.code == 200 {
+	if r := s.acme.st("add_candidates_to_schedule", map[string]any{"schedule_name": ours, "emails": "cand@example.com"}); r.code == 200 {
 		t.Fatal("a partner added candidates to a schedule that is not theirs")
-	}
-	if r := s.acme.pt("add_candidates", map[string]any{"schedule_name": sched, "email_list": " ,\n"}); r.code != 400 {
-		t.Fatalf("empty list: %d", r.code)
 	}
 	if len(s.registered(sched)) != 0 || len(s.registered(ours)) != 0 {
 		t.Fatalf("registered by a refused call: %v %v", s.registered(sched), s.registered(ours))
 	}
-	res := obj(t, must(t, s.acme.pt("add_candidates", list)))
+	res := obj(t, must(t, s.acme.st("add_candidates_to_schedule", list)))
 	if res["added"] != float64(2) || len(arr(t, res["invalid_users"])) != 1 {
 		t.Fatalf("add candidates: %v", res)
 	}
-	r = s.acme.get(page)
-	wantPage(t, "with candidates", r, "cand@example.com", "beta@example.com", "Registered")
-	wantNot(t, "with candidates", r, "No candidates registered yet.", "nobody@example.com")
+	cands := arr(t, must(t, s.acme.st("get_schedule_candidates", map[string]any{"schedule": sched})))
+	if len(cands) != 2 {
+		t.Fatalf("candidates: %v", cands)
+	}
 
 	// The results download: own schedule only for a partner, full export for staff.
-	exp := "/partner/export/results?schedule=" + strings.ReplaceAll(sched, " ", "%20")
+	exp := "/api/studio/export_results?schedule=" + strings.ReplaceAll(sched, " ", "%20")
 	if r := s.acme.get(exp); r.code != 200 || !strings.HasPrefix(r.body, "Candidate,Email,Status") || !strings.Contains(r.body, "cand@example.com") {
 		t.Fatalf("partner export: %d %s", r.code, r.body)
 	}
@@ -184,14 +178,17 @@ func TestPartnerSchedulePage(t *testing.T) {
 		t.Fatal("a candidate downloaded the results")
 	}
 
-	// No certificates for an exam that gives none.
-	if r := s.acme.pt("send_certificates", map[string]any{"schedule_name": sched}); r.code == 200 {
+	// No certificates for an exam that gives none, nor for someone else's schedule.
+	if r := s.acme.st("send_certificates", map[string]any{"schedule": sched}); r.code == 200 {
 		t.Fatalf("certificates for an exam without certification: %s", r.body)
+	}
+	if r := s.beta.st("send_certificates", map[string]any{"schedule": sched}); r.code == 200 {
+		t.Fatal("another partner sent certificates")
 	}
 
 	// Once it is over nobody else can be added.
 	clock.Advance(3 * time.Hour)
-	r = s.acme.get(page)
-	wantPage(t, "completed", r, "Completed")
-	wantNot(t, "completed", r, `id="btn-add-candidates"`, `id="btn-send-certs"`)
+	if r := s.acme.st("add_candidates_to_schedule", map[string]any{"schedule_name": sched, "emails": "beta@example.com"}); r.code == 200 {
+		t.Fatal("added a candidate to a completed schedule")
+	}
 }

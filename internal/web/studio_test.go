@@ -200,7 +200,7 @@ func TestStudioPage(t *testing.T) {
 	if r := s.mgr.get("/studio/nope"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
 		t.Errorf("unknown section: %d %s", r.code, r.hdr.Get("Location"))
 	}
-	wantPage(t, "admin in the studio", s.adm().get("/studio/exams"), `href="/admin/users"`, `href="/admin/partners"`, "See live dashboard")
+	wantPage(t, "admin in the studio", s.adm().get("/studio/exams"), `href="/admin/users"`, `href="/admin/partners"`)
 
 	// A partner sees only its own content and no AI or partner list.
 	r = s.acme.get("/studio/exams")

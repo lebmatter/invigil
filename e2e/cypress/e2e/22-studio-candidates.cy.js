@@ -158,7 +158,7 @@ describe("candidates of a schedule, as an admin", () => {
     // Commas, new lines and upper case are all taken.
     cy.get("#candidate-emails").type(`${fresh.email.toUpperCase()}, ${already.email}\n${unknown}; ${second.email}`, { delay: 0 });
     addButton().should("be.enabled").click();
-    cy.toast("2 candidate(s) added, 1 already registered, 1 invalid").should("have.attr", "data-variant", "success");
+    cy.toast(`2 candidate(s) added, 1 already registered, not added: ${unknown}`).should("have.attr", "data-variant", "success");
 
     panel("Candidates").find("h2 .count").should("have.text", "3");
     candidateRow(fresh.full).should("be.visible");
@@ -184,7 +184,7 @@ describe("candidates of a schedule, as an admin", () => {
     mode("By email").click();
     cy.get("#candidate-emails").type(`${already.email}, ${off.email}, not-an-email`, { delay: 0 });
     addButton().click();
-    cy.toast("0 candidate(s) added, 1 already registered, 2 invalid").should("have.attr", "data-variant", "warning");
+    cy.toast(`0 candidate(s) added, 1 already registered, not added: ${off.email}, not-an-email`).should("have.attr", "data-variant", "warning");
     candidateDialog().should("not.have.attr", "open");
     panel("Candidates").find("h2 .count").should("have.text", "1");
     registered(schedule).should("have.length", 1);

@@ -9,8 +9,8 @@ import (
 )
 
 // ScheduleResultRows returns the candidates of a schedule and their results
-// as rows for a CSV download, header first. It is the partner's export: it
-// holds what the partner's schedule page shows, nothing about proctoring.
+// as rows for a CSV download, header first. It is the partner's export:
+// candidates and results, nothing about proctoring.
 func (c *Core) ScheduleResultRows(sc Scope, schedule string) (out [][]string, err error) {
 	defer func() { c.accessed(err, "schedule", "export_results", schedule) }()
 	cands, err := c.ScheduleCandidates(sc, schedule)
@@ -36,7 +36,7 @@ func (c *Core) ScheduleResultRows(sc Scope, schedule string) (out [][]string, er
 //
 // An exam's questions are normally drawn from its category table when it is
 // saved. Where an exam says its partner manages the questions, the partner
-// may instead add and remove them one by one (the /partner/exam page). Staff
+// may instead add and remove them one by one (the studio's Questions dialog). Staff
 // may do the same for any exam.
 
 // poolExam returns an exam whose question set the caller may edit.

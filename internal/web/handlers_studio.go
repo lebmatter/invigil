@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -80,6 +81,12 @@ func (a *App) studioRoutes(g *echo.Group) {
 	post("import_exam", a.stImportExam)
 	s.GET("/export_exam", a.studio(a.stExportExam))
 
+	// An exam's hand-picked questions, where its partner manages them.
+	post("get_exam_questions", a.stExamQuestions)
+	post("get_exam_question_options", a.stExamQuestionOptions)
+	post("add_exam_question", a.stAddExamQuestion)
+	post("remove_exam_question", a.stRemoveExamQuestion)
+
 	post("get_exam_schedules", a.stExamSchedules)
 	post("get_all_schedules", a.stAllSchedules)
 	post("get_ongoing_schedules", a.stOngoingSchedules)
@@ -88,6 +95,8 @@ func (a *App) studioRoutes(g *echo.Group) {
 	post("delete_schedule", a.stDeleteSchedule)
 	post("get_schedule_candidates", a.stScheduleCandidates)
 	post("add_candidates_to_schedule", a.stAddCandidates)
+	post("send_certificates", a.stSendCertificates)
+	s.GET("/export_results", a.studio(a.stExportResults))
 	post("get_schedule_examiners", a.stScheduleExaminers)
 	post("set_schedule_examiners", a.stSetScheduleExaminers)
 	post("get_schedule_batches", a.stScheduleBatches)
@@ -466,6 +475,48 @@ func (a *App) stImportExam(c echo.Context, sc core.Scope, in args) error {
 	return ok(c, map[string]string{"name": e.ID, "title": e.Title})
 }
 
+// --- hand-picked questions ------------------------------------------------
+
+// The studio's Questions dialog of an exam whose partner manages its
+// questions. Staff may open it for any exam; a partner only for their own
+// exams that say so (core.poolExam).
+
+func (a *App) stExamQuestions(c echo.Context, sc core.Scope, in args) error {
+	_, qs, err := a.co(c).ExamPool(sc, in.str("exam"))
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"questions": qs, "total": len(qs)})
+}
+
+func (a *App) stExamQuestionOptions(c echo.Context, sc core.Scope, in args) error {
+	qs, err := a.co(c).ExamPoolOptions(sc, in.str("exam"), in.str("category"))
+	if err != nil {
+		return err
+	}
+	out := make([]map[string]any, 0, len(qs))
+	for _, q := range qs {
+		out = append(out, map[string]any{"name": q.QuestionID, "question": q.Question, "mark": q.Mark})
+	}
+	return ok(c, out)
+}
+
+func (a *App) stAddExamQuestion(c echo.Context, sc core.Scope, in args) error {
+	total, err := a.co(c).AddExamQuestion(sc, in.str("exam"), in.str("question"))
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"total": total})
+}
+
+func (a *App) stRemoveExamQuestion(c echo.Context, sc core.Scope, in args) error {
+	total, err := a.co(c).RemoveExamQuestion(sc, in.str("exam"), in.str("question"))
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"total": total})
+}
+
 // --- schedules -------------------------------------------------------------
 
 func (a *App) stExamSchedules(c echo.Context, sc core.Scope, in args) error {
@@ -552,6 +603,38 @@ func (a *App) stAddCandidates(c echo.Context, sc core.Scope, in args) error {
 		return err
 	}
 	return ok(c, res)
+}
+
+func (a *App) stSendCertificates(c echo.Context, sc core.Scope, in args) error {
+	return reply(c)(a.co(c).IssueCertificates(sc, in.str("schedule")))
+}
+
+// stExportResults downloads a schedule's results as CSV. Staff get the full
+// export; a partner gets the candidates and results of a schedule of their
+// own, nothing about proctoring.
+func (a *App) stExportResults(c echo.Context, sc core.Scope, in args) error {
+	schedule := in.str("schedule")
+	var rows [][]string
+	var err error
+	if sc.Staff() {
+		rows, err = a.co(c).ExportResults(auth.User(c), schedule)
+	} else {
+		rows, err = a.co(c).ScheduleResultRows(sc, schedule)
+	}
+	if err != nil {
+		return err
+	}
+	h := c.Response().Header()
+	h.Set("Content-Type", "text/csv; charset=utf-8")
+	h.Set("Content-Disposition", `attachment; filename="results-`+unsafeFilename.ReplaceAllString(schedule, "_")+`.csv"`)
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	c.Response().WriteHeader(http.StatusOK)
+	w := csv.NewWriter(c.Response())
+	if err := w.WriteAll(rows); err != nil {
+		return err
+	}
+	return w.Error()
 }
 
 func (a *App) stScheduleExaminers(c echo.Context, sc core.Scope, in args) error {

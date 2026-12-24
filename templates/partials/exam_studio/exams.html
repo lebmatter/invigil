@@ -38,7 +38,7 @@
         <span x-text="formatDateTime(sch.start_date_time)"></span> ·
         <span x-text="(sch.candidate_count || 0) + ' candidates'"></span>
       </span>
-      {{ if .IsAdmin }}<a class="push" :href="'/admin/schedules/' + encodeURIComponent(sch.name)">See live dashboard →</a>{{ end }}
+      <button type="button" class="ghost small push" @click="openSchedule(sch.exam, sch.name)">Open schedule →</button>
     </div>
   </template>
 
@@ -74,12 +74,13 @@
                 <span class="badge" data-variant="secondary" x-show="resultsOnly(exam)" title="Another team shares this exam's results with yours">Results only</span>
               </span>
             </button>
-            <div class="menu-wrap" x-show="!currentPartner" @keydown.escape.stop="examDropdownOpen = null; $el.querySelector('button').focus()">
+            <div class="menu-wrap" @keydown.escape.stop="examDropdownOpen = null; $el.querySelector('button').focus()">
               <button class="ghost small icon" @click.stop="toggleExamDropdown(exam.name)" aria-label="Exam actions" :aria-expanded="examDropdownOpen === exam.name">⋮</button>
               <div class="menu" :style="menuStyle" x-show="examDropdownOpen === exam.name" @click.outside="examDropdownOpen = null" x-cloak>
-                <button x-show="!resultsOnly(exam)" @click.stop="editExam(exam); examDropdownOpen = null">Edit</button>
-                <button x-show="!resultsOnly(exam)" @click.stop="duplicateExam(exam); examDropdownOpen = null">Duplicate</button>
-                <a x-show="!resultsOnly(exam)" :href="'/api/studio/export_exam?name=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Export JSON</a>
+                <button x-show="!currentPartner && !resultsOnly(exam)" @click.stop="editExam(exam); examDropdownOpen = null">Edit</button>
+                <button x-show="exam.partner_manages_questions && !resultsOnly(exam)" @click.stop="openExamQuestions(exam); examDropdownOpen = null">Questions</button>
+                <button x-show="!currentPartner && !resultsOnly(exam)" @click.stop="duplicateExam(exam); examDropdownOpen = null">Duplicate</button>
+                <a x-show="!currentPartner && !resultsOnly(exam)" :href="'/api/studio/export_exam?name=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Export JSON</a>
                 <a :href="'/exam-analytics?exam=' + encodeURIComponent(exam.name)" @click.stop="examDropdownOpen = null">Analyse exam</a>
               </div>
             </div>
@@ -115,12 +116,12 @@
                 <span x-show="sch.candidate_count > 0" x-text="sch.candidate_count + ' candidates'"></span>
               </span>
             </button>
-            <div class="menu-wrap" x-show="!currentPartner" @keydown.escape.stop="scheduleDropdownOpen = null; $el.querySelector('button').focus()">
+            <div class="menu-wrap" @keydown.escape.stop="scheduleDropdownOpen = null; $el.querySelector('button').focus()">
               <button class="ghost small icon" @click.stop="toggleScheduleDropdown(sch.name)" aria-label="Schedule actions" :aria-expanded="scheduleDropdownOpen === sch.name">⋮</button>
               <div class="menu" :style="menuStyle" x-show="scheduleDropdownOpen === sch.name" @click.outside="scheduleDropdownOpen = null" x-cloak>
-                <button x-show="!resultsOnly(selectedExam)" :disabled="sch.status === 'Completed'" @click.stop="editSchedule(sch); scheduleDropdownOpen = null">Edit</button>
-                <button x-show="!resultsOnly(selectedExam)" :disabled="sch.status === 'Completed'" @click.stop="copyScheduleInviteLink(sch); scheduleDropdownOpen = null">Copy invite link</button>
-                <hr x-show="!resultsOnly(selectedExam)">
+                <button x-show="!currentPartner && !resultsOnly(selectedExam)" :disabled="sch.status === 'Completed'" @click.stop="editSchedule(sch); scheduleDropdownOpen = null">Edit</button>
+                <button x-show="!currentPartner && !resultsOnly(selectedExam)" :disabled="sch.status === 'Completed'" @click.stop="copyScheduleInviteLink(sch); scheduleDropdownOpen = null">Copy invite link</button>
+                <hr x-show="!currentPartner && !resultsOnly(selectedExam)">
                 <!-- These three wait for the schedule to be completed. -->
                 <button x-show="sch.certificate_template && !resultsOnly(selectedExam)" :disabled="sch.status !== 'Completed'" @click.stop="sendScheduleCertificates(sch); scheduleDropdownOpen = null">Send certificates</button>
                 <button :disabled="sch.status !== 'Completed'" @click.stop="exportScheduleResultsCsv(sch); scheduleDropdownOpen = null">Export results (CSV)</button>
@@ -140,7 +141,7 @@
       </button>
       <div class="panel-head">
         <h2>Candidates <span class="count" x-text="candidates.length" x-show="candidates.length > 0"></span></h2>
-        <button class="small" @click="openCandidateModal()" x-show="selectedSchedule && selectedSchedule.status !== 'Completed' && !currentPartner && !resultsOnly(selectedExam)">+ Add</button>
+        <button class="small" @click="openCandidateModal()" x-show="selectedSchedule && selectedSchedule.status !== 'Completed' && !resultsOnly(selectedExam)">+ Add</button>
       </div>
       <div class="panel-body">
         <div class="empty" x-show="!selectedSchedule"><strong>Select a schedule</strong>Its candidates show here.</div>
@@ -576,6 +577,63 @@
     <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
     <button @click="addCandidates()" :aria-busy="addingCandidates" data-spinner="small"
             :disabled="addingCandidates || (candidateAddMode === 'search' && selectedUsers.length === 0) || (candidateAddMode === 'email' && !candidateEmails.trim()) || (candidateAddMode === 'batch' && !candidateBatch)">Add candidates</button>
+  </div>
+</dialog>
+
+<!-- The hand-picked questions of an exam whose partner manages them -->
+<dialog aria-labelledby="examQuestionsModal-title" id="examQuestionsModal" x-ref="examQuestionsModal" class="wide" @close="if ($event.target === $el) pool.exam = null">
+  <div class="dlg-head">
+    <h3 id="examQuestionsModal-title">Questions <span class="muted" x-text="pool.exam ? '· ' + pool.exam.title : ''"></span></h3>
+    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <div class="field-row mb-4">
+      <div data-field>
+        <label for="pool-category">Category</label>
+        <select id="pool-category" x-model="pool.category" @change="loadPoolOptions()">
+          <option value="">Select a category…</option>
+          <template x-for="cat in examCategories" :key="'pool-cat-' + cat.name">
+            <option :value="cat.name" x-text="cat.name"></option>
+          </template>
+        </select>
+      </div>
+      <div data-field>
+        <label for="pool-question">Question</label>
+        <select id="pool-question" x-model="pool.question" :disabled="!pool.options.length">
+          <option value="" x-text="pool.placeholder"></option>
+          <template x-for="q in pool.options" :key="'pool-opt-' + q.name">
+            <option :value="q.name" x-text="q.question + ' (' + q.mark + (q.mark === 1 ? ' mark)' : ' marks)')"></option>
+          </template>
+        </select>
+      </div>
+      <button class="small" id="pool-add" @click="addPoolQuestion()" :disabled="!pool.question || pool.busy">+ Add</button>
+    </div>
+
+    <p class="muted small-text" x-text="pool.total + (pool.total === 1 ? ' question' : ' questions') + ' in this exam.'"></p>
+    <div class="empty" aria-busy="true" x-show="pool.loading">Loading questions…</div>
+    <div class="empty" x-show="!pool.loading && pool.questions.length === 0"><strong>No questions yet</strong>Pick a category and add questions.</div>
+    <div class="table schedule-table" role="region" tabindex="0" aria-label="Questions in this exam" x-show="!pool.loading && pool.questions.length > 0">
+      <table id="pool-questions">
+        <thead><tr><th>#</th><th>Question</th><th>Category</th><th>Marks</th><th><span class="visually-hidden">Remove</span></th></tr></thead>
+        <tbody>
+          <template x-for="(q, i) in pool.questions" :key="'pool-q-' + q.exam_question">
+            <tr>
+              <td class="num" x-text="i + 1"></td>
+              <td x-text="q.question"></td>
+              <td x-text="q.category"></td>
+              <td class="num" x-text="q.mark"></td>
+              <td class="num">
+                <button class="ghost small icon" data-variant="danger" aria-label="Remove question"
+                        :disabled="pool.busy" @click="removePoolQuestion(q)">&times;</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
   </div>
 </dialog>
 

@@ -69,6 +69,8 @@ function examStudioApp() {
     schedules: [],
     selectedSchedule: null,
     candidates: [],
+    // The Questions dialog of an exam whose partner manages its questions.
+    pool: { exam: null, questions: [], total: 0, loading: false, category: "", options: [], question: "", placeholder: "Select a question…", busy: false },
     batches: window.examStudioData?.batches || [],
     allCertificateTemplates: window.examStudioData?.certificateTemplates || [],
     allPartners: window.examStudioData?.partners || [],
@@ -149,6 +151,7 @@ function examStudioApp() {
       this.restoreState();
       this.loadOngoingSchedules();
       this.show(this.section, true);
+      this.openFromLink();
       // /studio/exams?new=1 opens the New exam dialog.
       if (new URLSearchParams(location.search).get("new") === "1" && this.section === "exams") {
         history.replaceState(null, "", "/studio/exams");
@@ -966,6 +969,33 @@ function examStudioApp() {
       });
     },
 
+    // openFromLink opens the exam and schedule a link names:
+    // /studio/exams?exam=<exam>&schedule=<schedule>, as the overview's live
+    // cards send them.
+    async openFromLink() {
+      var q = new URLSearchParams(location.search);
+      if (this.section !== "exams" || !q.get("exam")) return;
+      history.replaceState(null, "", "/studio/exams");
+      await this.openSchedule(q.get("exam"), q.get("schedule"));
+    },
+
+    // openSchedule selects an exam and one of its schedules, so the
+    // schedule's candidates show; the exam is fetched when it is not listed.
+    async openSchedule(name, schedule) {
+      var exam = this.exams.find(function (e) { return e.name === name; });
+      if (!exam) {
+        try {
+          exam = (await frappe.call({ method: "studio.get_exam_detail", args: { name: name } })).message;
+        } catch (e) {
+          return;
+        }
+      }
+      if (!exam) return;
+      await this.selectExam(exam);
+      var sch = this.schedules.find(function (s) { return s.name === schedule; });
+      if (sch) await this.selectSchedule(sch);
+    },
+
     async selectExam(exam) {
       this.selectedExam = exam;
       this.selectedSchedule = null;
@@ -1085,8 +1115,8 @@ function examStudioApp() {
         async () => {
           try {
             const r = await frappe.call({
-              method: "partner.send_certificates",
-              args: { schedule_name: sch.name },
+              method: "studio.send_certificates",
+              args: { schedule: sch.name },
             });
             const res = r.message || {};
             frappe.show_alert({
@@ -1102,7 +1132,83 @@ function examStudioApp() {
 
     // The server sends the file as a download; the page stays where it is.
     exportScheduleResultsCsv(sch) {
-      window.location.href = "/partner/export/results?schedule=" + encodeURIComponent(sch.name);
+      window.location.href = "/api/studio/export_results?schedule=" + encodeURIComponent(sch.name);
+    },
+
+    // --- Hand-picked questions ---
+
+    async openExamQuestions(exam) {
+      this.pool = { exam: exam, questions: [], total: 0, loading: true, category: "", options: [], question: "", placeholder: "Select a question…", busy: false };
+      this.$refs.examQuestionsModal.showModal();
+      await this.loadPool();
+    },
+
+    async loadPool() {
+      var exam = this.pool.exam;
+      this.pool.loading = true;
+      try {
+        const r = await frappe.call({ method: "studio.get_exam_questions", args: { exam: exam.name } });
+        if (this.pool.exam !== exam) return;
+        this.pool.questions = (r.message && r.message.questions) || [];
+        this.pool.total = (r.message && r.message.total) || 0;
+      } catch (e) {
+        this.$refs.examQuestionsModal.close();
+      }
+      this.pool.loading = false;
+    },
+
+    async loadPoolOptions() {
+      this.pool.question = "";
+      this.pool.options = [];
+      if (!this.pool.category) {
+        this.pool.placeholder = "Select a question…";
+        return;
+      }
+      this.pool.placeholder = "Loading…";
+      try {
+        const r = await frappe.call({
+          method: "studio.get_exam_question_options",
+          args: { exam: this.pool.exam.name, category: this.pool.category },
+        });
+        this.pool.options = r.message || [];
+        this.pool.placeholder = this.pool.options.length ? "Select a question…" : "No questions to add";
+      } catch (e) {
+        this.pool.placeholder = "Select a question…";
+      }
+    },
+
+    async addPoolQuestion() {
+      if (!this.pool.question) return;
+      this.pool.busy = true;
+      try {
+        await frappe.call({
+          method: "studio.add_exam_question",
+          args: { exam: this.pool.exam.name, question: this.pool.question },
+        });
+        frappe.show_alert({ message: "Question added.", indicator: "green" });
+        await this.loadPool();
+        await this.loadPoolOptions();
+      } catch (e) {
+        // error shown by frappe
+      }
+      this.pool.busy = false;
+    },
+
+    async removePoolQuestion(q) {
+      if (!confirm("Remove this question from the exam?")) return;
+      this.pool.busy = true;
+      try {
+        await frappe.call({
+          method: "studio.remove_exam_question",
+          args: { exam: this.pool.exam.name, question: q.exam_question },
+        });
+        frappe.show_alert({ message: "Question removed.", indicator: "orange" });
+        await this.loadPool();
+        if (this.pool.category) await this.loadPoolOptions();
+      } catch (e) {
+        // error shown by frappe
+      }
+      this.pool.busy = false;
     },
 
     async duplicateExam(exam) {
@@ -1579,7 +1685,7 @@ function examStudioApp() {
           var text = msg.added + " candidate(s) added";
           if (msg.duplicates > 0) text += ", " + msg.duplicates + " already registered";
           if (msg.invalid_users && msg.invalid_users.length > 0) {
-            text += ", " + msg.invalid_users.length + " invalid";
+            text += ", not added: " + msg.invalid_users.join(", ");
           }
           frappe.show_alert({
             message: text,
