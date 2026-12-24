@@ -4,8 +4,9 @@
 import { uid, email } from "../support/commands";
 import { person } from "../support/ops";
 
-const table = () => cy.get('[aria-label="Audit log entries"]');
-const search = () => cy.get('input[aria-label="Search the audit log"]');
+const AUDIT = "[data-audit-table]";
+const table = () => cy.get(AUDIT);
+const search = () => cy.get(`${AUDIT} input[type=search]`);
 const entry = () => cy.get('dialog[aria-labelledby="auditEntry-title"][open]');
 
 // openAudit opens the page from the sidebar and waits for its rows.
@@ -14,7 +15,7 @@ function openAudit() {
   cy.get("aside[data-sidebar]").contains("a", "Audit log").click();
   cy.location("pathname").should("eq", "/audit");
   cy.contains("h1", "Audit log");
-  table().should("have.attr", "aria-busy", "false");
+  table().find(".dt-foot [role=status]").should("contain", "row");
 }
 
 describe("audit log", () => {
@@ -62,7 +63,7 @@ describe("audit log", () => {
     cy.loginAdmin();
     openAudit();
     search().type(catA);
-    cy.location("search").should("contain", "search=");
+    cy.location("search").should("contain", "q=");
     table().contains("tbody tr", catA).should("contain", mgrA).and("contain", "Create category").click();
     entry().within(() => {
       cy.contains("dt", "Who").next().should("contain", mgrA);
@@ -77,14 +78,16 @@ describe("audit log", () => {
 
     // A record's own history is a link.
     cy.visit("/audit?entity=category&id=" + encodeURIComponent(catA));
-    cy.contains(".badge", "Question category " + catA);
+    table().find(".dt-bar").should("contain", "Record type").and("contain", "Question categories").and("contain", catA);
     table().find("tbody tr").should("have.length", 1).and("contain", catA);
   });
 
   it("keeps filters in the address and downloads what is shown", () => {
     cy.loginAdmin();
     cy.visit("/audit?kind=change&entity=category&search=" + encodeURIComponent(catB));
-    cy.get('select[aria-label="Kind"]').should("have.value", "change");
+    table().find(".dt-bar").should("contain", "Kind").and("contain", "Changes");
+    // The link's filters are kept in the address in the table's own form.
+    cy.location("search").should("contain", "f=kind.is.change");
     table().contains("tbody tr", catB);
     cy.get("[data-audit-export]")
       .should("have.attr", "href")
@@ -96,7 +99,7 @@ describe("audit log", () => {
           expect(res.body).not.to.contain(catA);
         });
       });
-    cy.contains("button", "Clear").click();
+    cy.dtReset(AUDIT);
     cy.location("search").should("eq", "");
   });
 

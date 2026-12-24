@@ -55,8 +55,10 @@ The audit log follows the same visibility as the rest of the site
 
 ## The page
 
-Filter by kind, record, channel, outcome, dates and text. The filters are in
-the address, so a filtered view can be bookmarked or sent. Open an entry to
+Search, or use **Add filter** to narrow by kind, record, channel, outcome,
+dates (a range, or one end of it), team, token or person. The filters are in
+the address, so a filtered view can be bookmarked or sent, and Back returns to
+the one before. **Older** reads further back. Open an entry to
 see what changed, field by field. **Download CSV** downloads up to 50,000
 entries of the current view; the download is itself recorded.
 

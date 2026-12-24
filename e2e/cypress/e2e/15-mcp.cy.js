@@ -111,6 +111,6 @@ describe("MCP access", () => {
     cy.dtFilter('[data-table="tokens"]', "status", "Any, with revoked and expired");
     cy.get('[data-table="tokens"]').contains("tbody tr", "Claude in CI").should("contain", "Revoked");
     cy.visit("/audit?kind=call&channel=mcp&outcome=ok&search=list_categories");
-    cy.get('[aria-label="Audit log entries"]').contains("tbody tr", "List categories").should("contain", who).and("contain", "Claude in CI").and("contain", "MCP");
+    cy.get("[data-audit-table]").contains("tbody tr", "List categories").should("contain", who).and("contain", "Claude in CI").and("contain", "MCP");
   });
 });

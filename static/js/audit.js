@@ -4,8 +4,6 @@
 (function () {
   "use strict";
 
-  var FILTERS = ["search", "kind", "entity", "id", "channel", "outcome", "from", "to", "token", "actor", "team"];
-
   var ENTITIES = [
     { value: "exam", label: "Exams" },
     { value: "schedule", label: "Schedules" },
@@ -36,17 +34,55 @@
 
   var CHANNELS = { web: "Web", api: "REST API", mcp: "MCP", system: "System" };
 
-  function blank() {
-    var f = {};
-    FILTERS.forEach(function (k) { f[k] = ""; });
-    return f;
+  var KINDS = [
+    { value: "change", label: "Changes" },
+    { value: "access", label: "Exports and recordings" },
+    { value: "call", label: "Token calls" },
+  ];
+  var OUTCOMES = [
+    { value: "ok", label: "Done" },
+    { value: "denied", label: "Refused" },
+    { value: "error", label: "Failed" },
+  ];
+
+  // Links into the log (an exam's history, a token's calls) name the call's
+  // own filters: ?entity=exam&id=..., ?token=..., ?team=.... They become the
+  // table's filters, on these columns.
+  var LINKED = { kind: "kind", entity: "entity", id: "record", channel: "channel", outcome: "outcome", token: "token", actor: "actor", team: "team" };
+
+  function fromLink() {
+    var q = new URLSearchParams(location.search);
+    var st = { search: q.get("search") || "", filters: [] };
+    var found = !!st.search;
+    Object.keys(LINKED).forEach(function (k) {
+      var v = q.get(k);
+      if (!v) return;
+      found = true;
+      var col = LINKED[k];
+      var op = col === "record" || col === "token" || col === "team" || col === "actor" ? "eq" : "is";
+      st.filters.push({ column: col, op: op, value: v });
+    });
+    if (q.get("from") || q.get("to")) {
+      found = true;
+      st.filters.push({ column: "at", op: "between", value: [q.get("from") || "", q.get("to") || ""] });
+    }
+    return found ? st : null;
   }
 
-  function fromURL() {
-    var f = blank();
-    var q = new URLSearchParams(location.search);
-    FILTERS.forEach(function (k) { f[k] = q.get(k) || ""; });
-    return f;
+  // args are the call's arguments for a query of the table.
+  function args(q) {
+    var a = {};
+    if (q.search) a.search = q.search;
+    q.filters.forEach(function (f) {
+      if (f.column === "at") {
+        if (f.value[0]) a.from = f.value[0];
+        if (f.value[1]) a.to = f.value[1];
+        return;
+      }
+      var name = { record: "id" }[f.column] || f.column;
+      a[name] = String(f.value);
+    });
+    return a;
   }
 
   function show(v) {
@@ -60,81 +96,78 @@
   }
 
   window.auditApp = function (isAdmin) {
+    var table = null;
     return {
       isAdmin: isAdmin,
-      entities: ENTITIES,
-      f: fromURL(),
-      rows: [],
-      next: "",
-      loading: false,
-      seq: 0,
       entry: null,
+      // The current view's call arguments, for the download.
+      viewArgs: {},
 
       init: function () {
-        this.load(false);
-      },
-
-      args: function () {
-        var a = {};
-        var f = this.f;
-        FILTERS.forEach(function (k) { if (f[k]) a[k] = f[k]; });
-        return a;
-      },
-
-      // The filters are kept in the address, so a filtered view is a link.
-      remember: function () {
-        var q = new URLSearchParams(this.args()).toString();
-        history.replaceState(null, "", location.pathname + (q ? "?" + q : ""));
-      },
-
-      load: function (more) {
         var self = this;
-        var seq = ++self.seq;
-        var args = self.args();
-        args.limit = "50";
-        if (more) args.cursor = self.next;
-        self.loading = true;
-        return frappe.call({ method: "audit.get_audit_log", args: args }).then(function (r) {
-          if (seq !== self.seq) return;
-          var page = r.message || { rows: [], next: "" };
-          self.rows = more ? self.rows.concat(page.rows) : page.rows;
-          self.next = page.next || "";
-        }).finally(function () {
-          if (seq === self.seq) self.loading = false;
+        // A link in the old form is read, then left to the table to keep.
+        var linked = fromLink();
+        if (linked) history.replaceState(null, "", location.pathname);
+        table = DataTable(self.$el.querySelector("[data-audit-table]"), {
+          columns: self.columns(),
+          url: true,
+          searchLabel: "Person, action, record or label",
+          empty: "Nothing recorded that you can see matches.",
+          state: linked || {},
+          onRow: function (r) { self.open(r); },
+          onChange: function (q) { self.viewArgs = args(q); },
+          source: self.source(),
         });
+        if (linked) table.sync();
       },
 
-      reload: function () {
-        this.remember();
-        this.load(false);
+      destroy: function () {
+        if (table) table.destroy();
       },
 
-      more: function () {
-        this.load(true);
+      // source reads the log a page at a time, newest first; "Older" reads on.
+      source: function () {
+        var src = function (q) {
+          var a = args(q);
+          a.limit = String(q.size);
+          if (q.cursor) a.cursor = q.cursor;
+          return frappe.call({ method: "audit.get_audit_log", args: a }).then(function (r) {
+            var page = r.message || { rows: [], next: "" };
+            return { rows: page.rows || [], next: page.next || "" };
+          });
+        };
+        src.single = true;
+        src.any = false;
+        return src;
       },
 
-      narrowed: function () {
-        var f = this.f;
-        return FILTERS.some(function (k) { return f[k]; });
-      },
-
-      clear: function () {
-        this.f = blank();
-        this.reload();
-      },
-
-      // pins are the filters set from a link (an exam's history, a token).
-      pins: function () {
-        var out = [];
-        if (this.f.id) out.push({ key: "id", label: (ENTITY_NAMES[this.f.entity] || "Record") + " " + this.f.id });
-        if (this.f.token) out.push({ key: "token", label: "Token " + this.f.token });
-        if (this.f.actor) out.push({ key: "actor", label: "Person #" + this.f.actor });
-        if (this.f.team) out.push({ key: "team", label: "Team " + this.f.team });
-        return out;
+      columns: function () {
+        var self = this;
+        return [
+          { key: "at", label: "When", type: "date", time: true, sort: false, ops: ["between"], quick: true },
+          { key: "who", label: "Who", type: "text", sort: false, ops: [], value: function (r) { return self.who(r); },
+            sub: function (r) { return r.token_label ? "token " + r.token_label : ""; } },
+          { key: "action", label: "Action", type: "text", sort: false, ops: [], value: function (r) { return self.label(r.action); },
+            variant: function (r) { return self.variant(r); } },
+          { key: "record", label: "Record", type: "text", sort: false, ops: ["eq"], value: function (r) { return r.target || r.entity_id; },
+            sub: function (r) { return self.recordSub(r); } },
+          { key: "changed", label: "What changed", type: "text", sort: false, ops: [], value: function (r) { return self.summary(r); } },
+          { key: "channel", label: "Channel", type: "enum", sort: false, ops: ["is"], quick: true,
+            text: function (r) { return self.channelName(r.channel); },
+            options: Object.keys(CHANNELS).map(function (k) { return { value: k, label: CHANNELS[k] }; }) },
+          { key: "kind", label: "Kind", type: "enum", sort: false, ops: ["is"], quick: true, hidden: true, options: KINDS },
+          { key: "entity", label: "Record type", type: "enum", sort: false, ops: ["is"], hidden: true, options: ENTITIES,
+            text: function (r) { return self.entityName(r.entity); } },
+          { key: "outcome", label: "Outcome", type: "enum", sort: false, ops: ["is"], hidden: true, options: OUTCOMES },
+          { key: "team", label: "Team", type: "text", sort: false, ops: ["eq"], hidden: true, value: function (r) { return r.owner_team; } },
+          { key: "token", label: "Token", type: "text", sort: false, ops: ["eq"], hidden: true, value: function (r) { return r.token_id; },
+            text: function (r) { return r.token_label; } },
+          { key: "actor", label: "Person id", type: "number", sort: false, ops: ["eq"], hidden: true, value: function (r) { return r.actor_id; } },
+        ];
       },
 
       exportURL: function () {
-        var q = new URLSearchParams(this.args()).toString();
+        var q = new URLSearchParams(this.viewArgs).toString();
         return "/api/audit/export_audit_log" + (q ? "?" + q : "");
       },
 

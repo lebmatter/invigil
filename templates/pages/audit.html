@@ -2,6 +2,10 @@
 {{ define "app" }}audit{{ end }}
 {{ define "title" }}Audit log - {{ .SiteName }}{{ end }}
 
+{{ define "head" }}
+<link rel="stylesheet" href="{{ asset "/static/css/datatable.css" }}">
+{{ end }}
+
 {{ define "content" }}
 <div class="audit view" x-data="auditApp({{ if .IsAdmin }}true{{ else }}false{{ end }})">
   <div class="page-head">
@@ -12,75 +16,7 @@
     <a class="button outline" :href="exportURL()" data-audit-export>Download CSV</a>
   </div>
 
-  <article class="panel datatable">
-    <div class="panel-tools">
-      <input type="search" placeholder="Person, action, record or label" aria-label="Search the audit log"
-             x-model="f.search" @input.debounce.300ms="reload()">
-      <select aria-label="Kind" x-model="f.kind" @change="reload()">
-        <option value="">Every kind</option>
-        <option value="change">Changes</option>
-        <option value="access">Exports and recordings</option>
-        <option value="call">Token calls</option>
-      </select>
-      <select aria-label="Record" x-model="f.entity" @change="f.id = ''; reload()">
-        <option value="">Every record</option>
-        <template x-for="e in entities" :key="e.value">
-          <option :value="e.value" x-text="e.label" :selected="e.value === f.entity"></option>
-        </template>
-      </select>
-      <select aria-label="Channel" x-model="f.channel" @change="reload()">
-        <option value="">Every channel</option>
-        <option value="web">Web</option>
-        <option value="api">REST API</option>
-        <option value="mcp">MCP</option>
-        <option value="system">System</option>
-      </select>
-      <select aria-label="Outcome" x-model="f.outcome" @change="reload()">
-        <option value="">Every outcome</option>
-        <option value="ok">Done</option>
-        <option value="denied">Refused</option>
-        <option value="error">Failed</option>
-      </select>
-      <label class="audit-date">From <input type="date" aria-label="From" x-model="f.from" @change="reload()"></label>
-      <label class="audit-date">To <input type="date" aria-label="To" x-model="f.to" @change="reload()"></label>
-      <button type="button" class="ghost small" x-show="narrowed()" @click="clear()">Clear</button>
-    </div>
-    <div class="panel-tools" x-show="f.id || f.token || f.actor || f.team">
-      <span class="muted small-text">Only</span>
-      <template x-for="p in pins()" :key="p.key">
-        <span class="badge outline"><span x-text="p.label"></span>
-          <button type="button" class="ghost small icon" :aria-label="'Stop narrowing by ' + p.label" @click="f[p.key] = ''; reload()">&times;</button></span>
-      </template>
-    </div>
-
-    <div class="table" tabindex="0" role="region" aria-label="Audit log entries" :aria-busy="loading ? 'true' : 'false'">
-      <table>
-        <thead>
-          <tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>What changed</th><th>Channel</th></tr>
-        </thead>
-        <tbody>
-          <template x-if="rows.length === 0">
-            <tr><td colspan="6" class="empty-row" x-text="loading ? 'Loading…' : 'Nothing recorded that you can see.'"></td></tr>
-          </template>
-          <template x-for="r in rows" :key="r.id">
-            <tr class="row-link" tabindex="0" @click="open(r)" @keydown.enter.self="open(r)" @keydown.space.self.prevent="open(r)">
-              <td><span x-text="when(r.at)"></span></td>
-              <td><span x-text="who(r)"></span><span class="sub" x-text="r.token_label ? 'token ' + r.token_label : ''" x-show="r.token_label"></span></td>
-              <td><span class="badge" :data-variant="variant(r)" x-text="label(r.action)"></span></td>
-              <td><span x-text="r.target || r.entity_id"></span><span class="sub" x-text="recordSub(r)"></span></td>
-              <td><span x-text="summary(r)"></span></td>
-              <td><span x-text="channelName(r.channel)"></span></td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
-
-    <div class="panel-foot">
-      <span role="status" class="dt-summary" x-text="rows.length + (next ? '+' : '') + ' entries'"></span>
-      <button type="button" class="outline small push" x-show="next" :disabled="loading" @click="more()">Older entries</button>
-    </div>
-  </article>
+  <div data-audit-table></div>
 
   <dialog aria-labelledby="auditEntry-title" x-ref="entry" class="wide" @close="entry = null">
     <div class="dlg-head">
@@ -141,5 +77,6 @@
 {{ end }}
 
 {{ define "scripts" }}
+<script src="{{ asset "/static/js/datatable.js" }}"></script>
 <script src="{{ asset "/static/js/audit.js" }}"></script>
 {{ end }}
