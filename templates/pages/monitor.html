@@ -17,10 +17,10 @@
     {{ range $d.Live }}{{ template "/templates/partials/live_card.html" . }}{{ end }}
   </div>
   {{ else }}
-  <div class="empty monitor-empty">
-    {{ template "icon" "activity" }}
-    <strong>No exams are running right now</strong>
-    <span>This page shows them as soon as one opens. Upcoming schedules are in the <a href="/calendar">calendar</a>.</span>
+  <div class="monitor-empty">
+    <img src="{{ asset "/static/img/nothing-live.png" }}" alt="" width="320" height="320">
+    <h2>No exams are running right now</h2>
+    <p>They show up here as soon as one opens. Upcoming schedules are in the <a href="/calendar">calendar</a>.</p>
   </div>
   {{ end }}
   <p class="muted small-text mt-4">Refreshes every 30 seconds.</p>
