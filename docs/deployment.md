@@ -276,6 +276,19 @@ random, so candidates who start together do not upload in the same second.
 Screenshots are JPEGs at most 1,600 pixels wide, taken every 30 to 120
 seconds and on events.
 
+On a computer that cannot keep up, the recording steps down, between
+chunks, to 360 pixels at 6 frames a second and 60 kbps, then to 320 pixels
+at 4 frames a second and 40 kbps, and face tracking looks at the camera
+less often. The exam page steps down after two 10-second chunks in a row
+that show strain: the browser reports serious CPU pressure (Chrome, Edge),
+long tasks block the page a quarter of the time (Chrome, Edge), the page
+misses over half of the camera's frames, or six recordings wait to be
+uploaded. A computer the browser reports as having two cores or fewer, or
+2 GB of memory or less, starts one level down. After five minutes without
+strain the recording steps back up, waiting twice as long each time it has
+to come down again (up to 20 minutes). Each change is a note in the
+attempt's messages, for the proctor; it is not a warning.
+
 How an upload works:
 
 1. The page saves each chunk or screenshot in the browser (IndexedDB) as

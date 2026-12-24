@@ -54,12 +54,11 @@ let recordingInterval;
 // recordingFirstCut is the timer of the first, shorter chunk (see
 // startRecording).
 let recordingFirstCut;
-// The webcam recording: at most this wide, this many frames a second, this
-// many bits a second. About 12.5 KB a second (45 MB an hour); the server's
-// per-attempt allowance is over four times that (internal/core/media.go).
-const RECORDING_MAX_WIDTH = 480;
-const RECORDING_FPS = 10;
-const RECORDING_BITS_PER_SECOND = 100000;
+// The webcam recording is cut into chunks this long. Its frame width, frames
+// a second and bitrate come from a level in recordingQuality.js: at most
+// 480 pixels, 10 frames a second and 100 kbps, about 12.5 KB a second (45 MB
+// an hour), lower on a computer that cannot keep up. The server's
+// per-attempt allowance is over four times the most (internal/core/media.go).
 const RECORDING_CHUNK_MS = 10000;
 
 function isInFullscreen() {
@@ -128,28 +127,31 @@ function formatWatermarkTimestamp(date) {
 }
 
 // Build a MediaStream that mirrors the webcam through a canvas with a
-// server-time timestamp burned into each frame. Returns the canvas stream
-// plus a cleanup function used at stopRecording time.
+// server-time timestamp burned into each frame, at a level of
+// recordingQuality.js (its width and frames a second). Returns the canvas
+// stream; setLevel(level), which swaps it for one at another level (call it
+// between chunks: the old stream ends); takeFrameStats(), the camera frames
+// seen since the last call and how many the page got to; and stop(), used
+// at stopRecording time.
 //
 // `sourceVideo` and `canvas` are the page's hidden watermark surfaces (the
 // component passes its x-refs).
-function buildWatermarkedStream(rawStream, sourceVideo, canvas) {
+function buildWatermarkedStream(rawStream, sourceVideo, canvas, level) {
     if (!sourceVideo || !canvas) {
         console.warn("Watermark DOM elements missing; recording without watermark");
-        return { stream: rawStream.clone(), stop: function () {} };
+        const plain = rawStream.clone();
+        return {
+            stream: plain,
+            setLevel: function () { return plain; },
+            takeFrameStats: function () { return { presented: null, handled: 0 }; },
+            stop: function () {},
+        };
     }
 
     const track = rawStream.getVideoTracks()[0];
     const settings = track ? track.getSettings() : {};
-    // The recording is drawn at most 480 pixels wide: a proctor needs the
-    // face and the room, and smaller frames keep the upload small.
     const srcWidth = settings.width || sourceVideo.videoWidth || 640;
     const srcHeight = settings.height || sourceVideo.videoHeight || 480;
-    const scale = Math.min(1, RECORDING_MAX_WIDTH / srcWidth);
-    const width = Math.round(srcWidth * scale);
-    const height = Math.round(srcHeight * scale);
-    canvas.width = width;
-    canvas.height = height;
 
     sourceVideo.srcObject = rawStream;
     // play() can reject if the page hasn't seen user interaction; the
@@ -157,9 +159,22 @@ function buildWatermarkedStream(rawStream, sourceVideo, canvas) {
     sourceVideo.play().catch(err => console.warn("watermark source play:", err));
 
     const ctx = canvas.getContext("2d");
-    const fontSize = Math.max(14, Math.round(height / 28));
-    ctx.font = `${fontSize}px monospace`;
-    ctx.textBaseline = "bottom";
+    let fontSize, legendFontSize, legendSwatch, frameEveryMs;
+    // size draws the recording at most level.width pixels wide: a proctor
+    // needs the face and the room, and smaller frames keep the upload small.
+    function size(lvl) {
+        const scale = Math.min(1, lvl.width / srcWidth);
+        canvas.width = Math.round(srcWidth * scale);
+        canvas.height = Math.round(srcHeight * scale);
+        fontSize = Math.max(14, Math.round(canvas.height / 28));
+        legendFontSize = Math.max(11, Math.round(canvas.height / 36));
+        legendSwatch = Math.round(legendFontSize * 0.9);
+        // A frame is drawn only as often as the recording takes one.
+        frameEveryMs = 1000 / lvl.fps;
+        ctx.font = `${fontSize}px monospace`;
+        ctx.textBaseline = "bottom";
+    }
+    size(level);
 
     // Static reference legend burned into the top-left of every frame. Colours
     // match the gaze pie chart in exam_submission.js so reviewers can cross-
@@ -170,18 +185,30 @@ function buildWatermarkedStream(rawStream, sourceVideo, canvas) {
         { key: "away",       color: "#e74c3c", label: "Away" },
         { key: "noface",     color: "#000000", label: "No Face" },
     ];
-    const stateColor = Object.fromEntries(legendItems.map(it => [it.key, it.color]));
-    const legendFontSize = Math.max(11, Math.round(height / 36));
-    const legendSwatch = Math.round(legendFontSize * 0.9);
-    const legendRowGap = Math.round(legendFontSize * 0.45);
 
     let cancelled = false;
     let rafId = null;
     const useRVFC = typeof sourceVideo.requestVideoFrameCallback === "function";
+    // nextDraw paces the drawing to the recording's frames a second, on
+    // average, whatever the camera's own rate.
+    let nextDraw = 0;
+    // The camera frames shown (presentedFrames of requestVideoFrameCallback)
+    // and how many of them reached drawFrame: a page too busy to keep up
+    // misses frames.
+    let firstPresented = null;
+    let lastPresented = null;
+    let handled = 0;
 
-    function drawFrame() {
+    function drawFrame(now, metadata) {
         if (cancelled) return;
-        if (sourceVideo.readyState >= 2) {
+        if (metadata && typeof metadata.presentedFrames === "number") {
+            if (firstPresented === null) firstPresented = metadata.presentedFrames - 1;
+            lastPresented = metadata.presentedFrames;
+            handled++;
+        }
+        const t = performance.now();
+        if (sourceVideo.readyState >= 2 && t >= nextDraw) {
+            nextDraw = Math.max(nextDraw + frameEveryMs, t - frameEveryMs);
             ctx.drawImage(sourceVideo, 0, 0, canvas.width, canvas.height);
             const text = formatWatermarkTimestamp(new Date(Date.now() + serverTimeOffsetMs));
             const padding = Math.round(fontSize * 0.4);
@@ -233,10 +260,26 @@ function buildWatermarkedStream(rawStream, sourceVideo, canvas) {
         rafId = requestAnimationFrame(drawFrame);
     }
 
-    const watermarkedStream = canvas.captureStream(RECORDING_FPS);
+    let watermarkedStream = canvas.captureStream(level.fps);
 
     return {
         stream: watermarkedStream,
+        setLevel: function (lvl) {
+            size(lvl);
+            watermarkedStream.getTracks().forEach(t => t.stop());
+            watermarkedStream = canvas.captureStream(lvl.fps);
+            this.stream = watermarkedStream;
+            return watermarkedStream;
+        },
+        takeFrameStats: function () {
+            const out = {
+                presented: useRVFC && firstPresented !== null ? lastPresented - firstPresented : null,
+                handled: handled,
+            };
+            firstPresented = lastPresented;
+            handled = 0;
+            return out;
+        },
         stop: function () {
             cancelled = true;
             if (rafId) cancelAnimationFrame(rafId);
@@ -247,6 +290,9 @@ function buildWatermarkedStream(rawStream, sourceVideo, canvas) {
     };
 }
 let watermarkHandle = null;
+// recordingQuality steps the recording down on a computer that cannot keep
+// up (recordingQuality.js).
+let recordingQuality = null;
 
 // Read the server's wall-clock via the HTTP Date header on any same-origin
 // response. Updates `serverTimeOffsetMs` so the watermark text reflects server
@@ -651,9 +697,17 @@ function examCore() {
                 .then((mediaStream) => {
                     stream = mediaStream;
 
+                    // The proctor reads in the messages when the recording
+                    // changes level, and why.
+                    recordingQuality = new RecordingQuality({
+                        onChange: (level, from, reasons) => {
+                            this.sendMessage(RecordingQuality.describe(level, from, reasons), 'General', 'other');
+                        },
+                    });
+
                     // Feed RecordRTC a canvas-derived stream so every frame carries a
                     // server-time watermark burned into the pixels (survives download).
-                    watermarkHandle = buildWatermarkedStream(stream, this.$refs.watermarkSource, this.$refs.watermarkCanvas);
+                    watermarkHandle = buildWatermarkedStream(stream, this.$refs.watermarkSource, this.$refs.watermarkCanvas, recordingQuality.current());
                     recordingStream = watermarkHandle.stream;
 
                     // Watch only the VIDEO track for disconnection. The shared stream
@@ -749,6 +803,9 @@ function examCore() {
                             // Apply relaxed sensitivity preset
                             gazer.setSensitivityMode('relaxed');
 
+                            // Face tracking slows down with the recording.
+                            gazer.setFrameRate(recordingQuality.current().gazeFps);
+
                             // Start gazer for the candidate's session — Registered (so we can verify
                             // a face is visible before allowing Start) or Started (during the exam).
                             // Feed it the shared stream so it does NOT open the camera a second
@@ -765,16 +822,26 @@ function examCore() {
 
                     // A demo site shows the camera but records nothing.
                     if (exam["submission_status"] === "Started" && !exam.no_recording) {
-                        // 100 kbps at 480 pixels and 10 frames a second keeps the
-                        // watermark text legible after VP8 encoding (8 kbps smeared
-                        // it to noise) at about two thirds of the earlier 150 kbps.
+                        // At the normal level, 100 kbps at 480 pixels and 10
+                        // frames a second keeps the watermark text legible after
+                        // VP8 encoding (8 kbps smeared it to noise).
+                        const level = recordingQuality.current();
                         const recorderOptions = {
                             type: 'video',
                             mimeType: 'video/webm',
-                            videoBitsPerSecond: RECORDING_BITS_PER_SECOND,
-                            frameRate: RECORDING_FPS,
+                            videoBitsPerSecond: level.bitsPerSecond,
+                            frameRate: level.fps,
                             disableLogs: true,
                         };
+                        recordingQuality.start();
+                        if (gazer) gazer.setFrameRate(level.gazeFps);
+                        if (recordingQuality.level > 0) {
+                            this.sendMessage(RecordingQuality.describe(recordingQuality.level, null, recordingQuality.startReasons()), 'General', 'other');
+                        }
+                        // What the chunk being recorded has seen, for
+                        // recordingQuality.review at its cut.
+                        let chunkStarted = Date.now();
+                        let backlog = null;
 
                         recorder = RecordRTC(recordingStream, recorderOptions);
 
@@ -793,9 +860,27 @@ function examCore() {
                                 // stopRecording may have run meanwhile: then
                                 // record no more.
                                 if (recorder !== r) return;
-                                // Reset the recorder with the same options.
+                                // Between chunks the recording may change level.
+                                const before = recordingQuality.level;
+                                const frames = watermarkHandle.takeFrameStats();
+                                const next = recordingQuality.review({
+                                    ms: Date.now() - chunkStarted,
+                                    presented: frames.presented,
+                                    handled: frames.handled,
+                                    backlog: backlog,
+                                });
+                                if (recordingQuality.level !== before) {
+                                    recordingStream = watermarkHandle.setLevel(next);
+                                    recorderOptions.videoBitsPerSecond = next.bitsPerSecond;
+                                    recorderOptions.frameRate = next.fps;
+                                    if (gazer) gazer.setFrameRate(next.gazeFps);
+                                }
+                                chunkStarted = Date.now();
                                 recorder = RecordRTC(recordingStream, recorderOptions);
                                 recorder.startRecording();
+                                if (window.recordingQueue) {
+                                    window.recordingQueue.pending().then(function (n) { backlog = n; }, function () {});
+                                }
                             });
                         };
                         recordingFirstCut = setTimeout(function () {
@@ -825,6 +910,7 @@ function examCore() {
         stopRecording() {
             clearTimeout(recordingFirstCut);
             clearInterval(recordingInterval);
+            if (recordingQuality) recordingQuality.stop();
 
             const releaseStreams = function () {
                 if (watermarkHandle) {

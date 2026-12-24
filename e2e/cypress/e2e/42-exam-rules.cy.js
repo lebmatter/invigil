@@ -858,6 +858,69 @@ describe("video proctoring", () => {
     });
   });
 
+  it("records a small computer at a lower level, steps down further under strain, and tells the proctor", () => {
+    // The browser says the computer has two cores; CPU pressure is left to
+    // the test to report.
+    cy.on("window:before:load", (win) => {
+      Object.defineProperty(win.navigator, "hardwareConcurrency", { configurable: true, get: () => 2 });
+      delete win.PressureObserver;
+    });
+    seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      cy.intercept("PUT", "/api/media/upload/*").as("put");
+      start();
+      // The fake camera is 640 x 480: the reduced level draws it 360 wide.
+      cy.get("#watermark-canvas").should(($c) => {
+        expect($c[0].width).to.eq(360);
+        expect($c[0].height).to.eq(270);
+      });
+      until(
+        () => messagesOf(sub),
+        (rows) => rows.some((m) => m.message === "Recording quality lowered to 360 pixels wide, 6 frames a second: the computer is small."),
+        40,
+        "the note on the starting level",
+      );
+
+      // The browser reports critical CPU pressure after a strained chunk:
+      // the next cut steps down to minimal.
+      cy.window().then((win) => {
+        const q = win.eval("recordingQuality");
+        q.strained = 1;
+        q.pressure = "critical";
+      });
+      cy.get("#watermark-canvas", { timeout: 20000 }).should(($c) => {
+        expect($c[0].width).to.eq(320);
+      });
+      until(
+        () => messagesOf(sub),
+        (rows) =>
+          rows.some(
+            (m) =>
+              m.message === "Recording quality lowered to 320 pixels wide, 4 frames a second: the computer reports heavy CPU load." &&
+              m.sender === "Candidate" &&
+              m.type_of_message === "General" &&
+              m.warning_type === "other",
+          ),
+        40,
+        "the note on stepping down",
+      );
+      // A note is not a warning.
+      submission(sub).its("warning_count").should("eq", 0);
+
+      // The chunks recorded after the change are stored too.
+      cy.window().then((win) => {
+        win.eval("recordingQuality").pressure = null;
+      });
+      cy.get("@put.all").then((before) => {
+        const n = before.length;
+        cy.wait(12000);
+        cy.get("@put.all").its("length").should("be.gt", n);
+      });
+      cy.get("@put.all").then((puts) => {
+        expect(puts[puts.length - 1].response.statusCode).to.eq(204);
+      });
+    });
+  });
+
   it("carries on quietly when a recording chunk cannot be uploaded", () => {
     seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
       cy.intercept("POST", "/api/submission/get_video_upload_url", { statusCode: 500, body: { message: "storage is down" } }).as("ticket");
