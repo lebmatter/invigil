@@ -77,6 +77,17 @@ func TestResetAndSeed(t *testing.T) {
 		count(t, db, `SELECT COUNT(*) FROM submissions WHERE evaluation_status = 'Pending'`, 5)
 		count(t, db, `SELECT COUNT(*) FROM quizzes WHERE status = 'Published'`, 2)
 		count(t, db, `SELECT COUNT(*) FROM users WHERE password_hash <> ''`, 0)
+		count(t, db, `SELECT COUNT(*) FROM exams WHERE partner_id = 'Horizon Learning'`, 1)
+
+		// The partner sees the exam handed to it, with its schedules.
+		pu, err := demo.User(co, "partner")
+		if err != nil {
+			t.Fatal(err)
+		}
+		psc, err := core.ScopeFor(pu)
+		if err != nil || psc.Partner != "Horizon Learning" {
+			t.Fatalf("partner scope: %+v %v", psc, err)
+		}
 
 		open, err := co.OpenExams()
 		if err != nil || len(open) != 2 {

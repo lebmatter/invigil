@@ -18,8 +18,9 @@ const (
 	markingSchedule  = "World Capitals, yesterday"
 	upcomingSchedule = "World Capitals, next round"
 
-	team  = "Geography"
-	batch = "Spring intake"
+	team    = "Geography"
+	batch   = "Spring intake"
+	partner = "Horizon Learning"
 )
 
 var all = core.Scope{All: true}
@@ -130,6 +131,17 @@ func (s *seeder) accounts() error {
 	if err := s.co.AddTeamManager(team, s.manager.ID); err != nil {
 		return err
 	}
+	// A partner, with one member, is given the Earth and Space exam.
+	if _, err := s.co.CreatePartner(core.PartnerInput{Name: partner, Description: "An outside school that runs its exams on this site"}); err != nil {
+		return err
+	}
+	p, err := mk("partner@example.com", "Demo", "Partner")
+	if err != nil {
+		return err
+	}
+	if err := s.co.AddPartnerUser(partner, p.ID); err != nil {
+		return err
+	}
 	if _, err := s.co.CreateBatch(all, batch, "Candidates who joined this spring"); err != nil {
 		return err
 	}
@@ -160,6 +172,7 @@ func (s *seeder) exams() (earth, world string, err error) {
 		return e.ID, err
 	}
 	if earth, err = set("earth_and_space_quiz", core.ExamInput{
+		Partner:               ptr(partner),
 		EnableVideoProctoring: ptr(core.FlexBool(true)),
 		EnableCertification:   ptr(core.FlexBool(true)),
 		CertificateTemplate:   ptr(core.DefaultCertificateTemplate),

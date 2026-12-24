@@ -80,6 +80,7 @@ var Accounts = []Account{
 	{Key: KeyCandidate, Label: "Candidate", About: "Take an exam. You get an account of your own."},
 	{Key: "examiner", Label: "Examiner", About: "Proctor candidates and mark written answers.", email: "examiner@example.com"},
 	{Key: "manager", Label: "Exam manager", About: "Build exams, schedule them and read the results.", email: "manager@example.com"},
+	{Key: "partner", Label: "Partner", About: "An outside organisation: its own exams, candidates and results.", email: "partner@example.com"},
 	{Key: "admin", Label: "Administrator", About: "Everything, with users, teams and the audit log.", email: "admin@example.com"},
 }
 
