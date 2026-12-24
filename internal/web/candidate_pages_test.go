@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"strings"
@@ -179,13 +180,13 @@ func TestOpenExamsPage(t *testing.T) {
 	r = s.cand.get("/open-exams")
 	// Signed in, the page still has the header only: account menu, no sidebar.
 	// A candidate has Open exams and My exams in the header.
-	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule", "user-menu", `class="site-nav"`,
-		`<a href="/open-exams" aria-current="page">Open exams</a>`, `<a href="/my-exams">My exams</a>`, `class="site-logo" href="/my-exams"`)
+	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule", "user-menu",
+		`<a role="menuitem" href="/open-exams">Open exams</a>`, `<a role="menuitem" href="/my-exams">My exams</a>`, `class="site-logo" href="/my-exams"`)
 	wantNot(t, "candidate", r, "Login to Register", "<aside data-sidebar", "data-home", `href="/dashboard"`, `href="/studio"`)
 	// Anyone else keeps the one link back into the app.
 	r = s.mgr.get("/open-exams")
 	wantPage(t, "manager", r, `href="/studio">Studio</a>`)
-	wantNot(t, "manager", r, `class="site-nav"`)
+	wantNot(t, "manager", r, "live-exam")
 
 	if r := s.guest.get("/exams"); r.code != 302 || r.hdr.Get("Location") != "/open-exams" {
 		t.Fatalf("/exams: %d", r.code)
@@ -204,7 +205,7 @@ func TestMyExamsPage(t *testing.T) {
 		t.Fatalf("guest: %d", r.code)
 	}
 	// A candidate has My exams in place of the dashboard; a tab becomes its section.
-	for path, want := range map[string]string{"/dashboard": "/my-exams", "/dashboard?tab=completed": "/my-exams#completed",
+	for path, want := range map[string]string{"/dashboard": "/my-exams", "/dashboard?tab=completed": "/my-exams#exams",
 		`/dashboard?tab="><script>`: "/my-exams"} {
 		if r := s.cand.get(path); r.code != 302 || r.hdr.Get("Location") != want {
 			t.Errorf("candidate %s: %d %s, want %s", path, r.code, r.hdr.Get("Location"), want)
@@ -214,10 +215,13 @@ func TestMyExamsPage(t *testing.T) {
 	// Registered for a sitting that opens in an hour.
 	r := s.cand.get("/my-exams")
 	wantPage(t, "upcoming", r, "<h1>My exams</h1>", "/static/css/console.css", `data-app="my-exams"`, "site-footer",
-		`<a href="/my-exams" aria-current="page">My exams</a>`, `<a href="/open-exams">Open exams</a>`, "1 open for registration",
-		`id="upcoming"`, "Finals", "No completed exams yet")
+		`<a role="menuitem" href="/my-exams">My exams</a>`, "1 open for registration",
+		`id="exams"`, "Upcoming and past", "/static/js/my-exams.js")
+	if rows := examRows(t, r); len(rows) != 1 || rows[0]["exam"] != "Finals" || rows[0]["status"] != "Upcoming" {
+		t.Errorf("upcoming rows: %v", rows)
+	}
 	// The public layout: no sidebar, no studio, admin or dashboard, and no live section yet.
-	wantNot(t, "upcoming", r, "<aside data-sidebar", "liveExamBanner", `id="live"`, "Start Exam", "/studio", `href="/admin`, `href="/dashboard"`, "bootstrap")
+	wantNot(t, "upcoming", r, "<aside data-sidebar", "liveExamBanner", `id="live"`, "Start Exam", "live-exam", "/studio", `href="/admin`, `href="/dashboard"`, "bootstrap")
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("my exams is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}
@@ -225,24 +229,37 @@ func TestMyExamsPage(t *testing.T) {
 	// Live: the card opens the exam and the page offers to go there.
 	clock.Advance(61 * time.Minute)
 	r = s.cand.get("/my-exams")
-	wantPage(t, "live", r, `id="live"`, "Start Exam", `href="/exam"`, `id="liveExamBanner"`, "window.location.href = '/exam'", "No upcoming sessions")
+	wantPage(t, "live", r, `id="live"`, "Start Exam", `href="/exam"`, `id="liveExamBanner"`, "window.location.href = '/exam'",
+		`<a class="button small" href="/exam" data-variant="success">Start Exam →</a>`,
+		`<a class="button small live-exam" data-variant="success" href="/exam">Start exam</a>`)
+	wantPage(t, "live, another page", s.cand.get("/profile"), `class="button small live-exam"`)
+	wantNot(t, "the exam's own page", s.cand.get("/exam"), "live-exam")
 	must(t, s.cand.sub("start_exam", map[string]any{"exam_submission": s.sub}))
-	wantPage(t, "started", s.cand.get("/my-exams"), "Continue Exam")
+	wantPage(t, "started", s.cand.get("/my-exams"), "Continue Exam", `href="/exam">Continue exam</a>`)
 
 	// Submitted: history, with the result held back until the schedule ends.
 	must(t, s.cand.sub("end_exam", map[string]any{"exam_submission": s.sub}))
 	r = s.cand.get("/my-exams")
-	wantPage(t, "submitted", r, "Result Pending", `id="completed"`)
-	wantNot(t, "submitted", r, "liveExamBanner", `id="live"`, `href="/exam/`+s.sub+`"`, "/leaderboard/")
+	wantPage(t, "submitted", r, `id="exams"`)
+	wantNot(t, "submitted", r, "liveExamBanner", `id="live"`)
+	if rows := examRows(t, r); len(rows) != 1 || rows[0]["status"] != "Result pending" || rows[0]["variant"] != "warning" ||
+		rows[0]["result"] != nil || rows[0]["leaderboard"] != nil {
+		t.Errorf("submitted rows: %v", rows)
+	}
 
 	clock.Advance(time.Hour)
 	r = s.cand.get("/my-exams")
-	wantPage(t, "result out", r, `href="/exam/`+s.sub+`"`, `data-variant="danger">Failed`)
+	if rows := examRows(t, r); len(rows) != 1 || rows[0]["status"] != "Failed" || rows[0]["variant"] != "danger" ||
+		rows[0]["result"] != "/exam/"+s.sub {
+		t.Errorf("result rows: %v", rows)
+	}
 
 	// The other candidate never showed up; each sees only their own.
 	r = s.other.get("/my-exams")
-	wantPage(t, "no-show", r, "Not Attempted")
-	wantNot(t, "no-show", r, s.sub, `href="/exam/`+s.otherSub+`"`)
+	if rows := examRows(t, r); len(rows) != 1 || rows[0]["status"] != "Not Attempted" || rows[0]["result"] != nil {
+		t.Errorf("no-show rows: %v", rows)
+	}
+	wantNot(t, "no-show", r, s.sub)
 
 	// Someone who runs exams lands on the studio, and can still open My exams.
 	if r := s.mgr.get("/dashboard"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
@@ -390,4 +407,19 @@ func TestStudioOverviewByRole(t *testing.T) {
 			t.Errorf("24h activity: %v, want %v", m, want)
 		}
 	}
+}
+
+// examRows reads the rows of the My exams table, which come with the page.
+func examRows(t *testing.T, r resp) []map[string]any {
+	t.Helper()
+	_, rest, ok := strings.Cut(r.body, `<script type="application/json" id="myExamRows">`)
+	data, _, ok2 := strings.Cut(rest, "</script>")
+	if !ok || !ok2 {
+		t.Fatalf("no exam rows in the page: %.300s", r.body)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal([]byte(data), &rows); err != nil {
+		t.Fatalf("exam rows %q: %v", data, err)
+	}
+	return rows
 }

@@ -1,6 +1,6 @@
-// My exams, the candidate's dashboard: the live, upcoming and completed
-// sections with their cards and empty states, the live-exam banner,
-// flexible schedules, the completed list's pages and the old dashboard links.
+// My exams, the candidate's dashboard: the live cards and the table of
+// upcoming and past exams, the empty states, the live-exam banner, flexible
+// schedules, the table's pages and the old dashboard links.
 import { iso, uid } from "../support/commands";
 import { newCandidate, seedChoiceExam, sit, submissionId } from "../support/exam";
 
@@ -10,6 +10,8 @@ const flexible = { schedule_type: "Flexible", schedule_expire_in_days: 2 };
 
 const tabCount = (section) => cy.get(`#${section} h2 .count`);
 const card = (panel, title) => cy.contains(`#${panel} article.tile`, title);
+// A row of the upcoming and past exams table.
+const examRow = (title) => cy.contains("#exams tbody tr", title);
 
 describe("my exams: a new candidate", () => {
   it("says there are no exams yet and points to the open ones", () => {
@@ -23,12 +25,13 @@ describe("my exams: a new candidate", () => {
     cy.contains(".open-head p", "Your live, upcoming and finished exams.");
     cy.contains(".open-none h2", "No exams yet");
     cy.contains(".open-none a", "Browse open exams").should("have.attr", "href", "/open-exams");
-    cy.get("#live, #upcoming, #completed").should("not.exist");
+    cy.get("#live, #exams").should("not.exist");
     cy.get("#liveExamBanner").should("not.exist");
 
-    // The public layout: links in the header, no sidebar, no operations blocks.
+    // The public layout: no sidebar, no operations blocks, and with no exam
+    // open, nothing in the header but the account menu.
     cy.get("aside").should("not.exist");
-    cy.contains(".site-nav a", "My exams").should("have.attr", "aria-current", "page");
+    cy.get("header .live-exam").should("not.exist");
     cy.contains("h2", "Running now").should("not.exist");
     cy.contains("h2", "Your work").should("not.exist");
   });
@@ -52,9 +55,8 @@ describe("my exams: a live exam", () => {
         cy.login(who);
         cy.visit("/my-exams");
         tabCount("live").should("have.text", "1");
-        tabCount("upcoming").should("have.text", "0");
-        cy.get("#upcoming").should("contain", "No upcoming sessions");
-        cy.get("#completed").should("contain", "No completed exams yet");
+        tabCount("exams").should("have.text", "0");
+        cy.get("#exams").should("contain", "No upcoming or finished exams yet.");
         card("live", exam.title).within(() => {
           cy.contains(".tile-tags .badge", "Finals");
           // The description is shown as plain text.
@@ -64,7 +66,7 @@ describe("my exams: a live exam", () => {
             .first()
             .invoke("text")
             .should("match", /^\d\d [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/);
-          cy.contains(".tile-foot a", "Start Exam").should("have.attr", "href", "/exam");
+          cy.contains(".tile-foot a", "Start Exam").should("have.attr", "href", "/exam").and("have.attr", "data-variant", "success");
           cy.contains(".badge", "Flexible").should("not.exist");
         });
 
@@ -74,9 +76,18 @@ describe("my exams: a live exam", () => {
         cy.get("#liveExamBanner").should("not.be.visible");
         cy.location("pathname").should("eq", "/my-exams");
 
+        // The header has a green way in, on every page but the exam's own.
+        cy.get("header a.live-exam").should("have.text", "Start exam").and("have.attr", "href", "/exam")
+          .and("have.css", "background-color").and("not.eq", "rgba(0, 0, 0, 0)");
+        cy.visit("/profile");
+        cy.get("header a.live-exam").should("have.attr", "data-variant", "success");
+        cy.visit("/my-exams");
+        cy.get("#liveExamBanner button").contains("Stay here").click();
+
         card("live", exam.title).contains("a", "Start Exam").click();
         cy.location("pathname").should("eq", "/exam");
         cy.contains(".exam-bar h1", exam.title);
+        cy.get("header a.live-exam").should("not.exist");
       });
     });
   });
@@ -173,17 +184,24 @@ describe("my exams: upcoming exams", () => {
         cy.visit("/my-exams");
         // Nothing live: no live section at all.
         cy.get("#live").should("not.exist");
-        tabCount("upcoming").should("have.text", "2");
+        tabCount("exams").should("have.text", "2");
         cy.get("#liveExamBanner").should("not.exist");
 
-        cy.get("#upcoming article.tile h3").then(($h) => {
-          expect([...$h].map((h) => h.textContent)).to.deep.eq([sooner.title, later.title]);
+        // Soonest first; nothing to open yet. No search, filters or View.
+        cy.get('#exams tbody td[data-l="Exam"]').should(($td) => {
+          expect([...$td].map((x) => x.textContent)).to.deep.eq([sooner.title, later.title]);
         });
-        card("upcoming", sooner.title).within(() => {
-          cy.contains(".tile-meta", "30 min");
-          cy.get(".tile-foot").should("not.exist");
+        examRow(sooner.title).within(() => {
+          cy.contains(".badge", "Upcoming");
           cy.get("a").should("not.exist");
         });
+        cy.get("#exams").within(() => {
+          cy.get(".dt-tools").should("not.be.visible");
+          cy.contains("button", "Add filter").should("not.exist");
+          cy.contains("button", "View").should("not.exist");
+          cy.get("thead button").first().click();
+        });
+        cy.get(".dt-pop:visible").should("contain", "Sort ascending").and("not.contain", "Hide column").and("not.contain", "Filter");
       });
     });
   });
@@ -196,11 +214,11 @@ describe("my exams: upcoming exams", () => {
       cy.login(who);
       cy.request({ url: "/dashboard?tab=upcoming", followRedirect: false }).then((res) => {
         expect(res.status).to.eq(302);
-        expect(res.headers.location).to.eq("/my-exams#upcoming");
+        expect(res.headers.location).to.eq("/my-exams#exams");
       });
       cy.visit("/dashboard?tab=upcoming");
-      cy.location().should((loc) => expect(loc.pathname + loc.hash).to.eq("/my-exams#upcoming"));
-      card("upcoming", exam.title).should("be.visible");
+      cy.location().should((loc) => expect(loc.pathname + loc.hash).to.eq("/my-exams#exams"));
+      examRow(exam.title).should("be.visible");
       // An unknown tab is dropped.
       cy.request({ url: "/dashboard?tab=nonsense", followRedirect: false }).its("headers.location").should("eq", "/my-exams");
     });
@@ -250,13 +268,13 @@ describe("my exams: completed exams", () => {
 
     cy.login(who).then(() => {
       cy.visit("/my-exams");
-      tabCount("completed").should("have.text", "4");
+      tabCount("exams").should("have.text", "4");
       cy.get("#live").should("not.exist");
-      cy.get("#completed").should("be.visible");
-      const row = (title) => card("completed", title);
+      cy.get("#exams").should("be.visible");
+      const row = examRow;
 
       row(titles.passed).within(() => {
-        cy.contains(".badge", "Flexible");
+        cy.contains(".sub", "Flexible");
         cy.get(".badge[data-variant='success']").should("have.text", "Passed");
         cy.contains("a", "Result");
         cy.contains("a", "Leaderboard").should("not.exist");
@@ -270,9 +288,9 @@ describe("my exams: completed exams", () => {
       row(titles.missed).within(() => {
         cy.get(".badge[data-variant='secondary']").should("have.text", "Not Attempted");
         cy.contains("a", "Result").should("not.exist");
-        cy.get(".tile-when")
+        cy.get('td[data-l="When"]')
           .invoke("text")
-          .should("match", /^\d\d [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/);
+          .should("match", /^\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/);
       });
 
       // The link goes to that attempt's result.
@@ -286,11 +304,11 @@ describe("my exams: completed exams", () => {
     });
   });
 
-  it("pages the completed list twenty at a time", () => {
+  it("pages the list ten at a time, with the page in the address", () => {
     cy.loginAdmin();
     const who = newCandidate();
     // Twenty-one schedules of one exam, all missed; the oldest is a day
-    // older than the rest so it is the one on the second page.
+    // older than the rest so it is the one on the last page.
     seedChoiceExam(1).then((exam) => {
       const names = [];
       for (let i = 0; i < 21; i++) names.push(uid("Sched"));
@@ -302,31 +320,20 @@ describe("my exams: completed exams", () => {
 
       cy.login(who);
       cy.visit("/my-exams");
-      tabCount("completed").should("have.text", "21");
-      cy.get("#completed article.tile").should("have.length", 20);
-      cy.get("#completed nav.open-pages").within(() => {
-        cy.contains("1–20 of 21");
-        cy.contains("Page 1 of 2");
-        cy.contains("a", "Previous").should("not.exist");
-        cy.contains("a", "Next").click();
-      });
+      tabCount("exams").should("have.text", "21");
+      cy.get("#exams tbody tr").should("have.length", 10);
+      cy.get("#exams .dt-foot").should("contain", "21 rows").and("contain", "Page 1 of 3");
+      cy.get('#exams .dt-foot [aria-label="Next page"]').click();
+      cy.location("search").should("contain", "page=2");
+      cy.get("#exams .dt-foot").should("contain", "Page 2 of 3");
+      cy.get('#exams .dt-foot [aria-label="Next page"]').click();
+      cy.get("#exams tbody tr").should("have.length", 1);
 
-      cy.location().should((loc) => expect(loc.search + loc.hash).to.eq("?page=2#completed"));
-      cy.get("#completed").should("be.visible");
-      cy.get("#completed article.tile").should("have.length", 1);
-      cy.get("#completed nav.open-pages").within(() => {
-        cy.contains("21–21 of 21");
-        cy.contains("Page 2 of 2");
-        cy.contains("a", "Next").should("not.exist");
-        cy.contains("a", "Previous").click();
-      });
-      cy.location("search").should("eq", "?page=1");
-      cy.get("#completed article.tile").should("have.length", 20);
-
-      // A page past the end shows the last one.
-      cy.visit("/my-exams?page=99");
-      cy.get("#completed article.tile").should("have.length", 1);
-      cy.contains("#completed nav.open-pages", "Page 2 of 2");
+      // A reload keeps the page; Back returns to the one before.
+      cy.reload();
+      cy.get("#exams .dt-foot").should("contain", "Page 3 of 3");
+      cy.go("back");
+      cy.get("#exams .dt-foot").should("contain", "Page 2 of 3");
     });
   });
 });

@@ -51,8 +51,8 @@ describe("invite link", () => {
       cy.contains("#accept-invite", "Accept Invitation").click();
       cy.toast("Invitation accepted successfully.");
       // Then on to My exams, where the exam now waits.
-      cy.location().should((loc) => expect(loc.pathname + loc.hash).to.eq("/my-exams#upcoming"));
-      cy.contains("#upcoming article.tile", exam.title).should("be.visible");
+      cy.location().should((loc) => expect(loc.pathname + loc.hash).to.eq("/my-exams#exams"));
+      cy.contains("#exams tbody tr", exam.title).should("be.visible");
       registrations(who, schedule.name).should("deep.eq", [{ status: "Registered" }]);
     });
   });
@@ -68,7 +68,7 @@ describe("invite link", () => {
       cy.visit("/exam/invite/" + schedule.short_uuid);
       cy.contains(".result-message", "You have already accepted this invitation.");
       cy.get("#accept-invite").should("not.exist");
-      cy.contains(".result-actions a", "My exams").should("have.attr", "href", "/my-exams#upcoming");
+      cy.contains(".result-actions a", "My exams").should("have.attr", "href", "/my-exams#exams");
 
       cy.api("schedule.accept_invitation", { invite_code: schedule.short_uuid })
         .its("message")
@@ -192,8 +192,8 @@ describe("open exams", () => {
 
       cy.contains("#register-btn", "Register").click();
       cy.uiDialog().should("contain", "Success").and("contain", "Registration complete! Redirecting to My exams");
-      cy.location().should((loc) => expect(loc.pathname + loc.hash).to.eq("/my-exams#upcoming"));
-      cy.contains("#upcoming article.tile", exam.title).should("be.visible");
+      cy.location().should((loc) => expect(loc.pathname + loc.hash).to.eq("/my-exams#exams"));
+      cy.contains("#exams tbody tr", exam.title).should("be.visible");
       registrations(who, schedule.name).should("deep.eq", [{ status: "Registered" }]);
     });
   });
@@ -235,7 +235,6 @@ describe("open exams", () => {
       cy.visit("/my-exams");
       cy.contains(".open-head a", "open for registration").click();
       cy.location("pathname").should("eq", "/open-exams");
-      cy.contains(".site-nav a", "Open exams").should("have.attr", "aria-current", "page");
       tile(exam.title).within(() => {
         cy.get("select").select(schedule.short_uuid);
         cy.contains("button", "Register").click();

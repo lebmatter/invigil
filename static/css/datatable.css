@@ -27,6 +27,7 @@
 .dt td .sub { display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
 .dt td .badges { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
 .dt td a { color: var(--primary); }
+.dt .dt-links { display: inline-flex; flex-wrap: wrap; gap: var(--space-3); }
 .dt .none { text-align: center; padding-block: var(--space-14); white-space: normal; }
 .dt .dt-row { cursor: pointer; }
 .dt .dt-row:is(:hover, :focus-visible) > td { background: var(--accent); }

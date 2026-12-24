@@ -24,7 +24,7 @@
     <button class="small" disabled>{{ .ActionText }}</button>
     <small class="muted">{{ .ActionDisabled }}</small>
     {{ else }}
-    <a class="button small" href="{{ .ActionLink }}">{{ .ActionText }} →</a>
+    <a class="button small" href="{{ .ActionLink }}"{{ if eq .ActionLink "/exam" }} data-variant="success"{{ end }}>{{ .ActionText }} →</a>
     {{ end }}
   </div>
   {{ end }}

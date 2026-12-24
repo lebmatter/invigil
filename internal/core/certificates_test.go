@@ -135,7 +135,7 @@ func TestIssueCertificates(t *testing.T) {
 	if r.Certificate != id {
 		t.Fatalf("result certificate: %q", r.Certificate)
 	}
-	d, err := c.CandidateDashboard(x.passed, 1)
+	d, err := c.CandidateDashboard(x.passed)
 	noErr(t, err)
 	if len(d.Past) != 1 || d.Past[0].Certificate != id {
 		t.Fatalf("dashboard: %+v", d.Past)

@@ -238,14 +238,14 @@ func TestCandidateDashboard(t *testing.T) {
 	}
 	nobody := mkUser(t, c, "nobody@example.com")
 
-	d, err := c.CandidateDashboard(nobody, 1)
+	d, err := c.CandidateDashboard(nobody)
 	noErr(t, err)
-	if len(d.Live)+len(d.Upcoming)+len(d.Past) != 0 || d.LiveFixed || d.PastPage.TotalPages != 0 || d.PastPage.Page != 1 {
+	if len(d.Live)+len(d.Upcoming)+len(d.Past) != 0 || d.LiveFixed {
 		t.Fatalf("empty dashboard: %+v", d)
 	}
 
 	// Before anything opens: four upcoming cards, earliest first.
-	d, err = c.CandidateDashboard(u, 1)
+	d, err = c.CandidateDashboard(u)
 	noErr(t, err)
 	if len(d.Live) != 0 || len(d.Upcoming) != 4 || d.Upcoming[0].Title != "Flexible one" || d.Upcoming[3].StartTime != s4.StartDateTime.Time {
 		t.Fatalf("upcoming: %+v", d)
@@ -258,7 +258,7 @@ func TestCandidateDashboard(t *testing.T) {
 	// Three are open. The fixed sittings come before the flexible one and
 	// only the first can be opened.
 	clock.Advance(61 * time.Minute)
-	d, err = c.CandidateDashboard(u, 1)
+	d, err = c.CandidateDashboard(u)
 	noErr(t, err)
 	if len(d.Live) != 3 || len(d.Upcoming) != 1 || !d.LiveFixed {
 		t.Fatalf("live: %+v", d)
@@ -280,7 +280,7 @@ func TestCandidateDashboard(t *testing.T) {
 	// The one under way goes first.
 	_, err = c.StartExam(u, id1)
 	noErr(t, err)
-	d, err = c.CandidateDashboard(u, 1)
+	d, err = c.CandidateDashboard(u)
 	noErr(t, err)
 	if d.Live[0].Title != "Fixed one" || d.Live[0].ActionText != "Continue Exam" {
 		t.Fatalf("started first: %+v", d.Live)
@@ -290,7 +290,7 @@ func TestCandidateDashboard(t *testing.T) {
 	// exam's policy allows.
 	_, err = c.EndExam(u, id1)
 	noErr(t, err)
-	d, err = c.CandidateDashboard(u, 1)
+	d, err = c.CandidateDashboard(u)
 	noErr(t, err)
 	if len(d.Live) != 2 || len(d.Past) != 1 {
 		t.Fatalf("after submitting: %+v", d)
@@ -303,7 +303,7 @@ func TestCandidateDashboard(t *testing.T) {
 	// The fixed sitting ends unattended: Not Attempted, in the history,
 	// and the flexible exam is free to start.
 	clock.Advance(time.Hour)
-	d, err = c.CandidateDashboard(u, 1)
+	d, err = c.CandidateDashboard(u)
 	noErr(t, err)
 	if len(d.Live) != 1 || d.Live[0].Title != "Flexible one" || d.Live[0].ActionDisabled != "" || d.LiveFixed || len(d.Past) != 2 {
 		t.Fatalf("after the sittings: %+v", d)
@@ -318,14 +318,14 @@ func TestCandidateDashboard(t *testing.T) {
 		t.Fatalf("missed exam: %+v", d.Past)
 	}
 	// Someone else's dashboard has none of this.
-	d, err = c.CandidateDashboard(nobody, 1)
+	d, err = c.CandidateDashboard(nobody)
 	noErr(t, err)
 	if len(d.Live)+len(d.Upcoming)+len(d.Past) != 0 {
 		t.Fatalf("another user's dashboard: %+v", d)
 	}
 }
 
-func TestDashboardHistoryPages(t *testing.T) {
+func TestDashboardHistory(t *testing.T) {
 	c := setup(t)
 	e := paper(t, c, "Daily", nil)
 	u := mkUser(t, c, "cand@example.com")
@@ -336,28 +336,15 @@ func TestDashboardHistoryPages(t *testing.T) {
 	}
 	clock.Advance(100 * time.Hour)
 
-	d, err := c.CandidateDashboard(u, 1)
+	// All of it, newest first: the page lists it in pages.
+	d, err := c.CandidateDashboard(u)
 	noErr(t, err)
-	p := d.PastPage
-	if len(d.Past) != 20 || p.Total != 23 || p.TotalPages != 2 || p.HasPrev() || !p.HasNext() || p.From() != 1 || p.To() != 20 {
-		t.Fatalf("page 1: %d rows, %+v", len(d.Past), p)
+	if len(d.Past) != 23 {
+		t.Fatalf("history: %d rows", len(d.Past))
 	}
-	// Newest first.
-	if !d.Past[0].StartTime.After(d.Past[19].StartTime) {
-		t.Fatal("history is not newest first")
-	}
-	d, err = c.CandidateDashboard(u, 2)
-	noErr(t, err)
-	p = d.PastPage
-	if len(d.Past) != 3 || !p.HasPrev() || p.HasNext() || p.From() != 21 || p.To() != 23 {
-		t.Fatalf("page 2: %d rows, %+v", len(d.Past), p)
-	}
-	// Out-of-range pages are clamped.
-	for _, n := range []int{0, -5, 99} {
-		d, err = c.CandidateDashboard(u, n)
-		noErr(t, err)
-		if len(d.Past) == 0 {
-			t.Fatalf("page %d is empty: %+v", n, d.PastPage)
+	for i := 1; i < len(d.Past); i++ {
+		if d.Past[i].StartTime.After(d.Past[i-1].StartTime) {
+			t.Fatal("history is not newest first")
 		}
 	}
 }

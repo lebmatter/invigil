@@ -69,7 +69,7 @@ describe("certificate: for the candidate", () => {
     issued().then(({ exam, passed, cert }) => {
       cy.login(passed);
       cy.visit("/my-exams");
-      cy.contains("#completed article.tile", exam.title).within(() => {
+      cy.contains("#exams tbody tr", exam.title).within(() => {
         cy.contains(".badge", "Passed");
         cy.contains("a", "Certificate").should("have.attr", "href", "/certificate/" + cert);
       });
@@ -86,7 +86,7 @@ describe("certificate: for the candidate", () => {
         cy.contains(".result-hero .status-pill", "Failed");
         cy.contains("a", "View Certificate").should("not.exist");
         cy.visit("/my-exams");
-        cy.contains("#completed article.tile", exam.title).contains("a", "Certificate").should("not.exist");
+        cy.contains("#exams tbody tr", exam.title).contains("a", "Certificate").should("not.exist");
         cy.mail(failed).then((mails) => {
           expect(mails.filter((m) => (m.links || []).some((l) => /\/certificate\//.test(l)))).to.have.length(0);
         });

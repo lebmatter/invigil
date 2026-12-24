@@ -352,6 +352,17 @@ type pageData struct {
 	// adminCounts is run only if the page asks for AdminCounts (the
 	// console sidebar, for an admin).
 	adminCounts func() *core.AdminCounts
+	// liveExam is run only if the page asks for LiveExam (the public
+	// header, for a candidate).
+	liveExam func() *core.LiveExam
+}
+
+// LiveExam is the candidate's exam that is open now, or nil.
+func (p pageData) LiveExam() *core.LiveExam {
+	if p.liveExam == nil {
+		return nil
+	}
+	return p.liveExam()
 }
 
 // AdminCounts are the counters beside the sidebar's admin links: zeros
@@ -389,6 +400,19 @@ func (a *App) render(c echo.Context, code int, page string, data any) error {
 	if u != nil {
 		pd.Boot["user"] = u.Email
 		pd.Boot["fullName"] = u.FullName
+	}
+	if pd.IsCandidate {
+		pd.liveExam = func() *core.LiveExam {
+			l, err := a.core.LiveExam(u)
+			if err != nil {
+				c.Logger().Errorf("live exam: %v", err)
+				return nil
+			}
+			if l == nil || !l.IsLive {
+				return nil
+			}
+			return l
+		}
 	}
 	if pd.IsAdmin {
 		pd.adminCounts = func() *core.AdminCounts {

@@ -10,7 +10,7 @@ function examRegister() {
     done(message) {
       frappe.msgprint({ title: "Success", message: message, indicator: "green" });
       setTimeout(function () {
-        window.location.href = "/my-exams#upcoming";
+        window.location.href = "/my-exams#exams";
       }, 1500);
     },
 

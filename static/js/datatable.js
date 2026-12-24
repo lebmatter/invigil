@@ -14,6 +14,9 @@
 //            the plain badge), for a colour that depends on the row
 //   sub      row => a second, quieter line under the value
 //   href     row => makes the cell a link (a path on this site or http(s))
+//   links    row => [{ label, href }]: the cell is a row of links (those
+//            with no href are left out); such a column is not sorted or
+//            filtered
 //   options  enum: [{ value, label, variant }] or strings, or a function
 //            returning them; variant is an Oat badge variant
 //   choices  enum: what a filter picks from, when not the options
@@ -34,6 +37,7 @@
 // empty is what an empty table says when filtered or searched; nothing,
 //   when it is not.
 // search: false leaves the search box out, for a source that cannot search.
+// view: false leaves out the View menu, and with it hiding columns.
 // onRow(row) opens a row: a click, Enter or Space on it.
 // url: true (or a prefix for its parameter names) keeps the search,
 //   filters, sort and page in the address while the table is on screen,
@@ -122,7 +126,8 @@
     if (n.type === "bool" && !n.options) n.options = [{ value: "true", label: "Yes", variant: "success" }, { value: "false", label: "No" }];
     n.get = c.value || ((r) => r[c.key]);
     n.ops = (c.ops || DEFAULT_OPS[n.type]).filter((o) => OPS[n.type][o]);
-    n.sortable = c.sort !== false;
+    n.sortable = c.sort !== false && !c.links;
+    if (c.links) n.ops = [];
     return n;
   }
   const opts = (c) => options(c.options);
@@ -258,7 +263,7 @@
     }
   };
 
-  function create(el, { columns, source, state, onChange, onRow, url, sizes = [20, 50, 100], search = true, searchLabel = "Search", empty = "No rows match these filters.", nothing = "Nothing to show yet." }) {
+  function create(el, { columns, source, state, onChange, onRow, url, sizes = [20, 50, 100], search = true, view: viewable = true, searchLabel = "Search", empty = "No rows match these filters.", nothing = "Nothing to show yet." }) {
     const id = "dt" + ++uid, cols = columns.map(norm), col = (k) => cols.find((c) => c.key === k);
     const filterable = cols.filter((c) => c.ops.length);
     const pre = typeof url === "string" ? url : "";
@@ -269,8 +274,9 @@
     let rows = [], total = 0, next = "", seq = 0, wait, busy, trig = "", shut = ["", 0], cur, failed = false, gone = false;
 
     el.classList.add("dt", "vstack");
-    el.innerHTML = `<div class="dt-tools hstack gap-2"><input class="find" type="search" id="${id}-q" placeholder="${esc(searchLabel)}" aria-label="${esc(searchLabel)}"${search ? "" : " hidden"}>
-      ${filterable.length ? `<button type="button" class="outline" data-a="add" data-k="add">${ic("filter")}Add filter</button>` : ""}<button type="button" class="outline" data-a="view" data-k="view">${ic("cols")}View</button></div>
+    const tools = search || filterable.length || viewable;
+    el.innerHTML = `<div class="dt-tools hstack gap-2"${tools ? "" : " hidden"}><input class="find" type="search" id="${id}-q" placeholder="${esc(searchLabel)}" aria-label="${esc(searchLabel)}"${search ? "" : " hidden"}>
+      ${filterable.length ? `<button type="button" class="outline" data-a="add" data-k="add">${ic("filter")}Add filter</button>` : ""}${viewable ? `<button type="button" class="outline" data-a="view" data-k="view">${ic("cols")}View</button>` : ""}</div>
       <div class="dt-bar hstack gap-2"></div><div class="table" data-spinner="overlay"><table><thead></thead><tbody></tbody></table></div><div class="dt-foot hstack"></div><ot-dropdown><div class="dt-pop" popover></div></ot-dropdown>`;
     const $ = (s) => el.querySelector(s);
     const pop = $(".dt-pop");
@@ -364,6 +370,10 @@
     function cell(c, r) {
       const v = c.get(r);
       let html;
+      if (c.links) {
+        const ls = c.links(r).map((l) => ({ label: l.label, href: safeHref(l.href) })).filter((l) => l.href);
+        return ls.length ? `<span class="dt-links">${ls.map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join("")}</span>` : esc(c.empty ?? "—");
+      }
       if (c.variant) {
         const vr = c.variant(r);
         const t = c.text ? c.text(r) : fmt(c, v);
@@ -385,7 +395,7 @@
         const s = S.sort?.column === c.key ? S.sort.dir : "";
         const on = s || fs.some((f) => f.column === c.key);
         const cls = [c.type === "number" ? "num" : "", c.cls || "", on ? "on" : ""].filter(Boolean).join(" ");
-        const menu = c.sortable || c.ops.length || cs.length > 1;
+        const menu = c.sortable || c.ops.length || (viewable && cs.length > 1);
         return `<th${cls ? ` class="${esc(cls)}"` : ""}${s ? ` aria-sort="${s}ending"` : ""}>${menu ? `<button type="button" class="ghost" data-a="head" data-col="${esc(c.key)}" data-k="h${esc(c.key)}">${esc(c.label)}${c.sortable ? ic(s === "asc" ? "up" : s === "desc" ? "down" : "both") : ""}</button>` : esc(c.label)}</th>`;
       }).join("")}</tr>`;
       const none = (msg, btn) => `<tr><td class="none" colspan="${span}"><p class="text-light">${esc(msg)}</p>${btn}</td></tr>`;
@@ -582,7 +592,7 @@
       head(b) {
         const k = b.dataset.col, c = col(k), d = `data-col="${esc(k)}"`;
         const sort = c.sortable ? item("sort", d + ' data-v="asc"', "Sort ascending", ic("up")) + item("sort", d + ' data-v="desc"', "Sort descending", ic("down")) + (S.sort?.column === k ? item("sort", d + ' data-v=""', "Clear sort", ic("x")) : "") : "";
-        const rest = (c.ops.length ? item("new", d, "Filter this column", ic("filter")) : "") + (shown().length > 1 ? item("hide", d, "Hide column", ic("hide")) : "");
+        const rest = (c.ops.length ? item("new", d, "Filter this column", ic("filter")) : "") + (viewable && shown().length > 1 ? item("hide", d, "Hide column", ic("hide")) : "");
         open(b.dataset.k, sort + (sort && rest ? "<hr>" : "") + rest, "menu");
       },
       sort(b) {

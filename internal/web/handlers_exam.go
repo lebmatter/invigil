@@ -4,13 +4,13 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v4"
 
 	"github.com/lebmatter/invigil/internal/auth"
 	"github.com/lebmatter/invigil/internal/core"
+	"github.com/lebmatter/invigil/models"
 )
 
 // pageAlert is a full-page notice with links onward, shown in place of an
@@ -99,8 +99,11 @@ func (a *App) pageDashboard(c echo.Context) error {
 		return c.Redirect(http.StatusFound, "/studio")
 	}
 	to := "/my-exams"
-	if tab := c.QueryParam("tab"); tab == "live" || tab == "upcoming" || tab == "completed" {
-		to += "#" + tab
+	switch c.QueryParam("tab") {
+	case "live":
+		to += "#live"
+	case "upcoming", "completed":
+		to += "#exams"
 	}
 	return c.Redirect(http.StatusFound, to)
 }
@@ -186,20 +189,70 @@ func (a *App) pageOpenExams(c echo.Context) error {
 // myExamsPage is a user's own exams, drawn like the open exams page.
 type myExamsPage struct {
 	Dash *core.Dashboard
+	// Rows are the upcoming and finished exams, for the page's table.
+	Rows []myExamRow
 	// Open is how many public exams can be registered for now.
 	Open int
+}
+
+// myExamRow is a row of the My exams table: an upcoming exam or a past one.
+type myExamRow struct {
+	Exam     string    `json:"exam"`
+	When     time.Time `json:"when"`
+	Flexible bool      `json:"flexible"`
+	Status   string    `json:"status"`
+	// Variant colours the status badge (an Oat variant, "" for plain).
+	Variant     string `json:"variant"`
+	Result      string `json:"result,omitempty"`
+	Certificate string `json:"certificate,omitempty"`
+	Leaderboard string `json:"leaderboard,omitempty"`
+}
+
+// myExamRows lists the upcoming exams, soonest first, then the past ones,
+// newest first, with what each can open.
+func myExamRows(d *core.Dashboard) []myExamRow {
+	rows := make([]myExamRow, 0, len(d.Upcoming)+len(d.Past))
+	for _, u := range d.Upcoming {
+		rows = append(rows, myExamRow{Exam: u.Title, When: u.StartTime, Flexible: u.ScheduleType == models.ScheduleFlexible,
+			Status: "Upcoming", Variant: "secondary"})
+	}
+	for _, p := range d.Past {
+		r := myExamRow{Exam: p.ExamTitle, When: p.StartTime, Flexible: p.ScheduleType == models.ScheduleFlexible}
+		switch {
+		case p.Status == models.SubSubmitted && !p.ShowResult:
+			r.Status, r.Variant = "Result pending", "warning"
+		case p.Status == models.SubSubmitted && p.ResultStatus == "Passed":
+			r.Status, r.Variant = "Passed", "success"
+		case p.Status == models.SubSubmitted && p.ResultStatus == "Failed":
+			r.Status, r.Variant = "Failed", "danger"
+		case p.Status == models.SubTerminated:
+			r.Status, r.Variant = "Terminated", "danger"
+		default:
+			r.Status, r.Variant = p.Status, "secondary"
+		}
+		if (p.Status == models.SubSubmitted && p.ShowResult) || p.Status == models.SubTerminated {
+			r.Result = "/exam/" + p.Submission
+		}
+		if p.Certificate != "" {
+			r.Certificate = "/certificate/" + p.Certificate
+		}
+		if p.Leaderboard {
+			r.Leaderboard = "/leaderboard/" + p.Submission
+		}
+		rows = append(rows, r)
+	}
+	return rows
 }
 
 // pageMyExams is the candidate's dashboard: live, upcoming and finished
 // exams, on the public layout beside Open exams.
 func (a *App) pageMyExams(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	page, _ := strconv.Atoi(c.QueryParam("page"))
-	d, err := a.co(c).CandidateDashboard(auth.User(c), page)
+	d, err := a.co(c).CandidateDashboard(auth.User(c))
 	if err != nil {
 		return err
 	}
-	p := myExamsPage{Dash: d}
+	p := myExamsPage{Dash: d, Rows: myExamRows(d)}
 	open, err := a.co(c).OpenExams()
 	if err != nil {
 		return err
@@ -258,7 +311,7 @@ func (a *App) pageExam(c echo.Context) error {
 			Text:  "Your exam time has expired and your exam has been automatically submitted.",
 			Actions: a.withSEBQuit(c, []alertAction{
 				{Label: "View Result", Icon: "file-text", Href: "/exam/" + url.PathEscape(sub.ID), Primary: true},
-				{Label: "My exams", Icon: "list", Href: "/my-exams#completed"},
+				{Label: "My exams", Icon: "list", Href: "/my-exams#exams"},
 			}),
 		}})
 	}

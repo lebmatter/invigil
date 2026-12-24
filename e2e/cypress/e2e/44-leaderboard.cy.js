@@ -164,7 +164,7 @@ describe("leaderboard: availability", () => {
       cy.login(people.asha);
       submissionId(people.asha, a.name).then((sub) => {
         cy.visit("/my-exams");
-        cy.contains("#completed article.tile", exam.title).contains("a", "Leaderboard").click();
+        cy.contains("#exams tbody tr", exam.title).contains("a", "Leaderboard").click();
         cy.location("pathname").should("eq", "/leaderboard/" + sub);
         stat("Your Rank").find(".stat-value").should("have.text", "#1");
       });
@@ -177,7 +177,7 @@ describe("leaderboard: availability", () => {
       cy.contains(".empty-state", "Not Available").and("contain", "Leaderboard is not enabled for this exam.");
       cy.get(".leaderboard-table").should("not.exist");
       cy.visit("/my-exams");
-      cy.contains("#completed article.tile", exam.title).contains("a", "Leaderboard").should("not.exist");
+      cy.contains("#exams tbody tr", exam.title).contains("a", "Leaderboard").should("not.exist");
     });
   });
 

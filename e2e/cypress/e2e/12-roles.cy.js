@@ -97,14 +97,14 @@ describe("roles", () => {
 
       it("sees its own sidebar and overview", () => {
         if (role === "candidate") {
-          // A candidate has no sidebar: Open exams and My exams are in the header.
+          // A candidate has no sidebar: Open exams and My exams are in the
+          // account menu, and the header has no links of its own.
           cy.visit("/dashboard");
           cy.location("pathname").should("eq", "/my-exams");
           cy.get(".user-email").should("have.text", users[role]);
           cy.get("aside").should("not.exist");
-          cy.get(".site-nav a").should("have.length", 2);
-          cy.contains(".site-nav a", "My exams").should("have.attr", "aria-current", "page");
-          cy.contains(".site-nav a", "Open exams").should("have.attr", "href", "/open-exams");
+          cy.get("header .site-nav").should("not.exist");
+          cy.get("#user-menu").contains("a", "Open exams").should("have.attr", "href", "/open-exams");
           cy.contains("h1", "My exams");
           return;
         }

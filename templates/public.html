@@ -10,14 +10,12 @@
 <header data-topnav>
   <div class="site-header-in">
   {{ template "header-brand" . }}
-  {{/* A candidate's whole app is these pages: their links sit in the header. */}}
-  {{ if .IsCandidate }}
-  <nav class="site-nav" aria-label="Main">
-    <a href="/open-exams"{{ if eq .Path "/open-exams" }} aria-current="page"{{ end }}>Open exams</a>
-    <a href="/my-exams"{{ if eq .Path "/my-exams" }} aria-current="page"{{ end }}>My exams</a>
-  </nav>
-  {{ end }}
   <span class="grow"></span>
+  {{/* A candidate's pages are in the account menu; the header carries only
+       the way into an exam that is open now. */}}
+  {{ if and .IsCandidate (ne .Path "/exam") }}{{ with .LiveExam }}
+  <a class="button small live-exam" data-variant="success" href="/exam">{{ if eq .SubmissionStatus "Started" }}Continue exam{{ else }}Start exam{{ end }}</a>
+  {{ end }}{{ end }}
   {{/* No sidebar here: one link back into the app for anyone else signed in. */}}
   {{ if and .User (not .IsCandidate) }}
   <a class="button ghost small" href="/studio">Studio</a>

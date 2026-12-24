@@ -258,33 +258,19 @@ type PastExam struct {
 	Certificate string
 }
 
-// Page describes one page of a longer list.
-type Page struct {
-	Total, Page, PageSize, TotalPages int
-}
-
-func (p Page) HasPrev() bool { return p.Page > 1 }
-func (p Page) HasNext() bool { return p.Page < p.TotalPages }
-
-// From and To are the positions of the first and last rows on the page.
-func (p Page) From() int { return (p.Page-1)*p.PageSize + 1 }
-func (p Page) To() int   { return min(p.Page*p.PageSize, p.Total) }
-
 // Dashboard is a user's own exams: live, upcoming and past.
 type Dashboard struct {
 	Live, Upcoming []DashCard
 	// LiveFixed is true when a fixed-time exam is waiting for the candidate
 	// right now; the page sends them to it.
 	LiveFixed bool
-	Past      []PastExam
-	PastPage  Page
+	// Past is the whole history, newest first; the page lists it in pages.
+	Past []PastExam
 }
-
-const pastPageSize = 20
 
 // CandidateDashboard builds the candidate's side of the dashboard.
 // Submissions whose time has run out are closed on the way.
-func (c *Core) CandidateDashboard(u *models.User, pastPage int) (*Dashboard, error) {
+func (c *Core) CandidateDashboard(u *models.User) (*Dashboard, error) {
 	var subs []models.Submission
 	err := c.q.QueryCandidateSubmissions.Select(&subs, u.ID, pq.Array([]string{
 		models.SubRegistered, models.SubStarted, models.SubSubmitted, models.SubTerminated, models.SubNotAttempted}))
@@ -395,11 +381,5 @@ func (c *Core) CandidateDashboard(u *models.User, pastPage int) (*Dashboard, err
 	}
 	sort.SliceStable(d.Upcoming, func(i, j int) bool { return d.Upcoming[i].StartTime.Before(d.Upcoming[j].StartTime) })
 	sort.SliceStable(d.Past, func(i, j int) bool { return d.Past[i].StartTime.After(d.Past[j].StartTime) })
-
-	total := len(d.Past)
-	pages := (total + pastPageSize - 1) / pastPageSize
-	pastPage = max(1, min(pastPage, max(pages, 1)))
-	d.PastPage = Page{Total: total, Page: pastPage, PageSize: pastPageSize, TotalPages: pages}
-	d.Past = d.Past[min((pastPage-1)*pastPageSize, total):min(pastPage*pastPageSize, total)]
 	return d, nil
 }

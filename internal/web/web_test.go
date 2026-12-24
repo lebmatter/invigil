@@ -663,7 +663,7 @@ func TestProfileAndChangePassword(t *testing.T) {
 		t.Fatal("profile page does not show the new name")
 	}
 	// The profile is on the public layout, as Open exams and My exams are.
-	for _, want := range []string{"site-footer", `class="profile-row"`, `data-name="Asha Rao"`, "Change password", `class="site-nav"`} {
+	for _, want := range []string{"site-footer", `class="profile-row"`, `data-name="Asha Rao"`, "Change password", `href="/my-exams">My exams</a>`} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("profile page is missing %q", want)
 		}

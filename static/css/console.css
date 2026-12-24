@@ -685,10 +685,14 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 .open-none-text .open-none-invited { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--border); color: var(--foreground); }
 .open-none-invited .icon { color: var(--muted-foreground); }
 /* A candidate's links in the public header: Open exams, My exams. */
-.site-nav { display: flex; gap: var(--space-1); margin-inline-start: var(--space-6); }
-.site-nav a { padding: var(--space-2) var(--space-3); border-radius: var(--radius-medium); color: var(--muted-foreground); font-size: var(--text-7); font-weight: var(--font-medium); text-decoration: none; }
-.site-nav a:hover { color: var(--foreground); background: var(--muted); }
-.site-nav a[aria-current=page] { color: var(--primary); background: var(--brand-tint); }
+/* A green button, which Oat does not have, for going into an open exam. */
+:is(button, .button)[data-variant=success]:not(.outline, .ghost) {
+  --_hov: color-mix(in srgb, var(--success), black 15%);
+  background-color: var(--success);
+  color: var(--success-foreground);
+  &:hover:not(:disabled) { background-color: var(--_hov); }
+}
+[data-topnav] .button.small.live-exam { font-size: var(--text-7); white-space: nowrap; }
 /* /my-exams: the open exams page's look, with sections in place of months. */
 .open-head-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; justify-content: space-between; }
 .open-head-row .button .icon { width: 1rem; height: 1rem; }
@@ -698,9 +702,6 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 .open-month[id] { scroll-margin-top: var(--space-6); }
 .open-empty { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-5); border: 1px dashed var(--border); border-radius: var(--radius-large); color: var(--muted-foreground); }
 .open-empty .icon { flex: none; }
-.open-pages { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-5); color: var(--muted-foreground); font-size: var(--text-7); }
-.tile-past .tile-body { padding-bottom: var(--space-4); }
-.tile-past .tile-meta { margin-top: var(--space-3); }
 .tile-foot .button + .button { margin: 0; }
 /* /profile: the person at the top, then one row per setting: what it is
    at the left, its card at the right. */
@@ -738,8 +739,6 @@ body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
   .auth-row { grid-template-columns: 1fr; }
   .site-header-in, .site-footer > div { padding-inline: var(--space-4); }
   .site-main .tiles { grid-template-columns: 1fr; }
-  .site-nav { margin-inline-start: 0; }
-  .site-nav a { padding-inline: var(--space-2); white-space: nowrap; }
   .profile-row { grid-template-columns: 1fr; }
   .profile-fields { grid-template-columns: 1fr; }
   .profile-facts > div { grid-template-columns: 1fr; gap: var(--space-1); }
@@ -937,15 +936,12 @@ aside[data-sidebar] nav a[aria-current] .nav-count { background: var(--card); co
 .chat-input-container { display: flex; gap: var(--space-2); }
 .chat-input-container input { flex: 1; min-width: 0; margin: 0; }
 
-/* Small phones: the links of the public header stay on one line. */
+/* Small phones: the public header stays on one line. */
 @media (max-width: 400px) {
   .site-header-in { gap: var(--space-1); }
   .site-header-in .logo { height: 2rem; }
-  .site-nav { gap: 0; }
-  .site-nav a { padding-inline: 0.4rem; }
   .site-header-in .user-button { padding-inline: var(--space-1); }
 }
-@media (max-width: 340px) { .site-nav a { white-space: normal; } }
 
 /* ---- Audit log (/audit) ---- */
 .audit-value { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 28rem; }
