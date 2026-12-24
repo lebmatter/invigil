@@ -337,6 +337,11 @@ func (c *Core) GazeData(u *models.User, id string) (*GazeData, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c.gazeOf(sub)
+}
+
+// gazeOf is sub's attention record; the caller has checked who may see it.
+func (c *Core) gazeOf(sub *models.Submission) (*GazeData, error) {
 	g := &GazeData{
 		RetinaLocationLog: []json.RawMessage{}, FaceCountChanges: sub.FaceCountChanges, TotalAwayTime: sub.TotalAwayTime,
 		TotalDistractedTime: sub.TotalDistractedTime, AttentionScore: sub.AttentionScore,

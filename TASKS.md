@@ -335,3 +335,14 @@ Decided 2026-12-24: exampro's Schedule Dashboard comes back as `/monitor`, for a
 - [x] `/monitor` (live cards, reloads every 30 s), `/monitor/<schedule>` (refreshes every 15 s while live; filters and search), `monitor.get_live`, `monitor.get_schedule`; "Live monitor" in the sidebar
 - [x] The overview's live cards open the monitor from the card itself (no "Open schedule" link); the studio's Live banner, its schedule menu and the admin board link to it; the studio's `?exam=&schedule=` links are gone
 - [x] Core, web and e2e tests (`26-monitor.cy.js`, the partner's view in `56-partner.cy.js`, roles)
+
+## Analysis page
+
+Decided 2026-12-24: one `/analyse` page for admins, managers and partners, with an Exam ▸ Schedule ▸ Candidate picker. Every card is the same width, and the cards change with the level picked and with the caller's scope. It replaces `/exam-analytics` and the studio overview's hidden chart cards. Proctoring figures (warnings, attention, gaze, proctor and evaluator names) are for staff only, as in the live monitor. Partners do not get them.
+
+- [x] analysis package: `OnePeriod`, and scope-wide `Alerts`, `Noisy` and `PassRates` in place of the per-proctor record. Per exam, schedule or attempt: `Statuses`, `Attempts`, `WarningTimes`, `Proctors`, `Evaluators`, `Answers` and `Messages`
+- [x] `core.Analyse`: checks exam → schedule → candidate in that order through the scope, fills the picker lists, and builds the cards of each level (all exams 11, exam 14, schedule 14, candidate 9). Site cards are for admins, proctoring cards for staff, and question cards follow question sharing. The overview stops computing its chart data
+- [ ] `/analyse` page, the cards drawn as SVG (`static/js/charts.js`, `static/js/analyse.js`); "Analyse" in the sidebar
+- [ ] `/exam-analytics` redirects there, the old analytics API calls and page are removed, and the studio, monitor and calendar links point to it
+- [ ] Overview: the hidden chart cards and their JS and CSS are removed
+- [ ] Web and e2e tests

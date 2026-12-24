@@ -256,6 +256,8 @@ func incidentKey(warningType string) string {
 
 // IncidentCandidate is one candidate's warnings, counted by kind.
 type IncidentCandidate struct {
+	Submission     string         `json:"submission"`
+	ScheduleID     string         `json:"schedule_id"`
 	Candidate      string         `json:"candidate"`
 	CandidateName  string         `json:"candidate_name"`
 	Schedule       string         `json:"schedule"`
@@ -269,6 +271,7 @@ type IncidentCandidate struct {
 // the shape the page reads.
 func (ic IncidentCandidate) MarshalJSON() ([]byte, error) {
 	m := map[string]any{
+		"submission": ic.Submission, "schedule_id": ic.ScheduleID,
 		"candidate": ic.Candidate, "candidate_name": ic.CandidateName, "schedule": ic.Schedule,
 		"attention_score": ic.AttentionScore, "warning_count": ic.WarningCount, "total": ic.Total,
 	}
@@ -328,7 +331,7 @@ func (c *Core) AnalyticsIncidents(sc Scope, exam, schedule string) (*IncidentSta
 			if sched == "" {
 				sched = r.ScheduleID
 			}
-			st.Candidates = append(st.Candidates, IncidentCandidate{Candidate: r.Candidate, CandidateName: name, Schedule: sched,
+			st.Candidates = append(st.Candidates, IncidentCandidate{Submission: r.Submission, ScheduleID: r.ScheduleID, Candidate: r.Candidate, CandidateName: name, Schedule: sched,
 				AttentionScore: r.AttentionScore, WarningCount: r.WarningCount, Counts: map[string]int{}})
 			i = len(st.Candidates) - 1
 			index[r.Submission] = i

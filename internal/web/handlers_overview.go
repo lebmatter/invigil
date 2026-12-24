@@ -16,8 +16,8 @@ import (
 type overviewPage struct {
 	*core.StudioHome
 	Live []liveCard
-	// Charts reach the page as JSON; static/js/studio-overview.js draws
-	// them and switches the period.
+	// The stat strip's numbers reach the page as JSON;
+	// static/js/studio-overview.js switches the period.
 	Charts overviewCharts
 	Author []featureCard
 	// EvalCount is the evaluator's waiting papers ("" for none).
@@ -62,15 +62,10 @@ func (f featureCard) CountText() string {
 	return strconv.Itoa(f.Count) + " " + f.Noun + "s"
 }
 
-// overviewCharts are the numbers behind the overview's charts, from the
-// analysis package, as the page reads them.
+// overviewCharts are the numbers behind the overview's stat strip and the
+// evaluator's queue, from the analysis package, as the page reads them.
 type overviewCharts struct {
-	Now      time.Time             `json:"now"`
 	Activity []core.ActivityPeriod `json:"activity"`
-	Ahead    []analysis.Day        `json:"ahead,omitempty"`
-	Backlog  *analysis.Backlog     `json:"backlog,omitempty"`
-	Load     []int                 `json:"load,omitempty"`
-	Proctor  *analysis.Proctoring  `json:"proctor,omitempty"`
 	Eval     *analysis.Evaluating  `json:"eval,omitempty"`
 }
 
@@ -113,7 +108,7 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 	}
 	now := a.core.Now().In(a.core.Location())
 	p := overviewPage{StudioHome: h, Live: []liveCard{}, Charts: overviewCharts{
-		Now: now, Activity: h.Activity, Ahead: h.Ahead, Backlog: h.Backlog, Load: h.Load, Proctor: h.ProctorStats, Eval: h.EvalStats,
+		Activity: h.Activity, Eval: h.EvalStats,
 	}}
 	for _, l := range h.Live {
 		card := newLiveCard(l, now)

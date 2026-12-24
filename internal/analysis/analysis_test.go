@@ -240,24 +240,151 @@ func TestUpcomingLoadBacklog(t *testing.T) {
 	}
 }
 
-func TestProctoringAndEvaluating(t *testing.T) {
+func TestWarningsAndPassRates(t *testing.T) {
 	s := newSite(t)
+	from := now.AddDate(0, 0, -30)
 
-	p, err := s.a.Proctoring(s.proctor, now, 30, 5)
+	alerts, err := s.a.Alerts(analysis.Filter{}, from, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	same(t, "alerts", p.Alerts, []analysis.Count{{Label: "tabchange", N: 2}, {Label: "noface", N: 1}})
-	same(t, "noisy", p.Noisy, []analysis.Session{
-		{ScheduleID: "sx", Title: "Exam X", Start: now.Add(-2 * time.Hour), Candidates: 3, Terminated: 1, Alerts: 3},
+	same(t, "alerts", alerts, []analysis.Count{{Label: "tabchange", N: 2}, {Label: "noface", N: 1}})
+	noisy, err := s.a.Noisy(analysis.Filter{}, from, now, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "noisy", noisy, []analysis.Session{
+		{ScheduleID: "sx", ExamID: "X", Title: "Exam X", Start: now.Add(-2 * time.Hour), Candidates: 4, Terminated: 1, Alerts: 3},
 	})
-	p, err = s.a.Proctoring(s.evaluator, now, 30, 5)
+	// Cut to the proctor's candidates, s4 (no proctor) drops out.
+	noisy, err = s.a.Noisy(analysis.Filter{Assigned: s.proctor}, from, now, 5)
+	if err != nil || len(noisy) != 1 || noisy[0].Candidates != 3 {
+		t.Fatalf("proctor's noisy sessions: %+v %v", noisy, err)
+	}
+	// Acme's exam had no warnings.
+	alerts, err = s.a.Alerts(analysis.Filter{Partner: "Acme"}, from, now)
+	if err != nil || len(alerts) != 0 {
+		t.Fatalf("Acme's alerts: %+v %v", alerts, err)
+	}
+	noisy, err = s.a.Noisy(analysis.Filter{Partner: "Acme"}, from, now, 5)
+	if err != nil || len(noisy) != 0 {
+		t.Fatalf("Acme's noisy sessions: %+v %v", noisy, err)
+	}
+
+	// X: s1 passed, s2 failed (50%); Y: y2 passed (y1 waits).
+	rates, err := s.a.PassRates(analysis.Filter{}, from, now, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Alerts)+len(p.Noisy) != 0 {
-		t.Fatalf("someone else's proctoring: %+v", p)
+	same(t, "pass rates", rates, []analysis.ExamRate{
+		{ID: "X", Title: "Exam X", Decided: 2, Passed: 1, Rate: 50},
+		{ID: "Y", Title: "Exam Y", Decided: 1, Passed: 1, Rate: 100},
+	})
+	if rates, err = s.a.PassRates(analysis.Filter{}, from, now, 2); err != nil || len(rates) != 1 || rates[0].ID != "X" {
+		t.Fatalf("pass rates of 2 or more: %+v %v", rates, err)
 	}
+
+	p, err := s.a.OnePeriod(analysis.Filter{}, now, "24h", analysis.Options{Exams: 3})
+	if err != nil || p.Key != "24h" || p.Candidates != 4 || len(p.Bars) != 24 || p.Funnel == nil || len(p.TopExams) != 1 {
+		t.Fatalf("one period: %+v %v", p, err)
+	}
+	if _, err := s.a.OnePeriod(analysis.Filter{}, now, "1y", analysis.Options{}); err == nil {
+		t.Fatal("an unknown period is counted")
+	}
+}
+
+func TestExam(t *testing.T) {
+	s := newSite(t)
+	x := analysis.Exam{Exam: "X", Schedule: "sx"}
+
+	st, err := s.a.Statuses(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "statuses", *st, analysis.Statuses{Registered: 5, NotStarted: 1, Sitting: 1, Submitted: 2, Terminated: 1, Passed: 1, Failed: 1})
+	if st.Started() != 4 {
+		t.Fatalf("started: %d", st.Started())
+	}
+	// Every schedule of X adds sx2's two registrations.
+	if st, err = s.a.Statuses(analysis.Exam{Exam: "X"}); err != nil || st.Registered != 7 || st.NotStarted != 3 {
+		t.Fatalf("statuses of X: %+v %v", st, err)
+	}
+
+	at, err := s.a.Attempts(x, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, a := range at {
+		ids = append(ids, a.ID)
+	}
+	// Submitted papers first, best first; the cancelled s6 is left out.
+	if len(ids) != 5 || ids[0] != "s1" || ids[1] != "s2" {
+		t.Fatalf("attempts: %v", ids)
+	}
+	if !at[0].Marked() || at[0].Seconds() != 3600 || at[2].Seconds() != 0 {
+		t.Fatalf("s1: marked %v, %v seconds", at[0].Marked(), at[0].Seconds())
+	}
+	if at, err = s.a.Attempts(x, 1); err != nil || len(at) != 1 {
+		t.Fatalf("one attempt: %v %v", at, err)
+	}
+
+	// The warnings were 30 minutes after sx started.
+	start := now.Add(-2 * time.Hour)
+	b, err := s.a.WarningTimes(x, "", start, 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "warning times", b, []analysis.Bucket{{At: 6, Type: "noface", N: 1}, {At: 6, Type: "tabchange", N: 2}})
+	if b, err = s.a.WarningTimes(x, "s3", start, time.Minute); err != nil || len(b) != 1 || b[0].At != 30 || b[0].N != 1 {
+		t.Fatalf("s3's warning times: %+v %v", b, err)
+	}
+
+	pr, err := s.a.Proctors(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "proctors", pr, []analysis.Person{{Name: "u1@example.com", Candidates: 3, Terminated: 1, Warnings: 0}, {Name: "", Candidates: 1}})
+	ev, err := s.a.Evaluators(analysis.Exam{Exam: "Y"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "evaluators", ev, []analysis.Person{{Name: "u2@example.com", Marked: 1, Pending: 1}})
+
+	m, err := s.a.Messages("s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "s1's messages", m, []analysis.Count{{Label: "Warning", N: 2}})
+	if m, err = s.a.Messages("s2"); err != nil || len(m) != 1 || m[0].Label != "Candidate" {
+		t.Fatalf("s2's messages: %+v %v", m, err)
+	}
+	if ans, err := s.a.Answers("s1"); err != nil || len(ans) != 0 {
+		t.Fatalf("answers: %+v %v", ans, err)
+	}
+}
+
+func TestAnswerOutcome(t *testing.T) {
+	for _, c := range []struct {
+		a    analysis.AttemptAnswer
+		want string
+	}{
+		{analysis.AttemptAnswer{Answered: true, Correct: true, Evaluation: "Auto"}, "right"},
+		{analysis.AttemptAnswer{Answered: true, Evaluation: "Auto"}, "wrong"},
+		{analysis.AttemptAnswer{Evaluation: "Not Attempted"}, "skipped"},
+		{analysis.AttemptAnswer{Evaluation: "Auto"}, "skipped"},
+		{analysis.AttemptAnswer{Answered: true, Evaluation: "Pending"}, "pending"},
+		{analysis.AttemptAnswer{Answered: true, Evaluation: "Done", Mark: 2}, "right"},
+		{analysis.AttemptAnswer{Answered: true, Evaluation: "Done"}, "wrong"},
+	} {
+		if got := c.a.Outcome(); got != c.want {
+			t.Errorf("%+v: %s, want %s", c.a, got, c.want)
+		}
+	}
+}
+
+func TestEvaluating(t *testing.T) {
+	s := newSite(t)
 
 	e, err := s.a.Evaluating(s.evaluator, now, 4)
 	if err != nil {

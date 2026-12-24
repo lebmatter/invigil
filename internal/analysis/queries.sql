@@ -168,24 +168,25 @@ FROM generate_series($5::TIMESTAMPTZ - make_interval(days => $6::INT - 1), $5::T
 ORDER BY d;
 
 -- name: alert-types
--- $1 proctor, $2 since, $3 until. Warnings raised in the proctor's
--- candidates' exams, by type.
+-- $5 since, $6 until. Warnings raised in the period, by type.
 SELECT m.warning_type AS label, COUNT(*) AS n
-FROM messages m JOIN submissions sub ON sub.id = m.submission_id
-WHERE sub.assigned_proctor_id = $1 AND m.created_at >= $2 AND m.created_at <= $3
+FROM messages m JOIN submissions sub ON sub.id = m.submission_id JOIN exams e ON e.id = sub.exam_id
+WHERE m.created_at >= $5 AND m.created_at <= $6
   AND m.type_of_message IN ('Warning', 'Critical')
+  AND ($1 = '' OR e.partner_id = $1)
+  AND (NOT $2::BOOLEAN OR COALESCE(e.team_id, '') = ANY($3::TEXT[]))
+  AND ($4::BIGINT = 0 OR sub.assigned_proctor_id = $4 OR sub.assigned_evaluator_id = $4)
 GROUP BY 1 ORDER BY n DESC, label;
 
 -- name: noisy-sessions
--- $1 proctor, $2 since, $3 until, $4 how many. The proctor's schedules that
--- started in the period, by warnings among their candidates who started.
+-- $5 since, $6 until, $7 how many. Schedules that started in the period,
+-- by warnings among their candidates who started.
 WITH w AS (
   SELECT m.submission_id, COUNT(*) AS n FROM messages m
-  JOIN submissions sub ON sub.id = m.submission_id
-  WHERE sub.assigned_proctor_id = $1 AND m.type_of_message IN ('Warning', 'Critical')
+  WHERE m.type_of_message IN ('Warning', 'Critical')
   GROUP BY 1
 )
-SELECT s.id AS schedule_id, e.title, s.start_date_time AS start,
+SELECT s.id AS schedule_id, e.id AS exam_id, e.title, s.start_date_time AS start,
   COUNT(*) AS candidates,
   COUNT(*) FILTER (WHERE sub.status = 'Terminated') AS terminated,
   COALESCE(SUM(w.n), 0) AS alerts
@@ -193,12 +194,33 @@ FROM submissions sub
 JOIN schedules s ON s.id = sub.schedule_id
 JOIN exams e ON e.id = sub.exam_id
 LEFT JOIN w ON w.submission_id = sub.id
-WHERE sub.assigned_proctor_id = $1 AND sub.exam_started_time IS NOT NULL
-  AND s.start_date_time >= $2 AND s.start_date_time <= $3
-GROUP BY s.id, e.title, s.start_date_time
+WHERE sub.exam_started_time IS NOT NULL
+  AND s.start_date_time >= $5 AND s.start_date_time <= $6
+  AND ($1 = '' OR e.partner_id = $1)
+  AND (NOT $2::BOOLEAN OR COALESCE(e.team_id, '') = ANY($3::TEXT[]))
+  AND ($4::BIGINT = 0 OR sub.assigned_proctor_id = $4 OR sub.assigned_evaluator_id = $4)
+GROUP BY s.id, e.id, e.title, s.start_date_time
 HAVING COALESCE(SUM(w.n), 0) > 0
 ORDER BY alerts DESC, s.start_date_time DESC, s.id
-LIMIT $4;
+LIMIT $7;
+
+-- name: pass-rates
+-- $5 since, $6 until, $7 fewest papers with a result. Exams by the pass
+-- rate of the attempts started in the period, lowest first.
+SELECT e.id, e.title,
+  COUNT(*) AS decided,
+  COUNT(*) FILTER (WHERE sub.result_status = 'Passed') AS passed,
+  ROUND(COUNT(*) FILTER (WHERE sub.result_status = 'Passed') * 100.0 / COUNT(*), 1)::FLOAT8 AS rate
+FROM submissions sub JOIN exams e ON e.id = sub.exam_id
+WHERE sub.exam_started_time >= $5 AND sub.exam_started_time <= $6
+  AND sub.status = 'Submitted' AND sub.evaluation_status <> 'Pending' AND sub.result_status IN ('Passed', 'Failed')
+  AND ($1 = '' OR e.partner_id = $1)
+  AND (NOT $2::BOOLEAN OR COALESCE(e.team_id, '') = ANY($3::TEXT[]))
+  AND ($4::BIGINT = 0 OR sub.assigned_proctor_id = $4 OR sub.assigned_evaluator_id = $4)
+GROUP BY e.id, e.title
+HAVING COUNT(*) >= $7
+ORDER BY rate, decided DESC, e.title, e.id
+LIMIT 500;
 
 -- name: eval-queue
 -- $1 evaluator, $2 now. Their waiting papers (those still in the exam's
@@ -237,3 +259,74 @@ SELECT d AS at,
      AND sub.exam_submitted_time >= d AND sub.exam_submitted_time < d + INTERVAL '1 day') AS arrived
 FROM generate_series($2::TIMESTAMPTZ, $2::TIMESTAMPTZ + make_interval(days => $3::INT - 1), INTERVAL '1 day') d
 ORDER BY d;
+
+-- ---------------------------------------------------------------------------
+-- One exam, one schedule of it, or one attempt. The caller has already
+-- checked that the exam may be read. $1 exam, $2 schedule ('' = every
+-- schedule of the exam).
+-- ---------------------------------------------------------------------------
+
+-- name: exam-statuses
+-- Attempts (registrations not cancelled) by status, result and evaluation.
+SELECT sub.status, sub.result_status, sub.evaluation_status, COUNT(*) AS n
+FROM submissions sub
+WHERE sub.exam_id = $1 AND ($2 = '' OR sub.schedule_id = $2) AND sub.status <> 'Registration Cancelled'
+GROUP BY 1, 2, 3;
+
+-- name: exam-attempts
+-- $3 how many. Every attempt (registrations not cancelled) with who sat it
+-- and how it went, the best marks first.
+SELECT sub.id, sub.schedule_id, u.email, COALESCE(NULLIF(u.full_name, ''), u.email) AS name,
+  sub.status, sub.result_status, sub.evaluation_status, sub.total_marks,
+  sub.exam_started_time, sub.exam_submitted_time, sub.additional_time_given,
+  sub.warning_count, sub.attention_score, sub.total_away_time, sub.total_distracted_time, sub.face_count_changes
+FROM submissions sub JOIN users u ON u.id = sub.candidate_id
+WHERE sub.exam_id = $1 AND ($2 = '' OR sub.schedule_id = $2) AND sub.status <> 'Registration Cancelled'
+ORDER BY (sub.status = 'Submitted') DESC, sub.total_marks DESC, name, sub.id
+LIMIT $3;
+
+-- name: exam-warning-times
+-- $3 attempt ('' = every attempt), $4 origin, $5 bucket length in seconds.
+-- Warnings by type in buckets counted from the origin.
+SELECT FLOOR(EXTRACT(EPOCH FROM (m.created_at - $4::TIMESTAMPTZ)) / $5::INT)::INT AS bucket,
+  m.warning_type AS type, COUNT(*) AS n
+FROM messages m JOIN submissions sub ON sub.id = m.submission_id
+WHERE sub.exam_id = $1 AND ($2 = '' OR sub.schedule_id = $2) AND ($3 = '' OR sub.id = $3)
+  AND m.type_of_message IN ('Warning', 'Critical') AND m.created_at >= $4
+GROUP BY 1, 2 ORDER BY 1, 2;
+
+-- name: exam-proctors
+-- Each proctor's candidates who started (no proctor: name ''), how many of
+-- them were terminated, and their warnings.
+SELECT COALESCE(NULLIF(u.full_name, ''), u.email, '') AS name,
+  COUNT(*) AS candidates,
+  COUNT(*) FILTER (WHERE sub.status = 'Terminated') AS terminated,
+  COALESCE(SUM(sub.warning_count), 0) AS warnings
+FROM submissions sub LEFT JOIN users u ON u.id = sub.assigned_proctor_id
+WHERE sub.exam_id = $1 AND ($2 = '' OR sub.schedule_id = $2) AND sub.exam_started_time IS NOT NULL
+GROUP BY 1 ORDER BY candidates DESC, name;
+
+-- name: exam-evaluators
+-- Each evaluator's submitted papers (no evaluator: name ''): marked and
+-- still waiting.
+SELECT COALESCE(NULLIF(u.full_name, ''), u.email, '') AS name,
+  COUNT(*) FILTER (WHERE sub.evaluation_status <> 'Pending') AS marked,
+  COUNT(*) FILTER (WHERE sub.evaluation_status = 'Pending') AS pending
+FROM submissions sub LEFT JOIN users u ON u.id = sub.assigned_evaluator_id
+WHERE sub.exam_id = $1 AND ($2 = '' OR sub.schedule_id = $2) AND sub.status = 'Submitted'
+GROUP BY 1 ORDER BY pending DESC, marked DESC, name;
+
+-- name: attempt-answers
+-- $1 attempt. Its answers in paper order, with each question's category,
+-- difficulty and marks.
+SELECT a.seq_no, a.question_id, a.is_correct, a.evaluation_status, a.mark, a.answer <> '' AS answered,
+  q.mark AS max_mark, q.category_id, q.difficulty
+FROM answers a JOIN questions q ON q.id = a.question_id
+WHERE a.submission_id = $1
+ORDER BY a.seq_no, a.id;
+
+-- name: attempt-messages
+-- $1 attempt. Its messages by kind: chats (by sender), warnings, criticals.
+SELECT CASE WHEN type_of_message = 'General' THEN sender ELSE type_of_message END AS label, COUNT(*) AS n
+FROM messages WHERE submission_id = $1
+GROUP BY 1 ORDER BY 1;

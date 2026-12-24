@@ -38,14 +38,9 @@ type StudioHome struct {
 	Live     []LiveSchedule
 	Activity []ActivityPeriod
 
-	// Charts. Ahead (the next 14 days) and Backlog for those who author
-	// exams, Load (by hour of day) for admins; ProctorStats and EvalStats
-	// for proctors and evaluators, of their own work.
-	Ahead        []analysis.Day
-	Backlog      *analysis.Backlog
-	Load         []int
-	ProctorStats *analysis.Proctoring
-	EvalStats    *analysis.Evaluating
+	// EvalStats is the evaluator's own work: their queue by exam. (The
+	// charts are on the analysis page, /analyse.)
+	EvalStats *analysis.Evaluating
 
 	// Counts for the section cards: Exams, Questions and Upcoming for
 	// those who author exams. (Admins' site-wide counts are in the
@@ -91,16 +86,8 @@ type ActivityPeriod = analysis.Period
 // Bar is one bar of an activity chart.
 type Bar = analysis.Bar
 
-// How much the overview's charts show.
-const (
-	topExams     = 6
-	topGroups    = 8
-	aheadDays    = 14
-	backlogDays  = 14
-	proctorDays  = 30
-	noisyCount   = 5
-	evaluateDays = 14
-)
+// evaluateDays is how far back the evaluator's own record reaches.
+const evaluateDays = 14
 
 // StudioOverview builds the overview for u.
 func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
@@ -157,20 +144,6 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 		if o.Live, err = c.liveSchedules(content, 0); err != nil {
 			return nil, err
 		}
-		if o.Ahead, err = c.an.Upcoming(sc, now, aheadDays); err != nil {
-			return nil, err
-		}
-		// The backlog is of the results the user may see, as Pending.
-		if o.Backlog, err = c.an.Backlog(analysis.Filter{Partner: sc.Partner, Narrow: eNarrow, Teams: eTeams}, now, backlogDays); err != nil {
-			return nil, err
-		}
-		if o.Admin {
-			load, err := c.an.Load(sc, now)
-			if err != nil {
-				return nil, err
-			}
-			o.Load = load[:]
-		}
 	} else if o.Proctoring {
 		if o.Live, err = c.proctorLive(u); err != nil {
 			return nil, err
@@ -183,9 +156,6 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 			return nil, err
 		}
 		o.ProctorCards = append(live, upcoming...)
-		if o.ProctorStats, err = c.an.Proctoring(u.ID, now, proctorDays, noisyCount); err != nil {
-			return nil, err
-		}
 	}
 	if o.Evaluation {
 		items, err := c.EvaluatorPending(u)
@@ -202,14 +172,8 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 		o.Pending = o.EvalPending
 	}
 
-	opt := analysis.Options{}
-	if o.Authoring {
-		opt.Exams = topExams
-	}
-	if o.Admin {
-		opt.Groups = topGroups
-	}
-	if o.Activity, err = c.an.Activity(sc, now, opt); err != nil {
+	// The stat strip needs only each period's counts.
+	if o.Activity, err = c.an.Activity(sc, now, analysis.Options{}); err != nil {
 		return nil, err
 	}
 	return o, nil

@@ -83,19 +83,11 @@ func (a *Analysis) Backlog(f Filter, now time.Time, n int) (*Backlog, error) {
 	return b, nil
 }
 
-// Proctoring is a proctor's own record over a period.
-type Proctoring struct {
-	// Alerts are the warnings in their candidates' exams, by type, most
-	// first.
-	Alerts []Count `json:"alerts"`
-	// Noisy are their sessions with the most warnings.
-	Noisy []Session `json:"noisy"`
-}
-
-// Session is one of a proctor's schedules and how it went for the
-// candidates they proctored.
+// Session is a schedule and how it went for its candidates who started:
+// how many, how many were terminated, and the warnings they had.
 type Session struct {
 	ScheduleID string    `db:"schedule_id" json:"schedule"`
+	ExamID     string    `db:"exam_id" json:"exam"`
 	Title      string    `db:"title" json:"title"`
 	Start      time.Time `db:"start" json:"start"`
 	Candidates int       `db:"candidates" json:"candidates"`
@@ -103,18 +95,34 @@ type Session struct {
 	Alerts     int       `db:"alerts" json:"alerts"`
 }
 
-// Proctoring is proctor's record in the last days days: warnings by type,
-// and the n sessions with the most.
-func (a *Analysis) Proctoring(proctor int64, now time.Time, days, n int) (*Proctoring, error) {
-	from := now.AddDate(0, 0, -days)
-	p := &Proctoring{Alerts: []Count{}, Noisy: []Session{}}
-	if err := a.sel(&p.Alerts, "alert-types", proctor, from, now); err != nil {
-		return nil, err
-	}
-	if err := a.sel(&p.Noisy, "noisy-sessions", proctor, from, now, n); err != nil {
-		return nil, err
-	}
-	return p, nil
+// Alerts are the warnings raised in [from, to] in the exams of f, by
+// type, most first.
+func (a *Analysis) Alerts(f Filter, from, to time.Time) ([]Count, error) {
+	out := []Count{}
+	return out, a.sel(&out, "alert-types", f.args(from, to)...)
+}
+
+// Noisy are the n schedules of f that started in [from, to] with the most
+// warnings.
+func (a *Analysis) Noisy(f Filter, from, to time.Time, n int) ([]Session, error) {
+	out := []Session{}
+	return out, a.sel(&out, "noisy-sessions", f.args(from, to, n)...)
+}
+
+// ExamRate is an exam's pass rate over the papers with a result.
+type ExamRate struct {
+	ID      string  `db:"id" json:"id"`
+	Title   string  `db:"title" json:"title"`
+	Decided int     `db:"decided" json:"decided"`
+	Passed  int     `db:"passed" json:"passed"`
+	Rate    float64 `db:"rate" json:"rate"`
+}
+
+// PassRates are the exams of f with at least min papers that got a result
+// among the attempts started in [from, to], lowest pass rate first.
+func (a *Analysis) PassRates(f Filter, from, to time.Time, min int) ([]ExamRate, error) {
+	out := []ExamRate{}
+	return out, a.sel(&out, "pass-rates", f.args(from, to, min)...)
 }
 
 // Evaluating is an evaluator's own work.

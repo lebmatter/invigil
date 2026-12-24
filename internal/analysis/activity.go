@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/lib/pq"
@@ -120,29 +121,61 @@ func (a *Analysis) Activity(f Filter, now time.Time, o Options) ([]Period, error
 		return nil, err
 	}
 	for i := range periods {
-		p := &periods[i]
-		if err := a.bars(p, f, now); err != nil {
+		if err := a.fill(&periods[i], f, now, o); err != nil {
 			return nil, err
-		}
-		from := since(p.Key, now)
-		if o.Exams > 0 {
-			var err error
-			if p.TopExams, err = a.topExams(f, from, now, o.Exams); err != nil {
-				return nil, err
-			}
-			p.Funnel = &Funnel{}
-			if err := a.get(p.Funnel, "funnel", f.args(from, now)...); err != nil {
-				return nil, err
-			}
-		}
-		if o.Groups > 0 {
-			p.Groups = []Group{}
-			if err := a.sel(&p.Groups, "groups", f.args(from, now, o.Groups)...); err != nil {
-				return nil, err
-			}
 		}
 	}
 	return periods, nil
+}
+
+// PeriodKeys are the periods Activity covers, shortest first.
+var PeriodKeys = []string{"24h", "7d", "30d", "all"}
+
+// OnePeriod is the period key of Activity alone, as of now.
+func (a *Analysis) OnePeriod(f Filter, now time.Time, key string, o Options) (*Period, error) {
+	if _, ok := chart[key]; !ok {
+		return nil, fmt.Errorf("analysis: no period %q", key)
+	}
+	periods := []Period{}
+	if err := a.sel(&periods, "activity-stats", f.args(now)...); err != nil {
+		return nil, err
+	}
+	for i := range periods {
+		if periods[i].Key == key {
+			p := &periods[i]
+			return p, a.fill(p, f, now, o)
+		}
+	}
+	return nil, fmt.Errorf("analysis: period %q not counted", key)
+}
+
+// Since is when the period key starts, as of now ("all": the beginning
+// of time).
+func Since(key string, now time.Time) time.Time { return since(key, now) }
+
+// fill adds a period's chart and what o asks for to its counts.
+func (a *Analysis) fill(p *Period, f Filter, now time.Time, o Options) error {
+	if err := a.bars(p, f, now); err != nil {
+		return err
+	}
+	from := since(p.Key, now)
+	if o.Exams > 0 {
+		var err error
+		if p.TopExams, err = a.topExams(f, from, now, o.Exams); err != nil {
+			return err
+		}
+		p.Funnel = &Funnel{}
+		if err := a.get(p.Funnel, "funnel", f.args(from, now)...); err != nil {
+			return err
+		}
+	}
+	if o.Groups > 0 {
+		p.Groups = []Group{}
+		if err := a.sel(&p.Groups, "groups", f.args(from, now, o.Groups)...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // bars draws a period's chart, which ends with the current unit.
