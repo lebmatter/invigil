@@ -8,19 +8,28 @@
   const data = document.getElementById("myExamRows");
   if (!el || !data) return;
   const rows = JSON.parse(data.textContent || "[]");
+  const fmt = (n) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(n);
 
   const columns = [
     { key: "exam", label: "Exam", type: "text", ops: [], sub: (r) => (r.flexible ? "Flexible" : "") },
     { key: "when", label: "When", type: "date", time: true, ops: [] },
     { key: "status", label: "Status", type: "text", ops: [], variant: (r) => r.variant },
     {
-      key: "open", label: "", type: "text",
-      links: (r) => [
-        { label: "Result", href: r.result },
-        { label: "Certificate", href: r.certificate },
-        { label: "Leaderboard", href: r.leaderboard },
-      ],
-      empty: "",
+      // The marks, linked to the scorecard; a paper with no published score
+      // may still have a scorecard to open.
+      key: "marks", label: "Marks", type: "number", ops: [],
+      text: (r) => (r.marks != null ? `${fmt(r.marks)} / ${r.out_of}` : r.result ? "View" : ""),
+      href: (r) => r.result,
+    },
+    {
+      key: "rank", label: "Leaderboard", type: "number", ops: [],
+      value: (r) => r.rank || null,
+      text: (r) => (r.rank ? "#" + r.rank : r.leaderboard ? "Not ranked" : ""),
+      href: (r) => r.leaderboard,
+    },
+    {
+      key: "certificate", label: "Certificate", type: "text", empty: "",
+      links: (r) => [{ label: "Certificate", href: r.certificate, button: true, icon: "certificate" }],
     },
   ];
 

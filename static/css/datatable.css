@@ -28,6 +28,7 @@
 .dt td .badges { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
 .dt td a { color: var(--primary); }
 .dt .dt-links { display: inline-flex; flex-wrap: wrap; gap: var(--space-3); }
+.dt td .dt-links a.button { color: var(--foreground); gap: var(--space-2); }
 .dt .none { text-align: center; padding-block: var(--space-14); white-space: normal; }
 .dt .dt-row { cursor: pointer; }
 .dt .dt-row:is(:hover, :focus-visible) > td { background: var(--accent); }

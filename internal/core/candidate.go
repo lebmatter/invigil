@@ -251,9 +251,16 @@ type PastExam struct {
 	ScheduleType string
 	Status       string
 	ResultStatus string
-	// ShowResult is true when the score may be shown to the candidate.
-	ShowResult  bool
+	// ShowResult is true when the score may be shown to the candidate;
+	// Marks are then theirs, out of OutOf.
+	ShowResult bool
+	Marks      float64
+	OutOf      int
+	// Leaderboard is true when the exam ranks its candidates and the
+	// candidate may see it; Rank is then their place, or 0 if they are
+	// not ranked (only passed papers are).
 	Leaderboard bool
+	Rank        int
 	// Certificate is the id of the certificate issued for this attempt.
 	Certificate string
 }
@@ -312,13 +319,26 @@ func (c *Core) CandidateDashboard(u *models.User) (*Dashboard, error) {
 
 		if !sub.Open() || status == models.StatusCompleted {
 			show, _ := scoreVisible(exam, sub, s, now.In(c.Location()))
-			d.Past = append(d.Past, PastExam{
+			p := PastExam{
 				Submission: sub.ID, ExamTitle: exam.Title, StartTime: s.StartDateTime.Time,
 				StartDisplay: s.StartDateTime.In(c.Location()).Format(displayTime), ScheduleType: s.ScheduleType,
 				Status: sub.Status, ResultStatus: sub.ResultStatus, ShowResult: show,
-				Leaderboard: show && exam.Leaderboard != "" && exam.Leaderboard != "No Leaderboard",
+				Leaderboard: show && exam.Leaderboard != "" && exam.Leaderboard != LeaderboardNone,
 				Certificate: certs[sub.ID],
-			})
+			}
+			if show {
+				p.Marks, p.OutOf = sub.TotalMarks, exam.TotalMarks
+			}
+			if p.Leaderboard {
+				scope := ""
+				if exam.Leaderboard == LeaderboardSchedule {
+					scope = s.ID
+				}
+				if err := c.q.GetLeaderboardRank.Get(&p.Rank, exam.ID, scope, sub.ID); err != nil {
+					return nil, err
+				}
+			}
+			d.Past = append(d.Past, p)
 			continue
 		}
 

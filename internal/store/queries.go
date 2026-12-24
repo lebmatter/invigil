@@ -182,6 +182,7 @@ type Queries struct {
 	QueryAnalyticsSchedules   *sqlx.Stmt `query:"query-analytics-schedule-comparison"`
 	QueryLeaderboard          *sqlx.Stmt `query:"query-leaderboard"`
 	GetLeaderboardStats       *sqlx.Stmt `query:"get-leaderboard-stats"`
+	GetLeaderboardRank        *sqlx.Stmt `query:"get-leaderboard-rank"`
 	SetSubmissionExtraTime    *sqlx.Stmt `query:"set-submission-extra-time"`
 	QueryOpenSubmissionIDs    *sqlx.Stmt `query:"query-open-submission-ids"`
 	QuerySubmittedSubIDs      *sqlx.Stmt `query:"query-submitted-submission-ids"`

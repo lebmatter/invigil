@@ -276,18 +276,20 @@ describe("my exams: completed exams", () => {
       row(titles.passed).within(() => {
         cy.contains(".sub", "Flexible");
         cy.get(".badge[data-variant='success']").should("have.text", "Passed");
-        cy.contains("a", "Result");
-        cy.contains("a", "Leaderboard").should("not.exist");
-        cy.contains("a", "Certificate").should("not.exist");
+        // The marks open the scorecard; no leaderboard or certificate here.
+        cy.get('td[data-l="Marks"] a').should("have.text", "2 / 2").and("have.attr", "href").and("match", /^\/exam\//);
+        cy.get('td[data-l="Leaderboard"]').should("have.text", "—");
+        cy.get('td[data-l="Certificate"] a').should("not.exist");
       });
       row(titles.failed).find(".badge[data-variant='danger']").should("have.text", "Failed");
       row(titles.terminated).within(() => {
         cy.get(".badge[data-variant='danger']").should("have.text", "Terminated");
-        cy.contains("a", "Result");
+        // No published score, but the scorecard opens.
+        cy.get('td[data-l="Marks"] a').should("have.text", "View");
       });
       row(titles.missed).within(() => {
         cy.get(".badge[data-variant='secondary']").should("have.text", "Not Attempted");
-        cy.contains("a", "Result").should("not.exist");
+        cy.get('td[data-l="Marks"]').should("have.text", "—");
         cy.get('td[data-l="When"]')
           .invoke("text")
           .should("match", /^\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/);
@@ -297,7 +299,7 @@ describe("my exams: completed exams", () => {
       submissionId(who, titles.missedSchedule).then((missed) => {
         cy.sql("SELECT status FROM submissions WHERE id = $1", [missed]).its("0.status").should("eq", "Not Attempted");
       });
-      row(titles.failed).contains("a", "Result").click();
+      row(titles.failed).find('td[data-l="Marks"] a').should("have.text", "0 / 2").click();
       cy.location("pathname").should("match", /^\/exam\/[^/]+$/);
       cy.contains(".result-card-subtitle", titles.failed);
       cy.contains(".result-hero .status-pill", "Failed");

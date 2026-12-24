@@ -72,6 +72,18 @@ func TestLeaderboardRanking(t *testing.T) {
 		t.Fatalf("top: %+v", lb)
 	}
 
+	// My exams shows the same place, with the marks.
+	for _, x := range []struct {
+		u    *models.User
+		rank int
+	}{{top, 1}, {mid, 3}} {
+		d, err := c.CandidateDashboard(x.u)
+		noErr(t, err)
+		if len(d.Past) != 1 || d.Past[0].Rank != x.rank || d.Past[0].OutOf != 2 {
+			t.Fatalf("%s's history: %+v", x.u.Email, d.Past)
+		}
+	}
+
 	// Only one's own submission opens it; staff may look at any.
 	_, err = c.Leaderboard(mid, topID)
 	wantCode(t, err, 403)

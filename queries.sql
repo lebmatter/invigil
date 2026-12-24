@@ -1065,6 +1065,20 @@ WHERE sub.exam_id = $1 AND ($2 = '' OR sub.schedule_id = $2)
 ORDER BY sub.total_marks DESC, sub.exam_submitted_time ASC, sub.id
 LIMIT $3;
 
+-- name: get-leaderboard-rank
+-- $1 exam, $2 schedule ('' = the whole exam), $3 submission. Its place among
+-- the passed papers, ordered as query-leaderboard orders them; 0 when it is
+-- not among them.
+SELECT CASE WHEN me.status = 'Submitted' AND me.result_status = 'Passed' THEN 1 + (
+         SELECT COUNT(*) FROM submissions o
+         WHERE o.exam_id = $1 AND ($2 = '' OR o.schedule_id = $2)
+           AND o.status = 'Submitted' AND o.result_status = 'Passed' AND o.id <> me.id
+           AND (o.total_marks > me.total_marks
+             OR (o.total_marks = me.total_marks AND (o.exam_submitted_time < me.exam_submitted_time
+               OR (o.exam_submitted_time = me.exam_submitted_time AND o.id < me.id)))))
+       ELSE 0 END
+FROM submissions me WHERE me.id = $3;
+
 -- name: get-leaderboard-stats
 -- Over every submitted paper in the same scope, passed or not.
 SELECT COUNT(*) AS participants, COALESCE(AVG(total_marks), 0) AS average,

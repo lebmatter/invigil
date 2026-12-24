@@ -296,7 +296,7 @@ func TestCandidateDashboard(t *testing.T) {
 		t.Fatalf("after submitting: %+v", d)
 	}
 	if p := d.Past[0]; p.Submission != id1 || p.Status != models.SubSubmitted || !p.ShowResult || !p.Leaderboard ||
-		p.ResultStatus != models.ResultFailed || p.ExamTitle != "Fixed one" {
+		p.ResultStatus != models.ResultFailed || p.ExamTitle != "Fixed one" || p.Rank != 0 || p.OutOf == 0 {
 		t.Fatalf("past exam: %+v", p)
 	}
 

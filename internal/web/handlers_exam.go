@@ -202,10 +202,17 @@ type myExamRow struct {
 	Flexible bool      `json:"flexible"`
 	Status   string    `json:"status"`
 	// Variant colours the status badge (an Oat variant, "" for plain).
-	Variant     string `json:"variant"`
-	Result      string `json:"result,omitempty"`
-	Certificate string `json:"certificate,omitempty"`
+	Variant string `json:"variant"`
+	// Result is the scorecard; Marks (with OutOf) are shown when the score
+	// is published.
+	Result string   `json:"result,omitempty"`
+	Marks  *float64 `json:"marks,omitempty"`
+	OutOf  int      `json:"out_of,omitempty"`
+	// Leaderboard is the exam's ranking; Rank is the candidate's place in
+	// it, 0 when they are not ranked.
 	Leaderboard string `json:"leaderboard,omitempty"`
+	Rank        int    `json:"rank,omitempty"`
+	Certificate string `json:"certificate,omitempty"`
 }
 
 // myExamRows lists the upcoming exams, soonest first, then the past ones,
@@ -233,11 +240,15 @@ func myExamRows(d *core.Dashboard) []myExamRow {
 		if (p.Status == models.SubSubmitted && p.ShowResult) || p.Status == models.SubTerminated {
 			r.Result = "/exam/" + p.Submission
 		}
+		if p.ShowResult && p.Status == models.SubSubmitted {
+			m := p.Marks
+			r.Marks, r.OutOf = &m, p.OutOf
+		}
 		if p.Certificate != "" {
 			r.Certificate = "/certificate/" + p.Certificate
 		}
 		if p.Leaderboard {
-			r.Leaderboard = "/leaderboard/" + p.Submission
+			r.Leaderboard, r.Rank = "/leaderboard/"+p.Submission, p.Rank
 		}
 		rows = append(rows, r)
 	}

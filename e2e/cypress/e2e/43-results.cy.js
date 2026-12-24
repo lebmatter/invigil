@@ -93,7 +93,7 @@ describe("result: when the score is shown", () => {
       cy.visit("/my-exams");
       cy.contains("#exams tbody tr", exam.title).within(() => {
         cy.contains(".badge", "Result pending");
-        cy.contains("a", "Result").should("not.exist");
+        cy.get('td[data-l="Marks"]').should("have.text", "—");
       });
 
       // Three hours on, the schedule is long over.
@@ -104,7 +104,7 @@ describe("result: when the score is shown", () => {
       cy.visit("/my-exams");
       cy.contains("#exams tbody tr", exam.title).within(() => {
         cy.contains(".badge", "Passed");
-        cy.contains("a", "Result").should("have.attr", "href", "/exam/" + sub);
+        cy.get('td[data-l="Marks"] a').should("have.attr", "href", "/exam/" + sub).invoke("text").should("match", /^4 \/ \d+$/);
       });
     });
   });
@@ -141,7 +141,7 @@ describe("result: when the score is shown", () => {
       cy.get(".score-value").should("not.exist");
       cy.visit("/my-exams");
       cy.contains("#exams tbody tr", exam.title).within(() => {
-        cy.contains("a", "Result").should("not.exist");
+        cy.get('td[data-l="Marks"] a').should("not.exist");
         cy.contains(".badge", "Passed").should("not.exist");
       });
     });

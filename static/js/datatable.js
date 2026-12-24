@@ -14,9 +14,11 @@
 //            the plain badge), for a colour that depends on the row
 //   sub      row => a second, quieter line under the value
 //   href     row => makes the cell a link (a path on this site or http(s))
-//   links    row => [{ label, href }]: the cell is a row of links (those
-//            with no href are left out); such a column is not sorted or
-//            filtered
+//   links    row => [{ label, href, button, icon }]: the cell is a row of
+//            links (those with no href are left out), drawn as small
+//            outline buttons when button is set, with one of the
+//            component's icons (such as "certificate") before the label;
+//            such a column is not sorted or filtered
 //   options  enum: [{ value, label, variant }] or strings, or a function
 //            returning them; variant is an Oat badge variant
 //   choices  enum: what a filter picks from, when not the options
@@ -237,6 +239,7 @@
     up: "m5 12 7-7 7 7M12 19V5", down: "M12 5v14M19 12l-7 7-7-7", both: "m7 15 5 5 5-5M7 9l5-5 5 5",
     cols: "M4 4h16v16H4zM10 4v16M15 4v16", prev: "m15 18-6-6 6-6", next: "m9 18 6-6-6-6",
     hide: "M3 3l18 18M10.6 5.1A10 10 0 0 1 22 12a13 13 0 0 1-2 2.9M6.6 6.6A13 13 0 0 0 2 12a10 10 0 0 0 15.4 5.4",
+    certificate: "M12 15a3 3 0 1 0 6 0a3 3 0 1 0-6 0M13 17.5V22l2-1.5 2 1.5v-4.5M10 19H5a2 2 0 0 1-2-2V7c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-1 1.73M6 9h12M6 12h3M6 15h2",
   };
   const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
   let uid = 0;
@@ -371,8 +374,9 @@
       const v = c.get(r);
       let html;
       if (c.links) {
-        const ls = c.links(r).map((l) => ({ label: l.label, href: safeHref(l.href) })).filter((l) => l.href);
-        return ls.length ? `<span class="dt-links">${ls.map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join("")}</span>` : esc(c.empty ?? "—");
+        const ls = c.links(r).map((l) => ({ ...l, href: safeHref(l.href) })).filter((l) => l.href);
+        const a = (l) => `<a href="${esc(l.href)}"${l.button ? ` class="button outline small"` : ""}>${P[l.icon] ? ic(l.icon) : ""}${esc(l.label)}</a>`;
+        return ls.length ? `<span class="dt-links">${ls.map(a).join("")}</span>` : esc(c.empty ?? "—");
       }
       if (c.variant) {
         const vr = c.variant(r);

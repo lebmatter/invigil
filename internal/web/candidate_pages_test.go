@@ -250,7 +250,7 @@ func TestMyExamsPage(t *testing.T) {
 	clock.Advance(time.Hour)
 	r = s.cand.get("/my-exams")
 	if rows := examRows(t, r); len(rows) != 1 || rows[0]["status"] != "Failed" || rows[0]["variant"] != "danger" ||
-		rows[0]["result"] != "/exam/"+s.sub {
+		rows[0]["result"] != "/exam/"+s.sub || rows[0]["marks"] == nil || rows[0]["out_of"] == nil || rows[0]["rank"] != nil {
 		t.Errorf("result rows: %v", rows)
 	}
 

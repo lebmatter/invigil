@@ -71,7 +71,7 @@ describe("certificate: for the candidate", () => {
       cy.visit("/my-exams");
       cy.contains("#exams tbody tr", exam.title).within(() => {
         cy.contains(".badge", "Passed");
-        cy.contains("a", "Certificate").should("have.attr", "href", "/certificate/" + cert);
+        cy.contains("a.button", "Certificate").should("have.attr", "href", "/certificate/" + cert).find("svg");
       });
       cy.mailLink(passed, /\/certificate\//).should("match", new RegExp("/certificate/" + cert + "$"));
     });
