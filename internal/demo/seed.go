@@ -90,6 +90,9 @@ func Seed(co *core.Core, clock *Clock, now time.Time) error {
 	if err := s.mark(markingSchedule, 2); err != nil {
 		return wrap("marking", err)
 	}
+	if _, err := co.IssueCertificates(all, markingSchedule); err != nil {
+		return wrap("certificates", err)
+	}
 
 	clock.set(now)
 	// The exam page shows the schedule that opened last, so a guest who
@@ -181,7 +184,12 @@ func (s *seeder) exams() (earth, world string, err error) {
 	}); err != nil {
 		return
 	}
-	world, err = set("world_capitals_quiz", core.ExamInput{EnableCalculator: ptr(core.FlexBool(true))})
+	// World Capitals is the site's own exam, and certifies too.
+	world, err = set("world_capitals_quiz", core.ExamInput{
+		EnableCalculator:    ptr(core.FlexBool(true)),
+		EnableCertification: ptr(core.FlexBool(true)),
+		CertificateTemplate: ptr(core.DefaultCertificateTemplate),
+	})
 	return
 }
 
@@ -319,32 +327,38 @@ func (s *seeder) mark(schedule string, n int) error {
 		return err
 	}
 	for _, u := range s.users[:n] {
-		id := subs[u.Email]
-		answers, err := s.co.EvaluationAnswers(s.examiner, id)
-		if err != nil {
-			return err
-		}
-		for _, a := range answers {
-			if a.EvaluationStatus != models.AnswerPending {
-				continue
-			}
-			q, err := s.co.GetQuestion(all, a.QuestionID)
-			if err != nil {
-				return err
-			}
-			marks, note := 0.0, "Not the answer we were looking for."
-			if a.Answer == q.Possibility1 {
-				marks, note = float64(a.MaxMarks), "Correct."
-			}
-			if _, err := s.co.SaveMarks(s.examiner, id, a.QuestionID, marks, note); err != nil {
-				return err
-			}
-		}
-		if _, err := s.co.FinishEvaluation(s.examiner, id); err != nil {
+		if err := markPaper(s.co, s.examiner, subs[u.Email]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// markPaper evaluates the typed answers of an attempt as examiner would:
+// full marks for the expected answer, none for anything else.
+func markPaper(co *core.Core, examiner *models.User, id string) error {
+	answers, err := co.EvaluationAnswers(examiner, id)
+	if err != nil {
+		return err
+	}
+	for _, a := range answers {
+		if a.EvaluationStatus != models.AnswerPending {
+			continue
+		}
+		q, err := co.GetQuestion(all, a.QuestionID)
+		if err != nil {
+			return err
+		}
+		marks, note := 0.0, "Not the answer we were looking for."
+		if a.Answer == q.Possibility1 {
+			marks, note = float64(a.MaxMarks), "Correct."
+		}
+		if _, err := co.SaveMarks(examiner, id, a.QuestionID, marks, note); err != nil {
+			return err
+		}
+	}
+	_, err = co.FinishEvaluation(examiner, id)
+	return err
 }
 
 // submissions maps the candidates of a schedule to their attempts.

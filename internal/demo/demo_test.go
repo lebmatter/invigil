@@ -72,8 +72,9 @@ func TestResetAndSeed(t *testing.T) {
 		count(t, db, `SELECT COUNT(*) FROM submissions WHERE status = 'Submitted'`, 14)
 		count(t, db, `SELECT COUNT(*) FROM submissions WHERE status = 'Not Attempted'`, 2)
 		count(t, db, `SELECT COUNT(*) FROM submissions WHERE status = 'Registered'`, 8)
-		// 60% passes: five of last week's seven have 3 or more right.
-		count(t, db, `SELECT COUNT(*) FROM certificates`, 5)
+		// 60% passes: five of last week's seven have 3 or more right, and
+		// the two of yesterday's papers that were marked passed.
+		count(t, db, `SELECT COUNT(*) FROM certificates`, 7)
 		count(t, db, `SELECT COUNT(*) FROM submissions WHERE evaluation_status = 'Pending'`, 5)
 		count(t, db, `SELECT COUNT(*) FROM quizzes WHERE status = 'Published'`, 2)
 		count(t, db, `SELECT COUNT(*) FROM users WHERE password_hash <> ''`, 0)
@@ -111,6 +112,28 @@ func TestResetAndSeed(t *testing.T) {
 		g, err := demo.User(co, demo.KeyCandidate)
 		if err != nil {
 			t.Fatal(err)
+		}
+		// and has passed two exams before, the partner's and the site's,
+		// each with its certificate.
+		d, err := co.CandidateDashboard(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Past) != len(demo.GuestHistory) {
+			t.Fatalf("guest's history: %+v", d.Past)
+		}
+		for _, p := range d.Past {
+			if p.ResultStatus != "Passed" || !p.ShowResult || p.Certificate == "" {
+				t.Errorf("guest's %s: %+v", p.ExamTitle, p)
+			}
+		}
+		var partnered int
+		if err := db.Get(&partnered, `SELECT COUNT(*) FROM certificates c JOIN submissions s ON s.id = c.submission_id
+			JOIN exams e ON e.id = s.exam_id WHERE s.candidate_id = $1 AND e.partner_id IS NOT NULL`, g.ID); err != nil {
+			t.Fatal(err)
+		}
+		if partnered != 1 {
+			t.Errorf("guest's certificates of a partner's exam: %d", partnered)
 		}
 		live, err := co.LiveExam(g)
 		if err != nil || live == nil || !live.IsLive || live.ExamSchedule != demo.OpenSchedule {

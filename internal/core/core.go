@@ -182,6 +182,14 @@ func New(db *sqlx.DB, q *store.Queries, opt Opt) *Core {
 	return c
 }
 
+// Clocked returns a Core on the same database and settings that reads the
+// time from now: the demo site makes a past with it.
+func (c *Core) Clocked(now func() time.Time) *Core {
+	opt := c.opt
+	opt.Now = now
+	return New(c.db, c.q, opt)
+}
+
 // Now returns the current time from the configured clock.
 func (c *Core) Now() time.Time { return c.now() }
 

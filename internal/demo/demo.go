@@ -111,7 +111,91 @@ func newGuest(co *core.Core) (*models.User, error) {
 	if _, err := co.AddCandidates(all, OpenSchedule, []string{u.Email}, ""); err != nil && core.ErrCode(err) >= 500 {
 		return nil, err
 	}
+	// A past too: an exam of the partner's and one of the site's, passed,
+	// each with its certificate.
+	for _, name := range GuestHistory {
+		if err := sitInPast(co, u, name); err != nil && core.ErrCode(err) >= 500 {
+			return nil, err
+		}
+	}
 	return u, nil
+}
+
+// GuestHistory are the past sittings every guest has passed: the partner's
+// Earth and Space last week, and the site's World Capitals yesterday.
+var GuestHistory = []string{finishedSchedule, markingSchedule}
+
+// sitInPast registers u for a schedule that is over and sits it then, on a
+// clock of its own, answering every question right; a paper with typed
+// answers is marked by the demo examiner. The exam's certificates are then
+// issued. A schedule another visitor deleted or changed is left out.
+func sitInPast(co *core.Core, u *models.User, schedule string) error {
+	s, err := co.GetSchedule(all, schedule)
+	if err != nil {
+		return err
+	}
+	start := s.StartDateTime.Time
+	clock := &Clock{}
+	clock.set(start.Add(-time.Hour))
+	past := co.Clocked(clock.Now)
+	if _, err := past.AddCandidates(all, schedule, []string{u.Email}, ""); err != nil {
+		return err
+	}
+	list, err := past.ScheduleCandidates(all, schedule)
+	if err != nil {
+		return err
+	}
+	var sub string
+	for _, c := range list {
+		if c.Candidate == u.Email {
+			sub = c.ID
+		}
+	}
+	if sub == "" {
+		return core.NotFound("Attempt")
+	}
+	qs, err := past.ExamQuestions(all, s.ExamID)
+	if err != nil {
+		return err
+	}
+
+	clock.set(start.Add(2 * time.Minute))
+	if _, err := past.StartExam(u, sub); err != nil {
+		return err
+	}
+	for _, x := range qs {
+		q, err := past.GetQuestion(all, x.QuestionID)
+		if err != nil {
+			return err
+		}
+		if _, err := past.SubmitAnswer(u, sub, q.ID, 0, answer(q, true), false); err != nil {
+			return err
+		}
+	}
+	clock.set(start.Add(9 * time.Minute))
+	if _, err := past.EndExam(u, sub); err != nil {
+		return err
+	}
+
+	clock.set(start.Add(3 * time.Hour))
+	examiner, err := past.GetUserByEmail("examiner@example.com")
+	if err != nil {
+		return err
+	}
+	answers, err := past.EvaluationAnswers(examiner, sub)
+	if err != nil && core.ErrCode(err) >= 500 {
+		return err
+	}
+	for _, a := range answers {
+		if a.EvaluationStatus == models.AnswerPending {
+			if err := markPaper(past, examiner, sub); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	_, err = past.IssueCertificates(all, schedule)
+	return err
 }
 
 // Clock is a clock that can be set, for making a past.
