@@ -62,8 +62,25 @@ A batch is a named group of candidates, managed in **Studio > Batches**.
 
 ## While a schedule runs
 
-**Admin > Schedules** follows a schedule live and refreshes every 30 seconds:
-each candidate's status, marks, warnings and attention score.
+**Live monitor**, in the sidebar, lists the exams running now. Open one (or
+click its card on the Studio overview) to follow it at
+`/monitor/<schedule>`. It refreshes every 15 seconds and shows:
+
+- the time left, and where the candidates are: sitting, submitted, not
+  started, terminated;
+- proctoring: warnings so far and by kind, candidates flagged now (a
+  warning, or attention under 60), and the average attention, away and
+  distracted time of those sitting;
+- results so far: pass rate, passed and failed, average, highest and lowest
+  score, the spread of scores, and papers still to be marked;
+- every candidate with their progress through the paper, time left or when
+  they finished, marks, result and proctoring figures, with filters
+  (sitting, flagged, finished, not started) and a search.
+
+Admins, managers and partners see the schedules of their scope. Partners
+see no proctoring figures.
+
+**Admin > Schedules** holds the admin's tools for a schedule, below.
 
 | Action | What it does |
 |---|---|

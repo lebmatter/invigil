@@ -151,7 +151,6 @@ function examStudioApp() {
       this.restoreState();
       this.loadOngoingSchedules();
       this.show(this.section, true);
-      this.openFromLink();
       // /studio/exams?new=1 opens the New exam dialog.
       if (new URLSearchParams(location.search).get("new") === "1" && this.section === "exams") {
         history.replaceState(null, "", "/studio/exams");
@@ -967,33 +966,6 @@ function examStudioApp() {
         day: "numeric", month: "short", year: "numeric",
         hour: "2-digit", minute: "2-digit",
       });
-    },
-
-    // openFromLink opens the exam and schedule a link names:
-    // /studio/exams?exam=<exam>&schedule=<schedule>, as the overview's live
-    // cards send them.
-    async openFromLink() {
-      var q = new URLSearchParams(location.search);
-      if (this.section !== "exams" || !q.get("exam")) return;
-      history.replaceState(null, "", "/studio/exams");
-      await this.openSchedule(q.get("exam"), q.get("schedule"));
-    },
-
-    // openSchedule selects an exam and one of its schedules, so the
-    // schedule's candidates show; the exam is fetched when it is not listed.
-    async openSchedule(name, schedule) {
-      var exam = this.exams.find(function (e) { return e.name === name; });
-      if (!exam) {
-        try {
-          exam = (await frappe.call({ method: "studio.get_exam_detail", args: { name: name } })).message;
-        } catch (e) {
-          return;
-        }
-      }
-      if (!exam) return;
-      await this.selectExam(exam);
-      var sch = this.schedules.find(function (s) { return s.name === schedule; });
-      if (sch) await this.selectSchedule(sch);
     },
 
     async selectExam(exam) {

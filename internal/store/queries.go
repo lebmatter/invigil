@@ -169,6 +169,8 @@ type Queries struct {
 	GetOverviewCounts         *sqlx.Stmt `query:"get-overview-counts"`
 	GetAdminCounts            *sqlx.Stmt `query:"get-admin-counts"`
 	QueryLiveCounts           *sqlx.Stmt `query:"query-live-counts"`
+	QueryMonitorCandidates    *sqlx.Stmt `query:"query-monitor-candidates"`
+	QueryMonitorWarnings      *sqlx.Stmt `query:"query-monitor-warnings"`
 	InsertPayment             *sqlx.Stmt `query:"insert-payment"`
 	GetPaymentByOrder         *sqlx.Stmt `query:"get-payment-by-order"`
 	MarkPaymentPaid           *sqlx.Stmt `query:"mark-payment-paid"`

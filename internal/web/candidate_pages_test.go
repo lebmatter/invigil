@@ -273,9 +273,8 @@ func TestMyExamsPage(t *testing.T) {
 func TestStudioOverviewByRole(t *testing.T) {
 	s := newSitting(t)
 	// Acme has an exam and a sitting of its own; Beta has nothing.
-	// "Acme sitting": a live card's link writes it as Acme&#43;sitting.
 	s.mkSchedule("Acme sitting", s.mkExam("Acme Quiz", "Networking", "Acme"), 1)
-	const acmeSched = `schedule=Acme&#43;sitting"`
+	const acmeMonitor = `href="/monitor/Acme%20sitting"`
 	ev := s.login(s.user("ev@example.com", pw, models.RoleEvaluator).Email, pw)
 	both := s.login(s.user("both@example.com", pw, models.RoleProctor, models.RoleEvaluator).Email, pw)
 
@@ -382,24 +381,26 @@ func TestStudioOverviewByRole(t *testing.T) {
 		}
 	}
 
-	// Live: admins, managers and partners open the schedule in the studio,
-	// a proctor their proctor view, each seeing only their own.
+	// Live: for admins, managers and partners the card itself opens the
+	// schedule's live monitor; a proctor gets their proctor view. Each sees
+	// only their own.
 	clock.Advance(61 * time.Minute)
 	must(t, s.cand.sub("start_exam", map[string]any{"exam_submission": s.sub}))
+	ownMonitor := `class="live-link" href="/monitor/` + url.PathEscape(s.sched) + `"`
 	r := s.adm().get("/studio")
-	wantPage(t, "admin live", r, live, "2 running", "schedule="+url.QueryEscape(s.sched)+`"`, acmeSched,
+	wantPage(t, "admin live", r, live, "2 running", ownMonitor, acmeMonitor,
 		"Finals", "Acme Quiz", "0 of 2 submitted", `<strong class="num">1</strong><small>Sitting</small>`)
-	wantNot(t, "admin live", r, `href="/admin/schedules/`)
+	wantNot(t, "admin live", r, `href="/admin/schedules/`, "Open schedule", "live-foot")
 	r = s.mgr.get("/studio")
-	wantPage(t, "manager live", r, `href="/studio/exams?exam=`, "schedule="+url.QueryEscape(s.sched)+`"`)
-	wantNot(t, "manager live", r, `href="/admin`)
+	wantPage(t, "manager live", r, ownMonitor)
+	wantNot(t, "manager live", r, `href="/admin`, "Open schedule")
 	r = s.acme.get("/studio")
-	wantPage(t, "partner live", r, "1 running", `href="/studio/exams?exam=`, acmeSched, "Acme Quiz")
-	wantNot(t, "partner live", r, "schedule="+url.QueryEscape(s.sched)+`"`, "Finals", `href="/admin`)
+	wantPage(t, "partner live", r, "1 running", acmeMonitor, "Acme Quiz")
+	wantNot(t, "partner live", r, ownMonitor, "Finals", `href="/admin`, "Open schedule")
 	wantNot(t, "other partner", s.beta.get("/studio"), live, "Acme Quiz", "Finals")
 	r = s.proctor.get("/studio")
 	wantPage(t, "proctor live", r, "1 running", `href="/proctor"`, "Finals", "Counts are of the candidates assigned to you.")
-	wantNot(t, "proctor live", r, "Acme Quiz", `href="/studio/exams`, `href="/admin/`)
+	wantNot(t, "proctor live", r, "Acme Quiz", `href="/monitor`, `href="/admin/`)
 	wantNot(t, "evaluator live", ev.get("/studio"), live, "Finals")
 
 	// Activity reaches the page as JSON, all four periods; Beta's is empty.

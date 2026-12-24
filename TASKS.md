@@ -325,5 +325,13 @@ Decided 2026-12-24: no separate partner pages; partners work in the studio, whic
 - [x] `/partner/exam/:name`, `/partner/schedule/:name`, `/partner/export/results`, the `partner` API group and `static/js/partner.js` removed
 - [x] Studio calls `get_exam_questions`, `get_exam_question_options`, `add_exam_question`, `remove_exam_question` (an exam's Questions dialog, for exams whose partner manages the questions), `send_certificates` and `GET /api/studio/export_results` (full export for staff, candidates and results for a partner)
 - [x] Partners get the exam menu (Questions, Analyse exam), the schedule menu (certificates, results CSV, analytics; no Edit or invite link) and "+ Add" candidates; the add result names the addresses it could not add
-- [x] The overview's live card opens `/studio/exams?exam=&schedule=` for admins, managers and partners, and the studio's Live banner has "Open schedule" for everyone (in place of the admin-only link to the admin board); the studio opens that exam and schedule
 - [x] Go tests and the partner e2e spec drive the studio
+
+## Live monitor
+
+Decided 2026-12-24: exampro's Schedule Dashboard comes back as `/monitor`, for admins, managers and partners, in place of links into the studio.
+
+- [x] `core.MonitorLive` (the running schedules in scope) and `core.MonitorSchedule` (counts, time left, proctoring of those sitting, warnings by kind, flagged, results so far with a score spread, papers to be marked, candidates with progress, sitting first); partners get no proctoring figures
+- [x] `/monitor` (live cards, reloads every 30 s), `/monitor/<schedule>` (refreshes every 15 s while live; filters and search), `monitor.get_live`, `monitor.get_schedule`; "Live monitor" in the sidebar
+- [x] The overview's live cards open the monitor from the card itself (no "Open schedule" link); the studio's Live banner, its schedule menu and the admin board link to it; the studio's `?exam=&schedule=` links are gone
+- [x] Core, web and e2e tests (`26-monitor.cy.js`, the partner's view in `56-partner.cy.js`, roles)

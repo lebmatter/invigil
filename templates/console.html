@@ -138,6 +138,7 @@
       <li><a href="/studio" data-home data-studio :aria-current="['studio', 'overview'].includes($store.nav.app) && 'page'">{{ template "icon" "layout-dashboard" }} Studio</a></li>
       {{ end }}
       {{ if or .IsManager .IsPartner }}
+      <li><a href="/monitor" :aria-current="$store.nav.app === 'monitor' && 'page'">{{ template "icon" "activity" }} Live monitor</a></li>
       <li><a href="/calendar" :aria-current="$store.nav.app === 'calendar' && 'page'">{{ template "icon" "calendar" }} Calendar</a></li>
       {{ end }}
       {{/* Admins find the audit log in the Admin list below. */}}

@@ -1,0 +1,157 @@
+{{ define "layout" }}console{{ end }}
+{{ define "app" }}monitor{{ end }}
+{{ define "title" }}{{ .Data.Monitor.Schedule.ExamTitle }} · Live monitor - {{ .SiteName }}{{ end }}
+
+{{ define "content" }}
+{{ $d := .Data }}
+{{ $s := $d.Monitor.Schedule }}
+<div class="studio monitor" x-data="monitorSchedule()" data-proctoring="{{ $d.Proctoring }}">
+  <div class="page-head">
+    <div>
+      <a class="back-link" href="/monitor">{{ template "icon" "arrow-left" }} Live monitor</a>
+      <h1 x-text="m.schedule.exam_title">{{ $s.ExamTitle }}</h1>
+      <p class="mon-sub">
+        <span x-text="m.schedule.name">{{ $s.ID }}</span>
+        <span class="badge" data-variant="secondary" x-show="m.schedule.badge" x-text="m.schedule.badge"></span>
+        <span class="badge outline" x-show="m.schedule.schedule_type === 'Flexible'">Flexible</span>
+        <span x-text="time(m.starts_at) + ' – ' + time(m.ends_at)"></span>
+      </p>
+    </div>
+    <div class="mon-state">
+      <span class="live-pill" x-show="live()"><i></i>Live</span>
+      <span class="badge" :data-variant="m.schedule.status === 'Completed' ? 'secondary' : 'info'" x-show="!live()" x-text="m.schedule.status"></span>
+      <strong class="mon-countdown num" x-show="live()" x-text="countdown()"></strong>
+      <span class="muted small-text" x-text="updatedText()"></span>
+      <button class="outline small" @click="refresh()" :aria-busy="loading">Refresh</button>
+    </div>
+  </div>
+
+  <div class="mon-links">
+    {{ if $d.Proctoring }}<a class="button outline small" href="/proctor">{{ template "icon" "eye" }} Proctor view</a>{{ end }}
+    {{ if $d.Admin }}<a class="button outline small" :href="'/admin/schedules/' + encodeURIComponent(m.schedule.name)">{{ template "icon" "calendar-clock" }} Admin board</a>{{ end }}
+    <a class="button outline small" :href="'/exam-analytics?exam=' + encodeURIComponent(m.schedule.exam) + '&schedule=' + encodeURIComponent(m.schedule.name)">{{ template "icon" "chart-bar" }} Analytics</a>
+  </div>
+
+  {{/* Where the candidates are. */}}
+  <section class="mon-figs" aria-label="Candidates">
+    <div class="mon-fig sit"><strong class="num" x-text="m.counts.sitting"></strong><small>Sitting now</small></div>
+    <div class="mon-fig done"><strong class="num" x-text="m.counts.submitted"></strong><small>Submitted</small></div>
+    <div class="mon-fig"><strong class="num" x-text="m.counts.not_started"></strong><small>Not started</small></div>
+    <div class="mon-fig" :class="{ bad: m.counts.terminated }"><strong class="num" x-text="m.counts.terminated"></strong><small>Terminated</small></div>
+    <div class="mon-fig" x-show="m.counts.not_attempted"><strong class="num" x-text="m.counts.not_attempted"></strong><small>Did not attempt</small></div>
+    <div class="mon-fig"><strong class="num" x-text="m.counts.registered"></strong><small>Registered</small></div>
+  </section>
+  <div class="live-track mon-track" role="img" :aria-label="m.counts.submitted + ' of ' + m.counts.registered + ' submitted, ' + m.counts.sitting + ' sitting, ' + m.counts.terminated + ' terminated'">
+    <span class="seg-done" :style="'width:' + share(m.counts.submitted) + '%'"></span>
+    <span class="seg-sit" :style="'width:' + share(m.counts.sitting) + '%'"></span>
+    <span class="seg-term" :style="'width:' + share(m.counts.terminated) + '%'"></span>
+  </div>
+
+  <div class="cols cols-2 mon-panels">
+    {{ if $d.Proctoring }}
+    <article class="panel" id="mon-proctoring">
+      <div class="panel-head"><h2>Proctoring</h2><span class="muted small-text">Averages are of those sitting now</span></div>
+      <div class="panel-pad">
+        <div class="mon-stats">
+          <div><small>Warnings</small><strong class="num" x-text="m.proctoring.warnings"></strong></div>
+          <div :class="{ warn: m.proctoring.flagged }"><small>Flagged now</small><strong class="num" x-text="m.proctoring.flagged"></strong></div>
+          <div><small>Attention</small><strong class="num" x-text="m.counts.sitting ? m.proctoring.avg_attention : '—'"></strong></div>
+          <div><small>Away</small><strong class="num" x-text="m.counts.sitting ? secs(m.proctoring.avg_away_seconds) : '—'"></strong></div>
+          <div><small>Distracted</small><strong class="num" x-text="m.counts.sitting ? secs(m.proctoring.avg_distracted_seconds) : '—'"></strong></div>
+        </div>
+        <h3 class="mon-h3">Warnings by kind</h3>
+        <p class="muted small-text" x-show="!warningKinds().length">No warnings so far.</p>
+        <div class="mon-bars">
+          <template x-for="w in warningKinds()" :key="w.kind">
+            <div class="mon-bar">
+              <span x-text="w.label"></span>
+              <span class="mon-bar-track"><span :style="'width:' + w.pct + '%'"></span></span>
+              <strong class="num" x-text="w.count"></strong>
+            </div>
+          </template>
+        </div>
+      </div>
+    </article>
+    {{ end }}
+
+    <article class="panel" id="mon-results">
+      <div class="panel-head"><h2>Results so far</h2><span class="muted small-text" x-text="'Pass mark ' + m.pass_percentage + '%'"></span></div>
+      <div class="panel-pad">
+        <div class="mon-stats">
+          <div><small>Pass rate</small><strong class="num" x-text="m.results.scored ? m.results.pass_rate + '%' : '—'"></strong></div>
+          <div><small>Passed</small><strong class="num" x-text="m.results.passed"></strong></div>
+          <div><small>Failed</small><strong class="num" x-text="m.results.failed"></strong></div>
+          <div><small>Average</small><strong class="num" x-text="m.results.scored ? m.results.avg_score + ' / ' + m.total_marks : '—'"></strong></div>
+          <div><small>High · Low</small><strong class="num" x-text="m.results.scored ? m.results.max_score + ' · ' + m.results.min_score : '—'"></strong></div>
+          <div x-show="m.results.awaiting_evaluation" class="warn"><small>To be marked</small><strong class="num" x-text="m.results.awaiting_evaluation"></strong></div>
+        </div>
+        <h3 class="mon-h3">Scores, as a share of the total marks</h3>
+        <p class="muted small-text" x-show="!m.results.scored">No marked papers yet.</p>
+        <div class="mon-hist" x-show="m.results.scored" role="img" :aria-label="'Scores: ' + m.results.distribution.join(', ')">
+          <template x-for="(n, i) in m.results.distribution" :key="i">
+            <div class="mon-hist-col">
+              <span class="num" x-text="n"></span>
+              <span class="mon-hist-bar" :class="{ pass: (i + 1) * 20 > m.pass_percentage }" :style="'height:' + histHeight(n) + '%'"></span>
+              <small x-text="['0–20', '21–40', '41–60', '61–80', '81–100'][i]"></small>
+            </div>
+          </template>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <article class="panel" id="mon-candidates">
+    <div class="panel-head">
+      <h2>Candidates <span class="count" x-text="shown().length"></span></h2>
+      <div class="seg" role="group" aria-label="Show">
+        <template x-for="f in filters()" :key="f.key">
+          <button type="button" :aria-pressed="filter === f.key" @click="filter = f.key" x-text="f.label + ' (' + f.count + ')'"></button>
+        </template>
+      </div>
+      <input type="search" class="mon-search" aria-label="Search candidates" placeholder="Search" x-model="search">
+    </div>
+    <div class="table" role="region" tabindex="0" aria-label="Candidates">
+      <table>
+        <thead>
+          <tr>
+            <th>Candidate</th><th>Status</th><th>Progress</th><th>Time</th><th class="num">Marks</th><th>Result</th>
+            {{ if $d.Proctoring }}<th class="num">Warnings</th><th class="num">Attention</th><th class="num">Away</th>{{ end }}
+          </tr>
+        </thead>
+        <tbody>
+          <template x-if="shown().length === 0">
+            <tr><td colspan="9" class="empty-row">No candidates here.</td></tr>
+          </template>
+          <template x-for="cd in shown()" :key="cd.name">
+            <tr :class="{ flagged: flagged(cd) }">
+              <td><span x-text="cd.candidate_name"></span><span class="sub" x-text="cd.candidate"></span></td>
+              <td><span class="badge" :data-variant="statusVariant(cd.status)" x-text="cd.status === 'Started' ? 'Sitting' : cd.status"></span></td>
+              <td>
+                <span class="mon-progress" x-show="cd.questions" :title="cd.answered + ' of ' + cd.questions + ' answered'">
+                  <span class="mon-bar-track"><span :style="'width:' + (cd.questions ? cd.answered * 100 / cd.questions : 0) + '%'"></span></span>
+                  <small class="num" x-text="cd.answered + '/' + cd.questions"></small>
+                </span>
+              </td>
+              <td class="small-text" x-text="timeCell(cd)"></td>
+              <td class="num" x-text="cd.status === 'Submitted' ? cd.marks + ' / ' + m.total_marks : ''"></td>
+              <td><span class="badge" x-show="cd.result && cd.result !== 'NA'" :data-variant="cd.result === 'Passed' ? 'success' : 'danger'" x-text="cd.result"></span>
+                  <span class="muted small-text" x-show="cd.evaluation === 'Pending' && cd.status === 'Submitted'">To be marked</span></td>
+              {{ if $d.Proctoring }}
+              <td class="num" :class="{ warn: cd.warnings }" x-text="cd.warnings || 0"></td>
+              <td class="num" :class="{ warn: cd.attention != null && cd.attention < 60 }" x-text="cd.attention == null ? '' : cd.attention"></td>
+              <td class="num" x-text="cd.away_seconds == null ? '' : secs(cd.away_seconds)"></td>
+              {{ end }}
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small-text mt-2" x-show="m.truncated">Showing the first 500 candidates: those sitting come first.</p>
+  </article>
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script>window.monitorData = {{ json .Data.Monitor }};</script>
+<script src="{{ asset "/static/js/monitor.js" }}"></script>
+{{ end }}

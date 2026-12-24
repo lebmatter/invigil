@@ -59,6 +59,7 @@ Log in as a candidate. The exam is in **My exams** (`/my-exams`), under
 | `/my-exams` | Anyone signed in | Your live, upcoming and finished exams, results and certificates. A candidate's home page: candidates have no studio, calendar or admin. |
 | `/profile` | Anyone signed in | Your name and password. |
 | `/studio` | Managers, partners, admins, proctors, evaluators | The Overview (what is live, shortcuts for each of your roles, activity), and for managers, partners and admins the tabs for exams, questions, quick quizzes and batches. |
+| `/monitor` | Managers, partners, admins | The exams running now, each followed live: candidates, proctoring and results so far. |
 | `/calendar` | Managers, partners, admins | Every schedule by date. |
 | `/admin` | Admins | Exams, schedules, submissions, certificates, payments, partners, teams, users, settings, email templates. |
 | `/proctor` | Proctors | The live proctoring dashboard. |

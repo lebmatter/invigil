@@ -2,7 +2,6 @@ package web
 
 import (
 	"net/http"
-	"net/url"
 	"strconv"
 	"time"
 
@@ -32,6 +31,8 @@ type overviewPage struct {
 type liveCard struct {
 	core.LiveSchedule
 	Ends, Left, Href, LinkText string
+	// Monitor makes the whole card a link to the schedule's live monitor.
+	Monitor bool
 	// Percentages of the progress bar.
 	DonePct, SitPct, TermPct float64
 }
@@ -73,6 +74,20 @@ type overviewCharts struct {
 	Eval     *analysis.Evaluating  `json:"eval,omitempty"`
 }
 
+// newLiveCard is a running schedule as a card, without its link.
+func newLiveCard(l core.LiveSchedule, now time.Time) liveCard {
+	card := liveCard{
+		LiveSchedule: l, Left: l.Left(now),
+		DonePct: pct(l.Submitted, l.Registered), SitPct: pct(l.Sitting, l.Registered), TermPct: pct(l.Terminated, l.Registered),
+	}
+	end := l.End().In(now.Location())
+	card.Ends = end.Format("15:04")
+	if end.YearDay() != now.YearDay() || end.Year() != now.Year() {
+		card.Ends = end.Format("02 Jan, 15:04")
+	}
+	return card
+}
+
 func count(n int) string {
 	if n == 0 {
 		return ""
@@ -101,21 +116,13 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 		Now: now, Activity: h.Activity, Ahead: h.Ahead, Backlog: h.Backlog, Load: h.Load, Proctor: h.ProctorStats, Eval: h.EvalStats,
 	}}
 	for _, l := range h.Live {
-		card := liveCard{
-			LiveSchedule: l, Left: l.Left(now),
-			DonePct: pct(l.Submitted, l.Registered), SitPct: pct(l.Sitting, l.Registered), TermPct: pct(l.Terminated, l.Registered),
-		}
-		end := l.End().In(now.Location())
-		card.Ends = end.Format("15:04")
-		if end.YearDay() != now.YearDay() || end.Year() != now.Year() {
-			card.Ends = end.Format("02 Jan, 15:04")
-		}
-		// Admins, managers and partners open the schedule in the studio, a
-		// proctor without content scope their proctor view.
-		switch {
-		case h.Authoring:
-			card.Href, card.LinkText = "/studio/exams?"+url.Values{"exam": {l.ExamID}, "schedule": {l.ID}}.Encode(), "Open schedule"
-		default:
+		card := newLiveCard(l, now)
+		// Admins, managers and partners open the schedule's live monitor
+		// from the card itself; a proctor without content scope goes to
+		// their proctor view.
+		if h.Authoring {
+			card.Href, card.Monitor = monitorHref(l.ID), true
+		} else {
 			card.Href, card.LinkText = "/proctor", "Open proctor view"
 		}
 		p.Live = append(p.Live, card)

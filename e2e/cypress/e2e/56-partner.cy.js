@@ -443,15 +443,17 @@ describe("partner: a schedule", () => {
     });
   });
 
-  it("opens the schedule a live card links to", () => {
+  it("follows a running schedule in the live monitor, without proctoring figures", () => {
     tenant().then((t) => {
       cy.login(t.member.email);
       cy.visit("/studio");
-      cy.get("#live .live-card").contains("a", "Open schedule").click();
-      cy.location("pathname").should("eq", "/studio/exams");
-      cy.get("section.view:visible .selection-path").should("contain", t.exam.title).and("contain", t.schedule);
-      scheduleRow(t.schedule).should("have.class", "active");
-      panel("Candidates").should("be.visible");
+      cy.get("#live .live-card").contains("a.live-link", t.exam.title).click();
+      cy.location("pathname").should("eq", `/monitor/${encodeURIComponent(t.schedule)}`);
+      cy.contains("h1", t.exam.title);
+      cy.get("#mon-results").should("be.visible");
+      cy.get("#mon-proctoring").should("not.exist");
+      cy.get("#mon-candidates th").should("not.contain", "Warnings").and("not.contain", "Attention");
+      cy.contains("a", "Proctor view").should("not.exist");
     });
   });
 });

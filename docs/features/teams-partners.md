@@ -62,8 +62,8 @@ exams, schedules and question categories. There they:
 - pick the questions of an exam that has **Partner manages the questions**
   ticked, from the exam's menu: **Questions**.
 
-They cannot create, edit or copy exams or schedules, and they do not see
-proctoring data.
+They follow their running exams in the **Live monitor**. They cannot create,
+edit or copy exams or schedules, and they do not see proctoring data.
 
 ## Audit log
 

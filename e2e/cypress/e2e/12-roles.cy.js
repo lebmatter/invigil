@@ -27,6 +27,7 @@ const pages = {
   "/studio":              [HOME,        OK,     OK,       OK,     OK,     OK],
   "/studio/questions":    [HOME,        HOME,   HOME,     OK,     OK,     OK],
   "/calendar":            [HOME,        HOME,   HOME,     OK,     OK,     OK],
+  "/monitor":             [HOME,        HOME,   HOME,     OK,     OK,     OK],
   "/proctor":             [HOME,    OK,     HOME,     HOME,   OK,     OK],
   "/evaluate":            [HOME,    HOME,   OK,       HOME,   OK,     OK],
   "/exam-analytics":      [HOME,    HOME,   HOME,     OK,     OK,     OK],
@@ -50,6 +51,7 @@ const calls = {
   "studio.get_batches":                 [403,     403,    403,      200,    200,    200],
   "studio.search_examiners":            [403,     403,    403,      403,    200,    200],
   "quizstudio.get_quiz_list":           [403,     403,    403,      200,    200,    200],
+  "monitor.get_live":                   [403,     403,    403,      200,    200,    200],
   "proctor.get_proctor_candidates":     [403,     200,    403,      403,    200,    200],
   "analytics.get_schedule_comparison":  [403,     403,    403,      404,    404,    404],
 };

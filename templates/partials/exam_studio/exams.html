@@ -38,7 +38,7 @@
         <span x-text="formatDateTime(sch.start_date_time)"></span> ·
         <span x-text="(sch.candidate_count || 0) + ' candidates'"></span>
       </span>
-      <button type="button" class="ghost small push" @click="openSchedule(sch.exam, sch.name)">Open schedule →</button>
+      <a class="push" :href="'/monitor/' + encodeURIComponent(sch.name)">Live monitor →</a>
     </div>
   </template>
 
@@ -125,6 +125,7 @@
                 <!-- These three wait for the schedule to be completed. -->
                 <button x-show="sch.certificate_template && !resultsOnly(selectedExam)" :disabled="sch.status !== 'Completed'" @click.stop="sendScheduleCertificates(sch); scheduleDropdownOpen = null">Send certificates</button>
                 <button :disabled="sch.status !== 'Completed'" @click.stop="exportScheduleResultsCsv(sch); scheduleDropdownOpen = null">Export results (CSV)</button>
+                <a :class="{ off: sch.status === 'Upcoming' }" :href="sch.status === 'Upcoming' ? '#' : '/monitor/' + encodeURIComponent(sch.name)" @click.stop="scheduleDropdownOpen = null">Live monitor</a>
                 <a :class="{ off: sch.status !== 'Completed' }" :href="sch.status === 'Completed' ? '/exam-analytics?exam=' + encodeURIComponent(selectedExam.name) + '&schedule=' + encodeURIComponent(sch.name) : '#'" @click.stop="scheduleDropdownOpen = null">Analyse schedule</a>
               </div>
             </div>

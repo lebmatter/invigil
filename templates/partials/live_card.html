@@ -1,0 +1,26 @@
+{{- /* A running schedule as a card (web.liveCard): on the studio overview and
+     /monitor. A card with Monitor set is a link to the schedule's monitor. */ -}}
+<article class="live-card{{ if .Monitor }} is-link{{ end }}">
+  <div class="live-card-top">
+    <span class="badge" data-variant="secondary">{{ or .Badge "Exam" }}</span>
+    {{ if eq .ScheduleType "Flexible" }}<span class="badge outline">Flexible</span>{{ end }}
+    <span class="live-ends">ends {{ .Ends }} · {{ .Left }}</span>
+  </div>
+  <h3>{{ if .Monitor }}<a class="live-link" href="{{ .Href }}">{{ .ExamTitle }}</a>{{ else }}{{ .ExamTitle }}{{ end }}</h3>
+  <div class="live-figs">
+    <div><strong class="num">{{ .Sitting }}</strong><small>Sitting</small></div>
+    <div><strong class="num">{{ .Submitted }}</strong><small>Submitted</small></div>
+    <div><strong class="num">{{ .NotStarted }}</strong><small>Not started</small></div>
+    <div><strong class="num{{ if .Terminated }} danger{{ end }}">{{ .Terminated }}</strong><small>Terminated</small></div>
+  </div>
+  <div class="live-track" role="img" aria-label="{{ .Submitted }} of {{ .Registered }} submitted, {{ .Sitting }} sitting, {{ .Terminated }} terminated">
+    <span class="seg-done" style="width:{{ printf "%.1f" .DonePct }}%"></span>
+    <span class="seg-sit" style="width:{{ printf "%.1f" .SitPct }}%"></span>
+    <span class="seg-term" style="width:{{ printf "%.1f" .TermPct }}%"></span>
+  </div>
+  <div class="live-legend">
+    <span>{{ .Submitted }} of {{ .Registered }} submitted</span>
+    <span class="live-warn{{ if .Warnings }} has{{ end }}">{{ template "icon" "bolt" }} {{ .Warnings }} warning{{ if ne .Warnings 1 }}s{{ end }}</span>
+  </div>
+  {{ if .LinkText }}<div class="live-foot"><a href="{{ .Href }}">{{ .LinkText }} →</a></div>{{ end }}
+</article>

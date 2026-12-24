@@ -79,10 +79,9 @@ describe("studio overview", () => {
         cy.contains(".live-figs div", "Submitted").find("strong").should("have.text", "1");
         cy.contains(".live-legend", "1 of 2 submitted");
         cy.contains(".live-warn.has", "1 warning");
-        cy.contains("a", "Open schedule")
-          .should("have.attr", "href")
-          .and("match", /^\/studio\/exams\?exam=/)
-          .and("include", `schedule=${encodeURIComponent(t.now).replace(/%20/g, "+")}`);
+        // The card itself opens the schedule's live monitor.
+        cy.get("a.live-link").should("have.attr", "href", `/monitor/${encodeURIComponent(t.now)}`);
+        cy.contains("Open schedule").should("not.exist");
       });
 
       // Sections: authoring only, and no New exam button (staff make exams).

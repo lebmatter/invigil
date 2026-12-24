@@ -945,3 +945,51 @@ aside[data-sidebar] nav a[aria-current] .nav-count { background: var(--card); co
 
 /* ---- Audit log (/audit) ---- */
 .audit-value { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 28rem; }
+
+/* ---- Live monitor (/monitor, /monitor/<schedule>) ---------------------- */
+.live-card.is-link { position: relative; transition: border-color .15s, box-shadow .15s; }
+.live-card.is-link:hover { border-color: var(--primary); }
+.live-link { color: inherit; text-decoration: none; }
+.live-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.live-link:focus-visible { outline: none; }
+.live-card.is-link:has(.live-link:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.monitor-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-8) var(--space-4); text-align: center; }
+.monitor-empty .icon { width: 2rem; height: 2rem; color: var(--muted-foreground); }
+.monitor .page-head { align-items: flex-start; }
+.mon-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.mon-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); margin-inline-start: auto; }
+.mon-countdown { font-size: var(--text-5); font-weight: 650; letter-spacing: -0.02em; }
+.mon-links { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2) var(--space-5); }
+.mon-links .icon { width: 1rem; height: 1rem; }
+.mon-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-3); }
+.mon-fig { display: flex; flex-direction: column; padding: var(--space-3) var(--space-4); border-radius: var(--round); background: var(--faint); }
+.mon-fig strong { font-size: var(--text-3); font-weight: 650; letter-spacing: -0.03em; line-height: 1.15; }
+.mon-fig small { color: var(--muted-foreground); font-size: var(--text-8); }
+.mon-fig.sit { background: var(--lav); }
+.mon-fig.done { background: var(--mint); }
+.mon-fig.bad strong { color: var(--danger); }
+.mon-track { margin-block: var(--space-3) var(--space-5); }
+.mon-panels { margin-bottom: var(--space-5); }
+.mon-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-3); }
+.mon-stats > div { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); border-radius: 10px; background: var(--faint); }
+.mon-stats small { color: var(--muted-foreground); font-size: var(--text-8); }
+.mon-stats strong { font-size: var(--text-5); font-weight: 650; }
+.mon-stats > div.warn { background: var(--sun); }
+.mon-h3 { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-7); font-weight: 600; color: var(--muted-foreground); }
+.mon-bars { display: flex; flex-direction: column; gap: var(--space-2); }
+.mon-bar { display: grid; grid-template-columns: 9rem 1fr 2.5rem; align-items: center; gap: var(--space-3); font-size: var(--text-8); }
+.mon-bar strong { text-align: end; }
+.mon-bar-track { display: block; height: 8px; border-radius: 999px; background: var(--muted); overflow: hidden; }
+.mon-bar-track > span { display: block; height: 100%; background: var(--sun-ink); }
+.mon-hist { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-3); height: 9rem; align-items: end; }
+.mon-hist-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; font-size: var(--text-8); }
+.mon-hist-bar { width: 100%; max-width: 3rem; border-radius: 6px 6px 0 0; background: var(--coral-ink); }
+.mon-hist-bar.pass { background: var(--primary); }
+.mon-hist-col small { color: var(--muted-foreground); }
+#mon-candidates .panel-head { flex-wrap: wrap; gap: var(--space-3); }
+.mon-search { max-width: 14rem; margin-inline-start: auto; }
+.mon-progress { display: inline-grid; grid-template-columns: 5rem auto; align-items: center; gap: var(--space-2); }
+.mon-progress .mon-bar-track > span { background: var(--primary); }
+#mon-candidates td.warn { color: var(--sun-text); font-weight: 650; }
+#mon-candidates tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--sun-ink); }
+@media (max-width: 700px) { .mon-state { justify-content: flex-start; margin-inline-start: 0; } .mon-bar { grid-template-columns: 7rem 1fr 2rem; } }

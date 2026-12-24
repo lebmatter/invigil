@@ -1536,6 +1536,28 @@ WHERE schedule_id = $1 AND status <> 'Registration Cancelled'
   AND ($2::BIGINT = 0 OR assigned_proctor_id = $2)
 GROUP BY status;
 
+-- name: query-monitor-candidates
+-- $1 schedule. Every attempt of a schedule with what the live monitor shows:
+-- progress through the paper, proctoring figures and the result.
+SELECT sub.id, u.email AS candidate, u.full_name AS candidate_name, sub.status,
+       sub.exam_started_time, sub.exam_submitted_time, sub.additional_time_given,
+       sub.total_marks, sub.result_status, sub.evaluation_status,
+       sub.warning_count, sub.attention_score, sub.total_away_time, sub.total_distracted_time,
+       (SELECT COUNT(*) FROM answers a WHERE a.submission_id = sub.id) AS questions,
+       (SELECT COUNT(*) FROM answers a WHERE a.submission_id = sub.id AND a.answer <> '') AS answered
+FROM submissions sub
+JOIN users u ON u.id = sub.candidate_id
+WHERE sub.schedule_id = $1 AND sub.status <> 'Registration Cancelled'
+ORDER BY u.full_name, u.email, sub.created_at;
+
+-- name: query-monitor-warnings
+-- $1 schedule. The warnings raised in a schedule, by kind.
+SELECT m.warning_type, COUNT(*) AS count
+FROM messages m
+JOIN submissions sub ON sub.id = m.submission_id
+WHERE sub.schedule_id = $1 AND m.type_of_message IN ('Warning', 'Critical')
+GROUP BY m.warning_type;
+
 -- name: get-admin-counts
 -- $1 now. The counters beside the admin links of the sidebar.
 SELECT
