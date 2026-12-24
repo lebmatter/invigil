@@ -23,9 +23,8 @@
       data: data,
       allKinds: KINDS,
       kind: "",
-      rows: [],
-      more: false,
-      loading: false,
+      // Whether any import on screen is still running, for the poll.
+      running: false,
       detail: null,
       timer: null,
       menuOpen: false,
@@ -35,15 +34,73 @@
 
       init: function () {
         var self = this;
-        self.reload();
+        var table = DataTable(self.$el.querySelector("[data-imports-table]"), {
+          columns: self.columns(),
+          url: true,
+          search: false,
+          sizes: [PAGE, 100],
+          empty: "No imports of this kind.",
+          nothing: "No imports yet.",
+          onRow: function (r) { self.open(r); },
+          source: self.source(),
+        });
+        // Kept out of Alpine's reach: the table is not reactive state.
+        self.reload = function () { table.reload(); };
+        self.destroyTable = function () { table.destroy(); };
         // Imports started elsewhere (another tab, the studio) move on too.
         self.timer = setInterval(function () {
-          if (self.rows.some(function (r) { return window.importRunning(r); })) self.reload(true);
+          if (self.running) self.reload();
         }, 3000);
       },
 
       destroy: function () {
         clearInterval(this.timer);
+        if (this.destroyTable) this.destroyTable();
+      },
+
+      // source reads the history newest first, a page at a time; "Older"
+      // reads on from the last import shown.
+      source: function () {
+        var self = this;
+        var src = function (q) {
+          var kind = q.filters.length ? q.filters[0].value : "";
+          var args = { kind: kind, limit: q.size + 1 };
+          if (q.cursor) args.before = q.cursor;
+          return api("get_imports", args).then(function (rows) {
+            var more = rows.length > q.size;
+            rows = rows.slice(0, q.size);
+            if (!q.cursor) self.running = rows.some(window.importRunning);
+            return { rows: rows, next: more && rows.length ? String(rows[rows.length - 1].id) : "" };
+          });
+        };
+        src.single = true;
+        src.any = false;
+        return src;
+      },
+
+      columns: function () {
+        var self = this;
+        var cols = [
+          { key: "when", label: "When", type: "date", time: true, sort: false, ops: [], value: function (r) { return r.created_at; } },
+          { key: "kind", label: "Kind", type: "enum", sort: false, ops: ["is"], quick: true,
+            text: function (r) { return self.kindLabel(r.kind); },
+            options: KINDS.map(function (k) { return { value: k.kind, label: k.label }; }) },
+          { key: "target", label: "Into", type: "text", sort: false, ops: [] },
+          { key: "filename", label: "File", type: "text", sort: false, ops: [] },
+          { key: "status", label: "Status", type: "text", sort: false, ops: [], value: function (r) { return self.statusLabel(r); },
+            variant: function (r) { return self.variant(r); },
+            sub: function (r) { return window.importRunning(r) ? r.processed + " of " + r.total + " rows" : ""; } },
+          { key: "total", label: "Rows", type: "number", sort: false, ops: [] },
+          { key: "created", label: "Created", type: "number", sort: false, ops: [] },
+          { key: "existing", label: "Existing", type: "number", sort: false, ops: [],
+            value: function (r) { return r.kind === "users" || r.kind === "batch_users" ? r.existing : null; } },
+          { key: "failed", label: "Failed", type: "number", sort: false, ops: [] },
+        ];
+        if (data.isAdmin) {
+          cols.push({ key: "who", label: "Who", type: "text", sort: false, ops: [],
+            value: function (r) { return r.created_by_name || r.created_by_email; } });
+        }
+        return cols;
       },
 
       // kinds are what the import menu offers the caller.
@@ -77,49 +134,14 @@
         window.openImport(kind, detail);
       },
 
-      reload: function (quiet) {
-        var self = this;
-        if (!quiet) self.loading = true;
-        var shown = Math.max(PAGE, quiet ? self.rows.length : 0);
-        return api("get_imports", { kind: self.kind, limit: shown + 1 }).then(function (rows) {
-          self.more = rows.length > shown;
-          self.rows = rows.slice(0, shown);
-          self.loading = false;
-        }, function () {
-          self.loading = false;
-        });
-      },
-
-      loadMore: function () {
-        var self = this;
-        var last = self.rows[self.rows.length - 1];
-        if (!last) return;
-        self.loading = true;
-        api("get_imports", { kind: self.kind, before: last.id, limit: PAGE + 1 }).then(function (rows) {
-          self.more = rows.length > PAGE;
-          self.rows = self.rows.concat(rows.slice(0, PAGE));
-          self.loading = false;
-        }, function () {
-          self.loading = false;
-        });
-      },
-
-      // onChanged updates a row as its dialog follows the import; a new
-      // import brings the list again.
+      // A dialog following an import, or one that finished, brings the
+      // list again.
       onChanged: function (d) {
-        if (!d || !d.imp) return;
-        var row = this.rows.find(function (r) { return r.id === d.imp.id; });
-        if (!row) {
-          this.reload(true);
-          return;
-        }
-        ["status", "processed", "created", "existing", "failed", "error", "finished_at"].forEach(function (k) {
-          row[k] = d.imp[k];
-        });
+        if (d && d.imp && this.reload) this.reload();
       },
 
       onDone: function () {
-        this.reload(true);
+        if (this.reload) this.reload();
       },
 
       open: function (r) {

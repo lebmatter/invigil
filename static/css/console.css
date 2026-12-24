@@ -186,42 +186,10 @@ td.empty-row { text-align: center; color: var(--muted-foreground); padding: var(
 .panel-pad { padding: var(--space-4); }
 .panel-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--muted-foreground); }
 
-/* A list of the admin page: tools, a table whose headers sort, pages */
-.datatable .panel-tools { align-items: center; }
-.datatable .panel-tools input[type=search] { flex: 1 1 14rem; max-width: 24rem; }
-.datatable .panel-tools select { flex: 0 1 11rem; }
-.datatable .table { overflow-x: auto; }
-.datatable table { margin: 0; }
-.datatable :is(th, td) { padding: var(--space-3) var(--space-4); font-size: var(--text-7); }
-.datatable th { font-size: 0.8125rem; color: var(--muted-foreground); background: var(--faint); }
-.datatable .num { text-align: end; white-space: nowrap; }
-.datatable td .sub { font-size: 0.8125rem; }
-.datatable .row-link td:first-child { min-width: min(10rem, 40vw); font-weight: var(--font-semibold); background: var(--card); }
-.datatable td .sub { font-weight: var(--font-normal); }
-.datatable :is(th, .row-link td):first-child {
-  position: sticky;
-  inset-inline-start: 0;
-  z-index: 1;
-  max-width: min(18rem, 40vw);
-  overflow-wrap: anywhere;
-}
-.schedule-table .row-link:is(:hover, :focus-visible) > td, .datatable .row-link:is(:hover, :focus-visible) > td { background: var(--accent); }
-.datatable .row-link:focus-visible td:first-child { box-shadow: inset 3px 0 var(--ring); }
-.datatable .table:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.th-sort {
-  display: inline-flex; align-items: center; gap: var(--space-1); min-height: 1.5rem;
-  padding: 0; margin: 0; background: none; border: 0; border-radius: 0;
-  color: inherit; font: inherit; cursor: pointer;
-}
-.th-sort:hover:not(:disabled) { background: none; color: var(--primary); }
-.th-sort::after { content: "↕"; font-size: var(--text-8); opacity: 0.35; }
-th[aria-sort=ascending] .th-sort::after { content: "↑"; opacity: 1; color: var(--primary); }
-th[aria-sort=descending] .th-sort::after { content: "↓"; opacity: 1; color: var(--primary); }
+.schedule-table .row-link:is(:hover, :focus-visible) > td { background: var(--accent); }
 tr.row-link { cursor: pointer; }
 tr.row-link:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .badges { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
-.dt-size { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font-size: inherit; font-weight: var(--font-normal); color: inherit; }
-.dt-size select { margin: 0; width: auto; padding-block: var(--space-1); font-size: inherit; }
 
 /* What a record holds, read only: label and value in two columns */
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: 0; }
@@ -661,16 +629,6 @@ dialog.cert-viewer { width: min(100% - 2rem, 90rem); }
   .menu-wrap > button, .dlg-head button { min-width: 2.5rem; }
   .dlg-foot { gap: var(--space-2); }
   .dlg-foot .field-link { flex-basis: 100%; }
-  .datatable :is(th, td) { padding-inline: var(--space-3); }
-  .datatable th:first-child { white-space: normal; }
-  .datatable .panel-tools select { flex: 1 1 9rem; }
-  .datatable .row-link td:first-child { white-space: normal; }
-  /* The count and the page size, then Previous and Next at the two ends */
-  .datatable .panel-foot { display: grid; grid-template-columns: 1fr auto 1fr; }
-  .datatable .dt-size { grid-column: 2 / 4; justify-self: end; }
-  .datatable :is(.dt-size, .dt-page) { white-space: nowrap; }
-  .datatable .panel-foot > button { justify-self: start; }
-  .datatable .panel-foot > button:last-child { justify-self: end; }
   [data-sidebar-toggle] { min-width: 2.5rem; min-height: 2.5rem; padding: 0; font-size: 1.25rem; }
   .image-row { flex-wrap: wrap; }
   .image-row .item-main { flex-basis: calc(100% - 5rem); }
@@ -990,6 +948,4 @@ aside[data-sidebar] nav a[aria-current] .nav-count { background: var(--card); co
 @media (max-width: 340px) { .site-nav a { white-space: normal; } }
 
 /* ---- Audit log (/audit) ---- */
-.audit .panel-tools .audit-date { display: flex; align-items: center; gap: var(--space-2); flex: 0 1 12rem; font-size: var(--text-7); color: var(--muted-foreground); }
-.audit .panel-tools .audit-date input { flex: 1 1 auto; }
 .audit-value { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 28rem; }

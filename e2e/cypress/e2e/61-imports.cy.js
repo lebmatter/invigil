@@ -4,7 +4,8 @@
 import { uid, email } from "../support/commands";
 import { person } from "../support/ops";
 
-const table = () => cy.get('[aria-label="Bulk imports"]');
+const IMPORTS = "[data-imports-table]";
+const table = () => cy.get(IMPORTS);
 const csvFile = (text, name) => ({ contents: Cypress.Buffer.from(text), fileName: name, mimeType: "text/csv" });
 
 // openImports opens the page from the sidebar and waits for its rows.
@@ -13,7 +14,7 @@ function openImports() {
   cy.get("aside[data-sidebar]").contains("a", "Bulk imports").click();
   cy.location("pathname").should("eq", "/imports");
   cy.contains("h1", "Bulk imports");
-  table().should("have.attr", "aria-busy", "false");
+  table().find(".dt-foot [role=status]").should("contain", "row");
 }
 
 // menu opens the Import menu and yields its entries.
@@ -141,7 +142,7 @@ describe("bulk imports page", () => {
     table().contains("tbody tr", category).should("contain", "Ima Porter");
 
     // Narrowed to one kind.
-    cy.get('select[aria-label="Kind"]').select("Questions");
+    cy.dtFilter(IMPORTS, "kind", "Questions");
     table().find("tbody tr").should(($trs) => {
       expect($trs.length).to.be.greaterThan(0);
       [...$trs].forEach((tr) => expect(tr.textContent).to.contain("Questions"));
@@ -152,7 +153,7 @@ describe("bulk imports page", () => {
     cy.login(partnerMember.email);
     openImports();
     table().contains("No imports yet.");
-    table().find("thead").contains("th", "Who").should("not.be.visible");
+    table().find("thead th").should("not.contain", "Who");
     // Batches and categories of their partner; no users or exams.
     menu().then(($items) => {
       expect([...$items].map((i) => i.textContent)).to.deep.eq(["Users into a batch", "Questions into a category"]);

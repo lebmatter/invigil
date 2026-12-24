@@ -2,6 +2,10 @@
 {{ define "app" }}imports{{ end }}
 {{ define "title" }}Bulk imports - {{ .SiteName }}{{ end }}
 
+{{ define "head" }}
+<link rel="stylesheet" href="{{ asset "/static/css/datatable.css" }}">
+{{ end }}
+
 {{ define "content" }}
 <div class="imports view" x-data="importHistoryApp()"
      @import-changed.window="onChanged($event.detail)" @import-done.window="onDone($event.detail)">
@@ -23,55 +27,7 @@
     </div>
   </div>
 
-  <article class="panel datatable">
-    <div class="panel-tools">
-      <select aria-label="Kind" x-model="kind" @change="reload()">
-        <option value="">Every kind</option>
-        <template x-for="k in allKinds" :key="'f-' + k.kind">
-          <option :value="k.kind" x-text="k.label"></option>
-        </template>
-      </select>
-    </div>
-
-    <div class="table" tabindex="0" role="region" aria-label="Bulk imports" :aria-busy="loading ? 'true' : 'false'">
-      <table>
-        <thead>
-          <tr>
-            <th>When</th><th>Kind</th><th>Into</th><th>File</th><th>Status</th>
-            <th class="num">Rows</th><th class="num">Created</th><th class="num">Existing</th><th class="num">Failed</th>
-            <th x-show="data.isAdmin">Who</th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-if="rows.length === 0">
-            <tr><td :colspan="data.isAdmin ? 10 : 9" class="empty-row" x-text="loading ? 'Loading…' : 'No imports yet.'"></td></tr>
-          </template>
-          <template x-for="r in rows" :key="r.id">
-            <tr class="row-link" tabindex="0" :data-import="r.id" @click="open(r)" @keydown.enter.self="open(r)" @keydown.space.self.prevent="open(r)">
-              <td x-text="when(r.created_at)"></td>
-              <td x-text="kindLabel(r.kind)"></td>
-              <td x-text="r.target || '—'"></td>
-              <td x-text="r.filename || '—'"></td>
-              <td>
-                <span class="badge" :data-variant="variant(r)" x-text="statusLabel(r)"></span>
-                <progress x-show="importRunning(r)" :value="r.processed" :max="r.total"></progress>
-              </td>
-              <td class="num" x-text="r.total"></td>
-              <td class="num" x-text="r.created"></td>
-              <td class="num" x-text="r.kind === 'users' || r.kind === 'batch_users' ? r.existing : '—'"></td>
-              <td class="num" x-text="r.failed"></td>
-              <td x-show="data.isAdmin" x-text="r.created_by_name || r.created_by_email || '—'"></td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
-
-    <div class="panel-foot">
-      <span role="status" class="dt-summary" x-text="rows.length + (more ? '+' : '') + ' imports'"></span>
-      <button type="button" class="outline small push" x-show="more" @click="loadMore()" :disabled="loading">Load more</button>
-    </div>
-  </article>
+  <div data-imports-table></div>
 
   <!-- One import: what it did and the rows that failed -->
   <dialog aria-labelledby="importDetail-title" id="importDetail" x-ref="importDetail" class="wide">
@@ -125,5 +81,6 @@
   window.importPageData = {{ json .Data }};
 </script>
 <script src="{{ asset "/static/js/imports.js" }}"></script>
+<script src="{{ asset "/static/js/datatable.js" }}"></script>
 <script src="{{ asset "/static/js/import-history.js" }}"></script>
 {{ end }}

@@ -313,6 +313,7 @@ Decided 2026-12-22: a public demo is the ordinary program with `[demo] enabled`,
 Decided 2026-12-24: one table component for every list, UI only; the list calls are unchanged.
 
 - [x] `static/js/datatable.js` and `static/css/datatable.css` (scoped to `.dt`): search, typed filters (text, number, date, choice, yes or no) with match all or any, sort and hide from a column's menu, pages or "Older", phone card layout; search, filters, sort and page in the address (Back works); `destroy()`. A list the server pages offers only the filters its call takes, one choice each; a list loaded whole filters every column in the browser
-- [x] Admin page: all twelve lists (`dataTable` in `static/js/admin.js` mounts it in `templates/partials/admin/datatable.html`); the old Alpine table is gone
+- [x] Admin page: all twelve lists (`dataTable` in `static/js/admin.js` mounts it in `templates/partials/admin/datatable.html`); the old Alpine table and its CSS are gone
 - [x] Audit log (`/audit`): the table with "Older"; old links (`?entity=&id=`, `?token=`, `?team=`) still open the right view
+- [x] Bulk imports (`/imports`): the table with "Older", filtered by kind
 
