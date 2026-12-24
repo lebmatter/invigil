@@ -305,7 +305,7 @@ func TestStudioOverviewByRole(t *testing.T) {
 			wantPage(t, tc.name, r, "<p>"+tc.scope+"</p>")
 		}
 		wantPage(t, tc.name, r, act, `data-app="overview"`, `<a href="/studio" aria-current="page">`,
-			`<a href="/studio" data-home data-studio`, `<a class="site-logo" href="/studio" aria-label`, `<a href="/my-exams">`)
+			`<a href="/studio" data-home data-studio`, `<a class="site-logo" href="/studio" aria-label`, `<a role="menuitem" href="/my-exams">My exams</a>`, `<a role="menuitem" href="/open-exams">Open exams</a>`)
 		wantNot(t, tc.name, r, live, `href="/dashboard"`)
 		if r.hdr.Get("Cache-Control") != "no-store" {
 			t.Errorf("%s: overview is cacheable", tc.name)

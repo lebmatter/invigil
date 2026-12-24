@@ -35,6 +35,9 @@
     <span>&copy; {{ year }} {{ .SiteName }}</span>
     <nav aria-label="Footer">
       <a href="/open-exams">Open exams</a>
+      {{- if .User }}
+      <a href="/my-exams">My exams</a>
+      {{- end }}
       {{- if .Site.ContactEmail }}
       <a href="mailto:{{ .Site.ContactEmail }}">Contact: {{ .Site.ContactEmail }}</a>
       {{- end }}

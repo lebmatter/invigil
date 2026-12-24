@@ -115,7 +115,9 @@ describe("roles", () => {
         // Studio is everyone's home; its sections are tabs on its own page,
         // and those who only proctor or evaluate have the Overview alone.
         cy.get("aside a[data-studio]").should("have.length", 1).and("have.attr", "aria-current", "page");
-        cy.get("aside").contains("a", "My exams");
+        cy.get("aside").contains("a", "My exams").should("not.exist");
+        cy.get("#user-menu").contains("a", "My exams").should("have.attr", "href", "/my-exams");
+        cy.get("#user-menu").contains("a", "Open exams").should("have.attr", "href", "/open-exams");
         cy.get("aside").contains("a", "Calendar").should(runs ? "exist" : "not.exist");
         // Certificates (the site's templates) is a tab for staff only.
         const staff = ["manager", "admin"].includes(role);

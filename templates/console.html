@@ -83,6 +83,8 @@
     </button>
     <div popover id="user-menu">
       <a role="menuitem" href="/profile">Profile</a>
+      <a role="menuitem" href="/my-exams">My exams</a>
+      <a role="menuitem" href="/open-exams">Open exams</a>
       <button role="menuitem" type="button" @click="$store.theme.toggle()" x-text="$store.theme.dark ? 'Light mode' : 'Dark mode'">Dark mode</button>
       <hr>
       <a role="menuitem" href="/login" @click.prevent="logout()">Log out</a>
@@ -143,8 +145,6 @@
       <li><a href="/audit" :aria-current="$store.nav.app === 'audit' && 'page'">{{ template "icon" "history" }} Audit log</a></li>
       <li><a href="/imports" :aria-current="$store.nav.app === 'imports' && 'page'">{{ template "icon" "file-upload" }} Bulk imports</a></li>
       {{ end }}
-      <li><a href="/my-exams">{{ template "icon" "file-text" }} My exams</a></li>
-      <li><a href="/open-exams">{{ template "icon" "world" }} Open exams</a></li>
     </ul>
     {{ if .IsAdmin }}
     {{ $n := .AdminCounts }}
