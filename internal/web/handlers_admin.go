@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -78,7 +79,11 @@ type adminPage struct {
 
 func (a *App) pageAdmin(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	tab, item := c.Param("tab"), c.Param("item")
+	tab := c.Param("tab")
+	item, err := pathParam(c, "item")
+	if err != nil {
+		return c.Redirect(http.StatusFound, "/admin")
+	}
 	if tab == "" {
 		tab = "schedules"
 	}
@@ -94,6 +99,17 @@ func (a *App) pageAdmin(c echo.Context) error {
 		return c.Redirect(http.StatusFound, "/admin")
 	}
 	return a.render(c, http.StatusOK, "admin", adminPage{Tab: tab, Item: item, Roles: models.AllRoles})
+}
+
+// pathParam is a path parameter, decoded. Echo matches on the escaped path
+// when the address escapes more than it must (a comma as %2C), and then
+// hands the parameter over still escaped; otherwise it is decoded already.
+func pathParam(c echo.Context, name string) (string, error) {
+	v := c.Param(name)
+	if c.Request().URL.RawPath == "" {
+		return v, nil
+	}
+	return url.PathUnescape(v)
 }
 
 const adminPageSize = 50

@@ -80,6 +80,18 @@ func TestAdminAccess(t *testing.T) {
 	if !regexp.MustCompile(`tab:\s*"schedules"`).MatchString(r.body) || !regexp.MustCompile(`item:\s*"Batch A"`).MatchString(r.body) {
 		t.Errorf("a schedule's address does not open it: %d", r.code)
 	}
+	// Names with a comma or a percent sign, however the address escapes them.
+	for path, want := range map[string]string{
+		"/admin/schedules/World%20Capitals%2C%20open%20now": "World Capitals, open now",
+		"/admin/schedules/World%20Capitals,%20open%20now":   "World Capitals, open now",
+		"/admin/schedules/100%25%20done%2C%20yes":           "100% done, yes",
+		"/admin/schedules/100%25%20done":                    "100% done",
+	} {
+		r := e.admin.get(path)
+		if !strings.Contains(r.body, `item: "`+want+`"`) {
+			t.Errorf("%s does not open %q: %d", path, want, r.code)
+		}
+	}
 	for _, path := range []string{"/admin/nope", "/admin/users/7"} {
 		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != "/admin" {
 			t.Errorf("%s: %d", path, r.code)
