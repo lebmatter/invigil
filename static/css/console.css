@@ -44,6 +44,7 @@ img.logo { max-width: 12rem; object-fit: contain; object-position: left center; 
   font-size: var(--text-6);
 }
 .user-button { gap: var(--space-2); padding-inline: var(--space-2); }
+.user-email { font-size: var(--text-7); }
 /* Initials: a little darker than the brand colour, to read on the grey (4.5:1) */
 figure[data-variant=avatar] { color: color-mix(in srgb, var(--primary) 85%, var(--foreground)); }
 .user-button figure { --sz: 1.75rem; font-size: var(--text-8); }
