@@ -39,7 +39,8 @@ function running() {
 }
 
 // The list of schedules, and the board of one: the dialog its row opens.
-const list = () => cy.get('[data-table="schedules"]');
+const SCHEDULES = '[data-table="schedules"]';
+const list = () => cy.get(SCHEDULES);
 const board = () => cy.get("#adminScheduleModal[open]");
 const row = (who) => board().contains("tbody tr", who.email);
 const count = (status) => board().contains(".badge.outline", new RegExp(`^${status}: `)).find("strong");
@@ -64,8 +65,8 @@ describe("admin schedules: list", () => {
     cy.then(() => {
       // The list is paged and other specs leave schedules behind: this
       // test looks at the schedules of its own exam.
-      list().find('input[aria-label="Search schedules"]').type(s.exam.title);
-      const rows = () => list().find("tbody tr.row-link");
+      list().find("input[type=search]").type(s.exam.title);
+      const rows = () => list().find("tbody tr.dt-row");
       const item = (name) => list().contains("tbody tr", name);
       rows().should("have.length", 3);
       item(s.ongoing).within(() => {
@@ -84,28 +85,27 @@ describe("admin schedules: list", () => {
 
       // Each status shows its own schedules only.
       const only = (status, shown) => {
-        list().find('select[aria-label="Filter by status"]').select(status);
+        cy.dtFilter(SCHEDULES, "status", status);
         rows().should("have.length", 1).and("contain", shown);
         list().find("tbody .badge").each(($b) => expect($b.text()).to.eq(status));
-        list().find(".panel-foot").should("contain", "1–1 of 1");
+        list().find(".dt-foot").should("contain", "1 row");
       };
       only("Upcoming", s.upcoming);
       only("Completed", s.completed);
       only("Ongoing", s.ongoing);
 
-      list().find('select[aria-label="Filter by status"]').select("All statuses");
+      cy.dtUnfilter(SCHEDULES, "status");
       rows().should("have.length", 3);
 
       // A column header sorts the list: by candidates, most first.
       const head = () => list().contains("th", "Candidates");
-      head().find("button").click();
-      head().find("button").click();
+      cy.dtSort(SCHEDULES, "Candidates", "desc");
       head().should("have.attr", "aria-sort", "descending");
       rows().eq(0).should("contain", s.ongoing);
 
       // The exam filter offers the exams that have schedules.
-      list().find('input[aria-label="Search schedules"]').clear();
-      list().find('select[aria-label="Filter by exam"]').select(s.exam.title);
+      list().find("input[type=search]").clear();
+      cy.dtFilter(SCHEDULES, "exam", s.exam.title);
       rows().should("have.length", 3);
     });
   });
@@ -115,7 +115,7 @@ describe("admin schedules: board", () => {
   it("shows the candidates of a schedule and a count per status", () => {
     running().then((s) => {
       cy.visit("/admin/schedules");
-      list().find('input[aria-label="Search schedules"]').type(s.schedule);
+      list().find("input[type=search]").type(s.schedule);
       list().contains("tbody tr", s.schedule).click();
 
       board().within(() => {

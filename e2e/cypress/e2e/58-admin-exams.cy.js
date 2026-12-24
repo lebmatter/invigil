@@ -4,9 +4,10 @@
 import { uid, choice } from "../support/commands";
 import { choiceExam } from "../support/ops";
 
-const table = () => cy.get('[data-table="exams"]');
-const rows = () => table().find("tbody tr.row-link");
-const search = (text) => table().find('input[aria-label="Search exams"]').clear().type(text);
+const EXAMS = '[data-table="exams"]';
+const table = () => cy.get(EXAMS);
+const rows = () => table().find("tbody tr.dt-row");
+const search = (text) => table().find("input[type=search]").clear().type(text);
 const modal = () => cy.get("#adminExamModal[open]");
 const tab = (name) => modal().contains("[role=tab]", name).click();
 // The cell of an exam's row under a column heading.
@@ -30,15 +31,18 @@ describe("admin exams: list", () => {
     choiceExam(1, { title: `${tag} Alpha`, partner: s.partner, is_public: 1 }).then((made) => (s.alpha = made.exam));
     choiceExam(2, { title: `${tag} Charlie`, duration: 90 }).then((made) => (s.charlie = made.exam));
 
+    // The team and partner filters offer the site's teams and partners.
+    cy.intercept("POST", "/api/admin/get_exam_options").as("options");
     cy.visit("/admin/exams");
     cy.contains("h1", "Exams");
+    cy.wait("@options");
     cy.get('aside a[data-nav="admin"][data-section="exams"]').should("have.attr", "aria-current", "page");
     search(tag);
     rows().should("have.length", 3);
-    table().contains("th", "Marks").should("not.be.visible");
-    table().contains("button", "All columns").click();
+    table().contains("th", "Marks").should("not.exist");
+    cy.dtShow(EXAMS, "marks", "team", "partner");
     table().contains("th", "Marks").should("be.visible");
-    table().find(".panel-foot").should("contain", "1–3 of 3").and("contain", "Page 1 of 1");
+    table().find(".dt-foot").should("contain", "3 rows").and("contain", "Page 1 of 1");
 
     cy.then(() => {
       table().contains("tbody tr", `${tag} Bravo`).should("contain", s.bravo.name);
@@ -52,47 +56,45 @@ describe("admin exams: list", () => {
       cell(`${tag} Alpha`, "Listing").should("have.text", "Public");
       cell(`${tag} Charlie`, "Team").should("have.text", "—");
 
-      // Sorting: a header sorts up, then down, then not at all.
+      // Sorting: a header's menu sorts up or down.
       const titles = (...want) =>
         rows().should(($r) => {
           expect($r.toArray().map((r) => r.cells[0].querySelector("span").innerText.trim())).to.deep.eq(want.map((w) => `${tag} ${w}`));
         });
       const head = (label) => table().contains("th", label);
-      head("Exam").find("button").click();
+      cy.dtSort(EXAMS, "Exam", "asc");
       head("Exam").should("have.attr", "aria-sort", "ascending");
       titles("Alpha", "Bravo", "Charlie");
-      head("Exam").find("button").click();
+      cy.dtSort(EXAMS, "Exam", "desc");
       head("Exam").should("have.attr", "aria-sort", "descending");
       titles("Charlie", "Bravo", "Alpha");
-      head("Duration").find("button").click();
+      cy.dtSort(EXAMS, "Duration", "asc");
       head("Exam").should("not.have.attr", "aria-sort");
       titles("Alpha", "Bravo", "Charlie");
-      head("Schedules").find("button").click();
-      head("Schedules").find("button").click();
+      cy.dtSort(EXAMS, "Schedules", "desc");
       rows().first().should("contain", `${tag} Bravo`);
 
       // Filters, each on its own and together with the search.
-      const pick = (label, value) => table().find(`select[aria-label="${label}"]`).select(value);
-      pick("Filter by team", s.team);
+      cy.dtFilter(EXAMS, "team", s.team);
       rows().should("have.length", 1).and("contain", `${tag} Bravo`);
-      pick("Filter by team", "No team");
+      cy.dtFilter(EXAMS, "team", "No team");
       rows().should("have.length", 2).and("not.contain", `${tag} Bravo`);
-      pick("Filter by team", "All teams");
-      pick("Filter by partner", s.partner);
+      cy.dtUnfilter(EXAMS, "team");
+      cy.dtFilter(EXAMS, "partner", s.partner);
       rows().should("have.length", 1).and("contain", `${tag} Alpha`);
-      pick("Filter by partner", "All partners");
-      pick("Filter by listing", "Public");
+      cy.dtUnfilter(EXAMS, "partner");
+      cy.dtFilter(EXAMS, "public", "Public");
       rows().should("have.length", 1).and("contain", `${tag} Alpha`);
-      pick("Filter by listing", "Private");
+      cy.dtFilter(EXAMS, "public", "Private");
       rows().should("have.length", 2);
-      pick("Filter by question type", "User Input");
-      table().contains("td.empty-row", "No exams found.");
+      cy.dtFilter(EXAMS, "type", "User Input");
+      table().contains("td.none", "No exams match.");
 
-      // "Clear" drops the search and every filter.
-      table().contains(".panel-tools button", "Clear").click();
-      table().find('input[aria-label="Search exams"]').should("have.value", "");
-      table().find("select[aria-label^='Filter by']").each(($s) => expect($s.val()).to.eq(""));
-      table().contains(".panel-tools button", "Clear").should("not.be.visible");
+      // "Reset" drops the search and every filter.
+      cy.dtReset(EXAMS);
+      table().find("input[type=search]").should("have.value", "");
+      table().find(".dt-bar [data-a=edit]").should("not.exist");
+      table().find(".dt-bar [data-a=reset]").should("not.exist");
     });
   });
 
@@ -157,6 +159,7 @@ describe("admin exams: one exam", () => {
 
       // The list shows the change; the exam keeps its id and its questions.
       table().contains("tbody tr", title).should("contain", s.exam.name);
+      cy.dtShow(EXAMS, "team");
       cell(title, "Duration").should("have.text", "75 min");
       cell(title, "Team").should("have.text", s.team);
       cell(title, "Listing").should("have.text", "Public");
@@ -206,6 +209,7 @@ describe("admin exams: one exam", () => {
 
     search(title);
     rows().should("have.length", 1);
+    cy.dtShow(EXAMS, "marks");
     cell(title, "Questions").should("have.text", "2");
     cell(title, "Marks").should("have.text", "2");
     cell(title, "Duration").should("have.text", "60 min");
@@ -235,7 +239,7 @@ describe("admin exams: one exam", () => {
       cy.confirmDialog("Yes");
       cy.toast("Exam deleted");
       cy.get("#adminExamModal").should("not.have.attr", "open");
-      table().contains("td.empty-row", "No exams found.");
+      table().contains("td.none", "No exams match.");
       cy.sql("SELECT id FROM exams WHERE id = $1", [s.exam.name]).should("have.length", 0);
     });
   });

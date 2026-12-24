@@ -1,0 +1,65 @@
+/* DataTable (static/js/datatable.js): only what Oat does not provide, and
+   all of it under .dt so no other page changes. Colours are the theme's. */
+.dt, .dt * { min-width: 0; }
+.dt { gap: var(--space-3); }
+.dt svg { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dt .dt-tools { flex-wrap: wrap; }
+.dt .find { flex: 0 1 20rem; margin: 0; }
+.dt .push { margin-inline-start: auto; }
+.dt-bar { flex-wrap: wrap; }
+.dt-bar:empty { display: none; }
+.dt-bar menu { max-width: 100%; margin: 0; }
+.dt-bar li, .dt-foot li { margin: 0; }
+.dt-bar li + li button, .dt-foot li + li button { margin-inline-start: -1px; }
+.dt-bar li:first-child button { max-width: 100%; }
+.dt-bar li span { overflow: hidden; text-overflow: ellipsis; }
+.dt-bar li .icon, .dt-foot .icon { height: 100%; min-height: 2.375rem; width: 2.375rem; }
+.dt-bar .add { border-style: dashed; }
+.dt-bar label { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
+
+.dt .table { border: 1px solid var(--border); border-radius: var(--radius-medium); overflow-x: auto; background: var(--card); }
+.dt table { margin: 0; }
+.dt th, .dt td { white-space: nowrap; padding-inline: var(--space-4); font-size: var(--text-7); }
+.dt th { padding-block: var(--space-1); color: var(--muted-foreground); background: var(--faint); }
+.dt th button { padding: var(--space-1) var(--space-2); margin-inline: calc(var(--space-2) * -1); color: inherit; font-size: inherit; gap: var(--space-1); }
+.dt th.on button { color: var(--foreground); }
+.dt .num { text-align: end; font-variant-numeric: tabular-nums; }
+.dt td .sub { display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
+.dt td .badges { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.dt td a { color: var(--primary); }
+.dt .none { text-align: center; padding-block: var(--space-14); white-space: normal; }
+.dt .dt-row { cursor: pointer; }
+.dt .dt-row:is(:hover, :focus-visible) > td { background: var(--accent); }
+.dt .dt-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.dt-foot { flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-7); }
+.dt-foot label { margin: 0; font-size: inherit; color: var(--muted-foreground); }
+.dt-foot select { width: auto; margin: 0; padding-inline-end: var(--space-8); }
+.dt-foot menu { margin: 0; }
+
+.dt-pop { inset: auto; width: 18rem; max-width: calc(100vw - 16px); max-height: min(27rem, calc(100dvh - 16px)); overflow-y: auto; padding: 0; }
+.dt-pop .vstack { padding: var(--space-3); }
+.dt-pop label { margin: 0; }
+.dt-pop fieldset { margin: 0; }
+.dt-pop fieldset label { min-width: 3.75rem; }
+.dt-pop .item { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+.dt-pop .item:hover { background: var(--accent); }
+.dt-pop [role=menuitem] { border-radius: 0; width: 100%; justify-content: start; gap: var(--space-2); }
+.dt-pop small { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--muted-foreground); font-weight: 400; }
+.dt-pop hr { margin: 0; }
+
+/* Phones: each row becomes a card of label and value. */
+@media (max-width: 640px) {
+  .dt .find { flex-basis: 100%; }
+  .dt input, .dt select { font-size: 1rem; }
+  .dt input[type=checkbox] { font-size: inherit; }
+  .dt thead { display: none; }
+  .dt table, .dt tbody { display: block; }
+  .dt tbody tr { display: block; position: relative; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+  .dt td { display: flex; gap: var(--space-3); padding: 3px 0; text-align: start !important; white-space: normal; border: 0; }
+  .dt td[data-l]::before { content: attr(data-l); flex: 0 0 6.5rem; color: var(--muted-foreground); }
+  .dt td .sub { display: inline; margin-inline-start: var(--space-2); }
+  .dt td.none { display: block; text-align: center !important; }
+}
+@media (pointer: coarse) {
+  .dt button, .dt input:not([type=checkbox]):not([type=radio]), .dt select, .dt-pop .item { min-height: 44px; }
+}

@@ -10,7 +10,7 @@ const teamTab = (name) => modal().contains('[role="tab"]', name).click();
 const closeModal = () => modal().find(".dlg-foot").contains("button", "Close").click();
 
 function teamRow(name) {
-  cy.get('input[aria-label="Search teams"]').then(($in) => {
+  cy.get('[data-table="teams"] input[type=search]').then(($in) => {
     if ($in.val() !== name) cy.wrap($in).clear({ force: true }).type(name, { force: true });
   });
   return table().contains("tbody tr", name);
@@ -135,8 +135,8 @@ describe("admin: teams", () => {
 
     // The list narrows to the teams that share in a given way.
     closeModal();
-    cy.get('input[aria-label="Search teams"]').clear();
-    table().find('select[aria-label="Filter by question sharing"]').select("Questions: all teams");
+    cy.get('[data-table="teams"] input[type=search]').clear();
+    cy.dtFilter('[data-table="teams"]', "questions", "All teams");
     table().contains("tbody td:first-of-type", a);
     table().contains("tbody td:first-of-type", b).should("not.exist");
   });
@@ -165,7 +165,7 @@ describe("admin: teams", () => {
     cy.confirmDialog("Yes");
     // The dialog closes with the team gone from the list.
     cy.get("#adminTeamModal").should("not.have.attr", "open");
-    table().contains("td.empty-row", "No teams found.");
+    table().contains("td.none", "No teams match.");
   });
 });
 

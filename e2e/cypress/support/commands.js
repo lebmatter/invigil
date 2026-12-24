@@ -259,3 +259,76 @@ Cypress.Commands.add("confirmDialog", (answer) => {
 Cypress.Commands.add("section", (app, name) => {
   return cy.get(`a[data-nav="${app}"][data-section="${name}"]`).click();
 });
+
+// ---- data tables (static/js/datatable.js) ------------------------------------
+//
+// table is a selector of the table's element, e.g. '[data-table="users"]'.
+//
+//   cy.dtFilter(table, "status", "Disabled")    a filter on a column: the
+//                                              choice(s) to tick, by label
+//   cy.dtFilter(table, "start", null, {op: "between", values: ["2026-01-01", ""]})
+//   cy.dtReset(table)                          drops the search and filters
+//   cy.dtSort(table, "Marks", "desc")          "asc", "desc" or "" (clear)
+//   cy.dtSize(table, 50)                       rows per page
+
+const dtPop = () => cy.get(".dt-pop:visible");
+const dtClose = () => dtPop().then(($p) => $p[0].hidePopover());
+
+Cypress.Commands.add("dtFilter", (table, column, choices, opts) => {
+  opts = opts || {};
+  cy.get(table).then(($t) => {
+    // A filter already on the column opens again; else a quick button, else
+    // "Add filter" and the column.
+    const had = $t.find(`.dt-bar [data-a=edit][data-col="${column}"]`);
+    const quick = $t.find(`.dt-bar [data-a=new][data-col="${column}"]`);
+    if (had.length) {
+      cy.wrap(had.first()).click();
+    } else if (quick.length) {
+      cy.wrap(quick).click();
+    } else {
+      cy.wrap($t).find("[data-a=add]").click();
+      dtPop().find(`[role=menuitem][data-col="${column}"]`).click();
+    }
+  });
+  if (opts.op) dtPop().find("select[data-a=op]").select(opts.op);
+  // Exactly the choices given: any ticked before are unticked.
+  if (choices) {
+    dtPop().then(($p) => {
+      $p.find("label.item input[type=checkbox]:checked").each((_, x) => x.click());
+    });
+  }
+  [].concat(choices || []).forEach((label) => {
+    dtPop().contains("label.item", new RegExp(`^${Cypress._.escapeRegExp(label)}\\d*$`)).find("input").check();
+  });
+  (opts.values || []).forEach((v, i) => {
+    dtPop().find(`input[data-v="${i}"]`).clear();
+    if (v !== "") dtPop().find(`input[data-v="${i}"]`).type(v);
+  });
+  return dtClose();
+});
+
+Cypress.Commands.add("dtReset", (table) => {
+  return cy.get(table).find(".dt-bar [data-a=reset]").click();
+});
+
+Cypress.Commands.add("dtSort", (table, label, dir) => {
+  cy.get(table).contains("thead th button", label).click();
+  const name = { asc: "Sort ascending", desc: "Sort descending", "": "Clear sort" }[dir || ""];
+  return dtPop().contains("[role=menuitem]", name).click();
+});
+
+Cypress.Commands.add("dtSize", (table, n) => {
+  return cy.get(table).find(".dt-foot select[data-a=size]").select(String(n));
+});
+
+// dtUnfilter removes the filter on a column (its chip's ×).
+Cypress.Commands.add("dtUnfilter", (table, column) => {
+  return cy.get(table).find(`.dt-bar [data-a=edit][data-col="${column}"]`).closest("menu").find("[data-a=del]").click();
+});
+
+// dtShow shows hidden columns, by key, through the View menu.
+Cypress.Commands.add("dtShow", (table, ...keys) => {
+  cy.get(table).find("[data-a=view]").click();
+  keys.forEach((k) => dtPop().find(`input[data-a=col][data-col="${k}"]`).check());
+  return dtClose();
+});

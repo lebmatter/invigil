@@ -71,7 +71,7 @@ const board = () => cy.get("#adminScheduleModal[open]");
 // templateRow finds a template in its list, which is paged, by searching.
 function templateRow(name) {
   templates()
-    .find('input[aria-label="Search certificate templates"]')
+    .find("input[type=search]")
     .then(($in) => {
       if ($in.val() !== name) cy.wrap($in).clear({ force: true }).type(name, { force: true });
     });
@@ -215,7 +215,7 @@ describe("admin certificates: templates", () => {
     cy.confirmDialog("Yes");
     // The dialog closes with the template gone from the list.
     cy.get("#adminCertTemplateModal").should("not.have.attr", "open");
-    templates().contains("td.empty-row", "No templates yet.");
+    templates().contains("td.none", "No templates match.");
     cy.sql("SELECT id FROM certificate_templates WHERE id = $1", [name]).should("have.length", 0);
   });
 
@@ -233,9 +233,10 @@ describe("admin certificates: templates", () => {
     cy.sql("SELECT id FROM certificate_templates WHERE id = $1", [name]).should("have.length", 1);
     // Used or not is something the list filters by.
     closeEditor();
-    templates().find('select[aria-label="Filter by use"]').select("Not used");
-    templates().contains("td.empty-row", "No templates yet.");
-    templates().find('select[aria-label="Filter by use"]').select("Used by an exam");
+    // The search finds it; the filter on "Used by" keeps it, or leaves it out.
+    cy.dtFilter('[data-table="certTemplates"]', "exams", null, { op: "eq", values: ["0"] });
+    templates().contains("td.none", "No templates match.");
+    cy.dtFilter('[data-table="certTemplates"]', "exams", null, { op: "gte", values: ["1"] });
     templateRow(name).should("be.visible");
 
     cy.contains("section.view:visible button", "+ New template").click();
@@ -293,14 +294,14 @@ describe("admin certificates: issuing", () => {
         board().find(".dlg-foot").contains("button", "Close").click();
         cy.section("admin", "certificates");
         cy.location("pathname").should("eq", "/admin/certificates");
-        const search = (text) => issuedPanel().find('input[aria-label="Search certificates"]').clear().type(text);
+        const search = (text) => issuedPanel().find("input[type=search]").clear().type(text);
         search(s.a.email);
         issuedPanel().find("tbody tr").should("have.length", 1).within(() => {
-          cy.contains("td.mono", s.cert);
+          cy.contains("td code", s.cert);
           cy.contains("td", s.a.name);
           cy.contains("td", s.exam.title);
-          cy.get("td").eq(3).invoke("text").should("match", /^\d{4}-\d\d-\d\d$/);
-          cy.get("td").eq(4).invoke("text").should("match", /^\d{4}-\d\d-\d\d$/);
+          cy.get("td").eq(3).invoke("text").should("match", /^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
+          cy.get("td").eq(4).invoke("text").should("match", /^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
           cy.get("td").eq(5).should("not.have.text", "No");
         });
         // The row opens the certificate's facts, with a link to its page.
@@ -319,7 +320,7 @@ describe("admin certificates: issuing", () => {
         search(s.cert.toLowerCase());
         issuedPanel().find("tbody tr").should("have.length", 1).and("contain", s.a.email);
         search(s.b.email);
-        issuedPanel().find("tbody tr").should("have.length", 1).and("contain", "No certificates yet.");
+        issuedPanel().find("tbody tr").should("have.length", 1).and("contain", "No certificates match.");
       });
     });
   });
@@ -366,7 +367,7 @@ describe("admin certificates: issuing", () => {
     issued().then((s) => {
       cy.mail(s.a.email).should("have.length", 1);
       cy.visit("/admin/certificates");
-      issuedPanel().find('input[aria-label="Search certificates"]').type(s.cert);
+      issuedPanel().find("input[type=search]").type(s.cert);
       issuedPanel().find("tbody tr").should("have.length", 1).and("contain", s.cert).click();
       facts().contains("button", "Resend").click();
       cy.toast(`Certificate emailed to ${s.a.email}`);
@@ -447,17 +448,17 @@ describe("admin certificates: verification", () => {
         view("Verification log").click();
         logPanel().should("be.visible");
         // The log is searched by who checked, and filtered by the result.
-        logPanel().find('input[aria-label="Search verifications"]').type(v.email);
-        logPanel().find('select[aria-label="Filter by result"]').select("Not Found");
+        logPanel().find("input[type=search]").type(v.email);
+        cy.dtFilter('[data-table="verifications"]', "result", "Not Found");
         logPanel().find("tbody tr").should("have.length", 1).and("contain", bogus);
-        logPanel().find('select[aria-label="Filter by result"]').select("All results");
+        cy.dtUnfilter('[data-table="verifications"]', "result");
         logPanel()
-          .find("tbody tr.row-link")
+          .find("tbody tr.dt-row")
           .should("have.length", 3)
           .then(($rows) => {
             const cells = (i) => [...$rows[i].querySelectorAll("td")].map((td) => td.textContent.trim());
             expect(cells(0).slice(1, 6)).to.deep.equal([s.cert, "Expired", s.a.name, s.exam.title, v.email]);
-            expect(cells(1).slice(1, 6)).to.deep.equal([bogus, "Not Found", "", "", v.email]);
+            expect(cells(1).slice(1, 6)).to.deep.equal([bogus, "Not Found", "—", "—", v.email]);
             expect(cells(2).slice(1, 6)).to.deep.equal([s.cert, "Valid", s.a.name, s.exam.title, v.email]);
             expect(cells(0)[6], "the verifier's address").to.match(/^[0-9a-f.:]+$/);
           });

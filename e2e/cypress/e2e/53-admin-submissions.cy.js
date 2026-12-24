@@ -45,7 +45,8 @@ function attempts() {
     .then(() => s);
 }
 
-const panel = () => cy.contains("section.view", "Every candidate's attempt").find("article.panel");
+const SUBMISSIONS = '[data-table="submissions"]';
+const panel = () => cy.get(SUBMISSIONS);
 const rows = () => panel().find("tbody tr");
 const dialog = () => cy.get("#adminSubmissionModal[open]");
 const fact = (label) => dialog().contains(".badge.outline", new RegExp(`^${label}: `)).find("strong");
@@ -59,11 +60,14 @@ function open(id) {
 describe("admin submissions: list", () => {
   it("searches and filters the attempts", () => {
     attempts().then((s) => {
+      // The schedule filter offers the schedules, loaded with the page.
+      cy.intercept("POST", "/api/admin/get_schedules").as("schedules");
       cy.visit("/admin/submissions");
       cy.contains("h1", "Submissions");
+      cy.wait("@schedules");
 
       // By schedule: its three attempts, each with exam, status and marks.
-      panel().find('select[aria-label="Filter by schedule"]').select(s.schedule);
+      cy.dtFilter(SUBMISSIONS, "schedule", s.schedule);
       rows().should("have.length", 3);
       panel().contains("tbody tr", s.a.email).within(() => {
         cy.contains("td", s.a.name);
@@ -75,17 +79,21 @@ describe("admin submissions: list", () => {
       });
 
       // And by status within it.
-      panel().find('select[aria-label="Filter by status"]').select("Started");
+      cy.dtFilter(SUBMISSIONS, "status", "Started");
       rows().should("have.length", 1).and("contain", s.b.email);
-      panel().find('select[aria-label="Filter by status"]').select("Registered");
+      cy.dtFilter(SUBMISSIONS, "status", "Registered");
       rows().should("have.length", 1).and("contain", s.c.email);
-      panel().find('select[aria-label="Filter by status"]').select("Terminated");
-      rows().should("have.length", 1).and("contain", "No submissions found.");
+      cy.dtFilter(SUBMISSIONS, "status", "Terminated");
+      rows().should("have.length", 1).and("contain", "No submissions match.");
+      // The filters are in the address: a reload keeps them.
+      cy.reload();
+      rows().should("have.length", 1).and("contain", "No submissions match.");
+      panel().find(".dt-bar").should("contain", "Terminated").and("contain", s.schedule);
 
       // Search by email, by name and by submission id, across schedules.
-      panel().find('select[aria-label="Filter by status"]').select("All statuses");
-      panel().find('select[aria-label="Filter by schedule"]').select("All schedules");
-      const search = (text) => panel().find('input[aria-label="Search submissions"]').clear().type(text);
+      cy.dtUnfilter(SUBMISSIONS, "status");
+      cy.dtUnfilter(SUBMISSIONS, "schedule");
+      const search = (text) => panel().find("input[type=search]").clear().type(text);
       search(s.b.email);
       rows().should("have.length", 1).and("contain", s.b.name);
       search(s.c.last);
@@ -93,14 +101,13 @@ describe("admin submissions: list", () => {
       search(s.a.submission);
       rows().should("have.length", 1).and("contain", s.a.email);
       search("no-such-candidate-anywhere");
-      rows().should("have.length", 1).and("contain", "No submissions found.");
+      rows().should("have.length", 1).and("contain", "No submissions match.");
 
       // The schedule's attempts by marks, highest first.
-      panel().find('input[aria-label="Search submissions"]').clear();
-      panel().find('select[aria-label="Filter by schedule"]').select(s.schedule);
+      panel().find("input[type=search]").clear();
+      cy.dtFilter(SUBMISSIONS, "schedule", s.schedule);
       const marks = () => panel().contains("th", "Marks");
-      marks().find("button").click();
-      marks().find("button").click();
+      cy.dtSort(SUBMISSIONS, "Marks", "desc");
       marks().should("have.attr", "aria-sort", "descending");
       rows().should("have.length", 3).first().should("contain", s.a.email);
 

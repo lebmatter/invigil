@@ -2,9 +2,10 @@
 import { email, uid, PASSWORD } from "../support/commands";
 
 const row = (who) => cy.contains("section.view:visible tbody tr", who);
+const USERS = '[data-table="users"]';
 
 function searchFor(text) {
-  cy.get('input[aria-label="Search users"]').clear().type(text);
+  cy.get(`${USERS} input[type=search]`).clear().type(text);
 }
 
 describe("admin: users", () => {
@@ -38,13 +39,13 @@ describe("admin: users", () => {
       cy.contains(".badge", "evaluator");
       cy.contains("td", "Never");
     });
-    cy.get('select[aria-label="Filter by role"]').select("proctor");
+    cy.dtFilter(USERS, "roles", "proctor");
     cy.get("section.view:visible tbody tr").should("have.length", 1).and("contain", proc);
-    cy.get('select[aria-label="Filter by role"]').select("candidate");
+    cy.dtFilter(USERS, "roles", "candidate");
     cy.get("section.view:visible tbody tr").should("have.length", 1).and("contain", cand);
 
     searchFor("no-such-user-anywhere");
-    cy.contains("td.empty-row", "No users found.");
+    cy.contains("td.none", "No users match.");
   });
 
   it("creates a user with an invite, and the invited user sets a password", () => {
@@ -289,21 +290,32 @@ describe("admin: users", () => {
     );
     cy.reload();
     searchFor(tag);
-    const foot = () => cy.get("section.view:visible .datatable .panel-foot");
+    const foot = () => cy.get(`${USERS} .dt-foot`);
+    const prev = () => foot().find('button[aria-label="Previous page"]');
+    const next = () => foot().find('button[aria-label="Next page"]');
     cy.get("section.view:visible tbody tr").should("have.length", 20);
-    foot().should("contain", "1–20 of 55").and("contain", "Page 1 of 3");
-    foot().contains("button", "Previous").should("be.disabled");
-    foot().contains("button", "Next").click();
-    foot().should("contain", "21–40 of 55").and("contain", "Page 2 of 3");
+    foot().should("contain", "55 rows").and("contain", "Page 1 of 3");
+    prev().should("be.disabled");
+    next().click();
+    foot().should("contain", "Page 2 of 3");
+    // The page is in the address, so a reload stays on it.
+    cy.location("search").should("contain", "page=2");
+    cy.reload();
+    foot().should("contain", "Page 2 of 3");
+    cy.get(`${USERS} input[type=search]`).should("have.value", tag);
 
     // A larger page starts again from the first row.
-    foot().find('select[aria-label="Rows per page"]').select("50");
+    cy.dtSize(USERS, 50);
     cy.get("section.view:visible tbody tr").should("have.length", 50);
-    foot().should("contain", "1–50 of 55").and("contain", "Page 1 of 2");
-    foot().contains("button", "Next").click();
+    foot().should("contain", "Page 1 of 2");
+    next().click();
     foot().should("contain", "Page 2 of 2");
     cy.get("section.view:visible tbody tr").should("have.length", 5);
-    foot().contains("button", "Next").should("be.disabled");
+    next().should("be.disabled");
+    // Back returns to the page before.
+    cy.go("back");
+    foot().should("contain", "Page 1 of 2");
+    cy.get("section.view:visible tbody tr").should("have.length", 50);
   });
 
   it("sorts by a column, both ways, and filters by status", () => {
@@ -312,31 +324,32 @@ describe("admin: users", () => {
     cy.reload();
     searchFor(tag);
     const emails = (...want) =>
-      cy.get("section.view:visible tbody tr.row-link").should(($rows) => {
+      cy.get("section.view:visible tbody tr.dt-row").should(($rows) => {
         expect($rows.toArray().map((r) => r.cells[1].innerText.trim())).to.deep.eq(want.map((x) => `${tag}-${x}@e2e.test`));
       });
     const head = () => cy.contains("section.view:visible th", "Email");
     // As created, newest first.
     emails("a", "c", "b");
-    head().find("button").click();
+    cy.dtSort(USERS, "Email", "asc");
     head().should("have.attr", "aria-sort", "ascending");
     emails("a", "b", "c");
-    head().find("button").click();
+    cy.dtSort(USERS, "Email", "desc");
     head().should("have.attr", "aria-sort", "descending");
     emails("c", "b", "a");
-    // A third click puts the list back in its own order.
-    head().find("button").click();
+    // Clearing the sort puts the list back in its own order.
+    cy.dtSort(USERS, "Email", "");
     head().should("not.have.attr", "aria-sort");
     emails("a", "c", "b");
 
     cy.api("admin.get_users", { search: `${tag}-b` }).then((r) => cy.api("admin.set_user_enabled", { user: r.users[0].id, enabled: 0 }));
-    cy.get('select[aria-label="Filter by status"]:visible').select("Disabled");
+    cy.dtFilter(USERS, "enabled", "Disabled");
     emails("b");
-    cy.get('select[aria-label="Filter by status"]:visible').select("Active");
+    cy.get(`${USERS} .dt-bar`).should("contain", "Status").and("contain", "Disabled");
+    cy.dtFilter(USERS, "enabled", "Active");
     emails("a", "c");
-    // "Clear" drops the search and the filters together.
-    cy.contains("section.view:visible .panel-tools button", "Clear").click();
-    cy.get('input[aria-label="Search users"]').should("have.value", "");
-    cy.get('select[aria-label="Filter by status"]:visible').should("have.value", "");
+    // "Reset" drops the search and the filters together.
+    cy.dtReset(USERS);
+    cy.get(`${USERS} input[type=search]`).should("have.value", "");
+    cy.get(`${USERS} .dt-bar [data-a=edit]`).should("not.exist");
   });
 });

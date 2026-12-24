@@ -32,7 +32,7 @@ describe("REST API", () => {
   it("is granted to a team by the admin", () => {
     cy.loginAdmin();
     cy.visit("/admin/teams");
-    cy.get('input[aria-label="Search teams"]').type(team);
+    cy.get('[data-table="teams"] input[type=search]').type(team);
     cy.get('[data-table="teams"]').contains("tbody tr", team).click();
     const grant = () => teamModal().find('[data-grant="api"]');
     teamTab("API access");
@@ -56,7 +56,7 @@ describe("REST API", () => {
       permissions: ["exams:write", "schedules:write", "users:write", "candidates:create", "results:read", "pii:read"],
     });
     cy.visit("/admin/teams");
-    cy.get('input[aria-label="Search teams"]').type(team);
+    cy.get('[data-table="teams"] input[type=search]').type(team);
     cy.get('[data-table="teams"]').contains("tbody tr", team).click();
     teamTab("Tokens");
     teamModal().contains("button", "New team token").click();

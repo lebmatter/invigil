@@ -249,7 +249,7 @@ describe("admin: email templates", () => {
 
       cy.visit("/admin/email");
       cy.contains("h1", "Email templates");
-      cy.get('[data-table="email"] tbody tr.row-link').should("have.length", original.length);
+      cy.get('[data-table="email"] tbody tr.dt-row').should("have.length", original.length);
       templateRow(invite.id).click();
       modal().contains("h3", invite.id);
       cy.get("#email-subject").should("have.value", invite.subject).clear().type(`${marker} for you`);
@@ -261,8 +261,8 @@ describe("admin: email templates", () => {
       cy.get("#adminEmailModal").should("not.have.attr", "open");
       templateRow(invite.id).should("contain", `${marker} for you`);
       // The list is searched by subject as well as by name.
-      cy.get('input[aria-label="Search email templates"]').type(marker);
-      cy.get('[data-table="email"] tbody tr.row-link').should("have.length", 1).and("contain", invite.id);
+      cy.get('[data-table="email"] input[type=search]').type(marker);
+      cy.get('[data-table="email"] tbody tr.dt-row').should("have.length", 1).and("contain", invite.id);
 
       cy.api("admin.create_user", { email: second, first_name: "Dua", send_invite: 1 });
       cy.mail(second).its("0.subject").should("eq", `${marker} for you`);
@@ -271,7 +271,7 @@ describe("admin: email templates", () => {
 
   it("refuses a template that does not parse, or an empty one", () => {
     cy.visit("/admin/email");
-    cy.get('[data-table="email"] tbody tr.row-link').first().click();
+    cy.get('[data-table="email"] tbody tr.dt-row').first().click();
     cy.get("#email-body").clear().type("<p>Hello {{ .Name </p>", { parseSpecialCharSequences: false });
     modal().contains("button", "Save template").click();
     cy.uiDialog().should("contain", "Body template error");
@@ -292,7 +292,7 @@ describe("admin: partners", () => {
   const modal = () => cy.get("#adminPartnerModal[open]");
   const closeModal = () => modal().find(".dlg-foot").contains("button", "Close").click();
   const partnerRow = (name) => {
-    cy.get('input[aria-label="Search partners"]').then(($in) => {
+    cy.get('[data-table="partners"] input[type=search]').then(($in) => {
       if ($in.val() !== name) cy.wrap($in).clear({ force: true }).type(name, { force: true });
     });
     return table().contains("tbody tr", name);
@@ -417,9 +417,9 @@ describe("admin: partners", () => {
     closeModal();
     partnerRow(name).contains(".badge", "Inactive").should("be.visible");
     // The status filter keeps it, or leaves it out.
-    table().find('select[aria-label="Filter by status"]').select("Active");
-    table().contains("td.empty-row", "No partners found.");
-    table().find('select[aria-label="Filter by status"]').select("Inactive");
+    cy.dtFilter('[data-table="partners"]', "status", "Active");
+    table().contains("td.none", "No partners match.");
+    cy.dtFilter('[data-table="partners"]', "status", "Inactive");
     partnerRow(name).should("be.visible");
 
     offered().should("not.include", name);
@@ -442,7 +442,7 @@ describe("admin: partners", () => {
     cy.confirmDialog("Yes");
     // The dialog closes with the partner gone from the list.
     cy.get("#adminPartnerModal").should("not.have.attr", "open");
-    table().contains("td.empty-row", "No partners found.");
+    table().contains("td.none", "No partners match.");
     // Its member is an ordinary user again.
     cy.sql("SELECT 1 FROM user_roles r JOIN users u ON u.id = r.user_id WHERE u.email = $1 AND r.role = 'partner'", [who]).should("have.length", 0);
   });

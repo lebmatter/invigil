@@ -306,3 +306,12 @@ Decided 2026-12-22: a public demo is the ordinary program with `[demo] enabled`,
 - [x] Studio > Questions: **Import CSV** into the selected category (`studio.import_questions`); columns as `static/templates/questions.csv`; up to 2,000 rows; every row is checked and all or none are saved, failures listed by line
 - [x] Every file import opens a dialog that links a template served from `/static/templates/` (users, batch users, questions, exam JSON); the batch CSV import and the exam import moved into dialogs; core tests import the shipped templates
 - [x] Bulk imports page (`/imports`, sidebar link for admins, managers and partners): the history of every import (`user_imports` renamed `bulk_imports` by migration 3, with `kind`, `target` and `filename`; question and exam imports recorded whether saved or refused); `imports.get_imports` (paged, by kind) and `imports.get_import` (with failures); admins see all, others their own; an Import menu opens the same dialogs, which moved into one shared partial (`templates/partials/import_dialogs.html`, `static/js/imports.js`) used by the admin page, the studio and this page
+
+
+## One data table
+
+Decided 2026-12-24: one table component for every list, UI only; the list calls are unchanged.
+
+- [x] `static/js/datatable.js` and `static/css/datatable.css` (scoped to `.dt`): search, typed filters (text, number, date, choice, yes or no) with match all or any, sort and hide from a column's menu, pages or "Older", phone card layout; search, filters, sort and page in the address (Back works); `destroy()`. A list the server pages offers only the filters its call takes, one choice each; a list loaded whole filters every column in the browser
+- [x] Admin page: all twelve lists (`dataTable` in `static/js/admin.js` mounts it in `templates/partials/admin/datatable.html`); the old Alpine table is gone
+

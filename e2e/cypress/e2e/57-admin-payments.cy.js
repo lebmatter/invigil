@@ -4,12 +4,14 @@
 import { uid } from "../support/commands";
 import { person, choiceExam, submissionOf } from "../support/ops";
 
-const panel = () => cy.get('input[aria-label="Search payments"]').closest("article.panel");
+const PAYMENTS = '[data-table="payments"]';
+const panel = () => cy.get(PAYMENTS);
 const rows = () => panel().find("tbody tr");
 // The facts of one order: the dialog its row opens.
 const facts = () => cy.get("#adminInfoModal[open]");
-const search = (text) => panel().find('input[aria-label="Search payments"]').clear().type(text);
-const status = (value) => panel().find('select[aria-label="Payment status"]').select(value);
+const search = (text) => panel().find("input[type=search]").clear().type(text);
+const STATUS = { Paid: "Paid", Created: "Created (not completed)", Failed: "Failed" };
+const status = (value) => (value ? cy.dtFilter(PAYMENTS, "status", STATUS[value]) : cy.dtUnfilter(PAYMENTS, "status"));
 
 // order writes one payment order of a candidate for a schedule.
 function order(o) {
@@ -28,9 +30,9 @@ describe("admin payments", () => {
     cy.contains("h1", "Payments");
     cy.contains("An order left at “Created” was opened but never paid.");
     search(uid("nothing-paid-for"));
-    rows().should("have.length", 1).and("contain", "No payments.");
+    rows().should("have.length", 1).and("contain", "No payments match.");
     status("Paid");
-    rows().should("have.length", 1).and("contain", "No payments.");
+    rows().should("have.length", 1).and("contain", "No payments match.");
   });
 
   it("lists orders and narrows them by search and status", () => {
@@ -70,13 +72,13 @@ describe("admin payments", () => {
         cy.contains("td", s.exam.title);
         cy.contains("td", "INR 499.00");
         cy.contains(".badge", "Paid");
-        cy.contains("td.mono", s.payment);
+        cy.contains("td code", s.payment);
       });
       panel().contains("tbody tr", s.open).within(() => {
         cy.contains("td", s.b.email);
         cy.contains(".badge", "Created");
         // Never paid: no payment id, and no attempt to open.
-        cy.get("td.mono").eq(1).should("have.text", "—");
+        cy.get("td").eq(6).should("have.text", "—");
       });
       // An order opens as its facts; one never paid has no attempt to go to.
       panel().contains("tbody tr", s.open).click();
@@ -101,8 +103,7 @@ describe("admin payments", () => {
 
       // By amount, highest first.
       const amount = () => panel().contains("th", "Amount");
-      amount().find("button").click();
-      amount().find("button").click();
+      cy.dtSort(PAYMENTS, "Amount", "desc");
       amount().should("have.attr", "aria-sort", "descending");
       rows().first().should("contain", s.failed);
 

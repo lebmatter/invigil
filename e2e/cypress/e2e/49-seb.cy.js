@@ -47,7 +47,7 @@ describe("Safe Exam Browser", () => {
       cy.get('input[placeholder="Search exams"]').type(exam.title);
       cy.contains(".item", exam.title).find(".badge", { timeout: 10000 }).should("contain", "SEB");
       cy.visit("/admin/exams");
-      cy.get("select[aria-label='Filter by browser']").select("Safe Exam Browser only");
+      cy.dtFilter('[data-table="exams"]', "seb", "Safe Exam Browser only");
       cy.contains("tr", exam.title).should("contain", "SEB");
     });
   });

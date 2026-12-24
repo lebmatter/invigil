@@ -91,194 +91,158 @@ function adminApp() {
     return n + " " + (n === 1 ? one : many);
   }
 
-  // dataTable is one list of the page, and every list is one: a search box,
-  // filters on the columns that have few values, sorting on a column, and
-  // pages. A row opens its record in a dialog.
+  // dataTable is one list of the page, drawn by DataTable (datatable.js)
+  // into the element <div data-table="name">. It mounts when first loaded.
   //
-  // A table with `fetch` asks the server for each page; one with `list`
-  // loads all of its rows once and searches, sorts and pages them here.
+  // A table with `method` asks the server for each page: its search, sort
+  // and pages, and the filters the call takes, one choice each (a column's
+  // `arg` names the call's argument; `toArg` turns the choice into it).
+  // One with `list` loads all of its rows once; every filter works on it.
   //
-  // A column is { key, label, value(row) } with, as needed: sub(row) for a
-  // second line, type ("badge", "badges"), variant(row) for a badge's
-  // colour, cls for the cell, sort (false for a column that cannot be
-  // sorted) and order(row) for what a `list` table sorts it by.
+  // What the page reads: total (for the heading's count) and, for a `list`
+  // table, all (every row, as loaded).
   function dataTable(def) {
-    var filter = {};
-    (def.filters || []).forEach(function (f) {
-      filter[f.key] = "";
-    });
-    return {
-      noun: def.noun,
-      hint: def.hint || "Search",
-      empty: def.empty,
-      columns: def.columns,
-      hasExtraColumns: def.columns.some(function (c) { return c.extra; }),
-      expanded: false,
-      filters: def.filters || [],
-      search: "",
-      filter: filter,
-      sort: "",
-      dir: "asc",
-      page: 1,
-      size: 20,
-      sizes: [20, 50, 100],
-      total: 0,
-      rows: [],
-      // Every row of a `list` table, as loaded.
-      all: [],
-      fetched: false,
-      loading: false,
-      seq: 0,
+    var dt = null;
+    var host = null;
+    var fetched = false;
+    var rows = [];
 
-      id: function (r) {
-        return r && r[def.id || "name"];
-      },
+    // alive says whether the table is mounted where the page still shows
+    // it; one whose element Alpine took away (an x-if) is let go.
+    function alive() {
+      if (dt && !host.isConnected) {
+        dt.destroy();
+        dt = null;
+      }
+      return !!dt;
+    }
 
-      open: function (r) {
-        def.open(r);
-      },
-
-      // What a cell shows. Alpine can ask once more for a row it is taking
-      // away, so a missing row is an empty cell.
-      val: function (c, r) {
-        return r ? c.value(r) : c.type === "badges" ? [] : "";
-      },
-
-      sub: function (c, r) {
-        return r ? c.sub(r) : "";
-      },
-
-      variant: function (c, r) {
-        if (!r) return "secondary";
-        return c.variant ? c.variant(r) : statusVariant(c.value(r));
-      },
-
-      options: function (f) {
-        var list = typeof f.options === "function" ? f.options() : f.options;
-        return (list || []).map(function (o) {
-          return typeof o === "string" ? { value: o, label: o } : o;
-        });
-      },
-
-      narrowed: function () {
-        var t = this;
-        return t.search !== "" || Object.keys(t.filter).some(function (k) {
-          return t.filter[k] !== "";
-        });
-      },
-
-      clear: function () {
-        var t = this;
-        t.search = "";
-        Object.keys(t.filter).forEach(function (k) {
-          t.filter[k] = "";
-        });
-        t.load(1);
-      },
-
-      // A column header sorts ascending, then descending, then not at all.
-      sortBy: function (c) {
-        if (this.sort !== c.key) {
-          this.sort = c.key;
-          this.dir = "asc";
-        } else if (this.dir === "asc") {
-          this.dir = "desc";
-        } else {
-          this.sort = "";
-        }
-        this.load(1);
-      },
-
-      ariaSort: function (c) {
-        if (this.sort !== c.key) return null;
-        return this.dir === "asc" ? "ascending" : "descending";
-      },
-
-      pages: function () {
-        return Math.max(1, Math.ceil(this.total / this.size));
-      },
-
-      summary: function () {
-        if (!this.total) return this.loading ? "Loading…" : "Nothing to show";
-        var from = (this.page - 1) * this.size + 1;
-        return from + "–" + Math.min(this.total, from + this.size - 1) + " of " + this.total;
-      },
-
-      load: function (page) {
-        var t = this;
-        var seq = ++t.seq;
-        page = page || 1;
-        if (def.list) {
-          if (t.fetched) {
-            t.page = page;
-            t.view();
-            return Promise.resolve();
-          }
-          t.loading = true;
-          return app.run(def.list()).then(function (rows) {
-            if (seq !== t.seq) return;
-            t.all = rows || [];
-            t.fetched = true;
-            t.page = page;
-            t.view();
-          }).finally(function () {
-            if (seq === t.seq) t.loading = false;
+    function source(self) {
+      if (def.list) {
+        var local = DataTable.client(function () { return rows; }, def.columns);
+        var src = function (q) {
+          var ready = fetched ? Promise.resolve() : def.list().then(function (list) {
+            rows = list || [];
+            fetched = true;
+            self.all = rows;
           });
-        }
-        var args = { search: t.search, page: page, page_size: t.size, sort: t.sort, dir: t.dir };
-        Object.keys(t.filter).forEach(function (k) {
-          args[k] = t.filter[k];
+          return ready.then(function () { return local(q); });
+        };
+        src.facets = local.facets;
+        return src;
+      }
+      var cols = {};
+      def.columns.forEach(function (c) { cols[c.key] = c; });
+      var server = function (q) {
+        var args = Object.assign({
+          search: q.search, page: q.page, page_size: q.size,
+          sort: q.sort ? q.sort.column : "", dir: q.sort ? q.sort.dir : "asc",
+        }, def.args ? def.args() : {});
+        q.filters.forEach(function (f) {
+          var c = cols[f.column];
+          if (c && c.arg) args[c.arg] = c.toArg ? c.toArg(f.value) : f.value;
         });
-        t.loading = true;
-        return app.run(def.fetch(args)).then(function (r) {
-          // An answer overtaken by a later question is dropped.
-          if (seq !== t.seq) return;
-          t.rows = r[def.rows] || [];
-          t.total = r.total;
-          t.page = r.page;
-          // The last page emptied, e.g. after a delete: show the one before.
-          if (!t.rows.length && t.total && t.page > 1) return t.load(t.pages());
-        }).finally(function () {
-          if (seq === t.seq) t.loading = false;
+        return call(def.method, args).then(function (r) {
+          return { rows: r[def.rows] || [], total: r.total || 0 };
+        });
+      };
+      server.single = true;
+      server.any = false;
+      return server;
+    }
+
+    // A server list filters only the columns its call takes, by one choice.
+    var columns = def.columns.map(function (c) {
+      if (def.list) return c;
+      return Object.assign({}, c, { ops: c.arg ? c.ops || ["is"] : [] });
+    });
+
+    return {
+      total: 0,
+      all: [],
+
+      load: function () {
+        var self = this;
+        if (alive()) return dt.reload();
+        // Mounted once Alpine has drawn the section, so that the table can
+        // tell it is on screen and read its view from the address.
+        Alpine.nextTick(function () { self.mount(); });
+      },
+
+      mount: function () {
+        var self = this;
+        if (alive()) return;
+        var el = document.querySelector('[data-table="' + def.name + '"]');
+        if (!el) return;
+        host = el;
+        var src = source(self);
+        var counted = function (q) {
+          return src(q).then(function (r) {
+            self.total = r.total;
+            return r;
+          });
+        };
+        counted.facets = src.facets;
+        counted.single = src.single;
+        counted.any = src.any;
+        dt = DataTable(el, {
+          columns: columns,
+          source: counted,
+          state: def.state,
+          url: def.url !== false,
+          searchLabel: def.hint,
+          empty: def.empty,
+          onRow: def.open,
         });
       },
 
       // reload asks the server again and stays on the page.
       reload: function () {
-        this.fetched = false;
-        return this.load(this.page);
+        fetched = false;
+        if (alive()) dt.reload();
       },
 
-      // view works out the page of a `list` table from all of its rows.
-      view: function () {
-        var t = this;
-        var q = t.search.trim().toLowerCase();
-        var rows = t.all.filter(function (r) {
-          if (q && def.text(r).toLowerCase().indexOf(q) === -1) return false;
-          return t.filters.every(function (f) {
-            var want = t.filter[f.key];
-            return !want || (f.test ? f.test(r, want) : String(r[f.key]) === want);
-          });
-        });
-        var col = t.columns.find(function (c) {
-          return c.key === t.sort;
-        });
-        if (col) {
-          var val = col.order || col.value;
-          var sign = t.dir === "desc" ? -1 : 1;
-          rows = rows.slice().sort(function (a, b) {
-            var x = val(a), y = val(b);
-            if (typeof x === "string" || typeof y === "string") {
-              return sign * String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" });
-            }
-            return sign * ((x > y) - (x < y));
-          });
-        }
-        t.total = rows.length;
-        t.page = Math.min(Math.max(t.page, 1), t.pages());
-        t.rows = rows.slice((t.page - 1) * t.size, t.page * t.size);
+      // clear drops the search and filters, back to the table's first view.
+      clear: function () {
+        if (alive()) dt.setState(Object.assign({}, def.state));
+        else this.load();
+      },
+
+      // sync puts the table's view in the address, for a section shown again.
+      sync: function () {
+        if (alive()) dt.sync();
       },
     };
+  }
+
+  // options turns names into choices.
+  function names(list) {
+    return (list || []).map(function (n) { return { value: n, label: n }; });
+  }
+
+  // seen is the distinct values of a loaded list, as choices.
+  function seen(list, get) {
+    var out = {};
+    (list || []).forEach(function (r) {
+      var v = get(r);
+      if (v !== null && v !== undefined && v !== "") out[v] = true;
+    });
+    return names(Object.keys(out).sort());
+  }
+
+  // How a team shares its questions or results.
+  var SHARING = [
+    { value: "team", label: "This team only", variant: "secondary" },
+    { value: "all", label: "All teams", variant: "secondary" },
+    { value: "selected", label: "Selected teams", variant: "secondary" },
+  ];
+
+  // badge gives words the colour statusVariant picks for them.
+  function badges(words) {
+    return words.map(function (w) {
+      var o = typeof w === "object" ? w : { value: w, label: w };
+      return Object.assign({ variant: statusVariant(o.value) }, o);
+    });
   }
 
   function newExamForm() {
@@ -365,42 +329,35 @@ function adminApp() {
     busy: false,
     loaded: {},
 
-    // Every list of the page (see dataTable).
+    // Every list of the page (see dataTable). The keys of a server list's
+    // columns are the sort names its call knows.
     tables: {
       exams: dataTable({
-        noun: "exams", hint: "Search by title", empty: "No exams found.", rows: "exams",
-        fetch: function (args) { return call("get_exams", args); },
+        name: "exams", hint: "Search by title", empty: "No exams match.", method: "get_exams", rows: "exams",
         open: function (r) { app.openExam(r); },
         columns: [
-          { key: "title", label: "Exam", value: function (r) { return r.title; }, sub: function (r) { return r.name; } },
-          { key: "type", extra: true, label: "Question type", value: function (r) { return r.question_type; } },
-          { key: "questions", label: "Questions", cls: "num", value: function (r) { return r.total_questions; } },
-          { key: "marks", extra: true, label: "Marks", cls: "num", value: function (r) { return r.total_marks; } },
-          { key: "duration", label: "Duration", cls: "num", value: function (r) { return r.duration + " min"; } },
-          { key: "schedules", label: "Schedules", cls: "num", value: function (r) { return r.schedule_count; } },
-          { key: "team", extra: true, label: "Team", value: function (r) { return r.team || "—"; } },
-          { key: "partner", extra: true, label: "Partner", value: function (r) { return r.partner || "—"; } },
-          { key: "seb", label: "Browser", type: "badge", value: function (r) { return r.require_seb ? "SEB" : "Any"; },
-            variant: function (r) { return r.require_seb ? "info" : "secondary"; } },
-          { key: "public", label: "Listing", type: "badge", value: function (r) { return r.is_public ? "Public" : "Private"; },
-            variant: function () { return "secondary"; } },
-          { key: "updated", label: "Updated", value: function (r) { return when(r.updated_at); } },
-        ],
-        filters: [
-          { key: "question_type", label: "Filter by question type", all: "All question types", options: ["Choices", "User Input", "Mixed"] },
-          { key: "team", label: "Filter by team", all: "All teams",
-            options: function () { return [{ value: "-", label: "No team" }].concat(app.examOptions.teams); } },
-          { key: "partner", label: "Filter by partner", all: "All partners",
-            options: function () { return [{ value: "-", label: "No partner" }].concat(app.examOptions.partners); } },
-          { key: "visibility", label: "Filter by listing", all: "Public and private",
-            options: [{ value: "public", label: "Public" }, { value: "private", label: "Private" }] },
-          { key: "browser", label: "Filter by browser", all: "Any browser",
-            options: [{ value: "seb", label: "Safe Exam Browser only" }, { value: "any", label: "No browser requirement" }] },
+          { key: "title", label: "Exam", type: "text", sub: function (r) { return r.name; } },
+          { key: "type", label: "Question type", type: "enum", hidden: true, arg: "question_type", value: function (r) { return r.question_type; },
+            options: ["Choices", "User Input", "Mixed"] },
+          { key: "questions", label: "Questions", type: "number", value: function (r) { return r.total_questions; } },
+          { key: "marks", label: "Marks", type: "number", hidden: true, value: function (r) { return r.total_marks; } },
+          { key: "duration", label: "Duration", type: "number", value: function (r) { return r.duration; }, text: function (r) { return r.duration + " min"; } },
+          { key: "schedules", label: "Schedules", type: "number", value: function (r) { return r.schedule_count; } },
+          { key: "team", label: "Team", type: "enum", hidden: true, arg: "team", value: function (r) { return r.team; },
+            options: function () { return [{ value: "-", label: "No team" }].concat(names(app.examOptions.teams)); } },
+          { key: "partner", label: "Partner", type: "enum", hidden: true, arg: "partner", value: function (r) { return r.partner; },
+            options: function () { return [{ value: "-", label: "No partner" }].concat(names(app.examOptions.partners)); } },
+          { key: "seb", label: "Browser", type: "enum", quick: true, sort: false, arg: "browser", value: function (r) { return r.require_seb ? "seb" : "any"; },
+            options: [{ value: "seb", label: "SEB", variant: "info" }, { value: "any", label: "Any", variant: "secondary" }],
+            choices: [{ value: "seb", label: "Safe Exam Browser only" }, { value: "any", label: "No browser requirement" }] },
+          { key: "public", label: "Listing", type: "enum", quick: true, arg: "visibility", value: function (r) { return r.is_public ? "public" : "private"; },
+            options: [{ value: "public", label: "Public", variant: "secondary" }, { value: "private", label: "Private", variant: "secondary" }] },
+          { key: "updated", label: "Updated", type: "date", time: true, value: function (r) { return r.updated_at; } },
         ],
       }),
 
       schedules: dataTable({
-        noun: "schedules", hint: "Search by schedule or exam", empty: "No schedules found.",
+        name: "schedules", hint: "Search schedules", empty: "No schedules match.",
         list: function () {
           return call("get_schedules").then(function (list) {
             // Running exams first, then what is coming, then the past.
@@ -410,208 +367,168 @@ function adminApp() {
             });
           });
         },
-        text: function (r) { return r.name + " " + r.exam_title; },
         open: function (r) { app.openBoard(r.name); },
         columns: [
-          { key: "name", label: "Schedule", value: function (r) { return r.name; } },
-          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
-          { key: "start", label: "Starts", value: function (r) { return when(r.start_date_time); }, order: function (r) { return r.start_date_time; } },
-          { key: "end", label: "Ends", value: function (r) { return when(r.end_date_time); }, order: function (r) { return r.end_date_time; } },
-          { key: "type", label: "Type", value: function (r) { return r.schedule_type; } },
-          { key: "status", label: "Status", type: "badge", value: function (r) { return r.status; } },
-          { key: "candidates", label: "Candidates", cls: "num", value: function (r) { return r.candidate_count; } },
-        ],
-        filters: [
-          { key: "status", label: "Filter by status", all: "All statuses", options: ["Ongoing", "Upcoming", "Completed"] },
-          { key: "exam_title", label: "Filter by exam", all: "All exams",
-            options: function () {
-              var seen = {};
-              app.tables.schedules.all.forEach(function (s) { seen[s.exam_title] = true; });
-              return Object.keys(seen).sort();
-            } },
+          { key: "name", label: "Schedule", type: "text" },
+          { key: "exam", label: "Exam", type: "enum", value: function (r) { return r.exam_title; },
+            options: function () { return seen(app.tables.schedules.all, function (s) { return s.exam_title; }); }, text: function (r) { return r.exam_title; } },
+          { key: "start", label: "Starts", type: "date", quick: true, time: true, value: function (r) { return r.start_date_time; } },
+          { key: "end", label: "Ends", type: "date", time: true, value: function (r) { return r.end_date_time; } },
+          { key: "type", label: "Type", type: "enum", value: function (r) { return r.schedule_type; },
+            options: function () { return seen(app.tables.schedules.all, function (s) { return s.schedule_type; }); }, text: function (r) { return r.schedule_type; } },
+          { key: "status", label: "Status", type: "enum", quick: true, options: badges(["Ongoing", "Upcoming", "Completed"]) },
+          { key: "candidates", label: "Candidates", type: "number", value: function (r) { return r.candidate_count; } },
         ],
       }),
 
       submissions: dataTable({
-        noun: "submissions", hint: "Candidate name, email or submission id", empty: "No submissions found.", rows: "submissions",
-        fetch: function (args) { return call("get_submissions", args); },
+        name: "submissions", hint: "Candidate name, email or submission id", empty: "No submissions match.", method: "get_submissions", rows: "submissions",
         open: function (r) { app.openSubmission(r.name); },
         columns: [
-          { key: "candidate", label: "Candidate", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
-          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
-          { key: "schedule", label: "Schedule", value: function (r) { return r.exam_schedule; } },
-          { key: "status", label: "Status", type: "badge", value: function (r) { return r.status; } },
-          { key: "marks", label: "Marks", cls: "num", value: function (r) { return r.total_marks + " / " + r.exam_total_marks; } },
-          { key: "result", label: "Result", value: function (r) { return r.result_status; } },
-          { key: "started", label: "Started", value: function (r) { return when(r.exam_started_time); } },
-        ],
-        filters: [
-          { key: "status", label: "Filter by status", all: "All statuses",
-            options: ["Registered", "Started", "Submitted", "Terminated", "Not Attempted", "Registration Cancelled"] },
-          { key: "schedule", label: "Filter by schedule", all: "All schedules",
-            options: function () { return app.tables.schedules.all.map(function (s) { return s.name; }); } },
+          { key: "candidate", label: "Candidate", type: "text", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
+          { key: "exam", label: "Exam", type: "text", value: function (r) { return r.exam_title; } },
+          { key: "schedule", label: "Schedule", type: "enum", arg: "schedule", value: function (r) { return r.exam_schedule; },
+            options: function () { return names(app.tables.schedules.all.map(function (s) { return s.name; })); }, text: function (r) { return r.exam_schedule; } },
+          { key: "status", label: "Status", type: "enum", quick: true, arg: "status",
+            options: badges(["Registered", "Started", "Submitted", "Terminated", "Not Attempted", "Registration Cancelled"]) },
+          { key: "marks", label: "Marks", type: "number", value: function (r) { return r.total_marks; },
+            text: function (r) { return r.total_marks + " / " + r.exam_total_marks; } },
+          { key: "result", label: "Result", type: "text", value: function (r) { return r.result_status; } },
+          { key: "started", label: "Started", type: "date", time: true, value: function (r) { return r.exam_started_time; } },
         ],
       }),
 
       certificates: dataTable({
-        noun: "certificates", hint: "Certificate id, candidate or exam", empty: "No certificates yet.", rows: "certificates",
-        fetch: function (args) { return call("get_certificates", args); },
+        name: "certificates", hint: "Certificate id, candidate or exam", empty: "No certificates match.", method: "get_certificates", rows: "certificates",
         open: function (r) { app.openCertificate(r); },
         columns: [
-          { key: "name", label: "Certificate", cls: "mono", value: function (r) { return r.name; } },
-          { key: "candidate", label: "Candidate", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
-          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
-          { key: "issued", label: "Issued", cls: "num", value: function (r) { return day(r.issue_date); } },
-          { key: "expires", label: "Expires", cls: "num", value: function (r) { return day(r.expiry_date) || "Never"; } },
-          { key: "emailed", label: "Emailed", value: function (r) { return when(r.email_sent_at) || "No"; } },
+          { key: "name", label: "Certificate", type: "text", mono: true },
+          { key: "candidate", label: "Candidate", type: "text", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
+          { key: "exam", label: "Exam", type: "text", value: function (r) { return r.exam_title; } },
+          { key: "issued", label: "Issued", type: "date", value: function (r) { return day(r.issue_date); } },
+          { key: "expires", label: "Expires", type: "date", empty: "Never", value: function (r) { return day(r.expiry_date); } },
+          { key: "emailed", label: "Emailed", type: "date", time: true, empty: "No", value: function (r) { return r.email_sent_at; } },
         ],
       }),
 
       certTemplates: dataTable({
-        noun: "certificate templates", hint: "Search by name", empty: "No templates yet.",
+        name: "certTemplates", hint: "Search by name", empty: "No templates match.",
         list: function () { return call("get_certificate_templates"); },
-        text: function (r) { return r.name; },
         open: function (r) { app.openCertTemplate(r); },
         columns: [
-          { key: "name", label: "Template", value: function (r) { return r.name; } },
-          { key: "kind", label: "Kind", type: "badge", value: function (r) { return r.stock ? "Stock" : "Custom"; } },
-          { key: "exams", label: "Used by", cls: "num", value: function (r) { return plural(r.exam_count, "exam", "exams"); }, order: function (r) { return r.exam_count; } },
-          { key: "updated", label: "Updated", value: function (r) { return when(r.updated_at); }, order: function (r) { return r.updated_at; } },
-        ],
-        filters: [
-          { key: "used", label: "Filter by use", all: "Used or not",
-            options: [{ value: "yes", label: "Used by an exam" }, { value: "no", label: "Not used" }],
-            test: function (r, want) { return (r.exam_count > 0) === (want === "yes"); } },
+          { key: "name", label: "Template", type: "text" },
+          { key: "kind", label: "Kind", type: "enum", quick: true, value: function (r) { return r.stock ? "Stock" : "Custom"; },
+            options: [{ value: "Stock", label: "Stock", variant: "secondary" }, { value: "Custom", label: "Custom", variant: "info" }] },
+          { key: "exams", label: "Used by", type: "number", value: function (r) { return r.exam_count; },
+            text: function (r) { return plural(r.exam_count, "exam", "exams"); } },
+          { key: "updated", label: "Updated", type: "date", time: true, value: function (r) { return r.updated_at; } },
         ],
       }),
 
       verifications: dataTable({
-        noun: "verifications", hint: "Certificate id, candidate, exam or who checked", id: "id",
-        empty: "Nobody has verified a certificate yet.", rows: "verifications",
-        fetch: function (args) { return call("get_certificate_verifications", args); },
+        name: "verifications", hint: "Certificate id, candidate, exam or who checked", empty: "No verifications match.",
+        method: "get_certificate_verifications", rows: "verifications",
         open: function (r) { app.openVerification(r); },
         columns: [
-          { key: "when", label: "When", value: function (r) { return when(r.created_at); } },
-          { key: "certificate", label: "Certificate", cls: "mono", value: function (r) { return r.certificate_id; } },
-          { key: "result", label: "Result", type: "badge", value: function (r) { return r.result; } },
-          { key: "candidate", label: "Candidate", value: function (r) { return r.candidate_name; } },
-          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
-          { key: "verified_by", label: "Checked by", value: function (r) { return r.verified_by; } },
-          { key: "ip", label: "IP address", cls: "mono", sort: false, value: function (r) { return r.ip_address; } },
-        ],
-        filters: [
-          { key: "result", label: "Filter by result", all: "All results", options: ["Valid", "Expired", "Not Found"] },
+          { key: "when", label: "When", type: "date", time: true, value: function (r) { return r.created_at; } },
+          { key: "certificate", label: "Certificate", type: "text", mono: true, value: function (r) { return r.certificate_id; } },
+          { key: "result", label: "Result", type: "enum", quick: true, arg: "result", options: badges(["Valid", "Expired", "Not Found"]) },
+          { key: "candidate", label: "Candidate", type: "text", value: function (r) { return r.candidate_name; } },
+          { key: "exam", label: "Exam", type: "text", value: function (r) { return r.exam_title; } },
+          { key: "verified_by", label: "Checked by", type: "text" },
+          { key: "ip", label: "IP address", type: "text", mono: true, sort: false, value: function (r) { return r.ip_address; } },
         ],
       }),
 
       payments: dataTable({
-        noun: "payments", hint: "Candidate, exam, order id or payment id", empty: "No payments.", rows: "payments",
-        fetch: function (args) { return call("get_payments", args); },
+        name: "payments", hint: "Candidate, exam, order id or payment id", empty: "No payments match.", method: "get_payments", rows: "payments",
         open: function (r) { app.openPayment(r); },
         columns: [
-          { key: "date", label: "Date", value: function (r) { return when(r.created_at); } },
-          { key: "candidate", label: "Candidate", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
-          { key: "exam", label: "Exam", value: function (r) { return r.exam_title; } },
-          { key: "amount", label: "Amount", cls: "align-right num", value: function (r) { return r.currency + " " + Number(r.amount).toFixed(2); } },
-          { key: "status", label: "Status", type: "badge", value: function (r) { return r.status; } },
-          { key: "order", label: "Order", cls: "mono", value: function (r) { return r.razorpay_order_id; } },
-          { key: "payment", label: "Payment", cls: "mono", sort: false, value: function (r) { return r.razorpay_payment_id || "—"; } },
-        ],
-        filters: [
-          { key: "status", label: "Payment status", all: "Any status",
-            options: [{ value: "Paid", label: "Paid" }, { value: "Created", label: "Created (not completed)" }, { value: "Failed", label: "Failed" }] },
+          { key: "date", label: "Date", type: "date", time: true, value: function (r) { return r.created_at; } },
+          { key: "candidate", label: "Candidate", type: "text", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
+          { key: "exam", label: "Exam", type: "text", value: function (r) { return r.exam_title; } },
+          { key: "amount", label: "Amount", type: "number", value: function (r) { return Number(r.amount); },
+            text: function (r) { return r.currency + " " + Number(r.amount).toFixed(2); } },
+          { key: "status", label: "Status", type: "enum", quick: true, arg: "status",
+            options: badges(["Paid", "Created", "Failed"]),
+            choices: [{ value: "Paid", label: "Paid" }, { value: "Created", label: "Created (not completed)" }, { value: "Failed", label: "Failed" }] },
+          { key: "order", label: "Order", type: "text", mono: true, value: function (r) { return r.razorpay_order_id; } },
+          { key: "payment", label: "Payment", type: "text", mono: true, sort: false, value: function (r) { return r.razorpay_payment_id; } },
         ],
       }),
 
       partners: dataTable({
-        noun: "partners", hint: "Search by name or description", empty: "No partners found.",
+        name: "partners", hint: "Search partners", empty: "No partners match.",
         list: function () { return call("get_partners"); },
-        text: function (r) { return r.name + " " + (r.description || ""); },
         open: function (r) { app.openPartner(r); },
         columns: [
-          { key: "name", label: "Partner", value: function (r) { return r.name; } },
-          { key: "description", label: "Description", value: function (r) { return r.description || ""; } },
-          { key: "members", label: "Members", cls: "num", value: function (r) { return r.user_count; } },
-          { key: "status", label: "Status", type: "badge", value: function (r) { return r.is_active ? "Active" : "Inactive"; },
-            variant: function (r) { return r.is_active ? "success" : "secondary"; } },
-          { key: "updated", label: "Updated", value: function (r) { return when(r.updated_at); }, order: function (r) { return r.updated_at; } },
-        ],
-        filters: [
-          { key: "status", label: "Filter by status", all: "All statuses", options: ["Active", "Inactive"],
-            test: function (r, want) { return !!r.is_active === (want === "Active"); } },
+          { key: "name", label: "Partner", type: "text" },
+          { key: "description", label: "Description", type: "text" },
+          { key: "members", label: "Members", type: "number", value: function (r) { return r.user_count; } },
+          { key: "status", label: "Status", type: "enum", quick: true, value: function (r) { return r.is_active ? "Active" : "Inactive"; },
+            options: [{ value: "Active", label: "Active", variant: "success" }, { value: "Inactive", label: "Inactive", variant: "secondary" }] },
+          { key: "updated", label: "Updated", type: "date", time: true, value: function (r) { return r.updated_at; } },
         ],
       }),
 
-      // The open team's tokens (the Tokens tab of its dialog).
+      // The open team's tokens (the Tokens tab of its dialog). Its view is
+      // not kept in the address: it lives in a dialog.
       tokens: dataTable({
-        noun: "tokens", hint: "Token name or user", empty: "No tokens.", rows: "tokens", id: "id",
-        fetch: function (args) { return call("get_tokens", Object.assign({ team: app.team.name }, args)); },
+        name: "tokens", hint: "Token name or user", empty: "No tokens match.", method: "get_tokens", rows: "tokens", url: false,
+        args: function () { return { team: app.team.name }; },
+        state: { filters: [{ column: "status", op: "is", value: "active" }] },
         open: function (r) { app.openToken(r); },
         columns: [
-          { key: "label", label: "Token", sort: false, value: function (r) { return r.label; }, sub: function (r) { return "\u2026" + r.hint; } },
-          { key: "kind", label: "Kind", type: "badge", sort: false, value: tokenKind,
-            variant: function (r) { return r.kind === "team" ? "info" : "secondary"; } },
-          { key: "user", label: "User", sort: false, value: function (r) { return r.user || "\u2014"; } },
-          { key: "status", label: "Status", type: "badge", sort: false, value: tokenStatus,
-            variant: function (r) { return tokenStatus(r) === "Active" ? "success" : "secondary"; } },
-          { key: "expires", label: "Expires", sort: false, value: function (r) { return day(r.expires_at); } },
-          { key: "used", label: "Last used", sort: false, value: function (r) { return when(r.last_used_at) || "never"; } },
-        ],
-        filters: [
-          { key: "all", label: "Which tokens", all: "Active only", options: [{ value: "1", label: "Include revoked and expired" }] },
-          { key: "kind", label: "Kind", all: "Every kind",
-            options: [{ value: "personal", label: "Personal (MCP)" }, { value: "team", label: "Team (API)" }] },
+          { key: "label", label: "Token", type: "text", sort: false, sub: function (r) { return "…" + r.hint; } },
+          { key: "kind", label: "Kind", type: "enum", sort: false, arg: "kind",
+            options: [{ value: "personal", label: "Personal (MCP)", variant: "secondary" }, { value: "team", label: "Team (API)", variant: "info" }] },
+          { key: "user", label: "User", type: "text", sort: false },
+          { key: "status", label: "Status", type: "enum", sort: false, arg: "all", value: tokenStatus,
+            toArg: function (v) { return v === "any" ? "1" : ""; },
+            options: [{ value: "Active", label: "Active", variant: "success" }, { value: "Revoked", label: "Revoked", variant: "secondary" }, { value: "Expired", label: "Expired", variant: "secondary" }],
+            choices: [{ value: "active", label: "Active" }, { value: "any", label: "Any, with revoked and expired" }] },
+          { key: "expires", label: "Expires", type: "date", sort: false, value: function (r) { return day(r.expires_at); } },
+          { key: "used", label: "Last used", type: "date", time: true, sort: false, empty: "never", value: function (r) { return r.last_used_at; } },
         ],
       }),
 
       teams: dataTable({
-        noun: "teams", hint: "Search by name or description", empty: "No teams found.",
+        name: "teams", hint: "Search teams", empty: "No teams match.",
         list: function () { return call("get_teams"); },
-        text: function (r) { return r.name + " " + (r.description || ""); },
         open: function (r) { app.openTeam(r); },
         columns: [
-          { key: "name", label: "Team", value: function (r) { return r.name; }, sub: function (r) { return r.description || ""; } },
-          { key: "managers", label: "Managers", cls: "num", value: function (r) { return r.manager_count; } },
-          { key: "exams", label: "Exams", cls: "num", value: function (r) { return r.exam_count; } },
-          { key: "categories", label: "Question categories", cls: "num", value: function (r) { return r.category_count; } },
-          { key: "questions", label: "Questions shared with", value: function (r) { return visibilityLabel(r.questions_visibility, r.questions_teams); } },
-          { key: "results", label: "Results shared with", value: function (r) { return visibilityLabel(r.results_visibility, r.results_teams); } },
-        ],
-        filters: [
-          { key: "questions_visibility", label: "Filter by question sharing", all: "Questions: any sharing",
-            options: [{ value: "team", label: "Questions: this team only" }, { value: "all", label: "Questions: all teams" }, { value: "selected", label: "Questions: selected teams" }] },
-          { key: "results_visibility", label: "Filter by result sharing", all: "Results: any sharing",
-            options: [{ value: "team", label: "Results: this team only" }, { value: "all", label: "Results: all teams" }, { value: "selected", label: "Results: selected teams" }] },
+          { key: "name", label: "Team", type: "text", sub: function (r) { return r.description || ""; } },
+          { key: "managers", label: "Managers", type: "number", value: function (r) { return r.manager_count; } },
+          { key: "exams", label: "Exams", type: "number", value: function (r) { return r.exam_count; } },
+          { key: "categories", label: "Question categories", type: "number", value: function (r) { return r.category_count; } },
+          { key: "questions", label: "Questions shared with", type: "enum", value: function (r) { return r.questions_visibility || "team"; },
+            text: function (r) { return visibilityLabel(r.questions_visibility, r.questions_teams); }, options: SHARING },
+          { key: "results", label: "Results shared with", type: "enum", value: function (r) { return r.results_visibility || "team"; },
+            text: function (r) { return visibilityLabel(r.results_visibility, r.results_teams); }, options: SHARING },
         ],
       }),
 
       users: dataTable({
-        noun: "users", hint: "Search by name or email", empty: "No users found.", rows: "users", id: "id",
-        fetch: function (args) { return call("get_users", args); },
+        name: "users", hint: "Search by name or email", empty: "No users match.", method: "get_users", rows: "users",
         open: function (r) { app.openUserModal(r); },
         columns: [
-          { key: "name", label: "Name", value: function (r) { return r.full_name; } },
-          { key: "email", label: "Email", value: function (r) { return r.email; } },
-          { key: "roles", label: "Roles", type: "badges", sort: false, value: function (r) { return r.roles || []; } },
-          { key: "last_login", label: "Last login", value: function (r) { return when(r.last_login) || "Never"; } },
-          { key: "enabled", label: "Status", type: "badge", value: function (r) { return r.enabled ? "Active" : "Disabled"; },
-            variant: function (r) { return r.enabled ? "success" : "danger"; } },
-        ],
-        filters: [
-          { key: "role", label: "Filter by role", all: "All roles", options: data.roles || [] },
-          { key: "status", label: "Filter by status", all: "Active and disabled",
-            options: [{ value: "active", label: "Active" }, { value: "disabled", label: "Disabled" }] },
+          { key: "name", label: "Name", type: "text", value: function (r) { return r.full_name; } },
+          { key: "email", label: "Email", type: "text" },
+          { key: "roles", label: "Roles", type: "enum", quick: true, sort: false, arg: "role", value: function (r) { return r.roles || []; },
+            options: (data.roles || []).map(function (n) { return { value: n, label: n, variant: "secondary" }; }) },
+          { key: "last_login", label: "Last login", type: "date", time: true, empty: "Never" },
+          { key: "enabled", label: "Status", type: "enum", quick: true, arg: "status", value: function (r) { return r.enabled ? "active" : "disabled"; },
+            options: [{ value: "active", label: "Active", variant: "success" }, { value: "disabled", label: "Disabled", variant: "danger" }] },
         ],
       }),
 
       email: dataTable({
-        noun: "email templates", hint: "Search by email or subject", empty: "No email templates found.", id: "id",
+        name: "email", hint: "Search by email or subject", empty: "No email templates match.",
         list: function () { return call("get_email_templates"); },
-        text: function (r) { return r.id + " " + r.subject; },
         open: function (r) { app.openEmail(r); },
         columns: [
-          { key: "id", label: "Email", value: function (r) { return r.id; } },
-          { key: "subject", label: "Subject", value: function (r) { return r.subject; } },
+          { key: "id", label: "Email", type: "text" },
+          { key: "subject", label: "Subject", type: "text" },
         ],
       }),
     },
@@ -835,7 +752,12 @@ function adminApp() {
       this.tab = tab;
       Alpine.store("nav").section = tab;
       if (!initial) history.replaceState(null, "", "/admin/" + tab);
-      if (this.loaded[tab]) return;
+      if (this.loaded[tab]) {
+        // The section's table puts its view back in the address.
+        var shown = this.sectionTable(tab);
+        if (shown) Alpine.nextTick(function () { shown.sync(); });
+        return;
+      }
       this.loaded[tab] = true;
       var t = this.tables;
       if (tab === "exams") {
@@ -858,13 +780,23 @@ function adminApp() {
       if (tab === "certificate-templates") t.certTemplates.load(1);
     },
 
+    // sectionTable is the list a section of the page shows.
+    sectionTable: function (tab) {
+      if (tab === "certificates") return this.certView === "log" ? this.tables.verifications : this.tables.certificates;
+      if (tab === "certificate-templates") return this.tables.certTemplates;
+      return this.tables[tab] || null;
+    },
+
     // The certificates section has two lists; each loads when first shown.
     showCerts: function (view) {
       this.certView = view;
-      var t = view === "log" ? this.tables.verifications : null;
-      if (t && !this.loaded["cert-" + view]) {
+      history.replaceState(null, "", "/admin/certificates");
+      var t = view === "log" ? this.tables.verifications : this.tables.certificates;
+      if (view === "log" && !this.loaded["cert-" + view]) {
         this.loaded["cert-" + view] = true;
         t.load(1);
+      } else {
+        Alpine.nextTick(function () { t.sync(); });
       }
     },
 
@@ -1360,10 +1292,7 @@ function adminApp() {
       this.teamTab = tab;
       // Another team's tokens and filters must not show.
       if (tab === "tokens") {
-        var t = this.tables.tokens;
-        t.rows = [];
-        t.total = 0;
-        t.clear();
+        this.tables.tokens.clear();
       }
     },
 
