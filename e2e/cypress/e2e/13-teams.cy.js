@@ -291,7 +291,10 @@ describe("teams in the studio", () => {
     // questions stay hidden.
     cy.api("studio.save_exam", { data: { name: examA, title: "Taken over" } }, { raw: true }).its("status").should("eq", 403);
     cy.api("studio.get_category_questions", { category: catA }, { raw: true }).its("status").should("eq", 403);
-    cy.api("analytics.get_exam_meta", { exam_name: examA }).its("title").should("eq", examTitle);
+    cy.api("analyse.get", { exam: examA }).its("exam_title").should("eq", examTitle);
+    cy.api("analyse.get", { exam: examA }).then((p) => {
+      expect(p.cards.map((c) => c.kind), "no question cards").not.to.include("questions");
+    });
   });
 
   it("keeps a manager from moving content into a team they do not manage", () => {

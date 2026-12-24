@@ -476,7 +476,7 @@ describe("partner: the wall between partners", () => {
                 refused("studio.get_schedule_candidates", { schedule: x.schedule });
                 refused("studio.add_candidates_to_schedule", { schedule_name: x.schedule, emails: a.email });
                 refused("studio.send_certificates", { schedule: x.schedule });
-                refused("analytics.get_exam_summary", { exam_name: x.exam.name });
+                refused("analyse.get", { exam: x.exam.name });
                 pageStatus(`/api/studio/export_results?schedule=${encodeURIComponent(x.schedule)}`, 403);
                 cy.sql("SELECT COUNT(*)::int AS n FROM submissions WHERE schedule_id = $1", [x.schedule]).its("0.n").should("eq", 0);
               });
@@ -484,12 +484,15 @@ describe("partner: the wall between partners", () => {
               // Their own exam cannot draw on the other partner's category.
               refused("studio.get_exam_question_options", { exam: mine.exam.name, category: theirs.category });
 
-              // Analytics of another exam look like no exam at all.
-              cy.visit(`/exam-analytics?exam=${encodeURIComponent(theirs.exam.name)}`);
-              cy.contains(".empty-state", "No exam selected");
+              // The analysis of another exam is refused: the page drops it.
+              cy.visit(`/analyse?exam=${encodeURIComponent(theirs.exam.name)}`);
+              cy.contains("[role=alert]", "not one you can analyse");
               cy.get("body").should("not.contain", theirs.exam.title);
-              cy.visit(`/exam-analytics?exam=${encodeURIComponent(mine.exam.name)}`);
-              cy.contains("h1", mine.exam.title);
+              cy.visit(`/analyse?exam=${encodeURIComponent(mine.exam.name)}`);
+              cy.contains(".an-trail", mine.exam.title);
+              // No proctoring cards for a partner.
+              cy.get(".an-card[data-kind=summary]").should("exist");
+              cy.get(".an-card[data-kind=alerts], .an-card[data-kind=flagged], .an-card[data-kind=attention]").should("not.exist");
 
               // Their own exam and schedule open.
               cy.api("studio.get_exam_questions", { exam: mine.exam.name }).its("total").should("eq", 0);

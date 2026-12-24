@@ -30,7 +30,8 @@ const pages = {
   "/monitor":             [HOME,        HOME,   HOME,     OK,     OK,     OK],
   "/proctor":             [HOME,    OK,     HOME,     HOME,   OK,     OK],
   "/evaluate":            [HOME,    HOME,   OK,       HOME,   OK,     OK],
-  "/exam-analytics":      [HOME,    HOME,   HOME,     OK,     OK,     OK],
+  "/analyse":             [HOME,    HOME,   HOME,     OK,     OK,     OK],
+  "/exam-analytics":      [HOME,    HOME,   HOME,     "/analyse", "/analyse", "/analyse"],
   "/partner":             [404,     404,    404,      404,    404,    404],
   "/admin":               [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
   "/admin/users":         [HOME,    HOME,   HOME,     HOME,   HOME,   OK],
@@ -53,7 +54,8 @@ const calls = {
   "quizstudio.get_quiz_list":           [403,     403,    403,      200,    200,    200],
   "monitor.get_live":                   [403,     403,    403,      200,    200,    200],
   "proctor.get_proctor_candidates":     [403,     200,    403,      403,    200,    200],
-  "analytics.get_schedule_comparison":  [403,     403,    403,      404,    404,    404],
+  "analyse.get":                        [403,     403,    403,      200,    200,    200],
+  "analytics.get_schedule_comparison":  [404,     404,    404,      404,    404,    404],
 };
 
 const order = ["candidate", "proctor", "evaluator", "partner", "manager", "admin"];
@@ -121,6 +123,7 @@ describe("roles", () => {
         cy.get("#user-menu").contains("a", "My exams").should("have.attr", "href", "/my-exams");
         cy.get("#user-menu").contains("a", "Open exams").should("have.attr", "href", "/open-exams");
         cy.get("aside").contains("a", "Calendar").should(runs ? "exist" : "not.exist");
+        cy.get("aside").contains("a", "Analyse").should(runs ? "exist" : "not.exist");
         // Certificates (the site's templates) is a tab for staff only.
         const staff = ["manager", "admin"].includes(role);
         cy.get(".studio-tabs a").should("have.length", staff ? 6 : runs ? 5 : 1);
@@ -203,7 +206,7 @@ describe("roles", () => {
     cy.request("/open-exams").its("status").should("eq", 200);
     cy.request("/verify-certificate").its("status").should("eq", 200);
     cy.request("/api/ping").its("status").should("eq", 200);
-    ["/dashboard", "/studio", "/admin", "/proctor", "/evaluate", "/exam", "/profile", "/exam-analytics"].forEach((path) => {
+    ["/dashboard", "/studio", "/admin", "/proctor", "/evaluate", "/exam", "/profile", "/exam-analytics", "/analyse"].forEach((path) => {
       cy.request({ url: path, followRedirect: false }).then((res) => {
         expect(res.status, path).to.eq(302);
         expect(res.headers.location, path).to.eq("/login?redirect-to=" + encodeURIComponent(path));

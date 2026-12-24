@@ -145,7 +145,7 @@ describe("calendar, as an admin", () => {
         cy.contains(".badge", "Completed").should("have.attr", "data-variant", "secondary");
         cy.contains("a", "Analyse")
           .should("be.visible")
-          .and("have.attr", "href", `/exam-analytics?exam=${encodeURIComponent(done.name)}&schedule=${encodeURIComponent(doneName)}`);
+          .and("have.attr", "href", `/analyse?exam=${encodeURIComponent(done.name)}&schedule=${encodeURIComponent(doneName)}`);
       });
     listRow(running.title).should("not.have.class", "dim");
 
@@ -268,12 +268,15 @@ describe("calendar, as an admin", () => {
     dayCell(15).find(".cal-event").filter(`[title^="${exam.title}"], [title^="${other.title}"]`).should("have.length", 2);
   });
 
-  it("is reached from the sidebar, below the studio", () => {
+  it("is reached from the sidebar, below the studio and the live monitor", () => {
     const exam = seedStudioExam();
     cy.seedSchedule(exam.name, { start_date_time: iso(600) });
     openStudio("exams");
     cy.get('.studio-tabs a[data-section="calendar"]').should("not.exist");
-    cy.get("aside[data-sidebar] a[href='/studio']").parent().next().find("a").should("have.attr", "href", "/calendar").click();
+    cy.get("aside[data-sidebar] a[href='/studio']").parent().nextAll().find("a").then(($a) => {
+      expect([...$a].slice(0, 3).map((a) => a.getAttribute("href"))).to.deep.eq(["/monitor", "/calendar", "/analyse"]);
+    });
+    cy.get("aside[data-sidebar] a[href='/calendar']").click();
     cy.location("pathname").should("eq", "/calendar");
     cy.get("aside[data-sidebar] a[href='/calendar']").should("have.attr", "aria-current", "page");
     cy.get("aside[data-sidebar] a[href='/studio']").should("not.have.attr", "aria-current");

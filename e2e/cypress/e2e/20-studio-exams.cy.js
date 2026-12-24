@@ -728,9 +728,9 @@ describe("studio exams, as an admin", () => {
     openStudio("exams");
     findExam(exam.title);
     examMenu(exam.title, "Analyse exam")
-      .should("have.attr", "href", `/exam-analytics?exam=${encodeURIComponent(exam.name)}`)
+      .should("have.attr", "href", `/analyse?exam=${encodeURIComponent(exam.name)}`)
       .click();
-    cy.location("pathname").should("eq", "/exam-analytics");
+    cy.location("pathname").should("eq", "/analyse");
     cy.location("search").should("contain", `exam=${encodeURIComponent(exam.name)}`);
     cy.contains(exam.title);
   });

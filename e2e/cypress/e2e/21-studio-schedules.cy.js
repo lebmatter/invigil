@@ -349,7 +349,7 @@ describe("studio schedules, as an admin", () => {
         .and(
           "have.attr",
           "href",
-          `/exam-analytics?exam=${encodeURIComponent(exam.name)}&schedule=${encodeURIComponent(completed)}`
+          `/analyse?exam=${encodeURIComponent(exam.name)}&schedule=${encodeURIComponent(completed)}`
         );
     });
     closeScheduleMenu(completed);
@@ -654,10 +654,10 @@ describe("studio schedules, as an admin", () => {
     openStudio("exams");
     selectExam(exam.title);
     scheduleMenu(name, "Analyse schedule").click();
-    cy.location("pathname").should("eq", "/exam-analytics");
+    cy.location("pathname").should("eq", "/analyse");
     cy.location("search").should("contain", `schedule=${encodeURIComponent(name)}`);
     cy.contains(exam.title);
-    cy.contains(name);
+    cy.get("#anSchedule").should("have.value", name);
   });
 
   it("sends certificates to those who passed a completed schedule", () => {
