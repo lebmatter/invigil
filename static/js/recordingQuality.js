@@ -72,8 +72,9 @@
         this.onVisibility = null;
     }
 
-    // The server (core.RecordingLevels) knows these levels too, to write
-    // the proctor's note; keep the two alike.
+    // The server (core.RecordingLevels) knows these levels and the reasons
+    // too, to write the proctor's note; TestRecordingQualityMatchesThePage
+    // checks the two agree.
     RecordingQuality.LEVELS = LEVELS;
 
     // current is the level to record at now.

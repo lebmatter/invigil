@@ -777,6 +777,7 @@ func (c *Core) PostMessage(u *models.User, id, message, kind, warningType string
 
 // RecordingLevels are the webcam recording's levels, as the exam page has
 // them (static/js/recordingQuality.js): frame width and frames a second.
+// TestRecordingQualityMatchesThePage checks the two agree, and the reasons.
 var RecordingLevels = []struct{ Width, FPS int }{{480, 10}, {360, 6}, {320, 4}}
 
 // recordingQualityReasons are why the exam page may lower the recording,
