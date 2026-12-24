@@ -41,6 +41,24 @@ var Migrations = []Migration{
 	{ID: 1, Name: "team grants per channel; team API tokens", Up: teamGrantsPerChannel},
 	{ID: 2, Name: "certificate templates are Typst: html_template becomes source", Up: certificateTemplateSource},
 	{ID: 3, Name: "user_imports becomes bulk_imports, the history of every import", Up: bulkImports},
+	{ID: 4, Name: "messages may be recording quality notes", Up: recordingQualityNotes},
+}
+
+// recordingQualityNotes lets messages.warning_type be 'recordingquality':
+// the proctor's note that a candidate's webcam recording changed quality.
+func recordingQualityNotes(tx *sqlx.Tx) error {
+	for _, q := range []string{
+		`ALTER TABLE messages DROP CONSTRAINT IF EXISTS messages_warning_type_check`,
+		`ALTER TABLE messages ADD CONSTRAINT messages_warning_type_check
+			CHECK (warning_type IN ('tabchange', 'monitorchange', 'nowebcam', 'noface', 'nofacetimeout',
+			                        'nowebcamtimeout', 'fullscreenexit', 'screencapturelost',
+			                        'noscreencapturetimeout', 'recordingquality', 'other'))`,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // bulkImports renames user_imports to bulk_imports and adds what the import

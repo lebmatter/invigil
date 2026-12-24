@@ -44,6 +44,12 @@ const (
 	WarnScreenLost      = "screencapturelost"
 	WarnNoScreenTimeout = "noscreencapturetimeout"
 	WarnOther           = "other"
+
+	// WarnRecordingQuality marks the System note that a candidate's webcam
+	// recording changed quality (core.PostRecordingQuality). Only the
+	// proctor's side reads it, and the exam page cannot post it as a
+	// message, so it is not in WarningTypes.
+	WarnRecordingQuality = "recordingquality"
 )
 
 // WarningTypes lists every valid warning type.

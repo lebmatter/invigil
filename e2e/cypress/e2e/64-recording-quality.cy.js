@@ -1,7 +1,8 @@
 // How the webcam recording steps down on a computer that cannot keep up
 // (static/js/recordingQuality.js), on its own: what the exam page reports
 // at each 10-second cut goes in, the level for the next chunk comes out.
-// 42-exam-rules has the exam page doing it.
+// 42-exam-rules has the exam page doing it; the proctor's note is written
+// by the server (core.PostRecordingQuality).
 describe("recording quality", () => {
   // load opens a page with recordingQuality.js and yields a maker of
   // controllers for a computer with the given cores and memory.
@@ -110,18 +111,6 @@ describe("recording quality", () => {
       expect(q.current().name).to.eq("reduced");
       calmFor(30);
       expect(q.current().name).to.eq("normal");
-    });
-  });
-
-  it("writes the proctor's note", () => {
-    load().then(({ RecordingQuality }) => {
-      expect(RecordingQuality.describe(1, 0, ["cpu", "frames"])).to.eq(
-        "Recording quality lowered to 360 pixels wide, 6 frames a second: the computer reports heavy CPU load, camera frames are being missed.",
-      );
-      expect(RecordingQuality.describe(1, null, ["small"])).to.eq(
-        "Recording quality lowered to 360 pixels wide, 6 frames a second: the computer is small.",
-      );
-      expect(RecordingQuality.describe(0, 1, [])).to.eq("Recording quality raised to 480 pixels wide, 10 frames a second.");
     });
   });
 });

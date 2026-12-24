@@ -747,6 +747,86 @@ func TestMessages(t *testing.T) {
 	noErr(t, err)
 }
 
+// The exam page reports that the webcam recording changed quality; the
+// server writes the note, as the system, for the proctor only.
+func TestRecordingQualityNotes(t *testing.T) {
+	c := setup(t)
+	e := paper(t, c, "Net", nil)
+	s := mkSchedule(t, c, "sched", e.ID, 1)
+	proctor := mkUser(t, c, "proctor@example.com")
+	_, err := c.SetScheduleExaminers(staff, s.ID, []core.ExaminerInput{{Examiner: "proctor@example.com", CanProctor: true}})
+	noErr(t, err)
+	u, id := enrol(t, c, s.ID, "a@example.com")
+	other, _ := enrol(t, c, s.ID, "b@example.com")
+	clock.Advance(61 * time.Minute)
+
+	// Not before the exam is under way.
+	wantCode(t, c.PostRecordingQuality(u, id, 1, -1, []string{"small"}), 409)
+	_, err = c.StartExam(u, id)
+	noErr(t, err)
+
+	noErr(t, c.PostMessage(u, id, "hello", "", ""))
+	clock.Advance(time.Second)
+	noErr(t, c.PostRecordingQuality(u, id, 1, -1, []string{"small"}))
+	clock.Advance(time.Second)
+	noErr(t, c.PostRecordingQuality(u, id, 2, 1, []string{"cpu", "frames"}))
+	clock.Advance(time.Second)
+	noErr(t, c.PostRecordingQuality(u, id, 1, 2, nil))
+
+	// Only the candidate's own page reports; and only what makes sense.
+	wantCode(t, c.PostRecordingQuality(proctor, id, 1, 0, nil), 403)
+	wantCode(t, c.PostRecordingQuality(other, id, 1, 0, nil), 403)
+	wantMsg(t, c.PostRecordingQuality(u, id, 3, 0, nil), 400, "level")
+	wantMsg(t, c.PostRecordingQuality(u, id, -1, 0, nil), 400, "level")
+	wantMsg(t, c.PostRecordingQuality(u, id, 1, 1, nil), 400, "level")
+	wantMsg(t, c.PostRecordingQuality(u, id, 0, -1, nil), 400, "level")
+	wantMsg(t, c.PostRecordingQuality(u, id, 1, 0, []string{"<b>hacked</b>"}), 400, "reason")
+
+	want := []string{
+		"Recording quality lowered to 360 pixels wide, 6 frames a second: the computer is small.",
+		"Recording quality lowered to 320 pixels wide, 4 frames a second: the computer reports heavy CPU load, camera frames are being missed.",
+		"Recording quality raised to 360 pixels wide, 6 frames a second.",
+	}
+	for _, reader := range []*models.User{proctor, boss(t, c)} {
+		msgs, err := c.Messages(reader, id)
+		noErr(t, err)
+		if len(msgs) != 4 || msgs[0].Message != "hello" {
+			t.Fatalf("messages: %+v", msgs)
+		}
+		for i, m := range msgs[1:] {
+			if m.Message != want[i] || m.From != models.FromSystem || m.TypeOfMessage != models.MsgGeneral ||
+				m.WarningType != models.WarnRecordingQuality {
+				t.Fatalf("note %d: %+v", i, m)
+			}
+		}
+	}
+	// The candidate sees their chat, not the notes.
+	msgs, err := c.Messages(u, id)
+	noErr(t, err)
+	if len(msgs) != 1 || msgs[0].Message != "hello" {
+		t.Fatalf("candidate's messages: %+v", msgs)
+	}
+	// A note is not a warning.
+	if n := sub(t, c, id).WarningCount; n != 0 {
+		t.Fatalf("warning_count = %d, want 0", n)
+	}
+	if !events.has(fmt.Sprint(proctor.ID), core.EventMessage, id) {
+		t.Fatalf("the proctor was not told: %v", events.sent)
+	}
+
+	// A page cannot flood the notes.
+	for i := 0; i < 10; i++ {
+		_ = c.PostRecordingQuality(u, id, 1, 0, nil)
+	}
+	wantCode(t, c.PostRecordingQuality(u, id, 1, 0, nil), 429)
+
+	// Not after the paper is in.
+	_, err = c.EndExam(u, id)
+	noErr(t, err)
+	clock.Advance(time.Minute)
+	wantCode(t, c.PostRecordingQuality(u, id, 1, 0, nil), 409)
+}
+
 func TestAutomaticTermination(t *testing.T) {
 	c := setup(t)
 	e := paper(t, c, "Net", func(in *core.ExamInput) { in.MaxWarningCount = fi(3) })

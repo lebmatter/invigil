@@ -179,6 +179,9 @@ describe("proctor: live board", () => {
     session().then((s) => {
       startExam(s.schedule, s.a.email).then((id) => {
         warn(id, "tabchange", "Candidate left the exam tab");
+        // The exam page says its recording stepped down; the server writes
+        // the note, as the system.
+        cy.api("submission.post_recording_quality", { exam_submission: id, level: 1, from: 0, reasons: "cpu,frames" });
         cy.api("submission.post_exam_message", { exam_submission: id, message: "My screen froze for a moment", type_of_message: "General" });
       });
 
@@ -198,6 +201,11 @@ describe("proctor: live board", () => {
         cy.contains(".dlg-head", s.a.name);
         cy.contains(".chat-bubble.chat-left", "Candidate left the exam tab");
         cy.contains(".chat-bubble.chat-left", "My screen froze for a moment");
+        // The system's note sits in the middle, on neither side.
+        cy.contains(
+          ".chat-message.system .chat-bubble.chat-system",
+          "Recording quality lowered to 360 pixels wide, 6 frames a second: the computer reports heavy CPU load, camera frames are being missed.",
+        );
       });
 
       // A message that arrives while the chat is open appears without a

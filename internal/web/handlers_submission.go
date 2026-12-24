@@ -53,6 +53,7 @@ func (a *App) submissionRoutes(g *echo.Group) {
 	post("submit_question_response", a.subAnswer)
 	post("exam_overview", a.subOverview)
 	post("post_exam_message", a.subPostMessage)
+	post("post_recording_quality", a.subRecordingQuality)
 	post("exam_messages", a.subMessages)
 	post("terminate_exam", a.subTerminate)
 	post("get_video_upload_url", a.subVideoURL)
@@ -203,6 +204,23 @@ func (a *App) subOverview(c echo.Context, u *models.User, _ args, id string) err
 func (a *App) subPostMessage(c echo.Context, u *models.User, in args, id string) error {
 	err := a.co(c).PostMessage(u, id, in.str("message"), in.str("type_of_message"), in.str("warning_type"))
 	if err != nil {
+		return err
+	}
+	return ok(c, map[string]int{"status": 1})
+}
+
+// subRecordingQuality takes the exam page's word that the webcam recording
+// changed level: level, from (-1: started there) and reasons.
+func (a *App) subRecordingQuality(c echo.Context, u *models.User, in args, id string) error {
+	level, err := in.int("level", -1)
+	if err != nil {
+		return err
+	}
+	from, err := in.int("from", -1)
+	if err != nil {
+		return err
+	}
+	if err := a.co(c).PostRecordingQuality(u, id, level, from, in.list("reasons")); err != nil {
 		return err
 	}
 	return ok(c, map[string]int{"status": 1})

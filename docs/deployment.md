@@ -286,8 +286,11 @@ misses over half of the camera's frames, or six recordings wait to be
 uploaded. A computer the browser reports as having two cores or fewer, or
 2 GB of memory or less, starts one level down. After five minutes without
 strain the recording steps back up, waiting twice as long each time it has
-to come down again (up to 20 minutes). Each change is a note in the
-attempt's messages, for the proctor; it is not a warning.
+to come down again (up to 20 minutes). Each change leaves a note from the
+system in the attempt's messages, written by Invigil from what the page
+reports. The proctor and staff see it; the candidate does not, and it is
+not a warning. Upgrading to this release runs a migration that lets the
+messages table hold these notes.
 
 How an upload works:
 

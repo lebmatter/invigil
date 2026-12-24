@@ -775,19 +775,102 @@ func (c *Core) PostMessage(u *models.User, id, message, kind, warningType string
 	return nil
 }
 
+// RecordingLevels are the webcam recording's levels, as the exam page has
+// them (static/js/recordingQuality.js): frame width and frames a second.
+var RecordingLevels = []struct{ Width, FPS int }{{480, 10}, {360, 6}, {320, 4}}
+
+// recordingQualityReasons are why the exam page may lower the recording,
+// as the proctor reads them.
+var recordingQualityReasons = map[string]string{
+	"cpu":    "the computer reports heavy CPU load",
+	"busy":   "the page is slow to respond",
+	"frames": "camera frames are being missed",
+	"upload": "uploads are falling behind",
+	"small":  "the computer is small",
+}
+
+// recordingNotesPerMinute bounds the quality notes of one attempt; the page
+// changes level at most every 20 seconds.
+const recordingNotesPerMinute = 10
+
+// PostRecordingQuality is the exam page saying that the candidate's webcam
+// recording changed level: from a level to another, or (from < 0) started
+// below the first, for the reasons given. It leaves a System note for the
+// proctor, written here rather than by the page so a page cannot post
+// arbitrary text as the system. The candidate never sees it (Messages),
+// and it is not a warning.
+func (c *Core) PostRecordingQuality(u *models.User, id string, level, from int, reasons []string) error {
+	sub, err := c.getSubmission(id)
+	if err != nil {
+		return err
+	}
+	if c.relation(u, sub) != asCandidate {
+		return Forbidden("Only the candidate's exam page reports its recording.")
+	}
+	if level < 0 || level >= len(RecordingLevels) || from >= len(RecordingLevels) || level == from {
+		return Invalid("Invalid recording level")
+	}
+	if from < 0 && level == 0 {
+		return Invalid("Invalid recording level")
+	}
+	why := make([]string, 0, len(reasons))
+	for _, r := range reasons {
+		text, ok := recordingQualityReasons[r]
+		if !ok {
+			return Invalid("Invalid reason")
+		}
+		why = append(why, text)
+	}
+	if sub.Status != models.SubStarted {
+		return Conflict("This exam is not under way")
+	}
+	if !c.limit.Allow("recq:"+sub.ID, recordingNotesPerMinute, time.Minute) {
+		return TooMany()
+	}
+
+	l := RecordingLevels[level]
+	what := fmt.Sprintf("%d pixels wide, %d frames a second", l.Width, l.FPS)
+	var note string
+	if from >= 0 && level < from {
+		note = "Recording quality raised to " + what + "."
+	} else {
+		note = "Recording quality lowered to " + what
+		if len(why) > 0 {
+			note += ": " + strings.Join(why, ", ")
+		}
+		note += "."
+	}
+	if _, err := c.q.InsertMessage.Exec(sub.ID, models.FromSystem, u.ID, note, models.MsgGeneral, models.WarnRecordingQuality, c.now()); err != nil {
+		return err
+	}
+	c.notify(sub.AssignedProctorID, EventMessage, map[string]string{"exam_submission": sub.ID})
+	return nil
+}
+
 // Messages returns a submission's chat and warnings, oldest first, for the
-// candidate, their proctor or staff.
+// candidate, their proctor or staff. The candidate does not get the notes
+// on their recording's quality, which are for the proctor.
 func (c *Core) Messages(u *models.User, id string) ([]models.Message, error) {
 	sub, err := c.getSubmission(id)
 	if err != nil {
 		return nil, err
 	}
-	if c.relation(u, sub) == asNobody {
+	rel := c.relation(u, sub)
+	if rel == asNobody {
 		return nil, Forbidden("You don't have access to view messages.")
 	}
 	out := []models.Message{}
 	if err := c.q.QueryMessages.Select(&out, id); err != nil {
 		return nil, err
+	}
+	if rel == asCandidate {
+		keep := out[:0]
+		for _, m := range out {
+			if m.WarningType != models.WarnRecordingQuality {
+				keep = append(keep, m)
+			}
+		}
+		out = keep
 	}
 	return out, nil
 }

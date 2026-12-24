@@ -127,13 +127,15 @@
 {{ end }}
 
 {{/* The messages of the open candidate; pass the id of the list. A message
-     is typed by a candidate or a proctor: x-text only. */}}
+     is typed by a candidate or a proctor, or written by the system (a
+     termination, a note on the recording's quality), which sits in the
+     middle: x-text only. */}}
 {{ define "proctor-chat" }}
 <div id="{{ . }}" class="chat-messages" x-ref="chatMessages">
   <template x-for="m in chatMessages" :key="m.creation">
-    <div class="chat-message" :class="{ mine: m.from !== 'Candidate' }">
+    <div class="chat-message" :class="{ mine: m.from === 'Proctor', system: m.from === 'System' }">
       <div class="chat-time" x-text="m.time"></div>
-      <div class="chat-bubble" :class="m.from === 'Candidate' ? 'chat-left' : 'chat-right'" x-text="m.text"></div>
+      <div class="chat-bubble" :class="{ Candidate: 'chat-left', System: 'chat-system' }[m.from] || 'chat-right'" x-text="m.text"></div>
     </div>
   </template>
 </div>

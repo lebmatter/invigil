@@ -21,8 +21,13 @@
 // Two strained chunks in a row step down one level; five minutes without
 // strain step back up one. Each time a raised level has to come down again,
 // the wait to raise it doubles, up to 20 minutes, so a computer on the edge
-// does not swing between two levels. A computer the browser reports as small (two
-// cores or fewer, or 2 GB of memory or less) starts one level down.
+// does not swing between two levels. A computer the browser reports as
+// small (two cores or fewer, or 2 GB of memory or less) starts one level
+// down.
+//
+// The proctor's note on each change is written by the server
+// (submission.post_recording_quality), from the levels and reasons named
+// here; the candidate does not see it.
 (function () {
     var LEVELS = [
         { name: "normal", width: 480, fps: 10, bitsPerSecond: 100000, gazeFps: 10 },
@@ -36,14 +41,6 @@
     var FRAME_SHARE = 0.5;
     var MIN_FRAMES = 10;
     var BACKLOG_FILES = 6;
-
-    var REASONS = {
-        cpu: "the computer reports heavy CPU load",
-        busy: "the page is slow to respond",
-        frames: "camera frames are being missed",
-        upload: "uploads are falling behind",
-        small: "the computer is small",
-    };
 
     // startLevel picks the first level from what the browser says of the
     // computer. Browsers round these numbers or leave them out, so they only
@@ -75,8 +72,9 @@
         this.onVisibility = null;
     }
 
+    // The server (core.RecordingLevels) knows these levels too, to write
+    // the proctor's note; keep the two alike.
     RecordingQuality.LEVELS = LEVELS;
-    RecordingQuality.REASONS = REASONS;
 
     // current is the level to record at now.
     RecordingQuality.prototype.current = function () {
@@ -168,15 +166,6 @@
         }
         if (this.level !== from) this.onChange(this.level, from, reasons);
         return this.current();
-    };
-
-    // describe is the proctor's note for a move from one level to another.
-    RecordingQuality.describe = function (level, from, reasons) {
-        var l = LEVELS[level];
-        var what = l.width + " pixels wide, " + l.fps + " frames a second";
-        if (from != null && level < from) return "Recording quality raised to " + what + ".";
-        var why = (reasons || []).map(function (r) { return REASONS[r] || r; }).join(", ");
-        return "Recording quality lowered to " + what + (why ? ": " + why : "") + ".";
     };
 
     window.RecordingQuality = RecordingQuality;

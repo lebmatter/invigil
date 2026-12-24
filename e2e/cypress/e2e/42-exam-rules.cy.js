@@ -858,7 +858,7 @@ describe("video proctoring", () => {
     });
   });
 
-  it("records a small computer at a lower level, steps down further under strain, and tells the proctor", () => {
+  it("records a small computer at a lower level, steps down further under strain, and tells the proctor only", () => {
     // The browser says the computer has two cores; CPU pressure is left to
     // the test to report.
     cy.on("window:before:load", (win) => {
@@ -875,7 +875,13 @@ describe("video proctoring", () => {
       });
       until(
         () => messagesOf(sub),
-        (rows) => rows.some((m) => m.message === "Recording quality lowered to 360 pixels wide, 6 frames a second: the computer is small."),
+        (rows) =>
+          rows.some(
+            (m) =>
+              m.message === "Recording quality lowered to 360 pixels wide, 6 frames a second: the computer is small." &&
+              m.sender === "System" &&
+              m.warning_type === "recordingquality",
+          ),
         40,
         "the note on the starting level",
       );
@@ -896,15 +902,22 @@ describe("video proctoring", () => {
           rows.some(
             (m) =>
               m.message === "Recording quality lowered to 320 pixels wide, 4 frames a second: the computer reports heavy CPU load." &&
-              m.sender === "Candidate" &&
+              m.sender === "System" &&
               m.type_of_message === "General" &&
-              m.warning_type === "other",
+              m.warning_type === "recordingquality",
           ),
         40,
         "the note on stepping down",
       );
-      // A note is not a warning.
+      // A note is not a warning, and the candidate does not see it: not
+      // in what the server gives their page, not in their chat.
       submission(sub).its("warning_count").should("eq", 0);
+      cy.api("submission.exam_messages", { exam_submission: sub })
+        .its("messages")
+        .then((msgs) => {
+          expect(msgs.filter((m) => /Recording quality/.test(m.message))).to.have.length(0);
+        });
+      cy.get("body").should("not.contain", "Recording quality");
 
       // The chunks recorded after the change are stored too.
       cy.window().then((win) => {

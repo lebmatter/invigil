@@ -697,11 +697,11 @@ function examCore() {
                 .then((mediaStream) => {
                     stream = mediaStream;
 
-                    // The proctor reads in the messages when the recording
-                    // changes level, and why.
+                    // The proctor gets a note when the recording changes
+                    // level, and why; the candidate does not see it.
                     recordingQuality = new RecordingQuality({
                         onChange: (level, from, reasons) => {
-                            this.sendMessage(RecordingQuality.describe(level, from, reasons), 'General', 'other');
+                            this.reportRecordingQuality(level, from, reasons);
                         },
                     });
 
@@ -836,7 +836,7 @@ function examCore() {
                         recordingQuality.start();
                         if (gazer) gazer.setFrameRate(level.gazeFps);
                         if (recordingQuality.level > 0) {
-                            this.sendMessage(RecordingQuality.describe(recordingQuality.level, null, recordingQuality.startReasons()), 'General', 'other');
+                            this.reportRecordingQuality(recordingQuality.level, -1, recordingQuality.startReasons());
                         }
                         // What the chunk being recorded has seen, for
                         // recordingQuality.review at its cut.
@@ -1401,6 +1401,28 @@ function examCore() {
                     },
                 });
             }
+        },
+
+        // reportRecordingQuality tells the server the webcam recording moved
+        // from one level to another (from -1: it started at level), for
+        // the reasons of recordingQuality.js. The server writes the
+        // proctor's note.
+        reportRecordingQuality(level, from, reasons) {
+            if (exam.submission_status !== "Started") return;
+            examCall({
+                method: "submission.post_recording_quality",
+                type: "POST",
+                args: {
+                    'exam_submission': exam["exam_submission"],
+                    'level': level,
+                    'from': from,
+                    'reasons': (reasons || []).join(","),
+                },
+                callback: () => {},
+                error: (error) => {
+                    console.warn("Failed to report the recording quality:", error);
+                },
+            });
         },
 
         // What the candidate typed in the chat box.

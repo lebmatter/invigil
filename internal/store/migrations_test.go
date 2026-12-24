@@ -348,7 +348,7 @@ func TestBulkImports(t *testing.T) {
 		}
 	}
 	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
-	if err != nil || len(done) != 1 {
+	if err != nil || len(done) != len(store.Migrations)-2 {
 		t.Fatalf("upgrade: %v %v", done, err)
 	}
 	var rows []struct {
@@ -380,5 +380,56 @@ func TestBulkImports(t *testing.T) {
 	defer tx.Rollback()
 	if err := store.Migrations[2].Up(tx); err != nil {
 		t.Fatalf("second run: %v", err)
+	}
+}
+
+// Migration 4 lets a message be a recording quality note. Postgres checks
+// a row's CHECK constraints before its foreign keys, so a message for no
+// submission says which it failed: the warning type, or (taken) the
+// submission.
+func TestRecordingQualityNotes(t *testing.T) {
+	db := emptyDB(t)
+	if _, err := store.Install(db.DB, db.FS, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	takes := func(warningType string) bool {
+		t.Helper()
+		_, err := db.Exec(`INSERT INTO messages (submission_id, sender, message, warning_type) VALUES ('none', 'System', 'x', $1)`, warningType)
+		switch {
+		case err == nil:
+			t.Fatal("a message for no submission was stored")
+		case strings.Contains(err.Error(), "messages_warning_type_check"):
+			return false
+		case strings.Contains(err.Error(), "foreign key"):
+			return true
+		}
+		t.Fatalf("insert: %v", err)
+		return false
+	}
+	if !takes("recordingquality") || takes("hacked") {
+		t.Fatal("a new database's messages do not take recording quality notes, or take anything")
+	}
+	// Back to the shape of the release before.
+	for _, q := range []string{
+		`DELETE FROM schema_migrations WHERE id >= 4`,
+		`ALTER TABLE messages DROP CONSTRAINT messages_warning_type_check`,
+		`ALTER TABLE messages ADD CONSTRAINT messages_warning_type_check
+			CHECK (warning_type IN ('tabchange', 'monitorchange', 'nowebcam', 'noface', 'nofacetimeout',
+			                        'nowebcamtimeout', 'fullscreenexit', 'screencapturelost',
+			                        'noscreencapturetimeout', 'other'))`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if takes("recordingquality") || !takes("tabchange") {
+		t.Fatal("not the release before")
+	}
+	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
+	if err != nil || len(done) != 1 {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	if !takes("recordingquality") || !takes("tabchange") || takes("hacked") {
+		t.Fatal("after the upgrade")
 	}
 }
