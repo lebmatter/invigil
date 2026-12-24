@@ -270,7 +270,7 @@
 
     el.classList.add("dt", "vstack");
     el.innerHTML = `<div class="dt-tools hstack gap-2"><input class="find" type="search" id="${id}-q" placeholder="${esc(searchLabel)}" aria-label="${esc(searchLabel)}"${search ? "" : " hidden"}>
-      ${filterable.length ? `<button type="button" class="outline" data-a="add" data-k="add">${ic("filter")}Add filter</button>` : ""}<button type="button" class="outline push" data-a="view" data-k="view">${ic("cols")}View</button></div>
+      ${filterable.length ? `<button type="button" class="outline" data-a="add" data-k="add">${ic("filter")}Add filter</button>` : ""}<button type="button" class="outline" data-a="view" data-k="view">${ic("cols")}View</button></div>
       <div class="dt-bar hstack gap-2"></div><div class="table" data-spinner="overlay"><table><thead></thead><tbody></tbody></table></div><div class="dt-foot hstack"></div><ot-dropdown><div class="dt-pop" popover></div></ot-dropdown>`;
     const $ = (s) => el.querySelector(s);
     const pop = $(".dt-pop");
