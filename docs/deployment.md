@@ -270,10 +270,11 @@ provider's data processing terms before you use it.
 :::
 
 The exam page records the webcam at up to 480 pixels wide, 10 frames a
-second and 100 kbps (about 45 KB a second), cut into 10-second chunks. Each
-candidate's first chunk is 2 to 10 seconds long, at random, so candidates
-who start together do not upload in the same second. Screenshots are taken
-every 30 to 120 seconds and on events.
+second and 100 kbps (about 12.5 KB a second, 45 MB an hour), cut into
+10-second chunks. Each candidate's first chunk is 2 to 10 seconds long, at
+random, so candidates who start together do not upload in the same second.
+Screenshots are JPEGs at most 1,600 pixels wide, taken every 30 to 120
+seconds and on events.
 
 How an upload works:
 

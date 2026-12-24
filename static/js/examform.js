@@ -55,8 +55,8 @@ let recordingInterval;
 // startRecording).
 let recordingFirstCut;
 // The webcam recording: at most this wide, this many frames a second, this
-// many bits a second. About 45 KB a second; the server's per-attempt
-// allowance is three times that (internal/core/media.go).
+// many bits a second. About 12.5 KB a second (45 MB an hour); the server's
+// per-attempt allowance is over four times that (internal/core/media.go).
 const RECORDING_MAX_WIDTH = 480;
 const RECORDING_FPS = 10;
 const RECORDING_BITS_PER_SECOND = 100000;

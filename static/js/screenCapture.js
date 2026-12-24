@@ -2,6 +2,11 @@
 // Captures periodic + event-driven screenshots and hands them to the
 // recording queue (recordingQueue.js), which uploads them through the server.
 
+// Screenshots are drawn at most this wide: exam text stays readable, and a
+// 1440p or 4K screen costs no more to store than a 1080p one.
+var SCREENSHOT_MAX_WIDTH = 1600;
+var SCREENSHOT_JPEG_QUALITY = 0.8;
+
 class ScreenCapture {
   constructor(options) {
     this.examSubmission = options.examSubmission;
@@ -119,9 +124,12 @@ class ScreenCapture {
 
       var track = this.videoTrack;
       var settings = track.getSettings();
-      var w = settings.width || this.videoEl.videoWidth;
-      var h = settings.height || this.videoEl.videoHeight;
-      if (!w || !h) return;
+      var srcW = settings.width || this.videoEl.videoWidth;
+      var srcH = settings.height || this.videoEl.videoHeight;
+      if (!srcW || !srcH) return;
+      var scale = Math.min(1, SCREENSHOT_MAX_WIDTH / srcW);
+      var w = Math.round(srcW * scale);
+      var h = Math.round(srcH * scale);
 
       if (!this.canvas) {
         this.canvas = document.createElement("canvas");
@@ -143,7 +151,7 @@ class ScreenCapture {
         if (blob && !self.destroyed) {
           self._queueUpload(blob);
         }
-      }, "image/jpeg", 0.85);
+      }, "image/jpeg", SCREENSHOT_JPEG_QUALITY);
     } catch (e) {
       console.warn("Screenshot capture failed:", e);
     }
