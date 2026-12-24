@@ -36,7 +36,7 @@ func TestMonitor(t *testing.T) {
 	wantNot(t, "proctor sidebar", s.proctor.get("/studio"), `href="/monitor"`)
 
 	// Nothing runs yet.
-	wantPage(t, "before", s.mgr.get("/monitor"), "No exams are running right now", "/static/img/nothing-live.png")
+	wantPage(t, "before", s.mgr.get("/monitor"), "No exams are running right now", "/static/img/moon-watch.svg")
 
 	clock.Advance(61 * time.Minute)
 	must(t, s.cand.sub("start_exam", map[string]any{"exam_submission": s.sub}))
