@@ -12,6 +12,24 @@
 (function (window, document) {
   "use strict";
 
+  // clearRecordings deletes the recordings the exam page keeps until the
+  // server has them (recordingQueue.js, database "invigil-recordings"),
+  // every user's. It settles within two seconds whatever the browser does:
+  // logging out must not wait on it.
+  function clearRecordings() {
+    var deleted = new Promise(function (resolve) {
+      try {
+        if (!window.indexedDB) return resolve();
+        var req = window.indexedDB.deleteDatabase("invigil-recordings");
+        req.onsuccess = req.onerror = req.onblocked = function () { resolve(); };
+      } catch (e) {
+        resolve();
+      }
+    });
+    var late = new Promise(function (resolve) { setTimeout(resolve, 2000); });
+    return Promise.race([deleted, late]);
+  }
+
   var boot = window.invigilBoot || {};
   var frappe = (window.frappe = window.frappe || {});
 
@@ -319,11 +337,16 @@
           return path === href || path.indexOf(href + "/") === 0;
         },
         logout: function () {
+          // The computer may be shared: recordings still waiting to be
+          // uploaded (recordingQueue.js) go with the user, not to the next.
+          var cleared = clearRecordings();
           frappe.call({
             method: "auth.logout",
             silent: true,
             always: function () {
-              window.location.href = "/login";
+              cleared.then(function () {
+                window.location.href = "/login";
+              });
             },
           });
         },

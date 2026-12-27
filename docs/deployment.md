@@ -274,7 +274,9 @@ second and 100 kbps (about 12.5 KB a second, 45 MB an hour), cut into
 10-second chunks. Each candidate's first chunk is 2 to 10 seconds long, at
 random, so candidates who start together do not upload in the same second.
 Screenshots are JPEGs at most 1,600 pixels wide, taken every 30 to 120
-seconds and on events.
+seconds and on events. The webcam is recorded as WebM, or as MP4 (H.264) in
+a browser that cannot record WebM, such as Safari before 18.4 and Safe Exam
+Browser on older macOS; proctors play either.
 
 On a computer that cannot keep up, the recording steps down, between
 chunks, to 360 pixels at 6 frames a second and 60 kbps, then to 320 pixels
@@ -302,7 +304,15 @@ How an upload works:
    it: the page tries again after 1, 2, 4 ... up to 30 seconds, with a
    random extra, and a reloaded exam page carries on where it was. At most
    200 MB wait in the browser; past that the oldest go. When the candidate
-   submits, the page spends up to 20 seconds sending what is left.
+   submits, the page spends up to 20 seconds sending what is left, then
+   deletes what it could not send: no page sends an ended attempt's files
+   later.
+
+   A computer may be shared, by candidates who sit one after another. Each
+   file is kept with whose it is. An exam page deletes every other user's
+   files as it opens, and the same user's files of another attempt after
+   15 minutes; logging out deletes them all. A page never sends files but
+   its own attempt's, and Invigil would refuse them.
 2. For each file the page asks for an upload ticket for its size. Invigil
    checks that the attempt is the candidate's own and under way (or ended
    less than 10 minutes ago, for what was recorded before the end), that
@@ -317,7 +327,8 @@ How an upload works:
    ticket again.
 4. The page PUTs the file to it with its session and CSRF token. Invigil
    takes exactly the declared number of bytes, checks that the file starts
-   like a WebM video or a JPEG, and streams it into Garage.
+   like what the ticket was for (a WebM or MP4 video, a JPEG), and streams
+   it into Garage.
 
 **Room.** Recordings can never fill the store:
 

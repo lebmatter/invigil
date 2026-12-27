@@ -15,17 +15,29 @@
 // ticket per 2 s, per attempt). Where IndexedDB is not available (some
 // private windows) the queue keeps files in memory instead.
 //
-// Usage: recordingQueue.start(submission); recordingQueue.add("video", blob);
-// await recordingQueue.flush(ms) before leaving the page.
+// A computer may be shared: an exam hall's, a library's. Each file is kept
+// with whose it is, and a page that opens the queue deletes every other
+// user's files at once (they are recordings of someone else, and only
+// their own page could send them), the same user's files of another
+// attempt after OTHER_ATTEMPT_MS (the server takes an ended attempt's files
+// for 10 minutes). An attempt that ends deletes what it could not send
+// (forget), and logging out deletes the whole store (invigil.js, by
+// DB_NAME).
+//
+// Usage: recordingQueue.start(submission, user); recordingQueue.add("video",
+// blob); await recordingQueue.flush(ms) and recordingQueue.forget() before
+// leaving the page.
 (function () {
     "use strict";
 
+    // Logging out deletes this database by name (invigil.js).
     var DB_NAME = "invigil-recordings";
     var STORE = "files";
     // The most kept waiting in the browser; past it the oldest go.
     var MAX_BYTES = 200 * 1024 * 1024;
-    // Files of another attempt are kept this long, for its own page.
-    var OTHER_ATTEMPT_MS = 60 * 60 * 1000;
+    // The same user's files of another attempt are kept this long, for its
+    // own page: a little over the 10 minutes the server takes them for.
+    var OTHER_ATTEMPT_MS = 15 * 60 * 1000;
     // A ticket is used again after a failed PUT while it has this long left.
     var TICKET_MARGIN_MS = 10000;
 
@@ -33,7 +45,6 @@
         video: {
             method: "submission.get_video_upload_url",
             sizeArg: "chunk_size",
-            type: "video/webm",
             every: 5200,
         },
         screenshot: {
@@ -43,6 +54,17 @@
             every: 2200,
         },
     };
+
+    // videoFormat is the format of a webcam chunk, by its type: "mp4" from
+    // a browser that cannot record WebM (Safari before 18.4), else "webm".
+    function videoFormat(blob) {
+        return /^video\/mp4\b/i.test((blob && blob.type) || "") ? "mp4" : "webm";
+    }
+
+    // typeOf is the Content-Type a waiting file is sent with.
+    function typeOf(kind, item) {
+        return LANES[kind].type || "video/" + videoFormat(item.blob);
+    }
 
     // backoff is the wait before try n+1 after n failures: 1 s, 2 s, 4 s ...
     // up to 30 s, plus up to 2 s at random so pages do not retry together.
@@ -140,6 +162,7 @@
 
     function RecordingQueue() {
         this.submission = null;
+        this.owner = null;
         this.store = null;
         this.ready = null;
         this.hurry = false;
@@ -151,11 +174,13 @@
         window.addEventListener("online", function () { self._wakeAll(); });
     }
 
-    // start opens the queue for an attempt and sends anything a previous
-    // page of it left behind.
-    RecordingQueue.prototype.start = function (submission) {
+    // start opens the queue for an attempt of a user (who it is to the
+    // site: their email) and sends anything a previous page of it left
+    // behind.
+    RecordingQueue.prototype.start = function (submission, owner) {
         if (this.submission === submission && this.ready) return this.ready;
         this.submission = submission;
+        this.owner = owner || null;
         var self = this;
         this.ready = openDB().then(function (db) {
             self.store = new Store(db);
@@ -170,7 +195,7 @@
     RecordingQueue.prototype.add = function (kind, blob) {
         if (!LANES[kind] || !blob || !blob.size || !this.submission) return Promise.resolve();
         var self = this;
-        var item = { submission: this.submission, kind: kind, blob: blob, size: blob.size, at: Date.now() };
+        var item = { submission: this.submission, owner: this.owner, kind: kind, blob: blob, size: blob.size, at: Date.now() };
         return this.ready.then(function () {
             return self.store.add(item);
         }).then(function () {
@@ -208,8 +233,21 @@
         });
     };
 
-    // _prune drops files of other attempts after a while, and the oldest
-    // files when too much is waiting.
+    // forget deletes what is left of this attempt's files. Call it once the
+    // attempt has ended and flush has sent what it could.
+    RecordingQueue.prototype.forget = function () {
+        var self = this;
+        var sub = this.submission;
+        if (!this.store || !sub) return Promise.resolve();
+        return this.store.all().then(function (items) {
+            return Promise.all(items.filter(function (it) { return it.submission === sub; })
+                .map(function (it) { return self.store.remove(it.id); }));
+        });
+    };
+
+    // _prune drops other users' files, files of the user's other attempts
+    // after a while, and the oldest files when too much is waiting. A file
+    // kept before files had an owner counts as someone else's.
     RecordingQueue.prototype._prune = function () {
         var self = this;
         return this.store.all().then(function (items) {
@@ -217,7 +255,9 @@
             var drop = [];
             var keep = [];
             items.forEach(function (it) {
-                if (it.submission !== self.submission && now - it.at > OTHER_ATTEMPT_MS) drop.push(it);
+                if (it.submission === self.submission && it.owner === self.owner) keep.push(it);
+                else if (!self.owner || it.owner !== self.owner) drop.push(it);
+                else if (now - it.at > OTHER_ATTEMPT_MS) drop.push(it);
                 else keep.push(it);
             });
             keep.sort(function (a, b) { return a.at - b.at; });
@@ -318,6 +358,7 @@
 
         var args = { exam_submission: item.submission };
         args[cfg.sizeArg] = item.size;
+        if (kind === "video") args.format = videoFormat(item.blob);
         var r;
         try {
             r = await examCall({ method: cfg.method, type: "POST", args: args, silent: true });
@@ -348,7 +389,7 @@
             res = await fetch(t.url, {
                 method: t.method || "PUT",
                 body: item.blob,
-                headers: { "Content-Type": LANES[kind].type, "X-CSRF-Token": frappe.csrf_token },
+                headers: { "Content-Type": typeOf(kind, item), "X-CSRF-Token": frappe.csrf_token },
                 credentials: "same-origin",
             });
         } catch (e) {

@@ -262,7 +262,12 @@ func (a *App) uploadTicket(c echo.Context, u *models.User, in args, id, sizeArg 
 	if screenshot {
 		tk, err = a.co(c).ScreenshotUploadURL(ctx, u, id, int64(size))
 	} else {
-		tk, err = a.co(c).VideoUploadURL(ctx, u, id, int64(size))
+		// A page from before formats were sent records WebM.
+		format := in.str("format")
+		if format == "" {
+			format = core.VideoWebM
+		}
+		tk, err = a.co(c).VideoUploadURLAs(ctx, u, id, int64(size), format)
 	}
 	if err != nil {
 		return err

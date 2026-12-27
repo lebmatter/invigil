@@ -323,8 +323,25 @@ async function refreshServerTimeOffset() {
 // (recordingQueue.js), which keeps it in the browser until the server has
 // stored it, retrying through dropped connections and a busy server.
 function sendVideoBlob(blob) {
-    if (window.recordingQueue) window.recordingQueue.add("video", blob);
+    if (!window.recordingQueue || !blob) return;
+    // The queue tells the server the chunk's format from its type; a
+    // recorder that leaves the type out recorded what was asked for.
+    if (!blob.type) blob = new Blob([blob], { type: RECORDING_TYPE });
+    window.recordingQueue.add("video", blob);
 }
+
+// recordingType is what the webcam is recorded as: WebM where the browser
+// can, else MP4 (Safari before 18.4 records only MP4). The server takes
+// both; without this, RecordRTC asked such a browser for WebM, got MP4
+// under its default, and every chunk was refused as not WebM.
+function recordingType() {
+    const tries = ["video/webm", "video/mp4;codecs=avc1", "video/mp4"];
+    if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+        return tries[0];
+    }
+    return tries.find((t) => MediaRecorder.isTypeSupported(t)) || tries[0];
+}
+const RECORDING_TYPE = recordingType();
 
 // Single, shared webcam acquisition.
 //
@@ -467,8 +484,9 @@ function examCore() {
             }
             if (exam.submission_status === "Started" && !exam.no_recording && window.recordingQueue &&
                 (exam.enable_video_proctoring || exam.enable_screen_recording)) {
-                // Also sends what an earlier load of this page left waiting.
-                window.recordingQueue.start(exam.exam_submission);
+                // Also sends what an earlier load of this page left waiting,
+                // and deletes what other users left on this computer.
+                window.recordingQueue.start(exam.exam_submission, (window.invigilBoot || {}).user);
             }
             if (exam.submission_status === "Started") {
                 // The site navbar is hidden for a started exam by the page's
@@ -828,7 +846,12 @@ function examCore() {
                         const level = recordingQuality.current();
                         const recorderOptions = {
                             type: 'video',
-                            mimeType: 'video/webm',
+                            mimeType: RECORDING_TYPE,
+                            // Always the browser's MediaRecorder: RecordRTC
+                            // otherwise guesses from the browser's name and
+                            // WebM support, and a browser without WebM got
+                            // an older recorder of its own.
+                            recorderType: MediaStreamRecorder,
                             videoBitsPerSecond: level.bitsPerSecond,
                             frameRate: level.fps,
                             disableLogs: true,
@@ -969,6 +992,10 @@ function examCore() {
                     this.showNotification('Saving your recording. This takes a few seconds.', 'info');
                     await q.flush(20000);
                 }
+                // No page sends an ended attempt's files later: what is
+                // left is deleted, not kept on a computer someone else
+                // may use next.
+                await q.forget();
             }
             window.location.href = url;
         },

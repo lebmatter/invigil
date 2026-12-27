@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/lebmatter/invigil/models"
@@ -122,7 +123,7 @@ func (c *Core) HasMedia() bool { return c.mediaStore() != nil }
 // The object key is generated here, so a candidate can neither choose it,
 // guess the next one, nor overwrite an earlier file. Size and content type
 // are part of the signed ticket.
-func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size int64, screenshot bool) (*UploadTicket, error) {
+func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size int64, screenshot bool, format string) (*UploadTicket, error) {
 	sub, sched, err := c.recordable(u, id)
 	if err != nil {
 		// Media endpoints answer 403 for any exam that is not active.
@@ -137,7 +138,11 @@ func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size i
 	}
 
 	what, enabled, max, every := "Video proctoring", exam.EnableVideoProctoring, int64(MaxVideoChunkBytes), videoMintEvery
-	ext, contentType, dir := ".webm", "video/webm", ""
+	vf, ok := videoFormats[format]
+	if !screenshot && !ok {
+		return nil, Invalid("Unknown video format %q.", format)
+	}
+	ext, contentType, dir := vf.ext, vf.contentType, ""
 	if screenshot {
 		what, enabled, max, every = "Screen recording", exam.EnableScreenRecording, int64(MaxScreenshotBytes), screenshotMintEach
 		ext, contentType, dir = ".jpg", "image/jpeg", "screenshots/"
@@ -189,14 +194,46 @@ func (c *Core) mintUpload(ctx context.Context, u *models.User, id string, size i
 	}, nil
 }
 
-// VideoUploadURL signs an upload for one webcam recording chunk.
+// VideoUploadURL signs an upload for one WebM webcam recording chunk.
 func (c *Core) VideoUploadURL(ctx context.Context, u *models.User, id string, size int64) (*UploadTicket, error) {
-	return c.mintUpload(ctx, u, id, size, false)
+	return c.mintUpload(ctx, u, id, size, false, VideoWebM)
+}
+
+// VideoUploadURLAs signs an upload for one webcam recording chunk in a
+// format of videoFormats: "webm", or "mp4" from a browser that cannot
+// record WebM (Safari before 18.4).
+func (c *Core) VideoUploadURLAs(ctx context.Context, u *models.User, id string, size int64, format string) (*UploadTicket, error) {
+	return c.mintUpload(ctx, u, id, size, false, format)
 }
 
 // ScreenshotUploadURL signs an upload for one screenshot.
 func (c *Core) ScreenshotUploadURL(ctx context.Context, u *models.User, id string, size int64) (*UploadTicket, error) {
-	return c.mintUpload(ctx, u, id, size, true)
+	return c.mintUpload(ctx, u, id, size, true, "")
+}
+
+// The formats a webcam chunk may come in. Browsers record WebM, except
+// Safari before 18.4, which records only MP4 (H.264).
+const (
+	VideoWebM = "webm"
+	VideoMP4  = "mp4"
+)
+
+type videoFormat struct{ ext, contentType string }
+
+var videoFormats = map[string]videoFormat{
+	VideoWebM: {".webm", "video/webm"},
+	VideoMP4:  {".mp4", "video/mp4"},
+}
+
+// isVideoChunk reports whether a stored name is a webcam chunk, of any
+// format, and returns it without its extension.
+func isVideoChunk(name string) (string, bool) {
+	for _, f := range videoFormats {
+		if strings.HasSuffix(name, f.ext) {
+			return strings.TrimSuffix(name, f.ext), true
+		}
+	}
+	return "", false
 }
 
 // watchable loads a submission for someone allowed to see its recordings:

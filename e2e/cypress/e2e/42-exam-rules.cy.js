@@ -934,6 +934,39 @@ describe("video proctoring", () => {
     });
   });
 
+  it("records MP4 in a browser that cannot record WebM (Safari before 18.4), and the server keeps it", () => {
+    // The browser says it cannot record WebM, as Safari before 18.4 does.
+    cy.on("window:before:load", (win) => {
+      const real = win.MediaRecorder.isTypeSupported.bind(win.MediaRecorder);
+      win.MediaRecorder.isTypeSupported = (t) => !/webm/i.test(t) && real(t);
+    });
+    seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      cy.intercept("POST", "/api/submission/get_video_upload_url").as("ticket");
+      cy.intercept("PUT", "/api/media/upload/*").as("put");
+      start();
+      cy.window().then((win) => expect(win.eval("RECORDING_TYPE")).to.match(/^video\/mp4/));
+      cy.wait("@ticket", { timeout: 30000 }).its("request.body.format").should("eq", "mp4");
+      cy.wait("@put", { timeout: 30000 }).then((put) => {
+        expect(put.request.headers["content-type"]).to.eq("video/mp4");
+        expect(put.response.statusCode).to.eq(204);
+      });
+      queueHas((n) => n === 0);
+
+      // Staff play it back as MP4: an ftyp box first.
+      cy.loginAdmin();
+      cy.api("submission.exam_video_list", { exam_submission: sub }).then((r) => {
+        const urls = Object.values(r.videos);
+        expect(urls.length).to.be.gte(1);
+        expect(urls[0]).to.match(/\.mp4$/);
+        cy.request({ url: urls[0], headers: { Range: "bytes=4-7" }, encoding: "binary" }).then((res) => {
+          expect(res.status).to.eq(206);
+          expect(res.headers["content-type"]).to.eq("video/mp4");
+          expect(res.body).to.eq("ftyp");
+        });
+      });
+    });
+  });
+
   it("carries on quietly when a recording chunk cannot be uploaded", () => {
     seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
       cy.intercept("POST", "/api/submission/get_video_upload_url", { statusCode: 500, body: { message: "storage is down" } }).as("ticket");
@@ -945,6 +978,125 @@ describe("video proctoring", () => {
       cy.get("#nextQs").click();
       onQuestion(2);
       cy.sql("SELECT answer FROM answers WHERE submission_id = $1 AND seq_no = 1", [sub]).its("0.answer").should("eq", "1");
+    });
+  });
+});
+
+// One computer, several candidates in turn (an exam hall, a library): the
+// recordings a page keeps until the server has them (recordingQueue.js)
+// must not be left for, or sent by, the next person.
+describe("recordings on a shared computer", () => {
+  // openStore opens the page's recording store as the page makes it.
+  const openStore = (win) =>
+    new Cypress.Promise((resolve, reject) => {
+      const req = win.indexedDB.open("invigil-recordings", 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore("files", { keyPath: "id", autoIncrement: true }).createIndex("lane", ["submission", "kind"]);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  // waiting yields the files kept in this browser, of anyone.
+  const waiting = () =>
+    cy.window().then((win) =>
+      openStore(win).then(
+        (db) =>
+          new Cypress.Promise((resolve, reject) => {
+            const r = db.transaction("files").objectStore("files").getAll();
+            r.onsuccess = () => {
+              db.close();
+              resolve(r.result.map(({ submission, owner }) => ({ submission, owner })));
+            };
+            r.onerror = () => reject(r.error);
+          }),
+      ),
+    );
+  // leave puts files in the store as an earlier page would have.
+  const leave = (files) =>
+    cy.window().then((win) =>
+      openStore(win).then(
+        (db) =>
+          new Cypress.Promise((resolve, reject) => {
+            const t = db.transaction("files", "readwrite");
+            files.forEach((f) =>
+              t.objectStore("files").add({ kind: "video", blob: new win.Blob(["x"], { type: "video/webm" }), size: 1, at: Date.now(), ...f }),
+            );
+            t.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            t.onerror = () => reject(t.error);
+          }),
+      ),
+    );
+  const start = () => {
+    openExam();
+    cy.get("#preExamContinueBtn").click();
+    startExam();
+    onQuestion(1);
+  };
+
+  it("deletes other people's recordings when the exam page opens, and keeps the candidate's own", () => {
+    seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ who, sub }) => {
+      // Nothing is sent in this test.
+      cy.intercept("POST", "/api/submission/get_video_upload_url", { statusCode: 503, body: { message: "busy" } });
+      start();
+      leave([
+        { submission: "someone-elses-attempt", owner: "someone.else@example.com" },
+        { submission: "kept-before-files-had-owners" },
+        { submission: "my-earlier-attempt", owner: who },
+      ]);
+      cy.reload();
+      onQuestion(1);
+      until(
+        () => waiting(),
+        (files) => !files.some((f) => f.submission === "someone-elses-attempt" || f.submission === "kept-before-files-had-owners"),
+        40,
+        "other people's files to go",
+      ).then((files) => {
+        expect(files.filter((f) => f.submission === "my-earlier-attempt")).to.have.length(1);
+        // What this page records is the candidate's.
+        files.filter((f) => f.submission === sub).forEach((f) => expect(f.owner).to.eq(who));
+      });
+    });
+  });
+
+  it("deletes what an ended attempt could not send", () => {
+    seedSitting(["choice", "choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      // The server takes nothing: the chunks wait in the browser.
+      cy.intercept("POST", "/api/submission/get_video_upload_url", { statusCode: 503, body: { message: "busy" } });
+      start();
+      until(
+        () => waiting(),
+        (files) => files.some((f) => f.submission === sub),
+        60,
+        "a chunk waiting",
+      );
+      option("- right").check();
+      cy.get("#nextQs").click();
+      onQuestion(2);
+      cy.get("#finish").click();
+      cy.get("#quizSubmit").click();
+      // The page tries for 20 seconds, then leaves without them.
+      cy.location("pathname", { timeout: 40000 }).should("eq", "/exam/" + sub);
+      waiting().then((files) => expect(files.filter((f) => f.submission === sub)).to.have.length(0));
+    });
+  });
+
+  it("deletes every recording in the browser when the candidate logs out", () => {
+    seedSitting(["choice"], { enable_video_proctoring: 1 }).then(({ who }) => {
+      cy.visit("/my-exams");
+      leave([
+        { submission: "an-attempt", owner: who },
+        { submission: "another-attempt", owner: "someone.else@example.com" },
+      ]);
+      waiting().its("length").should("eq", 2);
+      cy.get(".user-button").click();
+      cy.get("#user-menu").contains("Log out").click();
+      cy.location("pathname").should("eq", "/login");
+      cy.window()
+        .then((win) => win.indexedDB.databases())
+        .then((dbs) => expect(dbs.map((d) => d.name)).not.to.include("invigil-recordings"));
     });
   });
 });

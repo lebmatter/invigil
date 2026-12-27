@@ -157,11 +157,25 @@ func (c *Core) UploadSubmission(token string) (string, bool) {
 	return g.Submission, true
 }
 
-// File signatures: what a recording must start with.
+// File signatures: what a recording must start with. An MP4 file starts
+// with its ftyp box: four bytes of size, then "ftyp".
 var (
 	webmMagic = []byte{0x1A, 0x45, 0xDF, 0xA3}
 	jpegMagic = []byte{0xFF, 0xD8, 0xFF}
+	mp4Magic  = []byte("ftyp")
 )
+
+// looksLike reports whether the first bytes of a file are those of its
+// type, and how many bytes it needs to see.
+func looksLike(contentType string) (func(head []byte) bool, int) {
+	switch contentType {
+	case "image/jpeg":
+		return func(h []byte) bool { return bytes.Equal(h, jpegMagic) }, len(jpegMagic)
+	case "video/mp4":
+		return func(h []byte) bool { return bytes.Equal(h[4:8], mp4Magic) }, 8
+	}
+	return func(h []byte) bool { return bytes.Equal(h, webmMagic) }, len(webmMagic)
+}
 
 // ReceiveUpload takes one file the exam page sends with an upload ticket's
 // token and streams it into the bucket. The token is used up whatever
@@ -193,14 +207,12 @@ func (c *Core) ReceiveUpload(ctx context.Context, u *models.User, token, content
 		return err
 	}
 
-	// Look at the first bytes: a webcam chunk is WebM, a screenshot JPEG.
+	// Look at the first bytes: a webcam chunk is WebM or MP4, a
+	// screenshot JPEG, as the ticket says.
 	br := bufio.NewReaderSize(body, 512)
-	magic := webmMagic
-	if g.Screenshot {
-		magic = jpegMagic
-	}
-	head, err := br.Peek(len(magic))
-	if err != nil || !bytes.Equal(head, magic) {
+	ok, need := looksLike(g.ContentType)
+	head, err := br.Peek(need)
+	if err != nil || !ok(head) {
 		return Invalid("The file is not a %s.", g.ContentType)
 	}
 
@@ -348,7 +360,7 @@ func (e *exactReader) Read(p []byte) (int, error) {
 
 // Recording file names: webcam chunks sit directly under the submission,
 // screenshots under screenshots/. Anything else is not served.
-var recordingNameRe = regexp.MustCompile(`^(?:\d{13}-[0-9a-f]{8}\.webm|screenshots/\d{13}-[0-9a-f]{8}\.jpg)$`)
+var recordingNameRe = regexp.MustCompile(`^(?:\d{13}-[0-9a-f]{8}\.(?:webm|mp4)|screenshots/\d{13}-[0-9a-f]{8}\.jpg)$`)
 
 // Recording is an open recording to stream to a proctor.
 type Recording struct {
@@ -397,8 +409,11 @@ func (c *Core) OpenRecording(ctx context.Context, u *models.User, submission, na
 		return nil, err
 	}
 	ct := "video/webm"
-	if strings.HasSuffix(name, ".jpg") {
+	switch {
+	case strings.HasSuffix(name, ".jpg"):
 		ct = "image/jpeg"
+	case strings.HasSuffix(name, ".mp4"):
+		ct = "video/mp4"
 	}
 	return &Recording{MediaObject: obj, ContentType: ct, release: release}, nil
 }

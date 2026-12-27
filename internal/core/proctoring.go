@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -295,11 +294,10 @@ func listVideos(ctx context.Context, store MediaStore, id string, cutoff int64) 
 	}
 	out := map[string]string{}
 	for _, o := range objs {
-		name := strings.TrimPrefix(o.Key, id+"/")
-		if strings.Contains(name, "/") || path.Ext(name) != ".webm" {
+		name, ok := isVideoChunk(strings.TrimPrefix(o.Key, id+"/"))
+		if !ok || strings.Contains(name, "/") {
 			continue
 		}
-		name = strings.TrimSuffix(name, ".webm")
 		if ms, ok := chunkTime(name); ok && ms < cutoff {
 			continue
 		}

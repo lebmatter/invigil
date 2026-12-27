@@ -247,6 +247,8 @@ func contentTypeOf(key string) string {
 	switch strings.ToLower(path.Ext(key)) {
 	case ".webm":
 		return "video/webm"
+	case ".mp4":
+		return "video/mp4"
 	case ".jpg", ".jpeg":
 		return "image/jpeg"
 	case ".png":
