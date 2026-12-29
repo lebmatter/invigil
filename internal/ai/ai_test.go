@@ -146,11 +146,25 @@ func TestGenerateQuestions(t *testing.T) {
 		t.Fatalf("prompts: %q / %q", p.last.Messages[0].Content, p.last.Messages[1].Content)
 	}
 
+	// What the model writes is loaded into the editor as HTML: only safe
+	// markup survives, and a question that was nothing but a payload goes.
+	p.reply = content(`[{"question":"<b>Q</b><img src=x onerror=alert(1)>","explanation":"<script>alert(2)</script>why",` +
+		`"options":[{"text":"a","is_correct":true,"explanation":"<a href=\"javascript:alert(3)\">e</a>"},{"text":"b"}]},` +
+		`{"question":"<script>alert(4)</script>"}]`)
+	qs, err := c.GenerateQuestions(ctx, "", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(qs) != 1 || qs[0].Question != `<b>Q</b><img src="x">` || qs[0].Explanation != "why" ||
+		strings.Contains(qs[0].Options[0].Explanation, "javascript") {
+		t.Fatalf("not sanitised: %+v", qs)
+	}
+
 	// A chosen model overrides the default; file content is truncated.
 	p.reply = content(`[{"question":"Explain","possible_answers":["a","b","c","d","e"],"explanation":"x"}]`)
 	r := req
 	r.QuestionType, r.Prompt, r.FileContent, r.Mark = "User Input", "", strings.Repeat("é", maxFileChars+500), 0
-	qs, err := c.GenerateQuestions(ctx, "chosen-model", r)
+	qs, err = c.GenerateQuestions(ctx, "chosen-model", r)
 	if err != nil {
 		t.Fatal(err)
 	}

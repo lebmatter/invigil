@@ -381,6 +381,16 @@ func (c *Client) GenerateQuestions(ctx context.Context, model string, r Question
 		if len(q.PossibleAnswers) > 4 {
 			q.PossibleAnswers = q.PossibleAnswers[:4]
 		}
+		// The studio loads the question and explanations as HTML, and the
+		// model writes what the reference file tells it to: keep only safe
+		// markup. Option text is shown and saved as plain text.
+		q.Question, q.Explanation = core.SanitizeHTML(q.Question), core.SanitizeHTML(q.Explanation)
+		for i := range q.Options {
+			q.Options[i].Explanation = core.SanitizeHTML(q.Options[i].Explanation)
+		}
+		if q.Question == "" {
+			continue
+		}
 		q.Category, q.Type, q.Difficulty, q.Mark = r.Category, r.QuestionType, r.Difficulty, r.Mark
 		out = append(out, q)
 	}

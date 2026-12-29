@@ -381,10 +381,11 @@ function examStudioApp() {
       this.loadingExisting = false;
     },
 
+    // stripHtml is the text of html. It parses into an inert document: a
+    // detached div would still load an <img> and run its onerror.
     stripHtml(html) {
-      var tmp = document.createElement("div");
-      tmp.innerHTML = html || "";
-      return tmp.textContent || tmp.innerText || "";
+      if (!html) return "";
+      return new DOMParser().parseFromString(html, "text/html").body.textContent || "";
     },
 
     currentQ() {
