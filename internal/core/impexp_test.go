@@ -298,7 +298,8 @@ func TestImportExamproFormat(t *testing.T) {
 	  "select_questions": [{"question_category": "Legacy Cat", "no_of_questions": 2, "mark_per_question": 1}],
 	  "questions": [
 	    {"question": "<p>Q1</p>", "category": "Legacy Cat", "mark": 1, "type": "Choices",
-	     "option_1": "a", "option_2": "b", "option_3": null, "option_4": null,
+	     "option_1": "a<img src=x onerror=alert(1)>", "option_2": "b", "option_3": null, "option_4": null,
+	     "explanation_1": "<b>why</b><script>alert(2)</script>",
 	     "is_correct_1": 1, "is_correct_2": 0, "is_correct_3": 0, "is_correct_4": 0, "multiple": 0,
 	     "help_show": "Do not show", "help_text": null,
 	     "help_quiz": [{"quiz_question": "hq", "choice_1": "x", "choice_2": "y", "choice_3": null, "correct_choice": "2"}]},
@@ -324,6 +325,15 @@ func TestImportExamproFormat(t *testing.T) {
 	for _, q := range qs {
 		if q.Question == "<p>Q1</p>" && (len(q.HelpQuiz) != 1 || q.HelpQuiz[0].CorrectChoice != 2 || !q.IsCorrect1) {
 			t.Fatalf("Q1 wrong: %+v", q)
+		}
+		// Options and explanations reach the exam page and the studio as HTML.
+		for _, f := range []string{q.Option1, q.Option2, q.Explanation1} {
+			if strings.Contains(f, "onerror") || strings.Contains(f, "script") {
+				t.Fatalf("option or explanation not sanitised: %q", f)
+			}
+		}
+		if q.Question == "<p>Q1</p>" && (!strings.HasPrefix(q.Option1, "a") || q.Explanation1 != "<b>why</b>") {
+			t.Fatalf("Q1 text lost: %q %q", q.Option1, q.Explanation1)
 		}
 	}
 }

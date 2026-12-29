@@ -328,11 +328,13 @@ func (c *Core) importExam(sc Scope, doc []byte, demoKey string) (*models.Exam, e
 		q := &models.Question{
 			ID: NewID(10), Question: SanitizeHTML(x.Question), Type: x.Type, Mark: int(x.Mark),
 			CategoryID: rename[strings.TrimSpace(x.Category)], Difficulty: x.Difficulty,
-			Option1: strings.TrimSpace(x.Option1), Option2: strings.TrimSpace(x.Option2),
-			Option3: strings.TrimSpace(x.Option3), Option4: strings.TrimSpace(x.Option4),
+			// Options and explanations are inserted as HTML, as by the editor's save path.
+			Option1: SanitizeHTML(x.Option1), Option2: SanitizeHTML(x.Option2),
+			Option3: SanitizeHTML(x.Option3), Option4: SanitizeHTML(x.Option4),
 			IsCorrect1: bool(x.IsCorrect1), IsCorrect2: bool(x.IsCorrect2),
 			IsCorrect3: bool(x.IsCorrect3), IsCorrect4: bool(x.IsCorrect4),
-			Explanation1: x.Explanation1, Explanation2: x.Explanation2, Explanation3: x.Explanation3, Explanation4: x.Explanation4,
+			Explanation1: SanitizeHTML(x.Explanation1), Explanation2: SanitizeHTML(x.Explanation2),
+			Explanation3: SanitizeHTML(x.Explanation3), Explanation4: SanitizeHTML(x.Explanation4),
 			Possibility1: x.Possibility1, Possibility2: x.Possibility2, Possibility3: x.Possibility3, Possibility4: x.Possibility4,
 			HelpShow: x.HelpShow, HelpType: x.HelpType, HelpLink: strings.TrimSpace(x.HelpLink), HelpText: SanitizeHTML(x.HelpText),
 		}
