@@ -235,6 +235,12 @@ func (c *Core) uploadStore() UploadStore {
 // Limiter exposes the shared rate limiter.
 func (c *Core) Limiter() *cache.Limiter { return c.limit }
 
+// PruneMemory drops expired cache entries and rate-limit windows that are
+// over, so neither grows without end.
+func (c *Core) PruneMemory() (cached, windows int) {
+	return c.cache.Prune(), c.limit.Prune()
+}
+
 // RootURL returns the configured public base URL.
 func (c *Core) RootURL() string { return c.opt.RootURL }
 

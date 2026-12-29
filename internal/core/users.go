@@ -35,11 +35,14 @@ type NewUser struct {
 	Roles     []string
 }
 
+// MaxEmailLen is the longest email address there can be.
+const MaxEmailLen = 254
+
 // NormalizeEmail lowercases and validates an address.
 func NormalizeEmail(email string) (string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	a, err := mail.ParseAddress(email)
-	if err != nil || a.Address != email || !strings.Contains(email, ".") {
+	if err != nil || a.Address != email || !strings.Contains(email, ".") || len(email) > MaxEmailLen {
 		return "", Invalid("Invalid email address: %s", email)
 	}
 	return email, nil
@@ -140,8 +143,13 @@ func (c *Core) GetUser(id int64) (*models.User, error) {
 
 // GetUserByEmail returns a user by email, case-insensitively.
 func (c *Core) GetUserByEmail(email string) (*models.User, error) {
+	email = strings.TrimSpace(email)
+	if len(email) > MaxEmailLen {
+		// No account has one (RFC 5321); do not send it to the database.
+		return nil, NotFound("User")
+	}
 	var u models.User
-	if err := c.q.GetUserByEmail.Get(&u, strings.TrimSpace(email)); err != nil {
+	if err := c.q.GetUserByEmail.Get(&u, email); err != nil {
 		return nil, notFoundOr(err, "User")
 	}
 	return &u, nil

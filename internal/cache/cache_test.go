@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -112,10 +113,15 @@ func TestLimiterPrune(t *testing.T) {
 	ck := &clock{t: time.Unix(1000, 0)}
 	l := NewLimiter(ck.now)
 	l.Allow("old", 1, time.Minute)
+	l.Allow("long", 1, time.Hour)
 	ck.advance(10 * time.Minute)
 	l.Allow("new", 1, time.Minute)
-	if n := l.Prune(5 * time.Minute); n != 1 {
-		t.Fatalf("pruned %d, want 1", n)
+	// Each window goes when its own period is over.
+	if n := l.Prune(); n != 1 || l.Len() != 2 {
+		t.Fatalf("pruned %d, kept %d; want 1 and 2", n, l.Len())
+	}
+	if l.Allow("long", 1, time.Hour) {
+		t.Fatal("pruning lost a window still running")
 	}
 	if NewLimiter(nil) == nil {
 		t.Fatal("nil limiter")
@@ -138,5 +144,26 @@ func TestLimiterTake(t *testing.T) {
 	now = now.Add(40 * time.Second)
 	if ok, left, _ := l.Take("k", 3, time.Minute); !ok || left != 2 {
 		t.Fatalf("next window: %v %d", ok, left)
+	}
+}
+
+func TestLimiterLongKeys(t *testing.T) {
+	l := NewLimiter(nil)
+	big := strings.Repeat("a", 1<<20)
+	if !l.Allow(big, 1, time.Minute) || l.Allow(big, 1, time.Minute) || !l.Full(big, 1, time.Minute) {
+		t.Fatal("a long key is not limited like a short one")
+	}
+	// Kept as a hash, not as the megabyte it came as.
+	for k := range l.windows {
+		if len(k) > 2*maxKeyLen {
+			t.Fatalf("stored a key of %d bytes", len(k))
+		}
+	}
+	if !l.Allow(big+"b", 1, time.Minute) {
+		t.Fatal("two long keys share a window")
+	}
+	l.Reset(big)
+	if l.Full(big, 1, time.Minute) {
+		t.Fatal("reset missed the long key")
 	}
 }

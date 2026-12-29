@@ -454,9 +454,9 @@ func runInstall(co *core.Core, cfg *config.Config, adminEmail string, lo *log.Lo
 	return nil
 }
 
-// pruneSessions deletes expired sessions, old Safe Exam Browser launches
-// and audit log entries past their retention (changeDays, accessDays),
-// hourly.
+// pruneSessions deletes expired sessions, old Safe Exam Browser launches,
+// audit log entries past their retention (changeDays, accessDays) and the
+// in-memory cache and rate-limit entries that are over, hourly.
 func pruneSessions(ctx context.Context, au *auth.Auth, co *core.Core, changeDays, accessDays int, lo *log.Logger) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -468,6 +468,7 @@ func pruneSessions(ctx context.Context, au *auth.Auth, co *core.Core, changeDays
 			if err := au.Prune(); err != nil {
 				lo.Printf("pruning sessions: %v", err)
 			}
+			co.PruneMemory()
 			if err := co.PruneSEBLaunches(); err != nil {
 				lo.Printf("pruning SEB launches: %v", err)
 			}

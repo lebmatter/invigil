@@ -456,6 +456,27 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 }
 
+// An email of any size answers like a wrong one, and the rate limiter keeps
+// a short key for it, not the request.
+func TestLoginHugeEmail(t *testing.T) {
+	e := newEnv(t)
+	b := e.browser()
+	huge := strings.Repeat("a", 1<<20) + "@example.com"
+	before := e.core.Limiter().Len()
+	if r := b.post("/api/auth/login", map[string]string{"email": huge, "password": "bad"}); r.code != 401 {
+		t.Fatalf("login: %d", r.code)
+	}
+	if r := b.post("/api/auth/forgot_password", map[string]string{"email": huge}); r.code != 200 {
+		t.Fatalf("forgot: %d", r.code)
+	}
+	if n := e.core.Limiter().Len() - before; n != 4 {
+		t.Fatalf("%d new limiter windows, want 4", n)
+	}
+	if _, err := e.core.GetUserByEmail(huge); core.ErrCode(err) != 404 {
+		t.Fatalf("lookup: %v", err)
+	}
+}
+
 func TestForgotAndSetPassword(t *testing.T) {
 	e := newEnv(t)
 	u := e.user("u@example.com", pw)
