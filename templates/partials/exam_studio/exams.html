@@ -290,7 +290,7 @@
           <label><input type="checkbox" x-model="examForm.enable_calculator"> Calculator</label>
           <label><input type="checkbox" x-model="examForm.require_seb" @change="if (examForm.require_seb) examForm.enable_screen_recording = false"> Require Safe Exam Browser</label>
         </div>
-        <p class="muted mb-4" x-show="examForm.require_seb">Candidates take the exam in Safe Exam Browser, which locks the computer to the exam. It runs on Windows, macOS and iPad only, and screen recording is turned off.</p>
+        <p class="muted mb-4" x-show="examForm.require_seb">Candidates take the exam in Safe Exam Browser, which locks the computer to the exam. It runs on Windows, macOS and iPad only, and screen recording is turned off. It stops casual cheating, not a determined candidate: the check that the exam is open in Safe Exam Browser can be imitated from an ordinary browser, so keep video proctoring on.</p>
         <div data-field>
           <label for="exam-warnings">Warnings before the exam is terminated</label>
           <input id="exam-warnings" class="narrow" type="number" x-model.number="examForm.max_warning_count" min="1">

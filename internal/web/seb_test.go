@@ -171,6 +171,13 @@ func TestSEBLinks(t *testing.T) {
 	r := s.cand.post("/api/seb/launch", map[string]any{"exam_submission": s.sub})
 	path := strings.TrimPrefix(obj(t, r.msg)["url"].(string), "seb://invigil.test")
 	token := strings.TrimSuffix(strings.TrimPrefix(path, "/seb/"), "/config.seb")
+	// A signed-in browser is not SEB, which starts with no cookies: someone
+	// sent another person's link keeps their own session, and the link
+	// stays unused.
+	if r := s.other.get(core.SEBStartPath(token)); r.code != 403 {
+		t.Fatalf("start in a signed-in browser: %d", r.code)
+	}
+	wantPage(t, "other's session kept", s.other.get("/profile"), "other@example.com")
 	seb := s.browser()
 	if r := seb.get(core.SEBStartPath(token)); r.code != 302 {
 		t.Fatalf("start: %d", r.code)

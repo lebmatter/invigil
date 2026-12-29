@@ -81,6 +81,13 @@ func (a *App) sebStart(c echo.Context) error {
 	if !a.co(c).Limiter().Allow("sebstart:ip:"+clientIP(c), 60, time.Hour) {
 		return core.Errorf(http.StatusTooManyRequests, "Too many requests")
 	}
+	// SEB starts with no cookies (examSessionClearCookiesOnStart), so a
+	// signed-in browser here is not SEB: most likely someone was sent
+	// another person's link. Do not swap their session for that person's,
+	// and leave the link unused.
+	if auth.User(c) != nil {
+		return core.Forbidden("This link opens an exam in Safe Exam Browser. Open the exam from your own account instead.")
+	}
 	l, err := a.co(c).UseSEBLaunch(c.Param("token"))
 	if err != nil {
 		return err
@@ -113,7 +120,13 @@ func (a *App) sebLaunch(c echo.Context, u *models.User) *core.SEBLaunch {
 }
 
 // inSEB reports whether this request comes from Safe Exam Browser running
-// the settings of the session's launch for the submission. A session that
+// the settings of the session's launch for the submission.
+//
+// This is SEB's own Config Key check, and it holds only against SEB being
+// left out by accident, not by design: the key is derived from the config
+// file, which the candidate can fetch, so a candidate who sets out to can
+// compute the hash and send it from an ordinary browser. SEB offers no
+// attestation a server could check. Video proctoring is what catches that. A session that
 // has proven it once (by the header SEB for Windows sends, or the page's
 // own check on macOS and iPad, apiSEBVerify) stays proven.
 func (a *App) inSEB(c echo.Context, u *models.User, submission string) bool {
