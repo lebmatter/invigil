@@ -149,14 +149,14 @@ type AddBatchUsersResult struct {
 var errNotEnrollable = Invalid("This account cannot be added")
 
 // enrollable reports whether someone else may put u in a group or register
-// them for a schedule. The account must be enabled. For a partner (byPartner)
-// it must also be one that only sits exams: a partner cannot pull staff or
-// another partner's users into its groups and schedules, and learn their
-// names from the member list. Staff may register staff, an evaluator who
-// sits another exam say. The integration sync and the API's add_candidates
-// take candidates only, whoever calls.
-func enrollable(u *models.User, byPartner bool) bool {
-	return u != nil && u.Enabled && (!byPartner || u.OnlyCandidate())
+// them for a schedule: an enabled account that only sits exams. Nobody,
+// admin or partner, pulls staff or partner users in this way, as the
+// integration sync and the API's add_candidates do not either: a partner
+// would learn their names from the member list, and registering gives them
+// the candidate role. Staff who want to sit an exam join it themselves,
+// with its invite link.
+func enrollable(u *models.User) bool {
+	return u != nil && u.Enabled && u.OnlyCandidate()
 }
 
 // AddBatchUsers adds existing users to a batch by email.
@@ -174,7 +174,7 @@ func (c *Core) AddBatchUsers(sc Scope, batch string, emails []string) (AddBatchU
 	}()
 	for _, email := range emails {
 		u, err := c.GetUserByEmail(email)
-		if err != nil || !enrollable(u, sc.Partner != "") {
+		if err != nil || !enrollable(u) {
 			if code := ErrCode(err); err == nil || code == 404 || code == 400 {
 				res.NotFound = append(res.NotFound, email)
 				continue
@@ -261,7 +261,7 @@ func (c *Core) CreateBatchUsers(sc Scope, batch string, rows []NewBatchUser) (Cr
 			}
 			return res, err
 		}
-		if !isNew && !enrollable(u, sc.Partner != "") {
+		if !isNew && !enrollable(u) {
 			fail(email, errNotEnrollable.Error())
 			continue
 		}
@@ -412,7 +412,7 @@ func (c *Core) AddCandidates(sc Scope, schedule string, emails []string, batch s
 
 	for _, email := range emails {
 		u, err := c.GetUserByEmail(email)
-		if err != nil || !enrollable(u, sc.Partner != "") {
+		if err != nil || !enrollable(u) {
 			if code := ErrCode(err); err == nil || code == 404 || code == 400 {
 				res.InvalidUsers = append(res.InvalidUsers, email)
 				continue

@@ -227,9 +227,15 @@ func TestEvaluationAccess(t *testing.T) {
 	_, err = c.SaveMarks(boss(t, c), x.id, x.texts[0], 5, "")
 	noErr(t, err)
 
-	// A candidate who is also the evaluator of the schedule cannot mark
-	// their own paper.
-	_, err = c.AddCandidates(staff, x.s.ID, []string{"ev@example.com"}, "")
+	// Staff cannot register the evaluator, who is staff...
+	res, err := c.AddCandidates(staff, x.s.ID, []string{"ev@example.com"}, "")
+	noErr(t, err)
+	if res.Added != 0 || len(res.InvalidUsers) != 1 {
+		t.Fatalf("staff registered by staff: %+v", res)
+	}
+	// ...but the evaluator can join with the invite link, and then cannot
+	// mark their own paper.
+	_, err = c.AcceptInvitation(x.ev, x.s.ShortUUID)
 	noErr(t, err)
 	own := sub0(t, c, x.s.ID, "ev@example.com")
 	_, err = tdb.DB.Exec(`UPDATE submissions SET status = 'Submitted', exam_submitted_time = NOW(), evaluation_status = 'Pending' WHERE id = $1`, own)

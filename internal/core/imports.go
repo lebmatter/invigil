@@ -260,14 +260,8 @@ func (c *Core) importUser(row importRow, invite bool, batch *string) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	if batch != nil && !isNew {
-		b, err := c.getBatch(*batch)
-		if err != nil {
-			return false, err
-		}
-		if !enrollable(u, b.PartnerID != nil) {
-			return false, errNotEnrollable
-		}
+	if batch != nil && !isNew && !enrollable(u) {
+		return false, errNotEnrollable
 	}
 	if isNew && invite {
 		if err := c.SendPasswordLink(u, true); err != nil {
