@@ -65,6 +65,10 @@ exams, schedules and question categories. There they:
 They follow their running exams in the **Live monitor**. They cannot create,
 edit or copy exams or schedules, and they do not see proctoring data.
 
+Partners add only candidate accounts, to schedules and to groups alike: an
+email that belongs to staff, to a partner user or to a disabled account is
+reported back like an unknown one, and nobody is added.
+
 ## Audit log
 
 Managers and partner users see the [audit log](/features/audit-log) of their

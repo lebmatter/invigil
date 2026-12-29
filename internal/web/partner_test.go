@@ -143,7 +143,8 @@ func TestPartnerRunsSchedules(t *testing.T) {
 		t.Fatal("another partner read the candidates")
 	}
 
-	// Candidates are added from free text; people without an account are named.
+	// Candidates are added from free text; people without an account, and
+	// accounts that are not candidates (beta's partner user), are named.
 	list := map[string]any{"schedule_name": sched, "emails": "cand@example.com, beta@example.com\nnobody@example.com;cand@example.com"}
 	if r := s.beta.st("add_candidates_to_schedule", list); r.code == 200 {
 		t.Error("another partner added candidates")
@@ -155,11 +156,11 @@ func TestPartnerRunsSchedules(t *testing.T) {
 		t.Fatalf("registered by a refused call: %v %v", s.registered(sched), s.registered(ours))
 	}
 	res := obj(t, must(t, s.acme.st("add_candidates_to_schedule", list)))
-	if res["added"] != float64(2) || len(arr(t, res["invalid_users"])) != 1 {
+	if res["added"] != float64(1) || len(arr(t, res["invalid_users"])) != 2 {
 		t.Fatalf("add candidates: %v", res)
 	}
 	cands := arr(t, must(t, s.acme.st("get_schedule_candidates", map[string]any{"schedule": sched})))
-	if len(cands) != 2 {
+	if len(cands) != 1 {
 		t.Fatalf("candidates: %v", cands)
 	}
 

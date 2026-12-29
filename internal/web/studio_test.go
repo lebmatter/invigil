@@ -671,8 +671,10 @@ func TestStudioBatchesFlow(t *testing.T) {
 		t.Fatalf("duplicate batch: %d", r.code)
 	}
 
-	res := obj(t, must(t, s.acme.st("add_users_to_batch", map[string]any{"batch_name": "Cohort", "emails": "old@example.com, ghost@example.com"})))
-	if res["added"].(float64) != 1 || res["skipped"].(float64) != 0 || len(arr(t, res["not_found"])) != 1 {
+	// A staff account answers like an unknown email: a partner cannot pull
+	// staff in, or find out who is staff.
+	res := obj(t, must(t, s.acme.st("add_users_to_batch", map[string]any{"batch_name": "Cohort", "emails": "old@example.com, ghost@example.com, mgr@example.com"})))
+	if res["added"].(float64) != 1 || res["skipped"].(float64) != 0 || len(arr(t, res["not_found"])) != 2 {
 		t.Fatalf("add_users_to_batch: %v", res)
 	}
 	// users_data arrives as a JSON string.
@@ -680,9 +682,10 @@ func TestStudioBatchesFlow(t *testing.T) {
 		{"email": "New.Person@Example.com", "first_name": "New", "last_name": "Person"},
 		{"email": "old@example.com", "first_name": "Old"},
 		{"email": "broken", "first_name": "B"},
+		{"email": "mgr@example.com", "first_name": "M"},
 	}
 	cr := obj(t, must(t, s.acme.st("create_users_and_add_to_batch", map[string]any{"batch_name": "Cohort", "users_data": jsonStr(rows)})))
-	if cr["created"].(float64) != 1 || cr["skipped"].(float64) != 1 || len(arr(t, cr["errors"])) != 1 {
+	if cr["created"].(float64) != 1 || cr["skipped"].(float64) != 1 || len(arr(t, cr["errors"])) != 2 {
 		t.Fatalf("create_users_and_add_to_batch: %v", cr)
 	}
 	var mails int
@@ -701,8 +704,8 @@ func TestStudioBatchesFlow(t *testing.T) {
 		t.Fatalf("a file without an email column: %d", r.code)
 	}
 	imp := obj(t, must(t, s.acme.st("import_batch_users", map[string]any{"batch_name": "Cohort",
-		"csv": "email,first_name,roles\nfiled@example.com,Filed,admin\nold@example.com,Old,\n,Nobody,\n"})))
-	if imp["status"] != models.ImportPending || imp["total"].(float64) != 3 {
+		"csv": "email,first_name,roles\nfiled@example.com,Filed,admin\nold@example.com,Old,\n,Nobody,\nmgr@example.com,M,\n"})))
+	if imp["status"] != models.ImportPending || imp["total"].(float64) != 4 {
 		t.Fatalf("import_batch_users: %v", imp)
 	}
 	if r := s.acme.st("get_batch_import", map[string]any{"batch_name": "Cohort", "id": 99999}); r.code != 404 {
@@ -713,13 +716,18 @@ func TestStudioBatchesFlow(t *testing.T) {
 	}
 	for _, body := range []map[string]any{{"batch_name": "Cohort", "id": imp["id"]}, {"batch_name": "Cohort"}} {
 		got := obj(t, must(t, s.acme.st("get_batch_import", body)))
-		if got["status"] != models.ImportDone || got["created"].(float64) != 1 || got["existing"].(float64) != 1 || got["failed"].(float64) != 1 {
+		if got["status"] != models.ImportDone || got["created"].(float64) != 1 || got["existing"].(float64) != 1 || got["failed"].(float64) != 2 {
 			t.Fatalf("get_batch_import %v: %v", body, got)
 		}
 	}
 	must(t, s.acme.st("remove_user_from_batch", map[string]any{"batch_name": "Cohort", "email": "filed@example.com"}))
 
 	users := arr(t, must(t, s.acme.st("get_batch_users", map[string]any{"batch_name": "Cohort"})))
+	for _, u := range users {
+		if u.(map[string]any)["candidate"] == "mgr@example.com" {
+			t.Fatal("a partner put a staff account in its batch")
+		}
+	}
 	if len(users) != 2 {
 		t.Fatalf("%d batch users", len(users))
 	}
