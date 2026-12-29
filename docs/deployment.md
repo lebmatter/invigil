@@ -46,7 +46,9 @@ set up Garage: see [Garage](#garage).
 
 `--install` prints a one-time link for the first admin to set a password.
 The link is valid for 7 days and is the only thing in that output that
-needs care: treat it like a password until it is used.
+needs care: treat it like a password until it is used. Later runs (every
+upgrade) print no link once the admin has a password; a forgotten one is
+reset with **Forgot password**.
 
 ## Settings that matter in production
 
@@ -541,8 +543,9 @@ it on only if that is acceptable for your question content.
   them survive losing the server, back up `storage.path` (filesystem) or
   Garage's metadata directory (Garage keeps snapshots of it with
   `metadata_auto_snapshot_interval`). S3 and R2 keep their own copies.
-- **Logs** go to standard output. Without SMTP, outgoing mail (including
-  password links) is written there, so configure SMTP before real use.
+- **Logs** go to standard output. Without SMTP, outgoing mail is not sent,
+  and only its recipient and subject are logged, never its links: configure
+  SMTP before real use.
 - **Upgrading.** Back up the database, replace the binary, run
   `./invigil --upgrade`, then start it. `--upgrade` runs the migrations the
   database has not had yet, each in its own transaction, then creates

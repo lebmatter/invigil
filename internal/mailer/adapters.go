@@ -145,6 +145,10 @@ func NewEmailSender(e EmailConfig) (Sender, error) {
 type Switch struct {
 	mu     sync.RWMutex
 	sender Sender
+	// fallback is what Configure uses when mail is not configured: the
+	// initial sender when it is not a real transport, so a demo keeps
+	// discarding mail and a server keeps mail bodies out of its log.
+	fallback Sender
 }
 
 // NewSwitch builds a switch around an initial sender.
@@ -152,7 +156,12 @@ func NewSwitch(s Sender) *Switch {
 	if s == nil {
 		s = LogSender{Logger: log.Default()}
 	}
-	return &Switch{sender: s}
+	fallback := Sender(LogSender{Logger: log.Default()})
+	switch s.(type) {
+	case LogSender, DiscardSender:
+		fallback = s
+	}
+	return &Switch{sender: s, fallback: fallback}
 }
 
 // Set replaces the sender, closing the old one when it holds connections.
@@ -176,10 +185,12 @@ func (s *Switch) Configure(cfg EmailConfig, lo *log.Logger) error {
 		return err
 	}
 	if !cfg.Enabled() {
-		if lo == nil {
-			lo = log.Default()
+		fb := s.fallback
+		if ls, ok := fb.(LogSender); ok && lo != nil {
+			ls.Logger = lo
+			fb = ls
 		}
-		s.Set(LogSender{Logger: lo})
+		s.Set(fb)
 		return nil
 	}
 	sender, err := NewEmailSender(cfg)

@@ -183,11 +183,21 @@ func (a attaching) Send(m models.OutboxMail) error {
 }
 
 // LogSender writes mails to the log instead of sending them. It is used when
-// SMTP is not configured, so local development still shows set-password links.
-type LogSender struct{ Logger *log.Logger }
+// SMTP is not configured. With Bodies, it writes the whole mail, so local
+// development still shows set-password links. Without, only who it was for
+// and its subject: a body can hold a link that signs its reader in, and
+// logs are read by more people, and kept longer, than a mailbox.
+type LogSender struct {
+	Logger *log.Logger
+	Bodies bool
+}
 
 // Send logs the mail.
 func (l LogSender) Send(m models.OutboxMail) error {
+	if !l.Bodies {
+		l.Logger.Printf("mail NOT sent (smtp not configured) to=%s subject=%q", m.Recipient, m.Subject)
+		return nil
+	}
 	l.Logger.Printf("mail (smtp not configured) to=%s subject=%q\n%s", m.Recipient, m.Subject, m.Body)
 	for _, a := range m.Attachments {
 		l.Logger.Printf("mail attachment %q (%s, %d bytes)", attachmentName(a), attachmentType(a), len(a.Data))

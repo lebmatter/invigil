@@ -51,7 +51,9 @@ ttl = "24h"
 secure_cookies = false
 
 [smtp]
-# Leave host empty to log outgoing mail instead of sending it (development).
+# Leave host empty to send no mail. On a localhost root_url (development)
+# each mail is written to the log in full; elsewhere only its recipient and
+# subject are, as its links would sign in whoever reads the log.
 host = ""
 port = 587
 username = ""

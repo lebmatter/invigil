@@ -193,4 +193,19 @@ func TestEmailConfigAndSwitch(t *testing.T) {
 	if _, ok := sw2.sender.(*SMTP); !ok {
 		t.Fatalf("SMTP sender not installed: %T", sw2.sender)
 	}
+	// Clearing the settings goes back to the sender the server started with:
+	// mail bodies stay out of a server's log, and a demo keeps discarding.
+	if err := sw2.Configure(EmailConfig{Adapter: AdapterSMTP}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ls, ok := sw2.sender.(LogSender); !ok || ls.Bodies {
+		t.Fatalf("fallback: %#v", sw2.sender)
+	}
+	sw3 := NewSwitch(DiscardSender{})
+	if err := sw3.Configure(EmailConfig{Adapter: AdapterSMTP}, log.New(io.Discard, "", 0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sw3.sender.(DiscardSender); !ok {
+		t.Fatalf("demo fallback: %T", sw3.sender)
+	}
 }

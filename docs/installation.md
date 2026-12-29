@@ -60,7 +60,8 @@ make build                 # builds ./invigil with the assets packed in
 `--install` creates the tables, the default email and certificate templates and
 the first admin, then prints a one-time link where that admin sets a password.
 The link is valid for 7 days; treat it like a password until it is used.
-Running `--install` again is safe.
+Running `--install` again is safe: it prints a fresh link only while the
+admin has no password yet.
 
 The site is then at `http://localhost:9000`.
 

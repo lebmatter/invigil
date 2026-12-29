@@ -30,7 +30,7 @@ Keep credentials in the environment or a secret store, not in the file.
 | `[app]` | Listen address, public `root_url`, site name, trusted proxies. |
 | `[db]` | PostgreSQL host, user, database, `ssl_mode`, pool sizes, session limits. |
 | `[session]` | How long a login lasts; HTTPS-only cookies. |
-| `[smtp]` | Outgoing email. Without it, mail is written to the log. |
+| `[smtp]` | Outgoing email. Without it, mail is not sent (see [Email](#email)). |
 | `[uploads]` | Where studio images go: `filesystem`, or `storage` (the recordings bucket). |
 | `[storage]` | Where webcam video and screenshots go: a directory on this server (the default), Garage, Amazon S3 or Cloudflare R2. |
 | `[recordings]` | How many recording uploads and playbacks stream at once, and how long one may take. |
@@ -110,7 +110,10 @@ the emails the site sends is under **Admin > Email templates**.
 ## Email
 
 Configure email before real use: invitations, password links and certificates
-all go by mail. Until then they are written to the server log.
+all go by mail. Until then nothing is sent. A site whose `root_url` is
+`localhost` (development) writes each mail, links and all, to the server
+log; any other site logs only who a mail was for and its subject, since a
+password link in a log signs in whoever reads it.
 
 ```toml
 [smtp]

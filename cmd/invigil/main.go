@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -214,7 +217,11 @@ func main() {
 		au.SetOIDC(o)
 	}
 
-	var sender mailer.Sender = mailer.LogSender{Logger: lo}
+	// Without SMTP, mail goes to the log; whole only for a site on this
+	// computer, as a set-password link in a server's log signs in whoever
+	// reads it.
+	local := isLoopbackURL(cfg.App.RootURL)
+	var sender mailer.Sender = mailer.LogSender{Logger: lo, Bodies: local}
 	if cfg.SMTP.Enabled() {
 		s, err := mailer.NewSMTP(cfg.SMTP)
 		if err != nil {
@@ -223,8 +230,10 @@ func main() {
 		sender = s
 	} else if cfg.Demo.Enabled {
 		sender = mailer.DiscardSender{}
-	} else {
+	} else if local {
 		lo.Println("smtp is not configured: outgoing mail will be written to this log")
+	} else {
+		lo.Println("smtp is not configured: outgoing mail is NOT sent; only its recipient and subject are logged")
 	}
 	senderSwitch := mailer.NewSwitch(sender)
 	// When Typst is available, a certificate's mail carries the certificate
@@ -444,7 +453,13 @@ func runInstall(co *core.Core, cfg *config.Config, adminEmail string, lo *log.Lo
 		}
 	}
 	// The admin chooses their own password through a one-time link, so no
-	// password is ever passed on the command line or stored in a file.
+	// password is ever passed on the command line or stored in a file. Once
+	// they have one, a rerun (every upgrade runs --install) prints no link:
+	// it would reset the admin's password for whoever reads the log.
+	if u.PasswordHash != "" {
+		lo.Printf("admin %s is ready and has a password (to reset it, use Forgot password)", u.Email)
+		return nil
+	}
 	token, err := co.CreatePasswordToken(u.ID, core.InviteLinkTTL)
 	if err != nil {
 		return err
@@ -479,4 +494,19 @@ func pruneSessions(ctx context.Context, au *auth.Auth, co *core.Core, changeDays
 			}
 		}
 	}
+}
+
+// isLoopbackURL reports whether the site at root is on this computer only:
+// localhost or a loopback address.
+func isLoopbackURL(root string) bool {
+	u, err := url.Parse(root)
+	if err != nil {
+		return false
+	}
+	h := u.Hostname()
+	if h == "localhost" || strings.HasSuffix(h, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }

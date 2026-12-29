@@ -67,8 +67,8 @@ services:
 
   # Creates the tables, the default templates and the first admin, or
   # upgrades the database of an earlier build; then exits. Safe to run on
-  # every start; each run prints a fresh one-time link for the admin to set
-  # a password.
+  # every start; until the admin has set a password, each run prints a
+  # fresh one-time link for it.
   install:
     image: localhost/invigil:dev
     build:

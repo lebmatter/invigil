@@ -209,12 +209,22 @@ func TestConfigAndSenders(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	ls := LogSender{Logger: log.New(&buf, "", 0)}
-	if err := ls.Send(models.OutboxMail{Recipient: "x@example.com", Subject: "Hi", Body: "<p>link</p>"}); err != nil {
+	mail := models.OutboxMail{Recipient: "x@example.com", Subject: "Hi", Body: "<p>/set-password?token=secret</p>"}
+	ls := LogSender{Logger: log.New(&buf, "", 0), Bodies: true}
+	if err := ls.Send(mail); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), "x@example.com") || !strings.Contains(buf.String(), "<p>link</p>") {
+	if !strings.Contains(buf.String(), "x@example.com") || !strings.Contains(buf.String(), "token=secret") {
 		t.Fatal("log sender did not log the mail")
+	}
+	// Without Bodies (a server, not a laptop), the link stays out of the log.
+	buf.Reset()
+	ls.Bodies = false
+	if err := ls.Send(mail); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "x@example.com") || !strings.Contains(buf.String(), `"Hi"`) || strings.Contains(buf.String(), "secret") {
+		t.Fatalf("log sender without bodies: %q", buf.String())
 	}
 }
 
@@ -257,7 +267,7 @@ func TestAttaching(t *testing.T) {
 
 	// The log sender names the files.
 	buf.Reset()
-	ls := LogSender{Logger: log.New(&buf, "", 0)}
+	ls := LogSender{Logger: log.New(&buf, "", 0), Bodies: true}
 	if err := ls.Send(models.OutboxMail{Recipient: "x@example.com", Attachments: []models.Attachment{pdf}}); err != nil {
 		t.Fatal(err)
 	}
