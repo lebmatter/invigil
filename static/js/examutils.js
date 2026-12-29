@@ -4,17 +4,17 @@
 // Every exam call goes to its own URL (POST /api/submission/<fn>), so
 // rate-limit rules at a proxy can be scoped per endpoint.
 function examCall(opts) {
-    return frappe.call(opts);
+    return invigil.call(opts);
 }
 
 // ---- Realtime helpers -------------------------------------------------------
-// Server pushes (frappe.publish_realtime) replace fast polling, but delivery is
+// Server pushes replace fast polling, but delivery is
 // best-effort: an event sent while the socket is down is lost. So every
 // consumer keeps a poll whose rate depends on the socket state — slow while
 // connected (safety net), the original fast rate while disconnected.
 
 function examRealtimeSocket() {
-    return (typeof frappe !== "undefined" && frappe.realtime && frappe.realtime.socket) || null;
+    return (typeof invigil !== "undefined" && invigil.realtime && invigil.realtime.socket) || null;
 }
 
 function examRealtimeConnected() {
@@ -28,13 +28,13 @@ function examRealtimeConnected() {
 function examRealtimeOn(event, handler, onConnect) {
     const socket = examRealtimeSocket();
     if (!socket) return false;
-    frappe.realtime.on(event, handler); // also opens the lazy connection
+    invigil.realtime.on(event, handler); // also opens the lazy connection
     if (onConnect) socket.on("connect", onConnect);
     _examRealtimeKeepAlive();
     return true;
 }
 
-// Frappe's client stops after 3 failed reconnect attempts, which would leave a
+// The realtime client stops after 3 failed reconnect attempts, which would leave a
 // long exam on fast polling after one network blip. Retry once a minute.
 var _examRealtimeKeepAliveTimer = null;
 function _examRealtimeKeepAlive() {

@@ -131,7 +131,7 @@
           var a = args(q);
           a.limit = String(q.size);
           if (q.cursor) a.cursor = q.cursor;
-          return frappe.call({ method: "audit.get_audit_log", args: a }).then(function (r) {
+          return invigil.call({ method: "audit.get_audit_log", args: a }).then(function (r) {
             var page = r.message || { rows: [], next: "" };
             return { rows: page.rows || [], next: page.next || "" };
           });

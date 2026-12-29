@@ -389,7 +389,7 @@
             res = await fetch(t.url, {
                 method: t.method || "PUT",
                 body: item.blob,
-                headers: { "Content-Type": typeOf(kind, item), "X-CSRF-Token": frappe.csrf_token },
+                headers: { "Content-Type": typeOf(kind, item), "X-CSRF-Token": invigil.csrf_token },
                 credentials: "same-origin",
             });
         } catch (e) {

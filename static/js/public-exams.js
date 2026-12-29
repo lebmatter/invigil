@@ -8,7 +8,7 @@ function examRegister() {
     progress: "",
 
     done(message) {
-      frappe.msgprint({ title: "Success", message: message, indicator: "green" });
+      invigil.msgprint({ title: "Success", message: message, indicator: "green" });
       setTimeout(function () {
         window.location.href = "/my-exams#exams";
       }, 1500);
@@ -21,7 +21,7 @@ function examRegister() {
     // ---- free ---------------------------------------------------------------
     register() {
       this.progress = "Registering…";
-      frappe.call({
+      invigil.call({
         method: "payment.register_for_free",
         args: { schedule_id: this.$root.dataset.scheduleId },
         callback: () => this.done("Registration complete! Redirecting to My exams…"),
@@ -32,7 +32,7 @@ function examRegister() {
     // ---- paid ---------------------------------------------------------------
     verify(response) {
       this.progress = "Verifying payment…";
-      frappe.call({
+      invigil.call({
         method: "payment.verify_payment",
         args: {
           razorpay_order_id: response.razorpay_order_id,
@@ -46,11 +46,11 @@ function examRegister() {
 
     pay() {
       if (typeof window.Razorpay !== "function") {
-        frappe.msgprint({ title: "Payment unavailable", message: "The payment page could not be loaded. Please try again." });
+        invigil.msgprint({ title: "Payment unavailable", message: "The payment page could not be loaded. Please try again." });
         return;
       }
       this.progress = "Opening payment…";
-      frappe.call({
+      invigil.call({
         method: "payment.create_razorpay_order",
         args: { schedule_id: this.$root.dataset.scheduleId },
         callback: (r) => {

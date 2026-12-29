@@ -453,7 +453,7 @@ function examCore() {
 
         init() {
             this.initShell();
-            frappe.ready(() => this.boot());
+            invigil.ready(() => this.boot());
             // Alpine normally starts before the window's load event; if it
             // has somehow already fired, do its work now.
             if (document.readyState === 'complete') this.windowLoaded();

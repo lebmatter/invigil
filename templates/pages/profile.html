@@ -21,10 +21,10 @@
             first_name: null, last_name: null, busy: false,
             submit() {
               this.busy = true;
-              frappe.call({ method: 'auth.update_profile', args: { first_name: this.first_name, last_name: this.last_name } })
+              invigil.call({ method: 'auth.update_profile', args: { first_name: this.first_name, last_name: this.last_name } })
                 .then(() => {
                   name = [this.first_name, this.last_name].map(s => (s || '').trim()).filter(Boolean).join(' ');
-                  frappe.show_alert({ message: 'Profile saved', indicator: 'green' });
+                  invigil.show_alert({ message: 'Profile saved', indicator: 'green' });
                 })
                 .finally(() => { this.busy = false; });
             },
@@ -57,10 +57,10 @@
             current_password: '', new_password: '', busy: false,
             submit() {
               this.busy = true;
-              frappe.call({ method: 'auth.change_password',
+              invigil.call({ method: 'auth.change_password',
                             args: { current_password: this.current_password, new_password: this.new_password } })
                 .then(() => {
-                  frappe.show_alert({ message: 'Password changed', indicator: 'green' });
+                  invigil.show_alert({ message: 'Password changed', indicator: 'green' });
                   this.current_password = this.new_password = '';
                 })
                 .finally(() => { this.busy = false; });

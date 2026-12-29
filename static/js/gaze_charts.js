@@ -81,7 +81,7 @@ var GazeCharts = (function () {
     var t0 = points[0].t;
     var t1 = points.length > 1 ? points[points.length - 1].t : t0 + 1;
     var fmt = function (v) {
-      return typeof frappe !== 'undefined' ? frappe.datetime.str_to_user(v) : new Date(v).toLocaleString();
+      return typeof invigil !== 'undefined' ? invigil.datetime.str_to_user(v) : new Date(v).toLocaleString();
     };
     var startStr = opts.examStartedTime ? fmt(opts.examStartedTime) : new Date(t0).toLocaleString();
     var endStr = opts.examSubmittedTime ? fmt(opts.examSubmittedTime) : new Date(t1).toLocaleString();

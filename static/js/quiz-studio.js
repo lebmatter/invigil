@@ -161,7 +161,7 @@ function quizStudioApp() {
 
     loadQuizzes() {
       var self = this;
-      frappe.call({
+      invigil.call({
         method: "quizstudio.get_quiz_list",
         callback: function (r) {
           self.quizzes = (r.message && r.message.quizzes) || [];
@@ -171,7 +171,7 @@ function quizStudioApp() {
 
     selectQuiz(quiz) {
       var self = this;
-      frappe.call({
+      invigil.call({
         method: "quizstudio.get_quiz_detail",
         args: { name: quiz.name },
         callback: function (r) {
@@ -190,7 +190,7 @@ function quizStudioApp() {
     saveQuiz() {
       var self = this;
       self.saving = true;
-      frappe.call({
+      invigil.call({
         method: "quizstudio.save_quiz",
         args: { data: JSON.stringify(self.editData) },
         callback: function (r) {
@@ -199,7 +199,7 @@ function quizStudioApp() {
           self.editData.short_uuid = r.message.short_uuid;
           if (self.selectedQuiz) self.selectedQuiz.name = r.message.name;
           self.loadQuizzes();
-          frappe.show_alert({ message: "Quiz saved", indicator: "green" });
+          invigil.show_alert({ message: "Quiz saved", indicator: "green" });
         },
         error: function () {
           self.saving = false;
@@ -210,7 +210,7 @@ function quizStudioApp() {
     archiveQuiz() {
       if (!confirm("Archive this quiz?")) return;
       var self = this;
-      frappe.call({
+      invigil.call({
         method: "quizstudio.delete_quiz",
         args: { name: self.editData.name },
         callback: function () {
@@ -218,19 +218,19 @@ function quizStudioApp() {
           self.editData = null;
           self.submissions = [];
           self.loadQuizzes();
-          frappe.show_alert({ message: "Quiz archived", indicator: "orange" });
+          invigil.show_alert({ message: "Quiz archived", indicator: "orange" });
         },
       });
     },
 
     duplicateQuiz() {
       var self = this;
-      frappe.call({
+      invigil.call({
         method: "quizstudio.duplicate_quiz",
         args: { name: self.editData.name },
         callback: function () {
           self.loadQuizzes();
-          frappe.show_alert({ message: "Quiz duplicated", indicator: "green" });
+          invigil.show_alert({ message: "Quiz duplicated", indicator: "green" });
         },
       });
     },
@@ -241,14 +241,14 @@ function quizStudioApp() {
 
     copyShareLink() {
       navigator.clipboard.writeText(this.shareUrl());
-      frappe.show_alert({ message: "Link copied!", indicator: "green" });
+      invigil.show_alert({ message: "Link copied!", indicator: "green" });
     },
 
     togglePublish() {
       var newStatus =
         this.editData.status === "Published" ? "Draft" : "Published";
       if (newStatus === "Published" && (!this.editData.questions || this.editData.questions.length === 0)) {
-        frappe.show_alert({ message: "Cannot publish a quiz with no questions", indicator: "orange" }, 5);
+        invigil.show_alert({ message: "Cannot publish a quiz with no questions", indicator: "orange" }, 5);
         return;
       }
       this.editData.status = newStatus;
@@ -343,7 +343,7 @@ function quizStudioApp() {
     generateQuestions() {
       var self = this;
       self.aiGenerating = true;
-      frappe.call({
+      invigil.call({
         method:
           "quizstudio.generate_quiz_questions",
         args: {
@@ -358,7 +358,7 @@ function quizStudioApp() {
             self.editData.questions,
             newQs
           );
-          frappe.show_alert({
+          invigil.show_alert({
             message: newQs.length + " questions generated",
             indicator: "green",
           });
@@ -373,7 +373,7 @@ function quizStudioApp() {
 
     loadCategories() {
       var self = this;
-      frappe.call({
+      invigil.call({
         method:
           "quizstudio.get_question_categories",
         callback: function (r) {
@@ -385,7 +385,7 @@ function quizStudioApp() {
 
     importQuestions() {
       var self = this;
-      frappe.call({
+      invigil.call({
         method:
           "quizstudio.import_from_question_bank",
         args: {
@@ -398,7 +398,7 @@ function quizStudioApp() {
             self.editData.questions,
             newQs
           );
-          frappe.show_alert({
+          invigil.show_alert({
             message: newQs.length + " questions imported",
             indicator: "green",
           });
@@ -411,7 +411,7 @@ function quizStudioApp() {
     loadSubmissions() {
       if (!this.editData || !this.editData.name) return;
       var self = this;
-      frappe.call({
+      invigil.call({
         method:
           "quizstudio.get_quiz_submissions",
         args: { quiz_name: self.editData.name },
@@ -426,7 +426,7 @@ function quizStudioApp() {
       if (!this.editData || !this.editData.name) return;
       var self = this;
       self.analyticsLoading = true;
-      frappe.call({
+      invigil.call({
         method: "quizstudio.get_quiz_analytics",
         args: { quiz_name: self.editData.name },
         callback: function (r) {

@@ -9,7 +9,7 @@
              submit() {
                this.error = '';
                this.busy = true;
-               frappe.call({ method: 'auth.signup', silent: true,
+               invigil.call({ method: 'auth.signup', silent: true,
                              args: { first_name: this.first_name, last_name: this.last_name, email: this.email } })
                  .then(() => { this.sent = true; })
                  .catch(e => { this.error = (e.responseJSON && e.responseJSON.message) || 'Could not sign you up'; })

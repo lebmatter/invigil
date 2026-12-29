@@ -114,7 +114,7 @@ function examPageShell() {
     },
 
     showMediaPermissionError() {
-      frappe.show_alert({
+      invigil.show_alert({
         message:
           "Camera and microphone access is required to start the exam. Please allow access and refresh the page.",
         indicator: "red",
@@ -132,7 +132,7 @@ function examPageShell() {
       if (!exam.enable_video_proctoring) return true;
 
       if (!mediaPermissionsGranted) {
-        frappe.show_alert({
+        invigil.show_alert({
           message:
             "Please grant camera and microphone permissions before starting the exam.",
           indicator: "red",

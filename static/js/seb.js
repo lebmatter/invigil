@@ -67,7 +67,7 @@
         var self = this;
         self.launching = true;
         self.hint = false;
-        frappe
+        invigil
           .call({ method: "seb.launch", args: { exam_submission: submission } })
           .then(function (r) {
             window.location.href = r.message.url;
@@ -85,7 +85,7 @@
         var send = function () {
           var hash = seb.security.configKey;
           if (!hash) return fail();
-          frappe
+          invigil
             .call({ method: "seb.verify", args: { url: window.location.href.split("#")[0], hash: hash }, silent: true })
             .then(function () { window.location.reload(); }, fail);
         };

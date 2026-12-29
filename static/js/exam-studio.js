@@ -226,7 +226,7 @@ function examStudioApp() {
 
 
     loadOngoingSchedules() {
-      frappe.call({
+      invigil.call({
         method: "studio.get_ongoing_schedules",
         callback: (r) => {
           this.ongoingSchedules = r.message || [];
@@ -241,7 +241,7 @@ function examStudioApp() {
     persistState() {
       clearTimeout(this._cacheTimer);
       this._cacheTimer = setTimeout(() => {
-        frappe.call({
+        invigil.call({
           method: "studio.set_cached_state",
           args: {
             state: JSON.stringify({
@@ -262,7 +262,7 @@ function examStudioApp() {
 
     async restoreState() {
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.get_cached_state",
         });
         if (r.message && Object.keys(r.message).length > 0) {
@@ -315,16 +315,16 @@ function examStudioApp() {
       var cat = this.currentCategory();
       if (!cat || (cat.team || "") === team) return;
       try {
-        const r = await frappe.call({ method: "studio.set_category_team", args: { name: cat.name, team: team } });
+        const r = await invigil.call({ method: "studio.set_category_team", args: { name: cat.name, team: team } });
         if (r.message) {
           var moved = r.message.team || "";
           this.allCategories.concat(this.categories).forEach(function (c) {
             if (c.name === cat.name) c.team = moved;
           });
-          frappe.show_alert({ message: moved ? "Category moved to " + moved : "Category taken out of its team", indicator: "green" });
+          invigil.show_alert({ message: moved ? "Category moved to " + moved : "Category taken out of its team", indicator: "green" });
         }
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
     },
 
@@ -335,7 +335,7 @@ function examStudioApp() {
         return;
       }
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.search_categories",
           args: { query: q },
         });
@@ -367,7 +367,7 @@ function examStudioApp() {
       }
       this.loadingExisting = true;
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.get_category_questions",
           args: { category: this.category },
         });
@@ -376,7 +376,7 @@ function examStudioApp() {
           this.persistState();
         }
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
       this.loadingExisting = false;
     },
@@ -483,7 +483,7 @@ function examStudioApp() {
           args.possible_answers = JSON.stringify(q.possible_answers);
         }
 
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.generate_help_text",
           args: args,
         });
@@ -499,10 +499,10 @@ function examStudioApp() {
             }
           });
           this.persistState();
-          frappe.show_alert({ message: "Help text generated", indicator: "green" });
+          invigil.show_alert({ message: "Help text generated", indicator: "green" });
         }
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
 
       this.generatingHelpText = false;
@@ -530,14 +530,14 @@ function examStudioApp() {
       }
 
       if (jobs.length === 0) {
-        frappe.show_alert({ message: "All images already set", indicator: "blue" });
+        invigil.show_alert({ message: "All images already set", indicator: "blue" });
         return;
       }
 
       for (var j = 0; j < jobs.length; j++) {
         await this.generateImage(jobs[j].fieldKey, jobs[j].prompt);
       }
-      frappe.show_alert({ message: "All images generated", indicator: "green" });
+      invigil.show_alert({ message: "All images generated", indicator: "green" });
     },
 
     async uploadImage(event, fieldKey) {
@@ -553,16 +553,16 @@ function examStudioApp() {
         const r = await fetch("/api/upload", {
           method: "POST",
           body: formData,
-          headers: { "X-CSRF-Token": frappe.csrf_token },
+          headers: { "X-CSRF-Token": invigil.csrf_token },
         });
         const data = await r.json();
         if (data.message && data.message.file_url) {
           this.currentQ()[fieldKey] = data.message.file_url;
           this.persistState();
-          frappe.show_alert({ message: "Image uploaded", indicator: "green" });
+          invigil.show_alert({ message: "Image uploaded", indicator: "green" });
         }
       } catch (e) {
-        frappe.show_alert({ message: "Upload failed", indicator: "red" });
+        invigil.show_alert({ message: "Upload failed", indicator: "red" });
       }
       event.target.value = "";
     },
@@ -588,18 +588,18 @@ function examStudioApp() {
       fetch("/api/upload", {
         method: "POST",
         body: formData,
-        headers: { "X-CSRF-Token": frappe.csrf_token },
+        headers: { "X-CSRF-Token": invigil.csrf_token },
       })
         .then(function(r) { return r.json(); })
         .then(function(data) {
           if (data.message && data.message.file_url) {
             self.currentQ().options[optionIndex].image = data.message.file_url;
             self.persistState();
-            frappe.show_alert({ message: "Image uploaded", indicator: "green" });
+            invigil.show_alert({ message: "Image uploaded", indicator: "green" });
           }
         })
         .catch(function() {
-          frappe.show_alert({ message: "Upload failed", indicator: "red" });
+          invigil.show_alert({ message: "Upload failed", indicator: "red" });
         });
     },
 
@@ -608,7 +608,7 @@ function examStudioApp() {
       this.generatingImage = fieldKey;
 
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.generate_image",
           args: {
             prompt: this.stripHtml(textPrompt),
@@ -625,10 +625,10 @@ function examStudioApp() {
             this.currentQ()[fieldKey] = r.message.file_url;
           }
           this.persistState();
-          frappe.show_alert({ message: "Image generated", indicator: "green" });
+          invigil.show_alert({ message: "Image generated", indicator: "green" });
         }
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
 
       this.generatingImage = null;
@@ -709,7 +709,7 @@ function examStudioApp() {
           args.file_content = this.fileContent;
         }
 
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.generate_questions",
           args: args,
         });
@@ -719,7 +719,7 @@ function examStudioApp() {
           this.persistState();
         }
       } catch (e) {
-        // frappe.call already shows the error via msgprint
+        // invigil.call already shows the error via msgprint
       }
 
       this.generating = false;
@@ -741,7 +741,7 @@ function examStudioApp() {
       var original = this.generatedQuestions[idx];
 
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.generate_questions",
           args: {
             category: original.category || this.category,
@@ -762,7 +762,7 @@ function examStudioApp() {
           this.$nextTick(() => this.syncEditorsToData());
         }
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
 
       this.regenerating = false;
@@ -783,18 +783,18 @@ function examStudioApp() {
       if (q._existing && q.name) {
         this.updating = true;
         try {
-          await frappe.call({
+          await invigil.call({
             method: "studio.update_question",
             args: { name: q.name, data: JSON.stringify(q) },
           });
-          frappe.show_alert({ message: "Question updated", indicator: "green" });
+          invigil.show_alert({ message: "Question updated", indicator: "green" });
         } catch (e) {
-          // error shown by frappe
+          // error shown by invigil
         }
         this.updating = false;
       } else {
         this.persistState();
-        frappe.show_alert({ message: "Changes saved locally", indicator: "blue" });
+        invigil.show_alert({ message: "Changes saved locally", indicator: "blue" });
       }
     },
 
@@ -810,18 +810,18 @@ function examStudioApp() {
         this.closeModal();
         return;
       }
-      frappe.confirm("Delete this question from the bank? Exams that use it lose it too. This cannot be undone.", async function () {
+      invigil.confirm("Delete this question from the bank? Exams that use it lose it too. This cannot be undone.", async function () {
         try {
-          await frappe.call({ method: "studio.delete_question", args: { name: q.name } });
+          await invigil.call({ method: "studio.delete_question", args: { name: q.name } });
         } catch (e) {
-          return; // error shown by frappe
+          return; // error shown by invigil
         }
         var at = self.approvedQuestions.findIndex(function (x) { return x.name === q.name; });
         if (at >= 0) self.approvedQuestions.splice(at, 1);
         self.setQuestionCount(q.category || self.category, -1);
         self.persistState();
         self.closeModal();
-        frappe.show_alert({ message: "Question deleted", indicator: "green" });
+        invigil.show_alert({ message: "Question deleted", indicator: "green" });
       });
     },
 
@@ -846,7 +846,7 @@ function examStudioApp() {
       if (!name) return;
 
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.create_category",
           args: { title: name, team: this.newCategoryTeam },
         });
@@ -870,10 +870,10 @@ function examStudioApp() {
           this.showNewCategory = false;
           this.approvedQuestions = [];
           this.persistState();
-          frappe.show_alert({ message: "Category created", indicator: "green" });
+          invigil.show_alert({ message: "Category created", indicator: "green" });
         }
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
     },
 
@@ -920,13 +920,13 @@ function examStudioApp() {
     async saveAll() {
       var newQuestions = this.approvedQuestions.filter(function(q) { return !q._existing; });
       if (newQuestions.length === 0) {
-        frappe.show_alert({ message: "No new questions to save", indicator: "orange" });
+        invigil.show_alert({ message: "No new questions to save", indicator: "orange" });
         return;
       }
       this.saving = true;
 
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.save_questions",
           args: {
             questions: JSON.stringify(newQuestions),
@@ -935,7 +935,7 @@ function examStudioApp() {
 
         if (r.message) {
           var msg = r.message;
-          frappe.show_alert({
+          invigil.show_alert({
             message: msg.created + " question(s) saved successfully" +
               (msg.failed.length > 0
                 ? ". " + msg.failed.length + " failed."
@@ -950,7 +950,7 @@ function examStudioApp() {
           }
         }
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
 
       this.saving = false;
@@ -980,7 +980,7 @@ function examStudioApp() {
     async loadSchedules(examName) {
       this.loadingSchedules = true;
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.get_exam_schedules",
           args: { exam: examName },
         });
@@ -1000,7 +1000,7 @@ function examStudioApp() {
     async loadCandidates(scheduleName) {
       this.loadingCandidates = true;
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.get_schedule_candidates",
           args: { schedule: scheduleName },
         });
@@ -1020,7 +1020,7 @@ function examStudioApp() {
         return;
       }
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.search_exams",
           args: { query: q },
         });
@@ -1064,14 +1064,14 @@ function examStudioApp() {
 
     copyScheduleInviteLink(sch) {
       if (!sch.short_uuid) {
-        frappe.show_alert({ message: "Invite link not available for this schedule.", indicator: "red" });
+        invigil.show_alert({ message: "Invite link not available for this schedule.", indicator: "red" });
         return;
       }
       const link = window.location.origin + "/exam/invite/" + sch.short_uuid;
       navigator.clipboard.writeText(link).then(() => {
-        frappe.show_alert({ message: "Invite link copied to clipboard.", indicator: "green" });
+        invigil.show_alert({ message: "Invite link copied to clipboard.", indicator: "green" });
       }).catch(() => {
-        frappe.show_alert({ message: "Could not copy link. Please copy manually: " + link, indicator: "orange" });
+        invigil.show_alert({ message: "Could not copy link. Please copy manually: " + link, indicator: "orange" });
       });
     },
 
@@ -1082,22 +1082,22 @@ function examStudioApp() {
 
     sendScheduleCertificates(sch) {
       // The dialog shows its message as HTML, so the name is escaped.
-      const name = frappe.utils.escape_html(sch.name);
-      frappe.confirm(
+      const name = invigil.utils.escape_html(sch.name);
+      invigil.confirm(
         `Send certificates to all passing candidates for schedule <strong>${name}</strong>? This will create certificate records for eligible submissions.`,
         async () => {
           try {
-            const r = await frappe.call({
+            const r = await invigil.call({
               method: "studio.send_certificates",
               args: { schedule: sch.name },
             });
             const res = r.message || {};
-            frappe.show_alert({
+            invigil.show_alert({
               message: `${res.issued || 0} certificate(s) issued, ${res.emailed || 0} emailed.`,
               indicator: "green",
             });
           } catch (e) {
-            // error shown by frappe
+            // error shown by invigil
           }
         }
       );
@@ -1120,7 +1120,7 @@ function examStudioApp() {
       var exam = this.pool.exam;
       this.pool.loading = true;
       try {
-        const r = await frappe.call({ method: "studio.get_exam_questions", args: { exam: exam.name } });
+        const r = await invigil.call({ method: "studio.get_exam_questions", args: { exam: exam.name } });
         if (this.pool.exam !== exam) return;
         this.pool.questions = (r.message && r.message.questions) || [];
         this.pool.total = (r.message && r.message.total) || 0;
@@ -1139,7 +1139,7 @@ function examStudioApp() {
       }
       this.pool.placeholder = "Loading…";
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.get_exam_question_options",
           args: { exam: this.pool.exam.name, category: this.pool.category },
         });
@@ -1154,15 +1154,15 @@ function examStudioApp() {
       if (!this.pool.question) return;
       this.pool.busy = true;
       try {
-        await frappe.call({
+        await invigil.call({
           method: "studio.add_exam_question",
           args: { exam: this.pool.exam.name, question: this.pool.question },
         });
-        frappe.show_alert({ message: "Question added.", indicator: "green" });
+        invigil.show_alert({ message: "Question added.", indicator: "green" });
         await this.loadPool();
         await this.loadPoolOptions();
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
       this.pool.busy = false;
     },
@@ -1171,31 +1171,31 @@ function examStudioApp() {
       if (!confirm("Remove this question from the exam?")) return;
       this.pool.busy = true;
       try {
-        await frappe.call({
+        await invigil.call({
           method: "studio.remove_exam_question",
           args: { exam: this.pool.exam.name, question: q.exam_question },
         });
-        frappe.show_alert({ message: "Question removed.", indicator: "orange" });
+        invigil.show_alert({ message: "Question removed.", indicator: "orange" });
         await this.loadPool();
         if (this.pool.category) await this.loadPoolOptions();
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
       this.pool.busy = false;
     },
 
     async duplicateExam(exam) {
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.duplicate_exam",
           args: { name: exam.name },
         });
         if (r.message) {
           this.exams.unshift(r.message);
-          frappe.show_alert({ message: "Exam duplicated", indicator: "green" });
+          invigil.show_alert({ message: "Exam duplicated", indicator: "green" });
         }
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
     },
 
@@ -1240,7 +1240,7 @@ function examStudioApp() {
       this.syncExamEditors();
 
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.get_exam_detail",
           args: { name: exam.name },
         });
@@ -1432,7 +1432,7 @@ function examStudioApp() {
           payload.name = this.examForm.name;
         }
 
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.save_exam",
           args: { data: JSON.stringify(payload) },
         });
@@ -1441,19 +1441,19 @@ function examStudioApp() {
           var result = r.message;
           if (this.examModalMode === "create") {
             this.exams.unshift(result);
-            frappe.show_alert({ message: "Exam created", indicator: "green" });
+            invigil.show_alert({ message: "Exam created", indicator: "green" });
           } else {
             var idx = this.exams.findIndex(function(e) { return e.name === result.name; });
             if (idx >= 0) {
               this.exams[idx] = result;
             }
-            frappe.show_alert({ message: "Exam updated", indicator: "green" });
+            invigil.show_alert({ message: "Exam updated", indicator: "green" });
           }
         }
 
         this.$refs.examEditorModal.close();
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
 
       this.savingExam = false;
@@ -1515,7 +1515,7 @@ function examStudioApp() {
       try {
         var startDt = dateStr.replace("T", " ");
         if (startDt.length === 16) startDt += ":00";
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.get_conflicting_schedules",
           args: {
             start_date_time: startDt,
@@ -1537,14 +1537,14 @@ function examStudioApp() {
 
       var problem = this.scheduleStaffingProblem();
       if (problem) {
-        frappe.show_alert({ message: problem, indicator: "orange" });
+        invigil.show_alert({ message: problem, indicator: "orange" });
         return;
       }
 
       if (this.conflictingSchedules.length > 0) {
         const count = this.conflictingSchedules.length;
         const confirmed = await new Promise(resolve => {
-          frappe.confirm(
+          invigil.confirm(
             `This schedule overlaps with ${count} other exam${count > 1 ? "s" : ""}. Do you want to continue?`,
             () => resolve(true),
             () => resolve(false)
@@ -1574,7 +1574,7 @@ function examStudioApp() {
           payload.name = this.scheduleForm.name;
         }
 
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.save_schedule",
           args: { data: JSON.stringify(payload) },
         });
@@ -1582,13 +1582,13 @@ function examStudioApp() {
         if (r.message) {
           await this.saveScheduleStaffing(r.message.name);
           var label = this.scheduleModalMode === "create" ? "Schedule created" : "Schedule updated";
-          frappe.show_alert({ message: label, indicator: "green" });
+          invigil.show_alert({ message: label, indicator: "green" });
           await this.loadSchedules(this.selectedExam.name);
         }
 
         this.$refs.scheduleEditorModal.close();
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
 
       this.savingSchedule = false;
@@ -1614,7 +1614,7 @@ function examStudioApp() {
       }
 
       try {
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.search_users",
           args: { query: q },
         });
@@ -1648,7 +1648,7 @@ function examStudioApp() {
           args.batch_name = this.candidateBatch;
         }
 
-        const r = await frappe.call({
+        const r = await invigil.call({
           method: "studio.add_candidates_to_schedule",
           args: args,
         });
@@ -1660,7 +1660,7 @@ function examStudioApp() {
           if (msg.invalid_users && msg.invalid_users.length > 0) {
             text += ", not added: " + msg.invalid_users.join(", ");
           }
-          frappe.show_alert({
+          invigil.show_alert({
             message: text,
             indicator: msg.added > 0 ? "green" : "orange",
           });
@@ -1674,7 +1674,7 @@ function examStudioApp() {
 
         this.$refs.candidateAddModal.close();
       } catch (e) {
-        // error shown by frappe
+        // error shown by invigil
       }
 
       this.addingCandidates = false;

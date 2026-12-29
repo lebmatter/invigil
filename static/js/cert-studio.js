@@ -37,7 +37,7 @@ function certStudioApp() {
           self.templates = list || [];
           self.broken = {};
         }, function (err) {
-          frappe.msgprint({ title: "Error", message: frappe.utils.escape_html(err.message) });
+          invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(err.message) });
         })
         .finally(function () {
           self.loading = false;
@@ -131,7 +131,7 @@ function certStudioApp() {
         self.editing = false;
         return;
       }
-      frappe.confirm("Leave the editor? The changes since the last save are lost.", function () {
+      invigil.confirm("Leave the editor? The changes since the last save are lost.", function () {
         self.editing = false;
       });
     },

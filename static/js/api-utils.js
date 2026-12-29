@@ -1,4 +1,4 @@
-// Promise wrappers around frappe.call for the proctor, archive and
+// Promise wrappers around invigil.call for the proctor, archive and
 // evaluator pages. Requests go to POST /api/<group>/<fn> with the session
 // cookie and CSRF token (see invigil.js); nothing else is sent.
 
@@ -17,7 +17,7 @@ function apiCall(options) {
     return Promise.reject(new Error("Method is required for API calls"));
   }
   return new Promise(function (resolve, reject) {
-    frappe.call({
+    invigil.call({
       method: options.method,
       args: options.args || {},
       type: options.type || "POST",

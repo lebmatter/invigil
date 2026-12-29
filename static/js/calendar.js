@@ -15,7 +15,7 @@ function calendarApp() {
 
     loadCalendarSchedules() {
       if (this.calendarLoaded) return;
-      frappe.call({
+      invigil.call({
         method: "studio.get_all_schedules",
         callback: (r) => {
           this.calendarSchedules = r.message || [];

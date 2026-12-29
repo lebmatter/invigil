@@ -44,7 +44,7 @@ function evaluationApp() {
     },
 
     alert(message, indicator) {
-      frappe.show_alert({ message: message, indicator: indicator });
+      invigil.show_alert({ message: message, indicator: indicator });
     },
 
     async apiCall(options) {

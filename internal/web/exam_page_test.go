@@ -8,7 +8,7 @@ import (
 )
 
 var (
-	jinjaRe = regexp.MustCompile(`\{%|%\}|frappe\.render_template|\| ?tojson`)
+	jinjaRe = regexp.MustCompile(`\{%|%\}|\| ?tojson`)
 	// Scripts and styles come from this server, except third-party code on
 	// jsDelivr, which must be pinned and carry Subresource Integrity, so a
 	// changed file on the CDN is refused rather than run.
@@ -269,7 +269,7 @@ func TestExamAssets(t *testing.T) {
 		}
 	}
 
-	// The page scripts call this server's API, not Frappe's.
+	// The page scripts call this server's API.
 	for _, path := range []string{"/static/js/examform.js", "/static/js/examutils.js", "/static/js/exam-index.js",
 		"/static/js/gazer.js", "/static/js/screenCapture.js", "/static/js/inactivityDetector.js"} {
 		body := b.get(path).body

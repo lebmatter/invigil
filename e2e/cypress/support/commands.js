@@ -244,7 +244,7 @@ Cypress.Commands.add("toast", (text) => {
 });
 
 // uiDialog yields the open message or confirm dialog raised by a script
-// (frappe.msgprint / frappe.confirm).
+// (invigil.msgprint / invigil.confirm).
 Cypress.Commands.add("uiDialog", () => {
   return cy.get("dialog[open]:has(.msgprint)", { timeout: 10000 });
 });

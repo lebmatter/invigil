@@ -53,7 +53,7 @@ function usersStudioApp() {
 
     loadBatches() {
       var self = this;
-      frappe.call({
+      invigil.call({
         method: "studio.get_batches_with_counts",
         callback: function(r) {
           self.batches = r.message || [];
@@ -71,7 +71,7 @@ function usersStudioApp() {
       this.loadBatchUsers(batch.name);
       // Pick up an import that is still running, e.g. after a reload.
       var self = this;
-      frappe.call({
+      invigil.call({
         method: "studio.get_batch_import",
         args: { batch_name: batch.name },
         silent: true,
@@ -93,7 +93,7 @@ function usersStudioApp() {
     loadBatchUsers(batchName) {
       var self = this;
       self.loadingUsers = true;
-      frappe.call({
+      invigil.call({
         method: "studio.get_batch_users",
         args: { batch_name: batchName },
         callback: function(r) {
@@ -116,7 +116,7 @@ function usersStudioApp() {
       var self = this;
       if (!self.batchForm.batch_name.trim()) return;
       self.creatingBatch = true;
-      frappe.call({
+      invigil.call({
         method: "studio.create_batch",
         args: {
           batch_name: self.batchForm.batch_name.trim(),
@@ -127,7 +127,7 @@ function usersStudioApp() {
           if (r.message) {
             self.batches.push(r.message);
             self.$refs.batchCreateModal.close();
-            frappe.show_alert({ message: "Batch created", indicator: "green" });
+            invigil.show_alert({ message: "Batch created", indicator: "green" });
             self.selectBatch(r.message);
           }
         },
@@ -143,7 +143,7 @@ function usersStudioApp() {
         self.searchResults = [];
         return;
       }
-      frappe.call({
+      invigil.call({
         method: "studio.search_users",
         args: { query: self.searchQuery },
         callback: function(r) {
@@ -165,7 +165,7 @@ function usersStudioApp() {
       var self = this;
       if (self.selectedEmails.length === 0 || !self.selectedBatch) return;
       self.addingUsers = true;
-      frappe.call({
+      invigil.call({
         method: "studio.add_users_to_batch",
         args: {
           batch_name: self.selectedBatch.name,
@@ -178,7 +178,7 @@ function usersStudioApp() {
           if (d.added) parts.push(d.added + " added");
           if (d.skipped) parts.push(d.skipped + " already in batch");
           if (d.not_found && d.not_found.length) parts.push(d.not_found.length + " not found");
-          frappe.show_alert({ message: parts.join(", ") || "Done", indicator: d.added ? "green" : "orange" });
+          invigil.show_alert({ message: parts.join(", ") || "Done", indicator: d.added ? "green" : "orange" });
           self.selectedEmails = [];
           self.searchQuery = "";
           self.searchResults = [];
@@ -214,7 +214,7 @@ function usersStudioApp() {
       }
 
       self.addingUsers = true;
-      frappe.call({
+      invigil.call({
         method: "studio.add_users_to_batch",
         args: {
           batch_name: self.selectedBatch.name,
@@ -227,7 +227,7 @@ function usersStudioApp() {
           if (d.added) parts.push(d.added + " added");
           if (d.skipped) parts.push(d.skipped + " already in batch");
           if (d.not_found && d.not_found.length) parts.push(d.not_found.length + " not found");
-          frappe.show_alert({ message: parts.join(", ") || "Done", indicator: d.added ? "green" : "orange" });
+          invigil.show_alert({ message: parts.join(", ") || "Done", indicator: d.added ? "green" : "orange" });
           self.$refs.addExistingUsersModal.close();
           self.selectedEmails = [];
           self.searchQuery = "";
@@ -246,7 +246,7 @@ function usersStudioApp() {
       var self = this;
       if (!self.newUserForm.email || !self.newUserForm.first_name || !self.selectedBatch) return;
       self.creatingUser = true;
-      frappe.call({
+      invigil.call({
         method: "studio.create_users_and_add_to_batch",
         args: {
           batch_name: self.selectedBatch.name,
@@ -260,13 +260,13 @@ function usersStudioApp() {
           self.creatingUser = false;
           var d = r.message || {};
           if (d.errors && d.errors.length) {
-            frappe.show_alert({ message: d.errors[0].error, indicator: "red" });
+            invigil.show_alert({ message: d.errors[0].error, indicator: "red" });
             return;
           }
           if (d.skipped) {
-            frappe.show_alert({ message: "User already exists", indicator: "orange" });
+            invigil.show_alert({ message: "User already exists", indicator: "orange" });
           } else if (d.created) {
-            frappe.show_alert({ message: "User created and added to batch", indicator: "green" });
+            invigil.show_alert({ message: "User created and added to batch", indicator: "green" });
           }
           self.newUserForm = { email: "", first_name: "", last_name: "" };
           self.loadBatchUsers(self.selectedBatch.name);
@@ -281,7 +281,7 @@ function usersStudioApp() {
     removeUser(user) {
       var self = this;
       self.removingUser = user.candidate;
-      frappe.call({
+      invigil.call({
         method: "studio.remove_user_from_batch",
         args: {
           batch_name: self.selectedBatch.name,
@@ -291,7 +291,7 @@ function usersStudioApp() {
           self.removingUser = null;
           self.batchUsers = self.batchUsers.filter(function(u) { return u.candidate !== user.candidate; });
           self.refreshBatchCount(self.selectedBatch.name);
-          frappe.show_alert({ message: "User removed", indicator: "green" });
+          invigil.show_alert({ message: "User removed", indicator: "green" });
         },
         error: function() {
           self.removingUser = null;

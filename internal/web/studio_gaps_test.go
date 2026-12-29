@@ -7,7 +7,7 @@ import (
 	"github.com/lebmatter/invigil/internal/testutil"
 )
 
-// The settings that used to be reachable only in the Frappe desk are part
+// The settings that used to be reachable only in the old desk are part
 // of the studio now.
 func TestStudioDeskGapsClosed(t *testing.T) {
 	s := newStudioEnv(t)

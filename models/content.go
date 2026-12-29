@@ -7,7 +7,7 @@ import (
 )
 
 // In the JSON the frontend exchanges, every record's identifier is called
-// "name" (a holdover from the Frappe API the page scripts were written for).
+// "name" (a holdover from the exampro API the page scripts were written for).
 
 // Partner is a tenant that owns exams, question categories, batches and quizzes.
 type Partner struct {

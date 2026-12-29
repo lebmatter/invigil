@@ -65,7 +65,7 @@ function monitorSchedule() {
       if (this.loading) return;
       this.loading = true;
       var self = this;
-      frappe.call({
+      invigil.call({
         method: "monitor.get_schedule",
         args: { schedule: this.m.schedule.name },
         callback: function (r) {

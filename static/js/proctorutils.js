@@ -89,8 +89,8 @@ function proctorApp() {
         return await authApiCall(options);
       } catch (error) {
         console.error('API call failed:', error);
-        if (typeof frappe !== 'undefined' && frappe.show_alert) {
-          frappe.show_alert({
+        if (typeof invigil !== 'undefined' && invigil.show_alert) {
+          invigil.show_alert({
             message: 'API call failed: ' + error.message,
             indicator: 'red'
           });
@@ -314,8 +314,8 @@ function proctorApp() {
     },
 
     notifyProctoringDisabled() {
-      if (typeof frappe !== 'undefined' && frappe.show_alert) {
-        frappe.show_alert({
+      if (typeof invigil !== 'undefined' && invigil.show_alert) {
+        invigil.show_alert({
           message: 'Video proctoring is disabled for this exam',
           indicator: 'orange'
         });
@@ -393,8 +393,8 @@ function proctorApp() {
       // Check if chat is enabled for this submission
       if (!submission.enable_chat) {
         console.log('Chat is disabled for this submission');
-        if (typeof frappe !== 'undefined' && frappe.show_alert) {
-          frappe.show_alert({
+        if (typeof invigil !== 'undefined' && invigil.show_alert) {
+          invigil.show_alert({
             message: 'Chat is disabled for this exam',
             indicator: 'orange'
           });
@@ -698,9 +698,9 @@ function proctorApp() {
           refreshSidebar();
         });
       };
-      // frappe.realtime is initialised in a frappe.ready callback, which may
+      // invigil.realtime is initialised in a invigil.ready callback, which may
       // run after Alpine's init.
-      if (typeof frappe !== "undefined" && frappe.ready) frappe.ready(attach);
+      if (typeof invigil !== "undefined" && invigil.ready) invigil.ready(attach);
       else attach();
     },
 

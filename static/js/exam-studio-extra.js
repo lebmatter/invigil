@@ -1,5 +1,5 @@
-// Studio additions that the Frappe desk used to cover: exam image upload,
-// exam import, and a schedule's examiners and batches.
+// Studio additions: exam image upload, exam import, and a schedule's
+// examiners and batches.
 //
 // They are layered onto examStudioApp() here so exam-studio.js stays close
 // to the original it was ported from.
@@ -29,17 +29,17 @@
         const r = await fetch("/api/upload", {
           method: "POST",
           body: formData,
-          headers: { "X-CSRF-Token": frappe.csrf_token },
+          headers: { "X-CSRF-Token": invigil.csrf_token },
         });
         const data = await r.json();
         if (r.ok && data.message && data.message.file_url) {
           this.examForm.image = data.message.file_url;
-          frappe.show_alert({ message: "Image uploaded", indicator: "green" });
+          invigil.show_alert({ message: "Image uploaded", indicator: "green" });
         } else {
-          frappe.show_alert({ message: (data && data.message) || "Upload failed", indicator: "red" });
+          invigil.show_alert({ message: (data && data.message) || "Upload failed", indicator: "red" });
         }
       } catch (e) {
-        frappe.show_alert({ message: "Upload failed", indicator: "red" });
+        invigil.show_alert({ message: "Upload failed", indicator: "red" });
       }
       event.target.value = "";
     },
@@ -51,7 +51,7 @@
     async onImportDone(d) {
       if (!d) return;
       if (d.kind === "exam" && d.exam) {
-        const list = await frappe.call({ method: "studio.get_exams" });
+        const list = await invigil.call({ method: "studio.get_exams" });
         if (list.message) this.exams = list.message;
       }
       if (d.kind === "questions" && d.result && d.result.created > 0 && d.target === this.category) {
@@ -63,7 +63,7 @@
     // keeping questions approved here that are not saved yet.
     async reloadApprovedKeepingDrafts() {
       var drafts = this.approvedQuestions.filter(function (q) { return !q._existing; });
-      const r = await frappe.call({
+      const r = await invigil.call({
         method: "studio.get_category_questions",
         args: { category: this.category },
       });
@@ -84,14 +84,14 @@
       this.examinerResults = [];
       if (!sch || this.currentPartner) return;
       try {
-        const ex = await frappe.call({ method: "studio.get_schedule_examiners", args: { schedule: sch.name } });
+        const ex = await invigil.call({ method: "studio.get_schedule_examiners", args: { schedule: sch.name } });
         this.scheduleExaminers = (ex.message || []).map(function (e) {
           return { examiner: e.examiner, full_name: e.full_name, can_proctor: !!e.can_proctor, can_evaluate: !!e.can_evaluate };
         });
-        const b = await frappe.call({ method: "studio.get_schedule_batches", args: { schedule: sch.name } });
+        const b = await invigil.call({ method: "studio.get_schedule_batches", args: { schedule: sch.name } });
         this.scheduleBatches = b.message || [];
       } catch (e) {
-        // error shown by frappe.call
+        // error shown by invigil.call
       }
     },
 
@@ -103,7 +103,7 @@
       }
       this.searchingExaminers = true;
       try {
-        const r = await frappe.call({ method: "studio.search_examiners", args: { query: q } });
+        const r = await invigil.call({ method: "studio.search_examiners", args: { query: q } });
         var taken = this.scheduleExaminers.map(function (e) { return e.examiner; });
         this.examinerResults = (r.message || []).filter(function (u) { return taken.indexOf(u.name) === -1; });
       } catch (e) {
@@ -139,16 +139,16 @@
     // Called by saveSchedule() once the schedule itself is saved.
     async saveScheduleStaffing(scheduleName) {
       if (this.currentPartner || !scheduleName) return;
-      await frappe.call({
+      await invigil.call({
         method: "studio.set_schedule_examiners",
         args: { schedule: scheduleName, examiners: this.scheduleExaminers },
       });
-      const r = await frappe.call({
+      const r = await invigil.call({
         method: "studio.set_schedule_batches",
         args: { schedule: scheduleName, batches: this.scheduleBatches },
       });
       if (r.message && r.message.added) {
-        frappe.show_alert({ message: r.message.added + " candidate(s) registered from batches", indicator: "green" });
+        invigil.show_alert({ message: r.message.added + " candidate(s) registered from batches", indicator: "green" });
       }
     },
   };

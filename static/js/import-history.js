@@ -12,7 +12,7 @@
   var PAGE = 50;
 
   function api(method, args) {
-    return frappe.call({ method: "imports." + method, args: args || {} }).then(function (r) {
+    return invigil.call({ method: "imports." + method, args: args || {} }).then(function (r) {
       return r.message;
     });
   }

@@ -34,9 +34,9 @@
           <span class="badge outline">Attention: <strong class="num" x-text="detail.submission.attention_score"></strong></span>
         </div>
         <p class="muted small-text">
-          Started: <span x-text="detail.submission.exam_started_time ? frappe.datetime.str_to_user(detail.submission.exam_started_time) : 'not yet'"></span> ·
-          Submitted: <span x-text="detail.submission.exam_submitted_time ? frappe.datetime.str_to_user(detail.submission.exam_submitted_time) : 'not yet'"></span> ·
-          Schedule ends: <span x-text="frappe.datetime.str_to_user(detail.schedule_end)"></span>
+          Started: <span x-text="detail.submission.exam_started_time ? invigil.datetime.str_to_user(detail.submission.exam_started_time) : 'not yet'"></span> ·
+          Submitted: <span x-text="detail.submission.exam_submitted_time ? invigil.datetime.str_to_user(detail.submission.exam_submitted_time) : 'not yet'"></span> ·
+          Schedule ends: <span x-text="invigil.datetime.str_to_user(detail.schedule_end)"></span>
         </p>
 
         <h4>Session controls</h4>
@@ -81,7 +81,7 @@
             <div>
               <span class="badge" data-variant="secondary" x-text="m.type_of_message"></span>
               <strong x-text="m.from"></strong>
-              <span class="muted small-text" x-text="frappe.datetime.str_to_user(m.creation)"></span>
+              <span class="muted small-text" x-text="invigil.datetime.str_to_user(m.creation)"></span>
               <div x-text="m.message"></div>
             </div>
           </template>

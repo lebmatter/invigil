@@ -1,11 +1,11 @@
 // Invigil client runtime.
 //
 // The page scripts carried over from exampro talk to the server through a
-// small set of `frappe.*` helpers. This file provides those helpers on top of
-// Invigil's own API, so the page scripts run without Frappe:
+// small set of `invigil.*` helpers. This file provides those helpers on top of
+// Invigil's own API:
 //
-//   frappe.call({method: "studio.save_exam", args})  ->  POST /api/studio/save_exam
-//   frappe.realtime.on("exam_message", fn)           ->  Server-Sent Events
+//   invigil.call({method: "studio.save_exam", args})  ->  POST /api/studio/save_exam
+//   invigil.realtime.on("exam_message", fn)           ->  Server-Sent Events
 //
 // Responses keep the `{message: ...}` envelope. Nothing here writes to the
 // page: alerts, dialogs and the navbar are Alpine (store "ui", data "siteNav").
@@ -31,11 +31,11 @@
   }
 
   var boot = window.invigilBoot || {};
-  var frappe = (window.frappe = window.frappe || {});
+  var invigil = (window.invigil = window.invigil || {});
 
-  frappe.boot = {};
-  frappe.csrf_token = boot.csrf || "";
-  frappe.session = {
+  invigil.boot = {};
+  invigil.csrf_token = boot.csrf || "";
+  invigil.session = {
     user: boot.user || "Guest",
     user_fullname: boot.fullName || "",
   };
@@ -44,7 +44,7 @@
 
   var ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
-  frappe.utils = {
+  invigil.utils = {
     escape_html: function (s) {
       return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
         return ESC[c];
@@ -52,7 +52,7 @@
     },
   };
 
-  frappe.datetime = {
+  invigil.datetime = {
     // "2026-01-15 10:30:00" or an ISO string -> the user's locale format.
     str_to_user: function (s) {
       if (!s) return "";
@@ -61,7 +61,7 @@
     },
   };
 
-  frappe.ready = function (fn) {
+  invigil.ready = function (fn) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
     else fn();
   };
@@ -114,8 +114,8 @@
     return window.ot.toast(message.subtitle || "", text, opts);
   }
 
-  // frappe.show_alert("text") or frappe.show_alert({message, indicator}, seconds)
-  frappe.show_alert = frappe.toast = function (message, seconds) {
+  // invigil.show_alert("text") or invigil.show_alert({message, indicator}, seconds)
+  invigil.show_alert = invigil.toast = function (message, seconds) {
     if (typeof message === "string") message = { message: message };
     seconds = seconds || 7;
     return toast(message, seconds);
@@ -128,15 +128,15 @@
     return ui.dialogs[ui.dialogs.length - 1];
   }
 
-  // frappe.msgprint("text") or frappe.msgprint({title, message, indicator})
-  frappe.msgprint = function (msg, title) {
+  // invigil.msgprint("text") or invigil.msgprint({title, message, indicator})
+  invigil.msgprint = function (msg, title) {
     if (typeof msg === "string") msg = { message: msg, title: title };
     msg = msg || {};
     return modal(msg.title || "Message", msg.message || "", []);
   };
 
-  // frappe.confirm(message, onYes, onNo)
-  frappe.confirm = function (message, onYes, onNo) {
+  // invigil.confirm(message, onYes, onNo)
+  invigil.confirm = function (message, onYes, onNo) {
     var yes = { label: "Yes", primary: true, action: onYes };
     var no = { label: "No", action: onNo };
     // Closing the dialog any other way counts as "No".
@@ -177,11 +177,11 @@
     return q ? "?" + q : "";
   }
 
-  // frappe.call({method, args, callback, error, always, btn, type, silent})
+  // invigil.call({method, args, callback, error, always, btn, type, silent})
   // Returns a Promise of the `{message: ...}` envelope. A failed request
   // rejects with an Error carrying `status` and `responseJSON`; callers that
   // only pass callbacks need no catch.
-  frappe.call = function (opts) {
+  invigil.call = function (opts) {
     if (typeof opts === "string") opts = { method: opts, args: arguments[1], callback: arguments[2] };
     var type = (opts.type || "POST").toUpperCase();
     var args = opts.args || {};
@@ -192,7 +192,7 @@
     var req = {
       method: type,
       credentials: "same-origin",
-      headers: { Accept: "application/json", "X-CSRF-Token": frappe.csrf_token },
+      headers: { Accept: "application/json", "X-CSRF-Token": invigil.csrf_token },
     };
     if (type === "GET") {
       url += query(args);
@@ -232,7 +232,7 @@
               "/login?redirect-to=" + encodeURIComponent(window.location.pathname + window.location.search);
             throw err;
           }
-          if (!opts.silent) frappe.msgprint({ title: "Error", message: frappe.utils.escape_html(err.message) });
+          if (!opts.silent) invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(err.message) });
           if (opts.error) opts.error(err);
           throw err;
         }
@@ -247,8 +247,8 @@
 
   // ---- realtime (Server-Sent Events) ---------------------------------------
   //
-  // Mirrors the bits of Frappe's socket.io client the page scripts use:
-  // frappe.realtime.on(event, fn), frappe.realtime.socket.connected and
+  // Mirrors the socket.io-style client the page scripts use:
+  // invigil.realtime.on(event, fn), invigil.realtime.socket.connected and
   // socket.emit("task_subscribe", "quiz:<uuid>"). Delivery is best-effort; the
   // page scripts already poll as a fallback.
 
@@ -307,11 +307,11 @@
     };
   }
 
-  frappe.realtime = {
+  invigil.realtime = {
     socket: socket,
     on: function (event, fn) {
       (handlers[event] = handlers[event] || []).push(fn);
-      if (frappe.session.user !== "Guest") socket.connect();
+      if (invigil.session.user !== "Guest") socket.connect();
     },
     off: function (event, fn) {
       handlers[event] = (handlers[event] || []).filter(function (f) {
@@ -340,7 +340,7 @@
           // The computer may be shared: recordings still waiting to be
           // uploaded (recordingQueue.js) go with the user, not to the next.
           var cleared = clearRecordings();
-          frappe.call({
+          invigil.call({
             method: "auth.logout",
             silent: true,
             always: function () {

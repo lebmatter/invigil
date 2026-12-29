@@ -26,7 +26,7 @@
   }
 
   function api(method, args) {
-    return frappe.call({ method: method, args: args || {}, silent: true }).then(function (r) {
+    return invigil.call({ method: method, args: args || {}, silent: true }).then(function (r) {
       return r.message;
     });
   }
@@ -315,13 +315,13 @@
 
       ended: function (target, imp) {
         if (imp.status === "Failed") {
-          frappe.show_alert({ message: "The import could not be completed", indicator: "red" });
+          invigil.show_alert({ message: "The import could not be completed", indicator: "red" });
         } else {
           var parts = [];
           if (imp.created) parts.push(imp.created + " created");
           if (imp.existing) parts.push(imp.existing + " existing skipped");
           if (imp.failed) parts.push(imp.failed + " errors");
-          frappe.show_alert({ message: parts.join(", ") || "Done", indicator: imp.created ? "green" : "orange" });
+          invigil.show_alert({ message: parts.join(", ") || "Done", indicator: imp.created ? "green" : "orange" });
         }
         if (this.target === target) this.removeFile();
       },
@@ -360,7 +360,7 @@
           self.result = r;
           if (r && r.created > 0) {
             self.file = null;
-            frappe.show_alert({ message: r.created + " questions imported", indicator: "green" });
+            invigil.show_alert({ message: r.created + " questions imported", indicator: "green" });
           }
           emit("import-done", { kind: self.kind, target: target, result: r });
         }, function (e) {
@@ -389,7 +389,7 @@
           return api("studio.import_exam", { json_text: text, filename: file.name });
         }).then(function (exam) {
           self.busy = false;
-          frappe.show_alert({ message: "Imported " + exam.title, indicator: "green" });
+          invigil.show_alert({ message: "Imported " + exam.title, indicator: "green" });
           self.close();
           emit("import-done", { kind: self.kind, target: exam.name, exam: exam });
         }, function (e) {

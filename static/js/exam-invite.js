@@ -6,11 +6,11 @@ function examInvite() {
 
     accept() {
       this.busy = true;
-      frappe.call({
+      invigil.call({
         method: "schedule.accept_invitation",
         args: { invite_code: this.$root.dataset.inviteCode },
         callback: function (r) {
-          frappe.show_alert({ message: r.message.message, indicator: "green" });
+          invigil.show_alert({ message: r.message.message, indicator: "green" });
           setTimeout(function () {
             window.location.href = "/my-exams#exams";
           }, 1500);

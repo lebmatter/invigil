@@ -61,7 +61,7 @@ function quizApp() {
     },
 
     loadQuizInfo() {
-      frappe.call({
+      invigil.call({
         method: 'quiz.get_quiz_info',
         args: { short_uuid: this.shortUuid },
         silent: true,
@@ -72,14 +72,14 @@ function quizApp() {
 
           // Auth mode: redirect guests to login, then back to this quiz
           // (the leaderboard is public: the server serves it to anyone)
-          if (!this.isLeaderboard && this.quizInfo.access_type === 'Auth' && (!frappe.session.user || frappe.session.user === 'Guest')) {
+          if (!this.isLeaderboard && this.quizInfo.access_type === 'Auth' && (!invigil.session.user || invigil.session.user === 'Guest')) {
             window.location.href = '/login?redirect-to=' + encodeURIComponent(window.location.pathname);
             return;
           }
 
           // If logged in user, pre-fill name
-          if (frappe.session.user && frappe.session.user !== 'Guest') {
-            this.participantName = frappe.session.user_fullname || frappe.session.user;
+          if (invigil.session.user && invigil.session.user !== 'Guest') {
+            this.participantName = invigil.session.user_fullname || invigil.session.user;
           }
 
           // Leaderboard mode — load and show public leaderboard
@@ -102,56 +102,56 @@ function quizApp() {
     },
 
     setupRealtime() {
-      // frappe.realtime is initialised in a frappe.ready callback, which may
-      // run after Alpine's init, so attach from frappe.ready as well.
-      frappe.ready(() => this._attachRealtime());
+      // invigil.realtime is initialised in a invigil.ready callback, which may
+      // run after Alpine's init, so attach from invigil.ready as well.
+      invigil.ready(() => this._attachRealtime());
     },
 
     realtimeConnected() {
-      return !!(frappe.realtime && frappe.realtime.socket && frappe.realtime.socket.connected);
+      return !!(invigil.realtime && invigil.realtime.socket && invigil.realtime.socket.connected);
     },
 
     _attachRealtime() {
-      if (!frappe.realtime || !frappe.realtime.socket) return;
+      if (!invigil.realtime || !invigil.realtime.socket) return;
       // init() can run more than once (Alpine auto-init plus x-init)
       if (this._realtimeAttached) return;
       this._realtimeAttached = true;
 
       // Quiz events arrive on the quiz's own stream, which guests may open
       // too. The browser reconnects it by itself.
-      frappe.realtime.socket.emit('task_subscribe', 'quiz:' + this.shortUuid);
-      frappe.realtime.socket.on('connect', () => {
+      invigil.realtime.socket.emit('task_subscribe', 'quiz:' + this.shortUuid);
+      invigil.realtime.socket.on('connect', () => {
         if (this.isHost && this.screen === 'host-lobby') this.pollParticipants();
       });
 
       // A participant only reacts once they have joined (have a submission).
       const joined = () => !this.isHost && !!this.submissionId;
 
-      frappe.realtime.on('quiz_question', (data) => {
+      invigil.realtime.on('quiz_question', (data) => {
         if (joined()) {
           this.showQuestion(data);
         }
       });
 
-      frappe.realtime.on('quiz_answer_count', (data) => {
+      invigil.realtime.on('quiz_answer_count', (data) => {
         if (this.isHost && data.question_idx === this.currentQuestionIdx) {
           this.hostAnswerCount = data.count;
         }
       });
 
-      frappe.realtime.on('quiz_leaderboard', (data) => {
+      invigil.realtime.on('quiz_leaderboard', (data) => {
         if (!joined()) return;
         this.leaderboard = data.leaderboard || [];
         this.screen = 'leaderboard';
       });
 
-      frappe.realtime.on('quiz_ended', () => {
+      invigil.realtime.on('quiz_ended', () => {
         if (joined() && this.screen !== 'complete') {
           this.finishQuiz();
         }
       });
 
-      frappe.realtime.on('quiz_participant_joined', () => {
+      invigil.realtime.on('quiz_participant_joined', () => {
         if (this.isHost) this.pollParticipants();
       });
     },
@@ -168,7 +168,7 @@ function quizApp() {
         args.pin = this.pinInput;
       }
 
-      frappe.call({
+      invigil.call({
         method: 'quiz.join_quiz',
         args: args,
         silent: true,
@@ -210,7 +210,7 @@ function quizApp() {
         const interval = this.realtimeConnected() ? 15000 : 3000;
         if (Date.now() - lastPoll < interval - 200) return;
         lastPoll = Date.now();
-        frappe.call({
+        invigil.call({
           method: 'quiz.get_live_state',
           args: { submission_id: this.submissionId },
           silent: true,
@@ -312,7 +312,7 @@ function quizApp() {
 
       const timeTaken = Date.now() - (this.questionStartTime || Date.now());
 
-      frappe.call({
+      invigil.call({
         method: 'quiz.submit_answer',
         args: {
           submission_id: this.submissionId,
@@ -379,11 +379,11 @@ function quizApp() {
     finishQuiz() {
       this.clearTimer();
 
-      frappe.call({
+      invigil.call({
         method: 'quiz.finish_quiz',
         args: { submission_id: this.submissionId },
         callback: () => {
-          frappe.call({
+          invigil.call({
             method: 'quiz.get_quiz_results',
             args: { submission_id: this.submissionId },
             callback: (r) => {
@@ -397,12 +397,12 @@ function quizApp() {
 
     copyToClipboard(text) {
       navigator.clipboard.writeText(text).then(() => {
-        frappe.show_alert({ message: 'Copied!', indicator: 'green' }, 2);
+        invigil.show_alert({ message: 'Copied!', indicator: 'green' }, 2);
       });
     },
 
     viewLeaderboard() {
-      frappe.call({
+      invigil.call({
         method: 'quiz.get_leaderboard',
         args: { short_uuid: this.shortUuid },
         silent: true,
@@ -435,7 +435,7 @@ function quizApp() {
     },
 
     pollParticipants() {
-      frappe.call({
+      invigil.call({
         method: 'quiz.get_live_participants',
         args: { short_uuid: this.shortUuid },
         callback: (r) => {
@@ -445,7 +445,7 @@ function quizApp() {
     },
 
     hostStartQuiz() {
-      frappe.call({
+      invigil.call({
         method: 'quiz.host_start_quiz',
         args: { short_uuid: this.shortUuid },
         callback: (r) => {
@@ -467,7 +467,7 @@ function quizApp() {
       this.currentQuestionIdx++;
       this.hostAnswerCount = 0;
 
-      frappe.call({
+      invigil.call({
         method: 'quiz.host_next_question',
         args: { short_uuid: this.shortUuid, question_idx: this.currentQuestionIdx },
         callback: () => {
@@ -478,7 +478,7 @@ function quizApp() {
     },
 
     hostShowLeaderboard() {
-      frappe.call({
+      invigil.call({
         method: 'quiz.host_show_leaderboard',
         args: { short_uuid: this.shortUuid },
         callback: (r) => {
@@ -494,7 +494,7 @@ function quizApp() {
         clearInterval(this.participantPollInterval);
       }
 
-      frappe.call({
+      invigil.call({
         method: 'quiz.host_end_quiz',
         args: { short_uuid: this.shortUuid },
         callback: (r) => {
@@ -506,7 +506,7 @@ function quizApp() {
     },
 
     hostRestartQuiz() {
-      frappe.call({
+      invigil.call({
         method: 'quiz.host_restart_quiz',
         args: { short_uuid: this.shortUuid },
         callback: () => {

@@ -166,12 +166,12 @@ function certEditor(call) {
       var args = { name: self.certForm.name, template: self.certForm.template, new: self.certForm.isNew };
       call("save_certificate_template", args)
         .then(function (t) {
-          frappe.show_alert({ message: "Template saved", indicator: "green" });
+          invigil.show_alert({ message: "Template saved", indicator: "green" });
           self.certForm = { name: t.name, template: t.template, isNew: false, stock: !!t.stock };
           self.certOriginal = t.template;
           if (self.certSaved) self.certSaved(t);
         }, function (err) {
-          frappe.msgprint({ title: "Not saved", message: frappe.utils.escape_html(err.message) });
+          invigil.msgprint({ title: "Not saved", message: invigil.utils.escape_html(err.message) });
           // The preview shows where.
           self.previewCertTemplate();
         })
@@ -183,14 +183,14 @@ function certEditor(call) {
     deleteCertTemplate: function () {
       var self = this;
       var name = self.certForm.name;
-      frappe.confirm("<strong>" + frappe.utils.escape_html(name) + "</strong><br>Delete this certificate template?", function () {
+      invigil.confirm("<strong>" + invigil.utils.escape_html(name) + "</strong><br>Delete this certificate template?", function () {
         self.certBusy = true;
         call("delete_certificate_template", { name: name })
           .then(function () {
-            frappe.show_alert({ message: "Template deleted", indicator: "green" });
+            invigil.show_alert({ message: "Template deleted", indicator: "green" });
             if (self.certDeleted) self.certDeleted(name);
           }, function (err) {
-            frappe.msgprint({ title: "Not deleted", message: frappe.utils.escape_html(err.message) });
+            invigil.msgprint({ title: "Not deleted", message: invigil.utils.escape_html(err.message) });
           })
           .finally(function () {
             self.certBusy = false;

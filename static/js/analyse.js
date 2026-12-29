@@ -655,7 +655,7 @@
           q.period = q.period || this.period;
           this.loading = true;
           this.error = "";
-          window.frappe.call({ method: "analyse.get", args: q, silent: true }).then(function (r) {
+          window.invigil.call({ method: "analyse.get", args: q, silent: true }).then(function (r) {
             self.took(r.message);
           }).catch(function (e) {
             self.error = e.message || "Could not load the analysis.";

@@ -5,7 +5,7 @@
   "use strict";
 
   function call(method, args) {
-    return frappe.call({ method: "auth." + method, args: args || {} }).then(function (r) {
+    return invigil.call({ method: "auth." + method, args: args || {} }).then(function (r) {
       return r.message;
     });
   }
@@ -101,11 +101,11 @@
       revoke: function (t) {
         var self = this;
         // The dialog shows its message as HTML, so the label is escaped.
-        frappe.confirm("Revoke the token <strong>" + frappe.utils.escape_html(t.label) + "</strong>? Agents using it stop working at once.", function () {
+        invigil.confirm("Revoke the token <strong>" + invigil.utils.escape_html(t.label) + "</strong>? Agents using it stop working at once.", function () {
           self.busy = true;
           call("revoke_token", { id: t.id }).then(function () {
             self.tokens = self.tokens.filter(function (x) { return x.id !== t.id; });
-            frappe.show_alert({ message: "Token revoked", indicator: "green" });
+            invigil.show_alert({ message: "Token revoked", indicator: "green" });
           }).finally(function () { self.busy = false; });
         });
       },

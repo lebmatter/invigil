@@ -12,7 +12,7 @@ function adminApp() {
   }
 
   function alertOK(message) {
-    frappe.show_alert({ message: message, indicator: "green" });
+    invigil.show_alert({ message: message, indicator: "green" });
   }
 
   function newSettingsForm() {
@@ -67,7 +67,7 @@ function adminApp() {
   var app = null;
 
   function when(v) {
-    return v ? frappe.datetime.str_to_user(v) : "";
+    return v ? invigil.datetime.str_to_user(v) : "";
   }
 
   // tokenKind names a token's kind.
@@ -312,7 +312,7 @@ function adminApp() {
     if (!file) return null;
     var form = new FormData();
     form.append("file", file);
-    return fetch("/api/upload", { method: "POST", body: form, headers: { "X-CSRF-Token": frappe.csrf_token } })
+    return fetch("/api/upload", { method: "POST", body: form, headers: { "X-CSRF-Token": invigil.csrf_token } })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
           if (r.ok && d.message && d.message.file_url) return d.message.file_url;
@@ -740,7 +740,7 @@ function adminApp() {
       self.busy = true;
       return promise
         .catch(function (err) {
-          frappe.msgprint({ title: "Error", message: frappe.utils.escape_html(err.message) });
+          invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(err.message) });
           return Promise.reject(err);
         })
         .finally(function () {
@@ -883,7 +883,7 @@ function adminApp() {
 
     deleteExam: function () {
       var self = this;
-      frappe.confirm("<strong>" + frappe.utils.escape_html(self.examForm.name) + "</strong><br>Delete this exam? Its schedules, submissions and certificates are deleted with it.", function () {
+      invigil.confirm("<strong>" + invigil.utils.escape_html(self.examForm.name) + "</strong><br>Delete this exam? Its schedules, submissions and certificates are deleted with it.", function () {
         self.run(apiCall({ method: "studio.delete_exam", args: { name: self.examForm.name } })).then(function () {
           self.$refs.adminExamModal.close();
           alertOK("Exam deleted");
@@ -956,7 +956,7 @@ function adminApp() {
           alertOK("Invite link copied");
         });
       } else {
-        frappe.msgprint({ title: "Invite link", message: frappe.utils.escape_html(link) });
+        invigil.msgprint({ title: "Invite link", message: invigil.utils.escape_html(link) });
       }
     },
 
@@ -1082,7 +1082,7 @@ function adminApp() {
     terminateSubmission: function () {
       var self = this;
       var id = self.detail.submission.name;
-      frappe.confirm("Terminate this candidate's exam? This cannot be undone.", function () {
+      invigil.confirm("Terminate this candidate's exam? This cannot be undone.", function () {
         var work = apiCall({ method: "submission.terminate_exam", args: { exam_submission: id } }).then(function () {
           return call("get_submission", { submission: id });
         });
@@ -1232,7 +1232,7 @@ function adminApp() {
 
     deletePartner: function () {
       var self = this;
-      frappe.confirm("<strong>" + frappe.utils.escape_html(self.partner.name) + "</strong><br>Delete this partner? Its exams and questions must be removed first.", function () {
+      invigil.confirm("<strong>" + invigil.utils.escape_html(self.partner.name) + "</strong><br>Delete this partner? Its exams and questions must be removed first.", function () {
         self.run(call("delete_partner", { partner: self.partner.name })).then(function () {
           self.$refs.adminPartnerModal.close();
           self.tables.partners.reload();
@@ -1334,7 +1334,7 @@ function adminApp() {
 
     deleteTeam: function () {
       var self = this;
-      frappe.confirm("<strong>" + frappe.utils.escape_html(self.team.name) + "</strong><br>Delete this team? Its exams and question categories must be moved or deleted first.", function () {
+      invigil.confirm("<strong>" + invigil.utils.escape_html(self.team.name) + "</strong><br>Delete this team? Its exams and question categories must be moved or deleted first.", function () {
         self.run(call("delete_team", { team: self.team.name })).then(function () {
           self.$refs.adminTeamModal.close();
           self.tables.teams.reload();
@@ -1483,8 +1483,8 @@ function adminApp() {
     revokeToken: function (r) {
       var self = this;
       var whose = r.kind === "team" ? "the team " + r.team_id : r.user;
-      frappe.confirm("Revoke the token <strong>" + frappe.utils.escape_html(r.label) + "</strong> of " +
-        frappe.utils.escape_html(whose) + "? Whatever uses it stops working at once.", function () {
+      invigil.confirm("Revoke the token <strong>" + invigil.utils.escape_html(r.label) + "</strong> of " +
+        invigil.utils.escape_html(whose) + "? Whatever uses it stops working at once.", function () {
         self.run(call("revoke_token", { id: r.id })).then(function () {
           self.$refs.adminInfoModal.close();
           alertOK("Token revoked");

@@ -25,8 +25,8 @@
         </div>
         <p class="muted small-text">
           <span x-text="board.schedule.exam_title"></span> ·
-          <span x-text="frappe.datetime.str_to_user(board.schedule.start_date_time)"></span> to
-          <span x-text="frappe.datetime.str_to_user(board.schedule.end_date_time)"></span>
+          <span x-text="invigil.datetime.str_to_user(board.schedule.start_date_time)"></span> to
+          <span x-text="invigil.datetime.str_to_user(board.schedule.end_date_time)"></span>
         </p>
         <div class="actions mb-4">
           <template x-for="st in Object.keys(board.counts).sort()" :key="st">

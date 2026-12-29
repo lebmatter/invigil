@@ -171,7 +171,7 @@ func TestStudioPage(t *testing.T) {
 	}
 	// The Admin section of the sidebar is for admins only, and the page no
 	// longer loads Bootstrap.
-	for _, gone := range []string{"/app/", "/api/method/", "{%", "frappe-web.bundle", `href="/admin/`, "bootstrap", "frappe-website.css", "data-bs-"} {
+	for _, gone := range []string{"/app/", "/api/method/", "{%", `href="/admin/`, "bootstrap", "data-bs-"} {
 		if strings.Contains(r.body, gone) {
 			t.Errorf("page still contains %q", gone)
 		}
@@ -216,11 +216,11 @@ func TestStudioPage(t *testing.T) {
 		}
 	}
 
-	// The scripts no longer call Frappe.
+	// The scripts use this server's API.
 	for _, f := range []string{"/static/js/exam-studio.js", "/static/js/users-studio.js"} {
 		js := s.mgr.get(f).body
-		if strings.Contains(js, "exampro.exam_pro") || strings.Contains(js, "/api/method/") || strings.Contains(js, "X-Frappe-CSRF-Token") {
-			t.Errorf("%s still references the Frappe API", f)
+		if strings.Contains(js, "exampro.exam_pro") || strings.Contains(js, "/api/method/") {
+			t.Errorf("%s still references the old API", f)
 		}
 	}
 }

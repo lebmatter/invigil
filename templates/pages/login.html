@@ -13,7 +13,7 @@
            enter(as) {
              this.error = '';
              this.busy = true;
-             frappe.call({ method: 'auth.demo_login', silent: true, args: { as: as, next: this.$root.dataset.next } })
+             invigil.call({ method: 'auth.demo_login', silent: true, args: { as: as, next: this.$root.dataset.next } })
                .then(r => { window.location.href = r.message.redirect; })
                .catch(e => { this.error = (e.responseJSON && e.responseJSON.message) || 'Login failed'; this.busy = false; });
            },
@@ -36,7 +36,7 @@
             submit() {
               this.error = '';
               this.busy = true;
-              frappe.call({ method: 'auth.login', silent: true,
+              invigil.call({ method: 'auth.login', silent: true,
                             args: { email: this.email, password: this.password, next: this.$el.dataset.next } })
                 .then(r => { window.location.href = r.message.redirect; })
                 .catch(e => { this.error = (e.responseJSON && e.responseJSON.message) || 'Login failed'; })

@@ -1,6 +1,6 @@
 # Invigil migration tasks
 
-Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when the code is committed and its tests pass.
+Port of exampro to a single-binary Go app. A box is ticked only when the code is committed and its tests pass.
 
 ## Phase 1: Skeleton
 
@@ -21,8 +21,8 @@ Port of exampro (Frappe) to a single-binary Go app. A box is ticked only when th
   - [x] Outbox worker: mails are leased (`next_attempt_at`) and not locked while sending, sent 4 at a time, retried after 1 min, 5 min, 30 min and 2 h, and sent at once when queued (timed pass every 15 s as the fallback)
 - [x] HTTP: Echo server, `{message}` envelope, error handling, form + JSON binding
 - [x] Templates: `base.html`, FuncMap, renderer
-- [x] Vendored frontend assets (pinned), Frappe website CSS, Inter fonts
-- [x] `static/js/invigil.js` (`frappe` shim: call, ready, alerts, session, realtime)
+- [x] Vendored frontend assets (pinned), website CSS, Inter fonts
+- [x] `static/js/invigil.js` (`invigil` shim: call, ready, alerts, session, realtime)
 - [x] Existing CSS copied unchanged into `static/css/`
 - [x] Pages: `/login`, `/forgot-password`, `/set-password`, `/profile`, `/logout`
 - [x] Page: `/dashboard` shell
@@ -264,8 +264,8 @@ Every page on the Oat layouts (`public.html`, `console.html`) with our own CSS o
 - [x] Evaluate, analytics and partner pages on the console layout
 - [x] Proctor dashboard and archive (native dialogs; the review of one candidate is one shared partial)
 - [x] Exam page and practice (native dialogs; high contrast only changes tokens; e2e for text size and contrast)
-- [x] Remove `base.html`, Bootstrap, Feather, flatpickr and `frappe-website.css`, and the code that served them
-- [x] Chart.js 4.6.3 (jsDelivr, pinned, SRI) instead of frappe-charts; charts use the theme's colours and follow light/dark
+- [x] Remove `base.html`, Bootstrap, Feather, flatpickr and the old website stylesheet, and the code that served them
+- [x] Chart.js 4.6.3 (jsDelivr, pinned, SRI) instead of the old chart library; charts use the theme's colours and follow light/dark
 - [x] `bootstrap-calculator.js` renamed to `calculator.js`
 - [x] CSS clean-up: dark mode, contrast and phone widths checked on every page; the pastel tints are theme tokens; no one-off inline styles; `.icon` only sizes drawings, not buttons
 - [ ] Dead scripts removed

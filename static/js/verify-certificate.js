@@ -26,7 +26,7 @@ function verifyCertificate() {
       this.busy = true;
       this.cert = null;
       this.error = "";
-      frappe.call({
+      invigil.call({
         method: "certificate.verify_certificate",
         args: { cert_id: id },
         silent: true,
