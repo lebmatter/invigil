@@ -70,7 +70,8 @@ many years it is valid for (0 for no expiry). See
 
 ## Payment and partner
 
-- **Public exam** lists the exam on the open exams page; **Require payment**
+- **Public exam**, the switch in the editor's header, lists the exam on the
+  open exams page. **Require payment**, on the Payment tab of a public exam,
   charges a fee to register. See [Public & Paid Exams](/features/public-exams).
 - **Partner** hands the exam to an outside organisation. See
   [Teams & Partners](/features/teams-partners).

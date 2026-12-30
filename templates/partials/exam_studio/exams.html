@@ -170,10 +170,13 @@
 </section>
 
 <!-- Create or edit an exam -->
-<dialog aria-labelledby="examEditorModal-title" id="examEditorModal" x-ref="examEditorModal" class="wide">
+<dialog aria-labelledby="examEditorModal-title" id="examEditorModal" x-ref="examEditorModal" class="wide tabbed">
   <div class="dlg-head">
     <h3 id="examEditorModal-title" x-text="examModalMode === 'create' ? 'New exam' : 'Edit exam'"></h3>
-    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
+    <div class="dlg-head-tools">
+      <label class="head-switch" title="Lists the exam's schedules on the open exams page, where anyone with an account can register"><input type="checkbox" role="switch" x-model="examForm.is_public"> Public exam</label>
+      <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
+    </div>
   </div>
   <div class="dlg-tabs">
     <div role="tablist">
@@ -389,8 +392,8 @@
 
     <!-- Payment -->
     <div x-show="examModalTab === 'payment'">
+      <p class="muted" x-show="!examForm.is_public">Only a public exam takes payment. Turn on <strong>Public exam</strong> at the top to charge for registration.</p>
       <div class="checks col">
-        <label><input type="checkbox" x-model="examForm.is_public"> Public exam, listed on the open exams page</label>
         <label x-show="examForm.is_public"><input type="checkbox" x-model="examForm.enable_payment"> Require payment to register</label>
       </div>
       <div data-field class="mt-4" x-show="examForm.is_public && examForm.enable_payment">

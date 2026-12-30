@@ -22,11 +22,14 @@
 </section>
 
 <!-- Create or edit an exam -->
-<dialog aria-labelledby="adminExamModal-title" id="adminExamModal" x-ref="adminExamModal" class="wide">
+<dialog aria-labelledby="adminExamModal-title" id="adminExamModal" x-ref="adminExamModal" class="wide tabbed">
   <div class="dlg-head">
     <h3 id="adminExamModal-title"><span x-text="examForm.name ? 'Edit exam' : 'New exam'"></span>
       <span class="badge" data-variant="info" x-show="examForm.name && examForm.require_seb" title="Candidates must take this exam in Safe Exam Browser">SEB</span></h3>
-    {{ template "dlg-close" }}
+    <div class="dlg-head-tools">
+      <label class="head-switch" title="Lists the exam's schedules on the open exams page, where anyone with an account can register"><input type="checkbox" role="switch" x-model="examForm.is_public"> Public exam</label>
+      {{ template "dlg-close" }}
+    </div>
   </div>
   <div class="dlg-tabs">
     <div role="tablist">
@@ -217,8 +220,8 @@
 
     <!-- Payment -->
     <div x-show="examTab === 'payment'">
+      <p class="muted" x-show="!examForm.is_public">Only a public exam takes payment. Turn on <strong>Public exam</strong> at the top to charge for registration.</p>
       <div class="checks col">
-        <label><input type="checkbox" x-model="examForm.is_public"> Public exam, listed on the open exams page</label>
         <label x-show="examForm.is_public"><input type="checkbox" x-model="examForm.enable_payment"> Require payment to register</label>
       </div>
       <div data-field class="mt-4" x-show="examForm.is_public && examForm.enable_payment">

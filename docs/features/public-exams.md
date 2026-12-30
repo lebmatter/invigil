@@ -5,9 +5,9 @@ people register themselves.
 
 ## Making an exam public
 
-On the exam's **Payment** tab, tick **Public exam, listed on the open exams
-page**. Its schedules then appear at `/open-exams`, grouped by month, and
-anyone can pick a date and register.
+Turn on the **Public exam** switch in the header of the exam's editor, next to
+the close button. Its schedules then appear at `/open-exams`, grouped by month,
+and anyone can pick a date and register.
 
 Add a description and an **exam image** on the exam; both show on its card.
 
@@ -28,8 +28,8 @@ Paid exams use Razorpay's hosted checkout.
 1. Enter the Razorpay key ID and key secret in **Admin > Settings > Online
    payments**, or set `INVIGIL_PAYMENTS__KEY_ID` and
    `INVIGIL_PAYMENTS__KEY_SECRET`.
-2. On the exam's **Payment** tab, tick **Require payment to register** and set
-   the price in ₹.
+2. Make the exam public, then on its **Payment** tab tick **Require payment to
+   register** and set the price in ₹.
 
 Candidates pay on the registration page and are registered once the payment
 succeeds. Card details go to Razorpay and never reach your server.

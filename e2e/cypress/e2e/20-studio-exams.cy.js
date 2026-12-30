@@ -134,8 +134,9 @@ describe("studio exams, as an admin", () => {
     });
     examDialog().contains("a", "Design certificate templates").should("have.attr", "href", "/studio/certificates");
 
-    // Payment: the price needs "public" and "payment" both.
+    // Payment: the price needs "public" (the header switch) and "payment" both.
     examTab("Payment");
+    examDialog().contains("p", "Only a public exam takes payment").should("be.visible");
     check("Require payment").should("not.be.visible");
     cy.get("#exam-price").should("not.be.visible");
     check("Public exam").check();
