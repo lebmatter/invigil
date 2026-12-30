@@ -40,7 +40,8 @@ var examEnded = false;
 var currentQsNo = 1;
 var seenMessages = []; // `creation` of every chat message already handled
 var alertAcknowledge = null; // What OK does on a critical alert
-var summaryRestore = { help: false, helpQuiz: false }; // Panels "Go back" brings back
+var summaryPending = false; // The summary's overview request is in flight
+var summaryRestore = { form: true, help: false, helpQuiz: false, nav: true }; // Panels "Go back" brings back
 var audioUnlocked = false;
 var pendingWebcamPlay = null; // Retries <video>.play() on the next click or key press
 var windowLoadHandled = false;
@@ -1631,6 +1632,11 @@ function examCore() {
 
         // The "are you sure" page before submitting the exam.
         showSubmitConfirmPage() {
+            // A second click while the summary loads or is up would record the
+            // panels as already hidden, and "Go back" would then restore nothing.
+            if (summaryPending || this.show.summary) return;
+            summaryPending = true;
+
             // Clear any pending textarea submission timeout
             clearTimeout(submitAnswerTimeout);
 
@@ -1639,9 +1645,14 @@ function examCore() {
                 this.submitAnswer(false);
             }
 
-            // Remember which auxiliary panels were visible so "Go back" can restore them.
-            const helpPanelVisible = this.show.help;
-            const helpQuizPanelVisible = this.show.helpQuiz;
+            // Remember which panels were visible so "Go back" restores exactly
+            // those: with help on screen the question form is hidden.
+            const visibleBefore = {
+                form: this.show.form,
+                help: this.show.help,
+                helpQuiz: this.show.helpQuiz,
+                nav: this.show.nav,
+            };
             this.show.help = false;
             this.show.helpQuiz = false;
             this.show.nav = false;
@@ -1662,10 +1673,19 @@ function examCore() {
                         answered: data.message.total_answered,
                         marked: data.message.total_marked_for_later,
                     };
-                    summaryRestore = { help: helpPanelVisible, helpQuiz: helpQuizPanelVisible };
+                    summaryRestore = visibleBefore;
 
                     this.show.summary = true;
                     this.show.form = false;
+                },
+                error: () => {
+                    // No summary: put back what was on screen.
+                    this.show.help = visibleBefore.help;
+                    this.show.helpQuiz = visibleBefore.helpQuiz;
+                    this.show.nav = visibleBefore.nav;
+                },
+                always: () => {
+                    summaryPending = false;
                 }
             });
         },
@@ -1673,10 +1693,10 @@ function examCore() {
         // "Go back" on the summary page.
         closeSubmitConfirmPage() {
             this.show.summary = false;
-            this.show.form = true;
-            this.show.nav = true;
-            if (summaryRestore.help) this.show.help = true;
-            if (summaryRestore.helpQuiz) this.show.helpQuiz = true;
+            this.show.form = summaryRestore.form;
+            this.show.help = summaryRestore.help;
+            this.show.helpQuiz = summaryRestore.helpQuiz;
+            this.show.nav = summaryRestore.nav;
         },
 
         // Save the answer on screen. With loadNext (Next/Submit), move on

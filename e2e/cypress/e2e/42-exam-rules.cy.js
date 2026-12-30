@@ -593,6 +593,35 @@ describe("training mode", () => {
     });
   });
 
+  it("Go back from the summary returns to the help on screen, not the question under it", () => {
+    const quiz = [{ quiz_question: "Which word was in the note?", choice_1: "Alpha", choice_2: "Study", choice_3: "", correct_choice: 2 }];
+    seedSitting([help("Before question", { help_quiz: quiz })], { exam_mode: "Training" }).then(({ questions }) => {
+      readingTime(questions, 0);
+      openExam();
+      startExam({ fullscreen: false });
+
+      // From the reading step.
+      cy.get("#help-panel").should("be.visible");
+      cy.contains("#timerdiv button", "Submit").click();
+      cy.get("#exam-summary").should("be.visible");
+      cy.get("#help-panel").should("not.be.visible");
+      cy.get("#quizGoBack").click();
+      cy.get("#help-panel").should("be.visible");
+      cy.get("#quiz-form").should("not.be.visible");
+      cy.get("#help-quiz-panel").should("not.be.visible");
+
+      // And from the comprehension quiz.
+      cy.get("#helpContinueBtn").should("not.be.disabled").click();
+      cy.get("#help-quiz-panel").should("be.visible");
+      cy.contains("#timerdiv button", "Submit").click();
+      cy.get("#exam-summary").should("be.visible");
+      cy.get("#quizGoBack").click();
+      cy.get("#help-quiz-panel").should("be.visible");
+      cy.get("#quiz-form").should("not.be.visible");
+      cy.get("#help-panel").should("not.be.visible");
+    });
+  });
+
   it("answers the comprehension quiz correctly", () => {
     const quiz = [
       { quiz_question: "First check?", choice_1: "Yes", choice_2: "No", choice_3: "", correct_choice: 1 },
