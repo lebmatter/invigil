@@ -38,7 +38,7 @@ class ScreenCapture {
       video: { displaySurface: "monitor" },
       audio: false,
       selfBrowserSurface: "exclude",
-      monitorTypeSurfaces: "exclude",
+      monitorTypeSurfaces: "include",
     };
 
     this.stream = await navigator.mediaDevices.getDisplayMedia(constraints);
