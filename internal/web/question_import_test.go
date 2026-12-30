@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -99,6 +100,18 @@ func TestImportHistoryPage(t *testing.T) {
 	}
 	if r := s.acme.post("/api/imports/get_import", map[string]any{"id": id}); r.code != 404 {
 		t.Errorf("partner reads the manager's import: %d", r.code)
+	}
+	// One import has an address of its own, on a tab; anything else is the
+	// list, or the import's first tab.
+	wantPage(t, "an import's failures", s.mgr.get(fmt.Sprintf("/imports/%v/failures", id)), `"item":"`, `"view":"failures"`, `id="import-page"`)
+	for path, to := range map[string]string{
+		"/imports/x":                         "/imports",
+		"/imports/0":                         "/imports",
+		fmt.Sprintf("/imports/%v/nope", id): fmt.Sprintf("/imports/%v", id),
+	} {
+		if r := s.mgr.get(path); r.code != 302 || r.hdr.Get("Location") != to {
+			t.Errorf("%s: %d %q, want %q", path, r.code, r.hdr.Get("Location"), to)
+		}
 	}
 	if r := s.guest.post("/api/imports/get_imports", map[string]any{}); r.code < 400 {
 		t.Errorf("guest: %d", r.code)

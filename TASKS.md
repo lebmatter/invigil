@@ -305,7 +305,8 @@ Decided 2026-12-30: a row of an admin list opens as a page of its own with tabs 
 - [x] Payment page (`/admin/payments/<id>`): Details; Their orders (`get_payments` takes `schedule` and `candidate`); `get_payment`. Record pages write dates as the tables do (`DataTable.date`); facts are one shared block (`facts` in record.html)
 - [x] Email template page (`/admin/email/<id>`): Wording; Preview, of the wording as it stands, saved or not; History
 - [x] Certificate template page (`/admin/certificate-templates/<name>`): Template (the editor), Used by (`get_exams` takes `certificate_template`); a new template or a copy is named in a dialog, then opens
-- [ ] Audit entries and imports (`/audit/<id>`, `/imports/<id>`)
+- [x] Import page (`/imports/<id>[/failures]`): Summary, Failed rows; a running import is read again until it ends. The shared record blocks (`partials/record.html`) serve every page, not only the admin's
+- [ ] Audit entries (`/audit/<id>`)
 
 ## Team dialog in tabs
 

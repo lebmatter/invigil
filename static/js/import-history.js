@@ -10,6 +10,9 @@
     { kind: "exam", label: "Exam", menu: "An exam (JSON export)" },
   ];
   var PAGE = 50;
+  // VIEWS are the tabs of one import's page, /imports/<id>[/<tab>]; the
+  // server knows the same (importViews).
+  var VIEWS = ["summary", "failures"];
 
   function api(method, args) {
     return invigil.call({ method: "imports." + method, args: args || {} }).then(function (r) {
@@ -25,7 +28,13 @@
       kind: "",
       // Whether any import on screen is still running, for the poll.
       running: false,
-      detail: null,
+      // record is the import open as a page ({id, view, error}), or null on
+      // the list; detail is what was read for it, kept while another is
+      // read so nothing on the page reads a null.
+      record: null,
+      detail: { id: 0, kind: "", failures: [] },
+      // listURL is the list's address as it was left, for the way back.
+      listURL: "/imports",
       timer: null,
       menuOpen: false,
       menuStyle: {},
@@ -42,19 +51,109 @@
           empty: "No imports of this kind.",
           nothing: "No imports yet.",
           onRow: function (r) { self.open(r); },
+          rowHref: function (r) { return "/imports/" + r.id; },
           source: self.source(),
         });
         // Kept out of Alpine's reach: the table is not reactive state.
         self.reload = function () { table.reload(); };
+        self.syncTable = function () { table.sync(); };
         self.destroyTable = function () { table.destroy(); };
-        // Imports started elsewhere (another tab, the studio) move on too.
+        // Imports started elsewhere (another tab, the studio) move on too,
+        // and the one open as a page while it runs.
         self.timer = setInterval(function () {
-          if (self.running) self.reload();
+          if (self.record && self.shownRecord && window.importRunning(self.detail)) self.load(self.record.id);
+          else if (!self.record && self.running) self.reload();
         }, 3000);
+        self.onPop = function () { self.route(); };
+        window.addEventListener("popstate", self.onPop);
+        self.route(true);
+      },
+
+      // ---- one import as a page ---------------------------------------------
+
+      // route shows what the address names: the list, or an import on one
+      // of its tabs. The first time the server's reading of it is used.
+      route: function (initial) {
+        var parts = location.pathname.split("/").slice(2);
+        var id = initial ? data.item || "" : parts[0] || "";
+        if (!id) {
+          var was = !!this.record;
+          this.record = null;
+          if (was && this.syncTable) this.$nextTick(this.syncTable);
+          return;
+        }
+        var want = initial ? data.view : parts[1];
+        var view = VIEWS.indexOf(want) >= 0 ? want : VIEWS[0];
+        var same = this.record && this.record.id === id;
+        this.record = { id: id, view: view, error: same ? this.record.error : "" };
+        window.scrollTo(0, 0);
+        if (!same) this.load(id);
+      },
+
+      load: function (id) {
+        var self = this;
+        api("get_import", { id: Number(id) }).then(function (imp) {
+          if (self.record && self.record.id === id) self.detail = imp;
+        }, function (err) {
+          if (self.record && self.record.id === id) self.record.error = err.message || "Could not load this import.";
+        });
+      },
+
+      get shownRecord() {
+        return !!this.record && String(this.detail.id) === this.record.id;
+      },
+
+      // recordShown is what the shared loading line (record-state) asks.
+      get recordShown() {
+        return this.shownRecord;
+      },
+
+      get recordTab() {
+        return this.record ? this.record.view : "";
+      },
+
+      viewURL: function (view) {
+        var u = "/imports/" + this.record.id;
+        return view === VIEWS[0] ? u : u + "/" + view;
+      },
+
+      listHref: function () {
+        return this.listURL;
+      },
+
+      // follow opens a link inside the page without reloading it; a click
+      // with a modifier key opens it the browser's way. Tabs replace the
+      // address rather than add to Back.
+      follow: function (e, replace) {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        this.navigate(e.currentTarget.getAttribute("href"), replace);
+      },
+
+      navigate: function (url, replace) {
+        if (!this.record) this.listURL = location.pathname + location.search;
+        if (url !== location.pathname + location.search) history[replace ? "replaceState" : "pushState"](null, "", url);
+        this.route();
+      },
+
+      // facts are what the Summary tab lists.
+      get facts() {
+        var d = this.detail;
+        var out = [
+          { label: "Kind", value: this.kindLabel(d.kind) },
+          { label: "Status", value: this.statusLabel(d), badge: true },
+          { label: "When", value: DataTable.date(d.created_at, true) },
+          { label: "Into", value: d.target || "—" },
+          { label: "File", value: d.filename || "—" },
+          { label: "Rows", value: String(d.total) },
+        ];
+        if (data.isAdmin) out.push({ label: "Who", value: d.created_by_email || "—" });
+        return out;
       },
 
       destroy: function () {
         clearInterval(this.timer);
+        window.removeEventListener("popstate", this.onPop);
         if (this.destroyTable) this.destroyTable();
       },
 
@@ -144,12 +243,9 @@
         if (this.reload) this.reload();
       },
 
+      // open opens an import's page.
       open: function (r) {
-        var self = this;
-        api("get_import", { id: r.id }).then(function (imp) {
-          self.detail = imp;
-          self.$refs.importDetail.showModal();
-        });
+        this.navigate("/imports/" + r.id);
       },
 
       kindLabel: function (k) {

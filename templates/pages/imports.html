@@ -9,65 +9,79 @@
 {{ define "content" }}
 <div class="imports view" x-data="importHistoryApp()"
      @import-changed.window="onChanged($event.detail)" @import-done.window="onDone($event.detail)">
-  <div class="page-head">
-    <div>
-      <h1>Bulk imports</h1>
-      <p x-show="data.isAdmin">Every file imported on this site: users, users into batches, questions and exams, newest first.</p>
-      <p x-show="!data.isAdmin">The files you have imported, newest first.</p>
-    </div>
-    <div class="actions">
-      <div class="menu-wrap" @keydown.escape.stop="menuOpen = false; $el.querySelector('button').focus()">
-        <button type="button" data-import-menu @click.stop="toggleMenu()" aria-haspopup="menu" :aria-expanded="menuOpen">Import &#9662;</button>
-        <div class="menu" id="import-menu" role="menu" :style="menuStyle" x-show="menuOpen" @click.outside="menuOpen = false" x-cloak>
-          <template x-for="k in kinds()" :key="'menu-' + k.kind">
-            <button type="button" role="menuitem" @click.stop="start(k.kind)" x-text="k.menu"></button>
-          </template>
+  <div class="view" x-show="!record">
+    <div class="page-head">
+      <div>
+        <h1>Bulk imports</h1>
+        <p x-show="data.isAdmin">Every file imported on this site: users, users into batches, questions and exams, newest first.</p>
+        <p x-show="!data.isAdmin">The files you have imported, newest first.</p>
+      </div>
+      <div class="actions">
+        <div class="menu-wrap" @keydown.escape.stop="menuOpen = false; $el.querySelector('button').focus()">
+          <button type="button" data-import-menu @click.stop="toggleMenu()" aria-haspopup="menu" :aria-expanded="menuOpen">Import &#9662;</button>
+          <div class="menu" id="import-menu" role="menu" :style="menuStyle" x-show="menuOpen" @click.outside="menuOpen = false" x-cloak>
+            <template x-for="k in kinds()" :key="'menu-' + k.kind">
+              <button type="button" role="menuitem" @click.stop="start(k.kind)" x-text="k.menu"></button>
+            </template>
+          </div>
         </div>
       </div>
     </div>
+
+    <div data-imports-table></div>
   </div>
 
-  <div data-imports-table></div>
-
-  <!-- One import: what it did and the rows that failed -->
-  <dialog aria-labelledby="importDetail-title" id="importDetail" x-ref="importDetail" class="wide">
-    <template x-if="detail">
-      <div>
-        <div class="dlg-head">
-          <h3 id="importDetail-title"><span x-text="kindLabel(detail.kind)"></span>
-            <span class="badge" :data-variant="variant(detail)" x-text="statusLabel(detail)"></span></h3>
-          <button type="button" class="ghost small icon" @click="$refs.importDetail.close()" aria-label="Close">&times;</button>
-        </div>
-        <div class="dlg-body">
-          <dl class="import-facts">
-            <dt>When</dt><dd x-text="when(detail.created_at)"></dd>
-            <dt>Into</dt><dd x-text="detail.target || '—'"></dd>
-            <dt>File</dt><dd x-text="detail.filename || '—'"></dd>
-            <template x-if="data.isAdmin"><dt>Who</dt></template>
-            <template x-if="data.isAdmin"><dd x-text="detail.created_by_email || '—'"></dd></template>
-          </dl>
-          <p class="import-summary" x-text="summary(detail)"></p>
-          <p class="import-error" x-show="detail.error" x-text="detail.error"></p>
-          <div class="table log" x-show="(detail.failures || []).length">
-            <table>
-              <thead><tr><th>Line</th><th x-text="detail.kind === 'questions' ? 'Question' : 'Email'"></th><th>Reason</th></tr></thead>
-              <tbody>
-                <template x-for="f in detail.failures" :key="'df-' + f.line">
-                  <tr><td class="num" x-text="f.line"></td><td x-text="f.email || f.question"></td><td x-text="f.error"></td></tr>
-                </template>
-              </tbody>
-            </table>
+  <!-- One import's page, /imports/<id>[/failures]: what it did, and the
+       rows that failed. A running import is read again until it ends. -->
+  <section class="view record" id="import-page" x-show="record" x-cloak aria-labelledby="import-title">
+    {{ template "record-back" "Bulk imports" }}
+    {{ template "record-state" "import" }}
+    <template x-if="shownRecord">
+      <div class="view">
+        <div class="page-head">
+          <div>
+            <h1 id="import-title"><span x-text="kindLabel(detail.kind)"></span>
+              <span class="badge" :data-variant="variant(detail)" x-text="statusLabel(detail)"></span></h1>
+            <p><span x-text="detail.filename || 'No file name'"></span> · <span x-text="DataTable.date(detail.created_at, true)"></span></p>
           </div>
-          <p class="muted small-text" x-show="detail.failed > (detail.failures || []).length && (detail.failures || []).length">
-            Only the first <span x-text="(detail.failures || []).length"></span> rows that failed are listed.
-          </p>
         </div>
-        <div class="dlg-foot">
-          <button type="button" class="outline push" @click="$refs.importDetail.close()">Close</button>
-        </div>
+
+        <nav class="studio-tabs" aria-label="Import">
+          <a :href="viewURL('summary')" :aria-current="recordTab === 'summary' && 'page'" @click="follow($event, true)">{{ template "icon" "info-circle" }} Summary</a>
+          <a :href="viewURL('failures')" :aria-current="recordTab === 'failures' && 'page'" @click="follow($event, true)">{{ template "icon" "alert-triangle" }} Failed rows
+            <span class="count" x-show="detail.failed > 0" x-text="detail.failed"></span></a>
+        </nav>
+
+        <section class="panel" x-show="recordTab === 'summary'" aria-labelledby="import-title">
+          <div class="panel-pad">
+            <p class="import-summary" x-text="summary(detail)"></p>
+            <div role="alert" data-variant="danger" x-show="detail.error"><div x-text="detail.error"></div></div>
+            {{ template "facts" "facts" }}
+          </div>
+        </section>
+
+        <section class="panel" x-show="recordTab === 'failures'" aria-labelledby="import-failures-title">
+          <div class="panel-head"><h2 id="import-failures-title">Rows that were not imported</h2></div>
+          <div class="panel-pad">
+            <p class="muted small-text" x-show="!(detail.failures || []).length">Every row was imported.</p>
+            <div class="table log" x-show="(detail.failures || []).length">
+              <table>
+                <thead><tr><th>Line</th><th x-text="detail.kind === 'questions' ? 'Question' : 'Email'"></th><th>Reason</th></tr></thead>
+                <tbody>
+                  <template x-for="f in detail.failures" :key="'df-' + f.line">
+                    <tr><td class="num" x-text="f.line"></td><td x-text="f.email || f.question"></td><td x-text="f.error"></td></tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted small-text" x-show="detail.failed > (detail.failures || []).length && (detail.failures || []).length">
+              Only the first <span x-text="(detail.failures || []).length"></span> rows that failed are listed.
+            </p>
+          </div>
+        </section>
       </div>
     </template>
-  </dialog>
+  </section>
 
   {{ if .Data.canUsers }}{{ template "import-dialog-users" . }}{{ end }}
   {{ template "import-dialog-batch" . }}

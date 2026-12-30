@@ -22,8 +22,9 @@ for each format.
   made), the file's name and its status;
 - the rows read, created, already there and failed.
 
-Click an import to see the rows that failed and why. User imports run in the
-background, and their progress shows in the table. The **Import** menu at the
+Click an import to open its page, `/imports/<id>`: a **Summary** of what it
+did, and **Failed rows**, each with its line and why. User imports run in the
+background, and their progress shows in the table and on the import's page. The **Import** menu at the
 top opens the same dialogs as the admin page and the Studio, with a batch or a
 category to choose.
 

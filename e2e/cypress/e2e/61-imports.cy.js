@@ -90,13 +90,32 @@ describe("bulk imports page", () => {
       cy.contains(".import-error", "Nothing was imported");
       cy.contains("button", "Close").click();
     });
-    row(bad).find(".badge").should("have.text", "Failed").click();
-    cy.get("#importDetail[open]").within(() => {
-      cy.contains(".import-summary", "Nothing was imported: 1 of 2 rows needed fixing.");
-      cy.contains("tr", "No answer").should("contain", "3").and("contain", "At least one option must be correct");
-      cy.contains("button", "Close").click();
+    // Its row opens its page: what happened, and the rows to fix.
+    cy.location("pathname").then((list) => {
+      row(bad).find(".badge").should("have.text", "Failed").click();
+      cy.location("pathname").should("match", /^\/imports\/\d+$/);
+      cy.get("#import-page").within(() => {
+        cy.contains("h1", "Questions").contains(".badge", "Failed");
+        cy.contains('[role="status"]', "Loading").should("not.be.visible");
+        cy.contains(".import-summary", "Nothing was imported: 1 of 2 rows needed fixing.");
+        cy.contains(".facts dd", category);
+        cy.contains(".studio-tabs a", "Failed rows").should("contain", "1").click();
+      });
+      cy.location("pathname").should("match", /^\/imports\/\d+\/failures$/);
+      cy.get("#import-page").contains("tr", "No answer").should("contain", "3").and("contain", "At least one option must be correct");
+      // The address opens it again, on the same tab.
+      cy.reload();
+      cy.get("#import-page").contains(".studio-tabs a", "Failed rows").should("have.attr", "aria-current", "page");
+      cy.get("#import-page").contains("tr", "No answer");
+      cy.get("#import-page").contains(".record-back a", "Bulk imports").click();
+      cy.location("pathname").should("eq", list);
+      row(bad).should("be.visible");
     });
     cy.sql("SELECT id FROM questions WHERE category_id = $1", [category]).should("have.length", 2);
+
+    // An import that is not there, or not the caller's, says so.
+    cy.visit("/imports/999999999");
+    cy.get("#import-page [role=alert]").should("be.visible").and("contain", "This import cannot be shown");
   });
 
   it("imports users into a batch, following the import in the table", () => {
