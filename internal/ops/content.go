@@ -99,7 +99,7 @@ func questionTools() []*Op {
 		tool("list_categories", "List question categories", core.PermQuestionsRead, read,
 			"The team's question categories, with their question counts.",
 			func(x *Ctx, in *searchArgs) (any, error) {
-				return x.core.QueryCategories(x.scope, in.Search, limit(in.Limit, 50, 200))
+				return x.core.QueryCategories(x.scope, in.Search, limit(in.Limit, 50, 200), core.Live)
 			}),
 		tool("list_questions", "List a category's questions", core.PermQuestionsRead, read,
 			"Every question of one category, with its options, right answers and explanations.",
@@ -217,7 +217,7 @@ func examTools() []*Op {
 		tool("list_exams", "List exams", core.PermExamsRead, read,
 			"The team's exams. Search matches the title.",
 			func(x *Ctx, in *searchArgs) (any, error) {
-				return x.core.QueryExams(x.scope, in.Search, limit(in.Limit, 50, 200))
+				return x.core.QueryExams(x.scope, in.Search, limit(in.Limit, 50, 200), core.Live)
 			}),
 		tool("get_exam", "Get an exam", core.PermExamsRead, read,
 			"One exam's settings and its question selection table.",

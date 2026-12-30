@@ -39,6 +39,7 @@ type SubmissionRow struct {
 	AssignedProctor     *string    `db:"assigned_proctor" json:"assigned_proctor"`
 	AssignedEvaluator   *string    `db:"assigned_evaluator" json:"assigned_evaluator"`
 	Total               int        `db:"total" json:"-"`
+	models.Archive
 }
 
 // SubmissionFilter narrows the admin submissions list.
@@ -48,6 +49,7 @@ type SubmissionFilter struct {
 	Schedule string
 	// Candidate is one candidate's user id; 0 is anyone.
 	Candidate int64
+	Archived  ArchiveFilter
 	Sort      Sort
 	Offset    int
 	Limit     int
@@ -78,7 +80,7 @@ func (c *Core) QuerySubmissions(u *models.User, f SubmissionFilter) ([]Submissio
 	f.Offset = max(f.Offset, 0)
 	out := []SubmissionRow{}
 	by, dir := f.Sort.args("candidate", "exam", "schedule", "status", "result", "marks", "started")
-	err := c.q.QueryAdminSubmissions.Select(&out, strings.TrimSpace(f.Search), f.Status, strings.TrimSpace(f.Schedule), f.Offset, f.Limit, by, dir, f.Candidate)
+	err := c.q.QueryAdminSubmissions.Select(&out, strings.TrimSpace(f.Search), f.Status, strings.TrimSpace(f.Schedule), f.Offset, f.Limit, by, dir, f.Candidate, f.Archived)
 	if err != nil {
 		return nil, 0, err
 	}

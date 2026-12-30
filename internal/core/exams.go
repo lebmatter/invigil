@@ -530,13 +530,13 @@ func (c *Core) ViewExam(sc Scope, id string) (*models.Exam, error) {
 
 // QueryExams lists the caller's exams and those whose results are shared
 // with them (Access says which), most recently scheduled or edited first.
-func (c *Core) QueryExams(sc Scope, search string, limit int) ([]models.Exam, error) {
+func (c *Core) QueryExams(sc Scope, search string, limit int, af ArchiveFilter) ([]models.Exam, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 20
 	}
 	out := []models.Exam{}
 	narrow, teams := sc.teamFilter(kindResults)
-	if err := c.q.QueryExams.Select(&out, sc.filter(), strings.TrimSpace(search), limit, narrow, teams); err != nil {
+	if err := c.q.QueryExams.Select(&out, sc.filter(), strings.TrimSpace(search), limit, narrow, teams, af); err != nil {
 		return nil, err
 	}
 	for i := range out {
@@ -562,6 +562,7 @@ type ExamRow struct {
 	UpdatedAt      time.Time `db:"updated_at" json:"updated_at"`
 	ScheduleCount  int       `db:"schedule_count" json:"schedule_count"`
 	Total          int       `db:"total" json:"-"`
+	models.Archive
 }
 
 // ExamFilter narrows and orders the admin page's exam list. Team and
@@ -578,6 +579,7 @@ type ExamFilter struct {
 	// CertificateTemplate is the template the exams' certificates are
 	// drawn from.
 	CertificateTemplate string
+	Archived            ArchiveFilter
 	Sort                Sort
 	Offset              int
 	Limit               int
@@ -604,7 +606,7 @@ func (c *Core) ListExams(sc Scope, f ExamFilter) ([]ExamRow, int, error) {
 	by, dir := f.Sort.args("title", "type", "team", "partner", "questions", "marks", "duration", "schedules", "public", "updated")
 	out := []ExamRow{}
 	err := c.q.QueryAdminExams.Select(&out, strings.TrimSpace(f.Search), f.QuestionType, strings.TrimSpace(f.Team),
-		strings.TrimSpace(f.Partner), f.Visibility, max(f.Offset, 0), f.Limit, by, dir, f.Browser, strings.TrimSpace(f.CertificateTemplate))
+		strings.TrimSpace(f.Partner), f.Visibility, max(f.Offset, 0), f.Limit, by, dir, f.Browser, strings.TrimSpace(f.CertificateTemplate), f.Archived)
 	if err != nil {
 		return nil, 0, err
 	}

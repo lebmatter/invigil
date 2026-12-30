@@ -79,6 +79,9 @@ func (c *Core) offer(u *models.User, code string, public bool) (*Offer, error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.Archived {
+		return &Offer{Message: "This exam is no longer available."}, nil
+	}
 	if public && !exam.IsPublic {
 		return &Offer{Message: "This exam is not available for public registration."}, nil
 	}

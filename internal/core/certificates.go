@@ -100,6 +100,7 @@ type CertificateTemplate struct {
 	Source    string    `db:"source" json:"template"`
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
 	ExamCount int       `db:"exam_count" json:"exam_count"`
+	models.Archive
 	// Stock is set on the templates that come with Invigil.
 	Stock bool `db:"-" json:"stock"`
 }

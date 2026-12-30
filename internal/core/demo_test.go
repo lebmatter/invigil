@@ -38,7 +38,7 @@ func TestDemoExamsImportOnce(t *testing.T) {
 			t.Fatalf("%s imported twice: created=%v %s != %s", d.Key, created, again.ID, e.ID)
 		}
 	}
-	exams, err := c.QueryExams(staff, "", 50)
+	exams, err := c.QueryExams(staff, "", 50, core.Live)
 	noErr(t, err)
 	if len(exams) != 2 {
 		t.Fatalf("%d exams after importing both twice", len(exams))

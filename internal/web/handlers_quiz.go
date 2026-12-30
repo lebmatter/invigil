@@ -319,7 +319,7 @@ func (a *App) qsGenerate(c echo.Context, sc core.Scope, in args) error {
 }
 
 func (a *App) qsCategories(c echo.Context, sc core.Scope, in args) error {
-	cats, err := a.co(c).QueryCategories(sc, "", 500)
+	cats, err := a.co(c).QueryCategories(sc, "", 500, core.Live)
 	if err != nil {
 		return err
 	}

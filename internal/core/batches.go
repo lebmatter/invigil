@@ -393,6 +393,9 @@ func (c *Core) AddCandidates(sc Scope, schedule string, emails []string, batch s
 	if s.Status == models.StatusCompleted {
 		return res, Invalid("This schedule is over; candidates can no longer be added")
 	}
+	if s.Archived {
+		return res, Conflict("This schedule is archived. Unarchive it to add candidates")
+	}
 	if batch != "" {
 		if _, err := c.GetBatch(sc, batch); err != nil {
 			return res, err

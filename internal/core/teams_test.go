@@ -122,7 +122,7 @@ func TestTeamQuestionIsolationAndSharing(t *testing.T) {
 	fill(t, c, staff, "Common", 2, 1)
 
 	names := func(sc core.Scope) map[string]string {
-		list, err := c.QueryCategories(sc, "", 0)
+		list, err := c.QueryCategories(sc, "", 0, core.Live)
 		noErr(t, err)
 		out := map[string]string{}
 		for _, x := range list {
@@ -246,7 +246,7 @@ func TestTeamExamIsolationAndResultSharing(t *testing.T) {
 	noErr(t, err)
 
 	exams := func(sc core.Scope) map[string]string {
-		list, err := c.QueryExams(sc, "", 0)
+		list, err := c.QueryExams(sc, "", 0, core.Live)
 		noErr(t, err)
 		out := map[string]string{}
 		for _, x := range list {
@@ -506,7 +506,7 @@ func TestStrictTeamScope(t *testing.T) {
 	noErr(t, err)
 
 	cats := func(sc core.Scope) []string {
-		list, err := c.QueryCategories(sc, "", 0)
+		list, err := c.QueryCategories(sc, "", 0, core.Live)
 		noErr(t, err)
 		var out []string
 		for _, x := range list {
@@ -515,7 +515,7 @@ func TestStrictTeamScope(t *testing.T) {
 		return out
 	}
 	exams := func(sc core.Scope) []string {
-		list, err := c.QueryExams(sc, "", 0)
+		list, err := c.QueryExams(sc, "", 0, core.Live)
 		noErr(t, err)
 		var out []string
 		for _, x := range list {

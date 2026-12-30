@@ -328,13 +328,15 @@ FROM question_categories c WHERE c.id = $1;
 
 -- name: query-categories
 -- $1 partner scope ('' = all), $2 search text ('' = all), $3 limit,
--- $4 limit to teams $5 and to categories of no team (managers)
+-- $4 limit to teams $5 and to categories of no team (managers), $6 'live',
+-- 'archived' or 'all'
 SELECT c.*, c.archived_at IS NOT NULL AS archived, c.archived_at AS archived_on,
        (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count
 FROM question_categories c
 WHERE ($1 = '' OR c.partner_id = $1)
   AND (NOT $4::BOOLEAN OR COALESCE(c.team_id, '') = ANY($5::TEXT[]))
   AND ($2 = '' OR c.id ILIKE '%' || $2 || '%')
+  AND CASE $6 WHEN 'all' THEN TRUE WHEN 'archived' THEN c.archived_at IS NOT NULL ELSE NOT (c.archived_at IS NOT NULL) END
 ORDER BY c.created_at DESC, c.id
 LIMIT $3;
 
@@ -420,15 +422,20 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 -- name: pick-question-ids
 -- Candidate questions for an exam row: $1 category, $2 mark, $3 type ('' = any),
 -- $4 ids to leave out.
+-- Archived questions, and those of an archived category, are never picked.
 SELECT id FROM questions
 WHERE category_id = $1 AND mark = $2 AND ($3 = '' OR type = $3) AND NOT (id = ANY($4))
+  AND archived_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM question_categories c WHERE c.id = $1 AND c.archived_at IS NOT NULL)
 ORDER BY id;
 
 -- name: query-category-breakdown
 -- How many questions exist per (category, type, mark), for the exam editor.
 SELECT category_id, type, mark, COUNT(*) AS count
 FROM questions
-WHERE ($1 = '' OR category_id IN (SELECT id FROM question_categories WHERE partner_id = $1))
+WHERE archived_at IS NULL
+  AND category_id IN (SELECT id FROM question_categories WHERE archived_at IS NULL)
+  AND ($1 = '' OR category_id IN (SELECT id FROM question_categories WHERE partner_id = $1))
   AND (NOT $2::BOOLEAN OR category_id IN (
         SELECT id FROM question_categories WHERE COALESCE(team_id, '') = ANY($3::TEXT[])))
 GROUP BY category_id, type, mark
@@ -487,10 +494,11 @@ SELECT EXISTS (SELECT 1 FROM exams WHERE id = $1);
 
 -- name: query-exams
 -- $1 partner scope ('' = all), $2 search text ('' = all), $3 limit,
--- $4 limit to teams $5 and to exams of no team (managers).
--- Most recently scheduled (or edited) first.
-SELECT e.* FROM exams e
+-- $4 limit to teams $5 and to exams of no team (managers), $6 'live',
+-- 'archived' or 'all'. Most recently scheduled (or edited) first.
+SELECT e.*, e.archived_at IS NOT NULL AS archived, e.archived_at AS archived_on FROM exams e
 WHERE ($1 = '' OR e.partner_id = $1)
+  AND CASE $6 WHEN 'all' THEN TRUE WHEN 'archived' THEN e.archived_at IS NOT NULL ELSE NOT (e.archived_at IS NOT NULL) END
   AND (NOT $4::BOOLEAN OR COALESCE(e.team_id, '') = ANY($5::TEXT[]))
   AND ($2 = '' OR e.title ILIKE '%' || $2 || '%')
 ORDER BY GREATEST(e.updated_at, COALESCE((SELECT MAX(s.start_date_time) FROM schedules s WHERE s.exam_id = e.id), e.updated_at)) DESC, e.id
@@ -502,8 +510,9 @@ LIMIT $3;
 -- '-' = exams of no team), $4 partner ('' = any, '-' = exams of no partner),
 -- $5 'public' or 'private' ('' = both), $6 offset, $7 limit,
 -- $8 sort column ('' = most recently edited first), $9 'asc' or 'desc',
--- $10 'seb' or 'any' (browser; '' = both), $11 certificate template ('' = any).
-SELECT e.id, e.title, e.exam_mode, e.question_type, e.total_questions, e.total_marks, e.duration,
+-- $10 'seb' or 'any' (browser; '' = both), $11 certificate template ('' = any),
+-- $12 'live', 'archived' or 'all'.
+SELECT e.id, e.title, e.archived_at IS NOT NULL AS archived, e.archived_at AS archived_on, e.exam_mode, e.question_type, e.total_questions, e.total_marks, e.duration,
        e.pass_percentage, e.is_public, e.require_seb, e.team_id, e.partner_id, e.updated_at,
        (SELECT COUNT(*) FROM schedules s WHERE s.exam_id = e.id) AS schedule_count,
        COUNT(*) OVER () AS total
@@ -515,6 +524,7 @@ WHERE ($1 = '' OR e.title ILIKE '%' || $1 || '%' OR e.id ILIKE '%' || $1 || '%')
   AND ($5 = '' OR e.is_public = ($5 = 'public'))
   AND ($10 = '' OR e.require_seb = ($10 = 'seb'))
   AND ($11 = '' OR e.certificate_template_id = $11)
+  AND CASE $12 WHEN 'all' THEN TRUE WHEN 'archived' THEN e.archived_at IS NOT NULL ELSE NOT (e.archived_at IS NOT NULL) END
 ORDER BY
   CASE WHEN $9 = 'asc' THEN CASE $8 WHEN 'title' THEN LOWER(e.title) WHEN 'type' THEN e.question_type WHEN 'team' THEN LOWER(COALESCE(e.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(e.partner_id, '')) END END ASC,
   CASE WHEN $9 = 'desc' THEN CASE $8 WHEN 'title' THEN LOWER(e.title) WHEN 'type' THEN e.question_type WHEN 'team' THEN LOWER(COALESCE(e.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(e.partner_id, '')) END END DESC,
@@ -561,7 +571,7 @@ ON CONFLICT (exam_id, question_id) DO NOTHING;
 -- Questions of a category that are not in the exam yet: $1 exam, $2 category, $3 type ('' = any).
 SELECT q.id AS question_id, q.question, q.mark, q.type, q.category_id, 0 AS idx
 FROM questions q
-WHERE q.category_id = $2 AND ($3 = '' OR q.type = $3)
+WHERE q.category_id = $2 AND ($3 = '' OR q.type = $3) AND q.archived_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM exam_questions eq WHERE eq.exam_id = $1 AND eq.question_id = q.id)
 ORDER BY q.updated_at DESC, q.id
 LIMIT 500;
@@ -672,7 +682,8 @@ WHERE s.short_uuid = $1;
 
 -- name: query-schedules
 -- $1 partner scope ('' = all), $2 exam ('' = all), $3 limit to teams $4
--- and to exams of no team (managers). Earliest first.
+-- and to exams of no team (managers), $5 'live', 'archived' or 'all'.
+-- Earliest first.
 SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
        (s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL) AS archived,
        CASE WHEN s.archived_at IS NULL AND e.archived_at IS NOT NULL THEN 'exam' ELSE '' END AS archived_via,
@@ -681,6 +692,7 @@ SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certif
 FROM schedules s JOIN exams e ON e.id = s.exam_id
 WHERE ($1 = '' OR e.partner_id = $1) AND ($2 = '' OR s.exam_id = $2)
   AND (NOT $3::BOOLEAN OR COALESCE(e.team_id, '') = ANY($4::TEXT[]))
+  AND CASE $5 WHEN 'all' THEN TRUE WHEN 'archived' THEN (s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL) ELSE NOT ((s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL)) END
 ORDER BY s.start_date_time, s.id;
 
 -- name: delete-schedule
@@ -709,7 +721,9 @@ INSERT INTO schedule_batches (schedule_id, batch_id) VALUES ($1, $2);
 -- name: query-auto-assign-schedules-for-batch
 -- Schedules that enrol a batch's new members automatically.
 SELECT sb.schedule_id FROM schedule_batches sb JOIN schedules s ON s.id = sb.schedule_id
-WHERE sb.batch_id = $1 AND s.auto_assign_batch_users ORDER BY sb.schedule_id;
+JOIN exams e ON e.id = s.exam_id
+WHERE sb.batch_id = $1 AND s.auto_assign_batch_users AND s.archived_at IS NULL AND e.archived_at IS NULL
+ORDER BY sb.schedule_id;
 
 -- ---------------------------------------------------------------------------
 -- batches
@@ -1063,21 +1077,27 @@ WHERE id = $1 AND status = 'Submitted';
 -- $1 search (candidate email or name, or a submission id), $2 status
 -- ('' = any), $3 schedule ('' = any), $4 offset, $5 limit,
 -- $6 sort column ('' = newest first), $7 'asc' or 'desc', $8 candidate's
--- user id (0 = any).
+-- user id (0 = any), $9 'live', 'archived' or 'all'.
 SELECT sub.id, sub.status, sub.result_status, sub.evaluation_status, sub.total_marks, sub.warning_count,
        sub.attention_score, sub.additional_time_given, sub.exam_started_time, sub.exam_submitted_time,
        u.email AS candidate, u.full_name AS candidate_name,
        sub.schedule_id, e.title AS exam_title, e.total_marks AS exam_total_marks,
        (SELECT p.email FROM users p WHERE p.id = sub.assigned_proctor_id) AS assigned_proctor,
        (SELECT v.email FROM users v WHERE v.id = sub.assigned_evaluator_id) AS assigned_evaluator,
+       (sub.archived_at IS NOT NULL OR s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL) AS archived,
+       CASE WHEN sub.archived_at IS NOT NULL THEN '' WHEN s.archived_at IS NOT NULL THEN 'schedule'
+            WHEN e.archived_at IS NOT NULL THEN 'exam' ELSE '' END AS archived_via,
+       COALESCE(sub.archived_at, s.archived_at, e.archived_at) AS archived_on,
        COUNT(*) OVER () AS total
 FROM submissions sub
 JOIN users u ON u.id = sub.candidate_id
+JOIN schedules s ON s.id = sub.schedule_id
 JOIN exams e ON e.id = sub.exam_id
 WHERE ($1 = '' OR sub.id = $1 OR u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%')
   AND ($2 = '' OR sub.status = $2)
   AND ($3 = '' OR sub.schedule_id = $3)
   AND ($8::bigint = 0 OR sub.candidate_id = $8)
+  AND CASE $9 WHEN 'all' THEN TRUE WHEN 'archived' THEN (sub.archived_at IS NOT NULL OR s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL) ELSE NOT ((sub.archived_at IS NOT NULL OR s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL)) END
 ORDER BY
   CASE WHEN $7 = 'asc' THEN CASE $6 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'schedule' THEN LOWER(sub.schedule_id) WHEN 'status' THEN sub.status WHEN 'result' THEN sub.result_status END END ASC,
   CASE WHEN $7 = 'desc' THEN CASE $6 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'schedule' THEN LOWER(sub.schedule_id) WHEN 'status' THEN sub.status WHEN 'result' THEN sub.result_status END END DESC,
@@ -1263,15 +1283,17 @@ DELETE FROM studio_drafts WHERE user_id = $1 AND kind = $2;
 -- certificate templates
 -- ---------------------------------------------------------------------------
 -- name: query-certificate-template-ids
-SELECT id FROM certificate_templates ORDER BY id;
+-- The templates an exam can pick: archived ones are left out.
+SELECT id FROM certificate_templates WHERE archived_at IS NULL ORDER BY id;
 
 -- name: query-certificate-templates
-SELECT t.id, t.source, t.updated_at,
+SELECT t.id, t.source, t.updated_at, t.archived_at IS NOT NULL AS archived, t.archived_at AS archived_on,
        (SELECT COUNT(*) FROM exams e WHERE e.certificate_template_id = t.id) AS exam_count
 FROM certificate_templates t ORDER BY t.id;
 
 -- name: get-certificate-template
-SELECT t.id, t.source, t.updated_at, 0 AS exam_count FROM certificate_templates t WHERE t.id = $1;
+SELECT t.id, t.source, t.updated_at, t.archived_at IS NOT NULL AS archived, t.archived_at AS archived_on,
+       0 AS exam_count FROM certificate_templates t WHERE t.id = $1;
 
 -- name: query-html-certificate-templates
 -- Templates that are still HTML, from before certificates were drawn with

@@ -275,3 +275,115 @@ func TestArchiveContentAndConfig(t *testing.T) {
 	}
 	noErr(t, c.Delete(context.Background(), staff, core.KindTeam, team.ID))
 }
+
+func TestArchivedRecordsLeaveTheListsAndTakeNoNewActivity(t *testing.T) {
+	c := setup(t)
+	f := newArchivedFixture(t, c)
+	other := mkExam(t, c, "Still running", "")
+	admin := staffUser(t, c)
+	noErr(t, c.SetArchived(staff, core.KindSchedule, f.schedule.ID, true))
+
+	// Lists.
+	live, err := c.QuerySchedules(staff, "")
+	noErr(t, err)
+	if len(live) != 0 {
+		t.Fatalf("live schedules: %d", len(live))
+	}
+	arch, err := c.QuerySchedulesIn(staff, "", core.OnlyArchived)
+	noErr(t, err)
+	if len(arch) != 1 || !arch[0].Archived {
+		t.Fatalf("archived schedules: %+v", arch)
+	}
+	subs, _, err := c.QuerySubmissions(admin, core.SubmissionFilter{})
+	noErr(t, err)
+	if len(subs) != 0 {
+		t.Fatalf("live submissions: %d", len(subs))
+	}
+	subs, total, err := c.QuerySubmissions(admin, core.SubmissionFilter{Archived: core.OnlyArchived})
+	noErr(t, err)
+	if total != 1 || subs[0].ArchivedVia != "schedule" {
+		t.Fatalf("archived submissions: %d %+v", total, subs)
+	}
+
+	// No new activity.
+	_, err = c.AddCandidates(staff, f.schedule.ID, []string{"late@example.com"}, "")
+	wantCode(t, err, 409)
+	o, err := c.Invitation(f.user, f.schedule.ShortUUID)
+	noErr(t, err)
+	if o.Valid {
+		t.Fatal("an archived schedule's invite link still works")
+	}
+	clock.Advance(2*time.Hour + time.Minute)
+	_, err = c.StartExam(f.user, f.sub)
+	wantCode(t, err, 403)
+
+	// An archived exam leaves the lists and takes no schedule.
+	noErr(t, c.SetArchived(staff, core.KindExam, f.exam.ID, true))
+	exams, err := c.QueryExams(staff, "", 50, core.Live)
+	noErr(t, err)
+	if len(exams) != 1 || exams[0].ID != other.ID {
+		t.Fatalf("live exams: %+v", exams)
+	}
+	rows, n, err := c.ListExams(staff, core.ExamFilter{Archived: core.OnlyArchived})
+	noErr(t, err)
+	if n != 1 || rows[0].ID != f.exam.ID || !rows[0].Archived {
+		t.Fatalf("archived exams: %d %+v", n, rows)
+	}
+	_, err = c.SaveSchedule(staff, core.ScheduleInput{ScheduleName: "again", Exam: f.exam.ID, StartDateTime: sp(at(5))})
+	wantCode(t, err, 409)
+
+	// Back again, it works as before.
+	noErr(t, c.SetArchived(staff, core.KindExam, f.exam.ID, false))
+	noErr(t, c.SetArchived(staff, core.KindSchedule, f.schedule.ID, false))
+	_, err = c.StartExam(f.user, f.sub)
+	noErr(t, err)
+}
+
+func TestArchivedQuestionsAreNotPicked(t *testing.T) {
+	c := setup(t)
+	mkCategory(t, c, staff, "Pool")
+	fill(t, c, staff, "Pool", 3, 1)
+	qs, err := c.CategoryQuestions(staff, "Pool")
+	noErr(t, err)
+	noErr(t, c.SetArchived(staff, core.KindQuestion, qs[0].ID, true))
+
+	count := func() int {
+		t.Helper()
+		b, err := c.QuestionBreakdown(staff)
+		noErr(t, err)
+		n := 0
+		for _, r := range b {
+			if r.Category == "Pool" {
+				n += r.Count
+			}
+		}
+		return n
+	}
+	if got := count(); got != 2 {
+		t.Fatalf("available: %d", got)
+	}
+	// Three are asked for, two are left.
+	_, err = c.SaveExam(staff, "", examIn("Picky", row("Pool", 3, 1)))
+	if err == nil {
+		t.Fatal("an archived question was picked")
+	}
+	e, err := c.SaveExam(staff, "", examIn("Picky", row("Pool", 2, 1)))
+	noErr(t, err)
+	picked, err := c.ExamQuestions(staff, e.ID)
+	noErr(t, err)
+	for _, p := range picked {
+		if p.QuestionID == qs[0].ID {
+			t.Fatal("an archived question was picked")
+		}
+	}
+
+	noErr(t, c.SetArchived(staff, core.KindCategory, "Pool", true))
+	if got := count(); got != 0 {
+		t.Fatalf("available in an archived category: %d", got)
+	}
+	cats, err := c.QueryCategories(staff, "", 0, core.Live)
+	noErr(t, err)
+	if len(cats) != 0 {
+		t.Fatalf("live categories: %+v", cats)
+	}
+}

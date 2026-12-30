@@ -218,7 +218,7 @@ func TestCategories(t *testing.T) {
 
 	// Tenant isolation: a partner sees only its own categories, never
 	// another partner's and never the unowned ones.
-	list, err := c.QueryCategories(acme, "", 0)
+	list, err := c.QueryCategories(acme, "", 0, core.Live)
 	noErr(t, err)
 	if len(list) != 1 || list[0].ID != "Acme Security" {
 		t.Fatalf("acme sees %v", list)
@@ -232,12 +232,12 @@ func TestCategories(t *testing.T) {
 	wantCode(t, c.DeleteCategory(acme, "Beta Finance"), 403)
 	wantCode(t, c.SetCategoryReadingTime(acme, "Beta Finance", 10), 403)
 
-	all, err := c.QueryCategories(staff, "", 0)
+	all, err := c.QueryCategories(staff, "", 0, core.Live)
 	noErr(t, err)
 	if len(all) != 3 {
 		t.Fatalf("staff sees %d categories, want 3", len(all))
 	}
-	found, err := c.QueryCategories(staff, "SECUR", 10)
+	found, err := c.QueryCategories(staff, "SECUR", 10, core.Live)
 	noErr(t, err)
 	if len(found) != 1 || found[0].ID != "Acme Security" {
 		t.Fatalf("search: %v", found)
@@ -953,20 +953,20 @@ func TestExamTenantIsolationAndStaffOnly(t *testing.T) {
 	_, err = c.GetExam(acme, "ghost")
 	wantCode(t, err, 404)
 
-	list, err := c.QueryExams(acme, "", 0)
+	list, err := c.QueryExams(acme, "", 0, core.Live)
 	noErr(t, err)
 	if len(list) != 1 || list[0].ID != ae.ID {
 		t.Fatalf("acme sees %d exams", len(list))
 	}
-	list, _ = c.QueryExams(beta, "exam", 0)
+	list, _ = c.QueryExams(beta, "exam", 0, core.Live)
 	if len(list) != 1 || list[0].ID != be.ID {
 		t.Fatalf("beta search sees %d exams", len(list))
 	}
-	all, _ := c.QueryExams(staff, "", 0)
+	all, _ := c.QueryExams(staff, "", 0, core.Live)
 	if len(all) != 3 {
 		t.Fatalf("staff sees %d exams", len(all))
 	}
-	found, _ := c.QueryExams(staff, "SHARED", 5)
+	found, _ := c.QueryExams(staff, "SHARED", 5, core.Live)
 	if len(found) != 1 {
 		t.Fatalf("search: %d", len(found))
 	}

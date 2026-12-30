@@ -334,6 +334,9 @@ func (c *Core) StartExam(u *models.User, id string) (time.Time, error) {
 		return time.Time{}, err
 	}
 	now := c.now()
+	if sub.Archived && sub.Status == models.SubRegistered {
+		return time.Time{}, errArchived()
+	}
 	switch sub.Status {
 	case models.SubStarted, models.SubRegistered:
 	case models.SubSubmitted:

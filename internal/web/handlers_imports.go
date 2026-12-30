@@ -48,7 +48,7 @@ func (a *App) pageImports(c echo.Context) error {
 			return c.Redirect(http.StatusFound, "/imports/"+item)
 		}
 	}
-	cats, err := a.co(c).QueryCategories(sc, "", 0)
+	cats, err := a.co(c).QueryCategories(sc, "", 0, core.Live)
 	if err != nil {
 		return err
 	}

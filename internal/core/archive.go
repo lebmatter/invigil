@@ -28,6 +28,30 @@ import (
 // after it, and the retention job retries any it could not delete, so no
 // file outlives its attempt.
 
+// ArchiveFilter says which records a list holds.
+type ArchiveFilter string
+
+const (
+	// Live leaves archived records out; it is every list's default.
+	Live ArchiveFilter = "live"
+	// OnlyArchived lists the archived records alone.
+	OnlyArchived ArchiveFilter = "archived"
+	// WithArchived lists both, each with its archived flag.
+	WithArchived ArchiveFilter = "all"
+)
+
+// ArchiveFilterOf reads a list's archived argument: true for the archived
+// records, "all" for both, anything else for the live ones.
+func ArchiveFilterOf(v string) ArchiveFilter {
+	switch v {
+	case "1", "true", "archived":
+		return OnlyArchived
+	case "all":
+		return WithArchived
+	}
+	return Live
+}
+
 // The kinds of record that archive and delete.
 const (
 	KindExam                = "exam"

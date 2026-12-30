@@ -157,7 +157,7 @@ func (c *Core) Analyse(u *models.User, q AnalyseQuery) (*Analysed, error) {
 // pick checks the picker's choices in order and fills its lists.
 func (an *analyser) pick(q AnalyseQuery) error {
 	c, out := an.c, an.out
-	exams, err := c.QueryExams(an.sc, "", 200)
+	exams, err := c.QueryExams(an.sc, "", 200, Live)
 	if err != nil {
 		return err
 	}

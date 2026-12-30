@@ -111,13 +111,13 @@ func (c *Core) SetCategoryTeam(sc Scope, id, team string) (*models.Category, err
 }
 
 // QueryCategories lists the categories the caller may read, newest first.
-func (c *Core) QueryCategories(sc Scope, search string, limit int) ([]models.Category, error) {
+func (c *Core) QueryCategories(sc Scope, search string, limit int, af ArchiveFilter) ([]models.Category, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 1000
 	}
 	out := []models.Category{}
 	narrow, teams := sc.teamFilter(kindQuestions)
-	if err := c.q.QueryCategories.Select(&out, sc.filter(), strings.TrimSpace(search), limit, narrow, teams); err != nil {
+	if err := c.q.QueryCategories.Select(&out, sc.filter(), strings.TrimSpace(search), limit, narrow, teams, af); err != nil {
 		return nil, err
 	}
 	for i := range out {

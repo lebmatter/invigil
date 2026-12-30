@@ -226,7 +226,7 @@ func (a *App) adExamOptions(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	cats, err := a.co(c).QueryCategories(sc, "", 0)
+	cats, err := a.co(c).QueryCategories(sc, "", 0, core.Live)
 	if err != nil {
 		return err
 	}

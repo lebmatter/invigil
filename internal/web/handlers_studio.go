@@ -151,16 +151,16 @@ func (a *App) pageStudio(c echo.Context) error {
 	if !sc.Staff() {
 		limit = 20
 	}
-	cats, err := a.co(c).QueryCategories(sc, "", limit)
+	cats, err := a.co(c).QueryCategories(sc, "", limit, core.Live)
 	if err != nil {
 		return err
 	}
 	// The exam dialog's picker has no search, so it gets every category.
-	examCats, err := a.co(c).QueryCategories(sc, "", 0)
+	examCats, err := a.co(c).QueryCategories(sc, "", 0, core.Live)
 	if err != nil {
 		return err
 	}
-	exams, err := a.co(c).QueryExams(sc, "", limit)
+	exams, err := a.co(c).QueryExams(sc, "", limit, core.Live)
 	if err != nil {
 		return err
 	}
@@ -330,7 +330,7 @@ func (a *App) stSearchCategories(c echo.Context, sc core.Scope, in args) error {
 	if len(q) < 2 {
 		return ok(c, []any{})
 	}
-	cats, err := a.co(c).QueryCategories(sc, q, 20)
+	cats, err := a.co(c).QueryCategories(sc, q, 20, core.Live)
 	if err != nil {
 		return err
 	}
@@ -407,7 +407,7 @@ func (a *App) stQuestionBreakdown(c echo.Context, sc core.Scope, _ args) error {
 // --- exams -----------------------------------------------------------------
 
 func (a *App) stExams(c echo.Context, sc core.Scope, in args) error {
-	exams, err := a.co(c).QueryExams(sc, in.str("query"), 20)
+	exams, err := a.co(c).QueryExams(sc, in.str("query"), 20, core.Live)
 	if err != nil {
 		return err
 	}

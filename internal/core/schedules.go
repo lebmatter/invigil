@@ -77,22 +77,27 @@ func (c *Core) InviteLink(s *models.Schedule) string {
 	return c.opt.RootURL + "/exam/invite/" + s.ShortUUID
 }
 
-// QuerySchedules lists the caller's schedules, earliest first. exam may be
-// "" for all exams.
+// QuerySchedules lists the caller's live schedules, earliest first. exam
+// may be "" for all exams.
 func (c *Core) QuerySchedules(sc Scope, exam string) ([]models.Schedule, error) {
-	return c.querySchedules(sc, exam, "")
+	return c.querySchedules(sc, exam, "", Live)
+}
+
+// QuerySchedulesIn is QuerySchedules for the archived schedules, or both.
+func (c *Core) QuerySchedulesIn(sc Scope, exam string, af ArchiveFilter) ([]models.Schedule, error) {
+	return c.querySchedules(sc, exam, "", af)
 }
 
 // ViewSchedules is QuerySchedules with the schedules of exams whose
 // results are shared with the caller added.
 func (c *Core) ViewSchedules(sc Scope, exam string) ([]models.Schedule, error) {
-	return c.querySchedules(sc, exam, kindResults)
+	return c.querySchedules(sc, exam, kindResults, Live)
 }
 
-func (c *Core) querySchedules(sc Scope, exam, kind string) ([]models.Schedule, error) {
+func (c *Core) querySchedules(sc Scope, exam, kind string, af ArchiveFilter) ([]models.Schedule, error) {
 	out := []models.Schedule{}
 	narrow, teams := sc.teamFilter(kind)
-	if err := c.q.QuerySchedules.Select(&out, sc.filter(), exam, narrow, teams); err != nil {
+	if err := c.q.QuerySchedules.Select(&out, sc.filter(), exam, narrow, teams, af); err != nil {
 		return nil, err
 	}
 	for i := range out {
@@ -174,11 +179,15 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 		if len(id) > 140 {
 			return nil, Invalid("Schedule name is too long")
 		}
-		if _, err := c.GetExam(sc, in.Exam); err != nil {
+		e, err := c.GetExam(sc, in.Exam)
+		if err != nil {
 			if ErrCode(err) == 404 {
 				return nil, Invalid("Select an exam for this schedule")
 			}
 			return nil, err
+		}
+		if e.Archived {
+			return nil, Conflict("This exam is archived. Unarchive it to schedule it")
 		}
 		s = &models.Schedule{
 			ID: id, ExamID: in.Exam, ShortUUID: NewShortUUID(), Badge: "Exam",
