@@ -74,7 +74,9 @@ describe("calendar, as an admin", () => {
 
     next().click();
     shouldShowMonth(at(1));
-    cy.get("section.view:visible .cal-day-today").should("not.exist");
+    // Today is none of next month's own days. Near a month's end it can be
+    // among the days shown before them, from this month, and marked there.
+    cy.get("section.view:visible .cal-day-today:not(.cal-day-other)").should("not.exist");
     prev().click();
     shouldShowMonth(at(0));
     cy.get("section.view:visible .cal-day-today").should("have.length", 1);
