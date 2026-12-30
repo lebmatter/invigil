@@ -58,10 +58,10 @@ func TestAnalysePage(t *testing.T) {
 		if r := b.get("/api/analytics/export_incidents_csv?exam_name=" + s.exam); r.code != 403 {
 			t.Errorf("%s exports incidents: %d", name, r.code)
 		}
-		wantNot(t, name+"'s sidebar", b.get("/profile"), `href="/analyse"`)
+		wantNot(t, name+"'s header", b.get("/profile"), `href="/analyse"`)
 	}
 
-	// The page, every exam, with the sidebar link.
+	// The page, every exam, with the header link.
 	r := s.mgr.get("/analyse")
 	wantPage(t, "analyse", r, "Analyse", "analyseData", "/static/js/analyse.js", "/static/js/charts.js",
 		"/static/css/analyse.css", `href="/analyse"`, "Finals")

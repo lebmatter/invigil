@@ -13,7 +13,7 @@ describe("harness", () => {
     cy.loginAdmin();
     cy.visit("/dashboard");
     cy.location("pathname").should("eq", "/studio");
-    cy.get("aside").contains("a", "Users");
+    cy.get("#site-more").contains("a", "Users");
 
     const who = email("smoke");
     cy.ensureUser({ email: who, first_name: "Smoke", last_name: "Test" }).its("email").should("eq", who);

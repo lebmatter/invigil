@@ -342,6 +342,10 @@ type pageData struct {
 	IsManager bool
 	IsAdmin   bool
 	IsPartner bool
+	// IsProctor and IsEvaluator hold that role itself: the header links
+	// their pages (/proctor, /evaluate) for them.
+	IsProctor   bool
+	IsEvaluator bool
 	// IsCandidate is true for a user who only sits exams (OnlyCandidate).
 	IsCandidate bool
 	Boot        map[string]any
@@ -350,7 +354,7 @@ type pageData struct {
 	Demo *demoInfo
 
 	// adminCounts is run only if the page asks for AdminCounts (the
-	// console sidebar, for an admin).
+	// header's Admin menu, for an admin).
 	adminCounts func() *core.AdminCounts
 	// liveExam is run only if the page asks for LiveExam (the public
 	// header, for a candidate).
@@ -365,7 +369,7 @@ func (p pageData) LiveExam() *core.LiveExam {
 	return p.liveExam()
 }
 
-// AdminCounts are the counters beside the sidebar's admin links: zeros
+// AdminCounts are the counters in the header's Admin menu: zeros
 // (shown as none) for anyone but an admin, or if they cannot be read.
 func (p pageData) AdminCounts() *core.AdminCounts {
 	if p.adminCounts == nil {
@@ -389,6 +393,8 @@ func (a *App) render(c echo.Context, code int, page string, data any) error {
 		IsManager:   u.IsStaff(),
 		IsAdmin:     u.HasRole(models.RoleAdmin),
 		IsPartner:   u.HasRole(models.RolePartner),
+		IsProctor:   u.HasRole(models.RoleProctor),
+		IsEvaluator: u.HasRole(models.RoleEvaluator),
 		IsCandidate: u.OnlyCandidate(),
 		Boot: map[string]any{
 			"csrf": csrf, "user": "Guest", "fullName": "", "assetVersion": a.assetVer,

@@ -37,7 +37,7 @@ describe("admin exams: list", () => {
     cy.visit("/admin/exams");
     cy.contains("h1", "Exams");
     cy.wait("@options");
-    cy.get('aside a[data-nav="admin"][data-section="exams"]').should("have.attr", "aria-current", "page");
+    cy.get('#site-more a[data-nav="admin"][data-section="exams"]').should("have.attr", "aria-current", "page");
     search(tag);
     rows().should("have.length", 3);
     table().contains("th", "Marks").should("not.exist");

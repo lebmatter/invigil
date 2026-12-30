@@ -164,9 +164,9 @@ func TestOpenExamsPage(t *testing.T) {
 
 	// No login needed.
 	r := s.guest.get("/open-exams")
-	// Guests get the studio's header with a way to log in, and no sidebar.
+	// Guests get the studio's header with a way to log in, and no sections.
 	wantPage(t, "empty", r, "<h1>Open exams</h1>", "No open exams right now", `href="/login?redirect-to=%2fmy-exams">Log in to see it</a>`, "/static/css/console.css", `href="/login?redirect-to=%2fopen-exams"`, `class="site-logo" href="/open-exams"`, "site-footer", `<a href="/verify-certificate">Verify a certificate</a>`)
-	wantNot(t, "empty", r, "<aside data-sidebar", "/studio", `href="/admin`, "user-menu", "bootstrap")
+	wantNot(t, "empty", r, "site-nav", "/studio", `href="/admin`, "user-menu", "bootstrap")
 
 	_, code := s.publicExam("Open Finals", true, 0)
 	_, paidCode := s.publicExam("Paid <i>Finals</i>", true, 499)
@@ -178,14 +178,14 @@ func TestOpenExamsPage(t *testing.T) {
 	wantNot(t, "guest", r, "Private Finals", privateCode, "<i>Finals</i>", "2 schedules")
 
 	r = s.cand.get("/open-exams")
-	// Signed in, the page still has the header only: account menu, no sidebar.
-	// A candidate has Open exams and My exams in the header.
+	// Signed in, a candidate has the account menu and no sections: Open
+	// exams and My exams are in the menu.
 	wantPage(t, "candidate", r, "'/exams/register/' + selectedSchedule", "user-menu",
 		`<a role="menuitem" href="/open-exams">Open exams</a>`, `<a role="menuitem" href="/my-exams">My exams</a>`, `class="site-logo" href="/my-exams"`)
-	wantNot(t, "candidate", r, "Login to Register", "<aside data-sidebar", "data-home", `href="/dashboard"`, `href="/studio"`)
-	// Anyone else keeps the one link back into the app.
+	wantNot(t, "candidate", r, "Login to Register", "site-nav", "data-home", `href="/dashboard"`, `href="/studio"`)
+	// Anyone else has the app's sections in the header, as in the app.
 	r = s.mgr.get("/open-exams")
-	wantPage(t, "manager", r, `href="/studio">Studio</a>`)
+	wantPage(t, "manager", r, `<nav class="site-nav"`, `<a href="/studio" data-home data-studio`, `<a href="/monitor"`)
 	wantNot(t, "manager", r, "live-exam")
 
 	if r := s.guest.get("/exams"); r.code != 302 || r.hdr.Get("Location") != "/open-exams" {
@@ -220,8 +220,8 @@ func TestMyExamsPage(t *testing.T) {
 	if rows := examRows(t, r); len(rows) != 1 || rows[0]["exam"] != "Finals" || rows[0]["status"] != "Upcoming" {
 		t.Errorf("upcoming rows: %v", rows)
 	}
-	// The public layout: no sidebar, no studio, admin or dashboard, and no live section yet.
-	wantNot(t, "upcoming", r, "<aside data-sidebar", "liveExamBanner", `id="live"`, "Start Exam", "live-exam", "/studio", `href="/admin`, `href="/dashboard"`, "bootstrap")
+	// The public layout: no sections, no studio, admin or dashboard, and no live section yet.
+	wantNot(t, "upcoming", r, "site-nav", "liveExamBanner", `id="live"`, "Start Exam", "live-exam", "/studio", `href="/admin`, `href="/dashboard"`, "bootstrap")
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("my exams is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}
@@ -265,7 +265,7 @@ func TestMyExamsPage(t *testing.T) {
 	if r := s.mgr.get("/dashboard"); r.code != 302 || r.hdr.Get("Location") != "/studio" {
 		t.Errorf("manager dashboard: %d %s", r.code, r.hdr.Get("Location"))
 	}
-	wantPage(t, "manager", s.mgr.get("/my-exams"), "<h1>My exams</h1>", "No exams yet", `href="/studio">Studio</a>`)
+	wantPage(t, "manager", s.mgr.get("/my-exams"), "<h1>My exams</h1>", "No exams yet", `<a href="/studio" data-home data-studio`)
 }
 
 // The studio's overview has a section per role the user holds, and every
@@ -329,14 +329,38 @@ func TestStudioOverviewByRole(t *testing.T) {
 			t.Errorf("%s: overview is cacheable", tc.name)
 		}
 	}
-	// An admin's site-wide counts are beside the sidebar's admin links,
-	// not on the overview; nobody else has them.
-	wantPage(t, "admin sidebar", s.adm().get("/studio"), `Exams<span class="nav-count" title="Exams">2</span>`,
+	// An admin's site-wide counts are in the header's Admin menu, not on
+	// the overview; nobody else has them.
+	wantPage(t, "admin menu", s.adm().get("/studio"), `Exams<span class="nav-count" title="Exams">2</span>`,
 		`Schedules<span class="nav-count" title="Upcoming schedules">2</span>`, `<span class="nav-count" title="Active users">`)
-	wantNot(t, "admin sidebar", s.adm().get("/studio"), `title="Awaiting evaluation"`, `title="Teams"`)
+	wantNot(t, "admin menu", s.adm().get("/studio"), `title="Awaiting evaluation"`, `title="Teams"`)
 	for name, b := range map[string]*browser{"manager": s.mgr, "partner": s.acme, "proctor": s.proctor} {
-		wantNot(t, name+" sidebar", b.get("/studio"), "nav-count")
+		wantNot(t, name+" header", b.get("/studio"), "nav-count")
 	}
+
+	// The header's sections, by role. Studio for all of them; the live
+	// monitor, Analyse and a menu of the rest (Admin for an admin, else
+	// More) for those who author exams; the proctor and evaluator pages for
+	// those roles; the calendar in the account menu.
+	studio, monitor, analyse := `<a href="/studio" data-home data-studio`, `<a href="/monitor"`, `<a href="/analyse"`
+	proctorLink, evaluateLink, calendar := `<a href="/proctor"`, `<a href="/evaluate"`, `<a role="menuitem" href="/calendar">Calendar</a>`
+	audit, admin := `<a role="menuitem" href="/audit"`, `<a role="menuitem" href="/admin/users"`
+	for _, tc := range []struct {
+		name     string
+		b        *browser
+		has, not []string
+	}{
+		{"admin", s.adm(), []string{studio, monitor, analyse, calendar, audit, admin, ">Admin"}, []string{proctorLink, evaluateLink, ">More"}},
+		{"manager", s.mgr, []string{studio, monitor, analyse, calendar, audit, ">More"}, []string{proctorLink, evaluateLink, admin, ">Admin"}},
+		{"partner", s.acme, []string{studio, monitor, analyse, calendar, audit, ">More"}, []string{proctorLink, evaluateLink, admin}},
+		{"proctor", s.proctor, []string{studio, proctorLink}, []string{monitor, analyse, calendar, audit, evaluateLink, "site-more"}},
+		{"evaluator", ev, []string{studio, evaluateLink}, []string{monitor, analyse, calendar, audit, proctorLink, "site-more"}},
+	} {
+		r := tc.b.get("/studio")
+		wantPage(t, tc.name+" header", r, tc.has...)
+		wantNot(t, tc.name+" header", r, append(tc.not, "data-sidebar")...)
+	}
+	wantNot(t, "candidate header", s.cand.get("/my-exams"), "site-nav", studio, proctorLink, evaluateLink, calendar)
 
 	wantNot(t, "partner", s.acme.get("/studio"), `href="/admin`)
 	wantNot(t, "proctor", s.proctor.get("/studio"), `href="/admin`, `href="/calendar"`, "Acme Quiz")
@@ -373,7 +397,7 @@ func TestStudioOverviewByRole(t *testing.T) {
 		t.Errorf("exam counts: admin %q, Acme %q, Beta %q", a, p, o)
 	}
 
-	// The overview has no Calendar or New exam buttons: the sidebar and
+	// The overview has no Calendar or New exam buttons: the account menu and
 	// the exams page have them.
 	for _, b := range []*browser{s.adm(), s.mgr, s.acme} {
 		if body := b.get("/studio").body; strings.Contains(body, `href="/studio/exams?new=1"`) || strings.Contains(body, `<span class="count" title="Upcoming schedules">`) {

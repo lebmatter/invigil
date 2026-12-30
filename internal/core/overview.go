@@ -44,7 +44,7 @@ type StudioHome struct {
 
 	// Counts for the section cards: Exams, Questions and Upcoming for
 	// those who author exams. (Admins' site-wide counts are in the
-	// sidebar: AdminCounts.)
+	// header's Admin menu: AdminCounts.)
 	Pending   int
 	Exams     int
 	Questions int
@@ -257,7 +257,7 @@ func (c *Core) liveCounts(s models.Schedule, proctor int64) (LiveSchedule, error
 }
 
 // AdminCounts are the site-wide counters shown beside the admin links of
-// the sidebar.
+// the header's Admin menu.
 type AdminCounts struct {
 	Exams    int `db:"exams"`
 	Upcoming int `db:"upcoming_schedules"`

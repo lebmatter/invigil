@@ -270,18 +270,19 @@ describe("calendar, as an admin", () => {
     dayCell(15).find(".cal-event").filter(`[title^="${exam.title}"], [title^="${other.title}"]`).should("have.length", 2);
   });
 
-  it("is reached from the sidebar, below the studio and the live monitor", () => {
+  it("is reached from the account menu; the header has the studio, the live monitor and Analyse", () => {
     const exam = seedStudioExam();
     cy.seedSchedule(exam.name, { start_date_time: iso(600) });
     openStudio("exams");
     cy.get('.studio-tabs a[data-section="calendar"]').should("not.exist");
-    cy.get("aside[data-sidebar] a[href='/studio']").parent().nextAll().find("a").then(($a) => {
-      expect([...$a].slice(0, 3).map((a) => a.getAttribute("href"))).to.deep.eq(["/monitor", "/calendar", "/analyse"]);
+    cy.get(".site-nav > a").then(($a) => {
+      expect([...$a].map((a) => a.getAttribute("href"))).to.deep.eq(["/studio", "/monitor", "/analyse"]);
     });
-    cy.get("aside[data-sidebar] a[href='/calendar']").click();
+    cy.get(".site-nav a[href='/calendar']").should("not.exist");
+    cy.get("button[popovertarget=user-menu]").click();
+    cy.get("#user-menu a[href='/calendar']").click();
     cy.location("pathname").should("eq", "/calendar");
-    cy.get("aside[data-sidebar] a[href='/calendar']").should("have.attr", "aria-current", "page");
-    cy.get("aside[data-sidebar] a[href='/studio']").should("not.have.attr", "aria-current");
+    cy.get(".site-nav a[href='/studio']").should("not.have.attr", "aria-current");
     listRow(exam.title).should("exist");
   });
 

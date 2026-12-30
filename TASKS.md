@@ -385,3 +385,11 @@ Decided 2026-12-30: every record in the admin and studio lists can be archived (
 - [ ] Admin page: Archive/Unarchive and Delete in every record's "..." menu and each row's, the archived banner, and the delete dialog (what goes with it, Archive instead, type the name when attempts go)
 - [ ] Studio: categories, questions and quizzes archive and delete, with a way to see the archived ones
 - [ ] e2e spec for archive and delete
+
+## Header in place of the sidebar
+
+Decided 2026-12-30: no sidebar. The app's header is the public pages' header, as wide as the page (76rem), and every page of the app keeps to that width too.
+
+- [x] Header sections by role: Studio for everyone but a candidate; Live monitor and Analyse for admins, managers and partners; Proctor (`/proctor`) for proctors and Evaluate (`/evaluate`) for evaluators; then a menu (Admin for an admin, with the admin sections and their counters; More for a manager or partner) with Audit log and Bulk imports. Candidates have none. Calendar moved to the account menu. The public layout uses the same header. On a phone the sections are a scrolling row under the logo
+- [x] Record pages: three cards a row at most in a tab
+- [x] Web tests (header by role) and the e2e specs that used the sidebar

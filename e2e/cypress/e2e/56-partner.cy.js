@@ -104,7 +104,7 @@ describe("partner: studio", () => {
           closeScheduleMenu(mine.schedule);
 
           // The admin pages are not theirs.
-          cy.get('aside a[data-nav="admin"]').should("not.exist");
+          cy.get('#site-more a[data-nav="admin"]').should("not.exist");
           sentAway("/admin/schedules");
           cy.api("admin.get_schedules", {}, { raw: true }).its("status").should("eq", 403);
           // The old partner pages are gone.

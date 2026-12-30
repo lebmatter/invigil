@@ -1,5 +1,5 @@
 // Shell of the studio and admin pages (templates/console.html): the
-// light/dark switch, sidebar navigation and a helper the sections share.
+// light/dark switch, section navigation and a helper the sections share.
 (function (window, document) {
   "use strict";
 
@@ -26,7 +26,7 @@
 
     // ---- section navigation -------------------------------------------------
     //
-    // The admin page's sections are links in the sidebar, the studio's are the
+    // The admin page's sections are links in the header's Admin menu, the studio's are the
     // tabs on its page. Each link is a real URL. A link into the app that is
     // already open switches section in place instead, so unsaved
     // work in another section survives: the app hears a `console-nav` event,
@@ -66,8 +66,9 @@
           e.preventDefault();
           this.$store.nav.section = d.section;
           this.$dispatch("console-nav", d.section);
-          // Oat keeps the open state of the sidebar (small screens) here.
-          document.body.removeAttribute("data-sidebar-open");
+          // A link in the header's menu closes the menu.
+          var menu = this.$el.closest("[popover]");
+          if (menu && menu.matches(":popover-open")) menu.hidePopover();
         },
       };
     });

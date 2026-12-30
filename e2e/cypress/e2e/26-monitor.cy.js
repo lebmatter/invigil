@@ -36,10 +36,10 @@ const fig = (label) => cy.contains(".mon-fig", label).find("strong");
 const stat = (panel, label) => cy.get(panel).contains(".mon-stats > div", label).find("strong");
 
 describe("live monitor", () => {
-  it("lists the running exams in the sidebar's Live monitor, and follows one", () => {
+  it("lists the running exams in the header's Live monitor, and follows one", () => {
     running().then((t) => {
       cy.visit("/studio");
-      cy.get("aside").contains("a", "Live monitor").click();
+      cy.get(".site-nav").contains("a", "Live monitor").click();
       cy.location("pathname").should("eq", "/monitor");
       cy.contains("h1", "Live monitor").find(".live-pill").should("contain", "running");
 

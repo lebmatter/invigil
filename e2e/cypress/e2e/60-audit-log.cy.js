@@ -1,4 +1,4 @@
-// The audit log page (/audit): the sidebar link, who changed what, an
+// The audit log page (/audit): the header menu's link, who changed what, an
 // entry's changes, filters in the address, the CSV download, and the wall
 // around each team and partner.
 import { uid, email } from "../support/commands";
@@ -12,10 +12,10 @@ const entry = () => cy.get("#audit-entry-page");
 const tab = (name) => entry().contains(".studio-tabs a", name);
 const fact = (label) => entry().contains(".facts dt", label).next("dd");
 
-// openAudit opens the page from the sidebar and waits for its rows.
+// openAudit opens the page from the header's menu and waits for its rows.
 function openAudit() {
   cy.visit("/calendar");
-  cy.get("aside[data-sidebar]").contains("a", "Audit log").click();
+  cy.headerMenu().contains("a", "Audit log").click();
   cy.location("pathname").should("eq", "/audit");
   cy.contains("h1", "Audit log");
   table().find(".dt-foot [role=status]").should("contain", "row");
