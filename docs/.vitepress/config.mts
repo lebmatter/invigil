@@ -32,6 +32,7 @@ export default defineConfig({
           { text: 'Installation', link: '/installation' },
           { text: 'Configuration', link: '/configuration' },
           { text: 'Deployment', link: '/deployment' },
+          { text: 'Deploy on EC2', link: '/deploy-ec2' },
           { text: 'Your first exam', link: '/first-exam' },
         ],
       },
