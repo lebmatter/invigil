@@ -64,8 +64,10 @@
         }
     };
 
-    VideoPlayer.prototype.playAt = function (index) {
-        if (index < 0 || index >= this.chunks.length) return;
+    // Load a chunk without playing it: its first frame shows, play waits for
+    // the user.
+    VideoPlayer.prototype.cue = function (index) {
+        if (index < 0 || index >= this.chunks.length) return false;
         this.currentIndex = index;
         const newSrc = this.chunks[index];
         if (this.videoEl.src !== newSrc) {
@@ -73,8 +75,13 @@
             this.videoEl.src = newSrc;
             this.videoEl.load();
         }
-        this.videoEl.play().catch(handlePlayError);
         this._notify();
+        return true;
+    };
+
+    VideoPlayer.prototype.playAt = function (index) {
+        if (!this.cue(index)) return;
+        this.videoEl.play().catch(handlePlayError);
     };
 
     // next() and prev() report whether there was another chunk to move to.

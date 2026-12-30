@@ -65,6 +65,9 @@ function adminApp() {
 
   // The component, once Alpine has made it: what the tables below call back.
   var app = null;
+  // The submission page's recordings player (VideoPlayer). Kept out of the
+  // reactive state: nothing renders from it, playerIndex is what shows.
+  var player = null;
 
   function when(v) {
     return v ? invigil.datetime.str_to_user(v) : "";
@@ -835,7 +838,8 @@ function adminApp() {
     detailGaze: "",
     // What GazeCharts.renderAll() worked out, for the text beside the charts.
     gaze: null,
-    currentVideo: "",
+    // The recordings' player ("3/12": chunk shown / chunks), as on the proctor pages.
+    playerIndex: "0/0",
     extraMinutes: 0,
     reassignProctor: "",
     reassignEvaluator: "",
@@ -1112,8 +1116,12 @@ function adminApp() {
       if (self.shownPayment && self.record.view === "orders") {
         self.$nextTick(function () { self.tables.payOrders.clear(); });
       }
-      if (!self.shownDetail) return;
+      if (!self.shownDetail) {
+        self.pausePlayer();
+        return;
+      }
       var view = self.record.view;
+      if (view !== "recordings") self.pausePlayer();
       if (view === "recordings" && !self.detailMediaLoaded) self.loadMedia(self.detail.submission.name);
       if (view === "gaze" && !self.detailGaze) self.$nextTick(function () { self.showGaze(); });
     },
@@ -1333,7 +1341,7 @@ function adminApp() {
       self.detailMediaLoaded = false;
       self.detailGaze = "";
       self.gaze = null;
-      self.currentVideo = "";
+      self.dropPlayer();
       call("get_submission", { submission: id }).then(function (d) {
         if (!self.current("submissions", id)) return;
         self.setDetail(d);
@@ -1364,15 +1372,47 @@ function adminApp() {
       Promise.all([self.submissionCall("exam_video_list", id), self.submissionCall("get_screenshot_list", id)]).then(function (res) {
         if (!self.current("submissions", id)) return;
         var vids = res[0].videos || {};
-        self.detailVideos = Object.keys(vids).sort().map(function (name) {
+        // Keyed by the chunk's start time: play them oldest first.
+        self.detailVideos = Object.keys(vids).sort(function (a, b) { return Number(a) - Number(b); }).map(function (name) {
           return { name: name, url: vids[name] };
         });
-        self.currentVideo = self.detailVideos.length ? self.detailVideos[0].url : "";
+        self.startPlayer(self.detailVideos.map(function (v) { return v.url; }));
         self.detailScreenshots = res[1].screenshots || [];
         if (!self.detailVideos.length && !self.detailScreenshots.length) self.detailMediaNote = "No recordings or screenshots.";
       }).catch(function (err) {
         if (self.current("submissions", id)) self.detailMediaNote = "Recordings are not available: " + err.message;
       });
+    },
+
+    // The recordings are chunks of one attempt; VideoPlayer plays them back
+    // to back, the same player the proctor pages use. It is cued on the
+    // first chunk, not started: playing waits for the play button.
+    startPlayer: function (chunks) {
+      var self = this;
+      self.dropPlayer();
+      if (!chunks.length || typeof VideoPlayer === "undefined" || !self.$refs.adminVideo) return;
+      player = new VideoPlayer({
+        videoEl: self.$refs.adminVideo,
+        onChange: function (shown, total) { self.playerIndex = shown + "/" + total; },
+      });
+      player.setChunks(chunks);
+      player.cue(0);
+    },
+
+    // The player's buttons and its <video>'s ended event:
+    // playerDo('next'), playerDo('seekRelative', -10), ...
+    playerDo: function (action, arg) {
+      if (player) player[action](arg);
+    },
+
+    pausePlayer: function () {
+      if (player) player.pause();
+    },
+
+    dropPlayer: function () {
+      if (player) player.destroy();
+      player = null;
+      this.playerIndex = "0/0";
     },
 
     // Gaze charts are drawn when their tab is first shown: the canvas needs

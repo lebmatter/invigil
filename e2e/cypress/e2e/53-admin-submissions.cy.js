@@ -198,6 +198,31 @@ describe("admin submissions: one attempt", () => {
     });
   });
 
+  it("plays the recordings' chunks in one player, oldest first", () => {
+    attempts().then((s) => {
+      // Keyed by start time; given out of order, as a map may be.
+      const videos = { 1700000020000: "/chunks/c.webm", 1700000000000: "/chunks/a.webm", 1700000010000: "/chunks/b.webm" };
+      cy.intercept("POST", "/api/submission/exam_video_list", { body: { message: { videos } } }).as("videos");
+      cy.intercept("GET", "/chunks/*", { statusCode: 404 });
+      open(s.a.submission, "recordings");
+      cy.wait("@videos");
+
+      // One player, cued on the first chunk, not a button per chunk.
+      dialog().find("#admin-player-video").should("be.visible").and("have.attr", "src", "/chunks/a.webm");
+      dialog().find("#admin-player-index").should("have.text", "1/3");
+      dialog().contains("button", /^Part /).should("not.exist");
+
+      dialog().find('[aria-label="Next chunk"]').click();
+      dialog().find("#admin-player-index").should("have.text", "2/3");
+      dialog().find("#admin-player-video").should("have.attr", "src", "/chunks/b.webm");
+      dialog().find('[aria-label="Next chunk"]').click();
+      dialog().find('[aria-label="Next chunk"]').click();
+      dialog().find("#admin-player-index").should("have.text", "3/3");
+      dialog().find('[aria-label="Previous chunk"]').click();
+      dialog().find("#admin-player-index").should("have.text", "2/3");
+    });
+  });
+
   it("gives extra time to an open attempt only", () => {
     attempts().then((s) => {
       open(s.b.submission);

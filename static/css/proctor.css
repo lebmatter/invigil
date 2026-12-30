@@ -42,10 +42,7 @@ dialog.proctor-dialog { width: min(100% - 2rem, 76rem); }
 .proctor-dialog .dlg-head h3 { flex: 1; min-width: 0; }
 .proctor-review { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-6); }
 .proctor-media [role=tabpanel] { padding: var(--space-4) 0 0; }
-.media-video { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: var(--radius-medium); background: #000; }
-.media-controls { display: flex; align-items: center; justify-content: center; gap: var(--space-1); margin-top: var(--space-2); }
 .proctor-pages .media-controls { margin: 0; }
-.media-index { min-width: 3.5rem; color: var(--muted-foreground); font-size: var(--text-8); font-variant-numeric: tabular-nums; text-align: center; }
 .media-thumbs { display: flex; gap: var(--space-2); overflow-x: auto; padding: 2px 2px var(--space-2); }
 .media-thumbs button { flex: none; height: auto; padding: 0; border: 2px solid transparent; border-radius: var(--radius-medium); background: none; box-shadow: none; overflow: hidden; }
 .media-thumbs button[aria-current=true] { border-color: var(--primary); }

@@ -176,12 +176,15 @@
         <div class="panel-pad">
           <p class="muted" role="status" x-show="detailMediaLoaded && !detailMediaNote && detailVideos.length === 0 && detailScreenshots.length === 0">Loading…</p>
           <p class="muted" x-show="detailMediaNote" x-text="detailMediaNote"></p>
-          <div x-show="detailVideos.length > 0">
-            <video controls preload="none" class="recording" :src="currentVideo"></video>
-            <div class="actions mt-2 mb-4">
-              <template x-for="(v, i) in detailVideos" :key="v.name">
-                <button class="small" :class="{ outline: currentVideo !== v.url }" @click="currentVideo = v.url" x-text="'Part ' + (i + 1)" :title="v.name"></button>
-              </template>
+          <div class="recording-player" x-show="detailVideos.length > 0">
+            <video class="media-video" id="admin-player-video" x-ref="adminVideo" @ended="playerDo('next')" preload="metadata"></video>
+            <div class="media-controls">
+              <button class="ghost small icon" title="Skip back 10s" aria-label="Skip back 10 seconds" @click="playerDo('seekRelative', -10)">{{ template "icon" "player-skip-back" }}</button>
+              <button class="ghost small icon" title="Previous chunk" aria-label="Previous chunk" @click="playerDo('prev')">{{ template "icon" "player-track-prev" }}</button>
+              <button class="ghost small icon" id="admin-player-play" title="Play / Pause" aria-label="Play or pause" @click="playerDo('togglePlay')">{{ template "icon" "player-play" }}</button>
+              <button class="ghost small icon" title="Next chunk" aria-label="Next chunk" @click="playerDo('next')">{{ template "icon" "player-track-next" }}</button>
+              <button class="ghost small icon" title="Skip forward 10s" aria-label="Skip forward 10 seconds" @click="playerDo('seekRelative', 10)">{{ template "icon" "player-skip-forward" }}</button>
+              <span id="admin-player-index" class="media-index" x-text="playerIndex">0/0</span>
             </div>
           </div>
           <div class="shots" x-show="detailScreenshots.length > 0">
