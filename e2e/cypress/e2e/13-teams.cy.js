@@ -3,11 +3,13 @@
 import { email, uid, choice } from "../support/commands";
 
 // The list of teams, the row of one (searched for: the list is paged) and
-// the dialog a row opens. A cell of a row is found by its column heading.
+// the page a row opens. A cell of a row is found by its column heading.
 const table = () => cy.get('[data-table="teams"]');
-const modal = () => cy.get("#adminTeamModal[open]");
-const teamTab = (name) => modal().contains('[role="tab"]', name).click();
-const closeModal = () => modal().find(".dlg-foot").contains("button", "Close").click();
+const page = () => cy.get("#team-page");
+const teamTab = (name) => page().contains(".studio-tabs a", name).click();
+const backToList = () => page().contains(".record-back a", "Teams").click();
+const newTeam = () => cy.get("#adminNewTeamModal[open]");
+const pageOf = (name, view) => `/admin/teams/${encodeURIComponent(name)}${view ? "/" + view : ""}`;
 
 function teamRow(name) {
   cy.get('[data-table="teams"] input[type=search]').then(($in) => {
@@ -24,7 +26,7 @@ function cell(name, heading) {
 }
 
 function saveTeam() {
-  modal().find(".dlg-foot").contains("button", "Save").click();
+  page().find(".panel-foot").contains("button", /^Save$/).click();
 }
 
 describe("admin: teams", () => {
@@ -34,27 +36,25 @@ describe("admin: teams", () => {
     cy.contains("h1", "Teams");
   });
 
-  it("creates a team and refuses a second one of the same name", () => {
+  it("creates a team in a dialog, opens its page, and refuses a second one of the same name", () => {
     const name = uid("Team");
     cy.contains("button", "+ New team").click();
-    modal().contains("h3", "New team");
-    // Managers, access and tokens wait for the team to be saved.
-    ["Managers", "MCP access", "API access", "Tokens"].forEach((name) =>
-      modal().contains('[role="tab"]', name).should("be.disabled")
-    );
-    saveTeam();
-    cy.uiDialog().should("contain", "Team name is required").find('button[aria-label="Close"]').click();
-
+    newTeam().contains("h3", "New team");
+    newTeam().contains("button", "Create team").should("be.disabled");
     cy.get("#team-name").type(name);
-    cy.get("#team-desc").type("Made by a test");
-    saveTeam();
-    cy.toast("Team saved");
-    // The saved team stays open, its name no longer editable.
-    modal().contains("h3", name);
-    cy.get("#team-name").should("not.be.visible");
+    cy.get("#new-team-desc").type("Made by a test");
+    newTeam().contains("button", "Create team").click();
+    cy.toast("Team created");
+
+    // The new team's page, with every tab.
+    cy.get("#adminNewTeamModal").should("not.have.attr", "open");
+    cy.location("pathname").should("eq", pageOf(name));
+    page().contains("h1", name);
+    page().contains(".page-head p", "Made by a test");
+    page().contains('[role="status"]', "Loading").should("not.be.visible");
     cy.get("#team-desc").should("have.value", "Made by a test");
-    modal().contains('[role="tab"]', "Tokens").should("be.enabled");
-    closeModal();
+    page().find(".studio-tabs a").should("have.length", 6);
+    backToList();
 
     teamRow(name).should("contain", "Made by a test");
     cell(name, "Managers").should("have.text", "0");
@@ -65,7 +65,7 @@ describe("admin: teams", () => {
 
     cy.contains("button", "+ New team").click();
     cy.get("#team-name").type(name);
-    saveTeam();
+    newTeam().contains("button", "Create team").click();
     cy.uiDialog().should("contain", `A team named ${name} already exists`);
   });
 
@@ -77,13 +77,15 @@ describe("admin: teams", () => {
     cy.reload();
 
     teamRow(name).click();
+    cy.location("pathname").should("eq", pageOf(name));
     cy.get("#team-desc").type("Not saved yet");
     teamTab("Managers");
-    modal().contains("No managers.").should("be.visible");
+    cy.location("pathname").should("eq", pageOf(name, "managers"));
+    page().contains("No managers.").should("be.visible");
     cy.get('input[aria-label="Manager email"]').type(who);
-    modal().contains(".line button", "Add").click();
-    modal().contains(".item.static", "Mona Manager").should("contain", who);
-    cell(name, "Managers").should("have.text", "1");
+    page().contains(".line button", "Add").click();
+    page().contains(".item.static", "Mona Manager").should("contain", who);
+    page().contains(".studio-tabs a", "Managers").find(".count").should("have.text", "1");
     cy.sql("SELECT role FROM user_roles r JOIN users u ON u.id = r.user_id WHERE u.email = $1 ORDER BY role", [who]).then((rows) => {
       expect(rows.map((r) => r.role)).to.include("manager");
     });
@@ -94,12 +96,20 @@ describe("admin: teams", () => {
     cy.get('input[aria-label="Manager email"]').clear().type(email("nobody") + "{enter}");
     cy.uiDialog().should("contain", "not found").find('button[aria-label="Close"]').click();
 
-    modal().contains(".item.static", who).contains("button", "Remove").click();
-    modal().contains("No managers.").should("be.visible");
-    cell(name, "Managers").should("have.text", "0");
+    page().contains(".item.static", who).contains("button", "Remove").click();
+    page().contains("No managers.").should("be.visible");
     // Changing the managers leaves the other tabs as edited.
     teamTab("Details");
     cy.get("#team-desc").should("have.value", "Not saved yet");
+
+    // The list counts the managers.
+    backToList();
+    cell(name, "Managers").should("have.text", "0");
+
+    // A tab's address opens the page on it.
+    cy.visit(pageOf(name, "managers"));
+    page().contains(".studio-tabs a[aria-current=page]", "Managers");
+    page().contains("No managers.").should("be.visible");
   });
 
   it("sets who else sees a team's questions and results", () => {
@@ -107,14 +117,11 @@ describe("admin: teams", () => {
     const b = uid("Team");
     cy.api("admin.save_team", { team_name: a });
     cy.api("admin.save_team", { team_name: b });
-    cy.reload();
+    cy.visit(pageOf(a, "sharing"));
 
-    teamRow(a).click();
-    teamTab("Sharing");
     cy.get("#team-vis-questions").select("All teams");
     saveTeam();
     cy.toast("Team saved");
-    cell(a, "Questions shared with").should("have.text", "All teams");
 
     // "Selected teams" needs at least one team.
     cy.get("#team-vis-results").select("Selected teams");
@@ -122,9 +129,9 @@ describe("admin: teams", () => {
     cy.uiDialog().should("contain", "Choose the teams to share with").find('button[aria-label="Close"]').click();
     cy.get("#team-vis-results").closest("[data-field]").contains(".checks label", b).find("input").check();
     // A team cannot be shared with itself: it is not offered.
-    modal().find(".checks.col:visible").should("not.contain", a);
+    page().find(".checks.col:visible").should("not.contain", a);
     saveTeam();
-    cell(a, "Results shared with").should("have.text", b);
+    cy.toast("Team saved");
 
     cy.api("admin.get_teams").then((teams) => {
       const t = teams.find((x) => x.name === a);
@@ -133,12 +140,19 @@ describe("admin: teams", () => {
       expect(t.results_teams).to.deep.eq([b]);
     });
 
-    // The list narrows to the teams that share in a given way.
-    closeModal();
+    // The list shows it and narrows to the teams that share in a given way.
+    backToList();
+    cell(a, "Questions shared with").should("have.text", "All teams");
+    cell(a, "Results shared with").should("have.text", b);
     cy.get('[data-table="teams"] input[type=search]').clear();
     cy.dtFilter('[data-table="teams"]', "questions", "All teams");
     table().contains("tbody td:first-of-type", a);
     table().contains("tbody td:first-of-type", b).should("not.exist");
+  });
+
+  it("says so when the team does not exist", () => {
+    cy.visit(pageOf(uid("Nobody")));
+    page().find('[role="alert"]').should("be.visible").and("contain", "This team cannot be shown").and("contain", "There is no team called");
   });
 
   it("deletes an empty team but not one that owns content", () => {
@@ -151,20 +165,23 @@ describe("admin: teams", () => {
 
     cell(full, "Question categories").should("have.text", "1");
     teamRow(full).click();
-    modal().find(".dlg-foot").contains("button", "Delete").click();
+    page().find(".panel-foot").contains("button", "Delete").click();
     cy.confirmDialog("Yes");
     cy.uiDialog().should("contain", "still owns exams or question categories").find('button[aria-label="Close"]').click();
-    closeModal();
+    page().contains("h1", full);
+    backToList();
     teamRow(full).should("exist");
 
     teamRow(empty).click();
-    modal().find(".dlg-foot").contains("button", "Delete").click();
+    page().find(".panel-foot").contains("button", "Delete").click();
     cy.confirmDialog("No");
-    modal().contains("h3", empty);
-    modal().find(".dlg-foot").contains("button", "Delete").click();
+    page().contains("h1", empty);
+    page().find(".panel-foot").contains("button", "Delete").click();
     cy.confirmDialog("Yes");
-    // The dialog closes with the team gone from the list.
-    cy.get("#adminTeamModal").should("not.have.attr", "open");
+    // Back on the list, with the team gone; Back does not return to it.
+    cy.toast("Team deleted");
+    cy.location("pathname").should("eq", "/admin/teams");
+    page().should("not.be.visible");
     table().contains("td.none", "No teams match.");
   });
 });

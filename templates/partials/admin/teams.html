@@ -1,50 +1,53 @@
 <!-- Exam teams -->
-<section class="view" x-show="tab === 'teams'" x-cloak>
+<section class="view" x-show="tab === 'teams' && !record" x-cloak>
   <div class="page-head">
     <div>
       <h1>Teams <span class="count" x-text="tables.teams.total" x-show="tables.teams.total > 0"></span></h1>
       <p>A team keeps its exams and questions to itself. Its managers see only their teams, and what other teams share with them. Until there is a team, every manager sees every exam and question.</p>
     </div>
-    <button @click="openTeam()">+ New team</button>
+    <button @click="openNewTeam()">+ New team</button>
   </div>
   {{ template "datatable" "teams" }}
 </section>
 
-<!-- Create or edit a team: its details, sharing, managers, what tokens may
-     do in it, and its tokens. A new team has the first two tabs until it is
-     saved. -->
-<dialog aria-labelledby="adminTeamModal-title" id="adminTeamModal" x-ref="adminTeamModal" class="mid">
-  <div class="dlg-head">
-    <h3 id="adminTeamModal-title" x-text="team && team.name ? team.name : 'New team'"></h3>
-    {{ template "dlg-close" }}
-  </div>
-  <template x-if="team">
-    <div>
-      <div class="dlg-tabs">
-        <div role="tablist">
-          <template x-for="s in teamTabs" :key="s.key">
-            <button type="button" role="tab" :aria-selected="teamTab === s.key" @click="showTeamTab(s.key)"
-                    :disabled="!!s.saved && !team.name" :title="s.saved && !team.name ? 'Save the team first' : null" x-text="s.label"></button>
-          </template>
+<!-- A team's page, /admin/teams/<name>[/<tab>]: its details, sharing,
+     managers, what tokens may do in it, and its tokens -->
+<section class="view record" id="team-page" x-show="tab === 'teams' && record" x-cloak aria-labelledby="team-title">
+  {{ template "record-back" "Teams" }}
+  {{ template "record-state" "team" }}
+  <template x-if="shownTeam">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="team-title" x-text="team.name"></h1>
+          <p x-show="team.description" x-text="team.description"></p>
+        </div>
+        <div class="actions">
+          <a class="button outline small" data-history :href="historyURL('team', team.name)">{{ template "icon" "history" }} History</a>
         </div>
       </div>
-      <div class="dlg-body">
 
+      <nav class="studio-tabs" aria-label="Team">
+        <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "file-text" }} Details</a>
+        <a :href="viewURL('sharing')" :aria-current="recordTab === 'sharing' && 'page'" @click="follow($event, true)">{{ template "icon" "share" }} Sharing</a>
+        <a :href="viewURL('managers')" :aria-current="recordTab === 'managers' && 'page'" @click="follow($event, true)">{{ template "icon" "users" }} Managers <span class="count" x-show="teamManagers.length > 0" x-text="teamManagers.length"></span></a>
+        <a :href="viewURL('mcp')" :aria-current="recordTab === 'mcp' && 'page'" @click="follow($event, true)">{{ template "icon" "route" }} MCP access</a>
+        <a :href="viewURL('api')" :aria-current="recordTab === 'api' && 'page'" @click="follow($event, true)">{{ template "icon" "world" }} API access</a>
+        <a :href="viewURL('tokens')" :aria-current="recordTab === 'tokens' && 'page'" @click="follow($event, true)">{{ template "icon" "key" }} Tokens</a>
+      </nav>
+
+      <section class="panel" aria-labelledby="team-title">
+      <div class="panel-pad">
         <!-- Details -->
-        <div x-show="teamTab === 'details'">
-          <div data-field x-show="!team.name">
-            <label for="team-name" class="req">Name</label>
-            <input id="team-name" type="text" x-model="teamForm.team_name" maxlength="140">
-          </div>
+        <div x-show="recordTab === 'details'">
           <div data-field>
             <label for="team-desc">Description</label>
             <textarea id="team-desc" rows="3" x-model="teamForm.description"></textarea>
           </div>
-          <p class="muted small-text" x-show="!team.name">Save the team to add its managers, access and tokens.</p>
         </div>
 
         <!-- Sharing -->
-        <div x-show="teamTab === 'sharing'">
+        <div x-show="recordTab === 'sharing'">
           <p class="muted small-text">Who, besides this team's managers, can see its content. Other teams can read what is shared and use shared questions in their own exams; they cannot change it. Admins see everything.</p>
           <template x-for="kind in teamKinds" :key="kind.key">
             <div data-field>
@@ -66,7 +69,7 @@
         </div>
 
         <!-- Managers -->
-        <div x-show="teamTab === 'managers'">
+        <div x-show="recordTab === 'managers'">
           <p class="muted small-text">Managers get the manager role. One person can manage several teams.</p>
           <div class="line mb-2">
             <input type="email" placeholder="user@example.com" aria-label="Manager email"
@@ -87,7 +90,7 @@
 
         <!-- MCP access, API access. The permissions show once it is on. -->
         <template x-for="ch in grantChannels" :key="ch.id">
-          <div x-show="teamTab === ch.id" :data-grant="ch.id">
+          <div x-show="recordTab === ch.id" :data-grant="ch.id">
             <p class="muted small-text" x-text="ch.about"></p>
             <p class="muted small-text" x-show="channels && channels[ch.id] && !channels[ch.id].enabled"><strong x-text="ch.name + ' is turned off on this site'"></strong> (<code x-text="'[' + ch.id + '] enabled'"></code> in the configuration); what is set here takes effect when it is turned on.</p>
             <template x-if="grants[ch.id] && channels">
@@ -116,10 +119,10 @@
         </template>
 
         <!-- Tokens -->
-        <div x-show="teamTab === 'tokens'">
+        <div x-show="recordTab === 'tokens'">
           <p class="muted small-text"><strong>Team</strong> tokens let integrations such as an ERP or an LMS use the REST API; they belong to the team and are made here. <strong>Personal</strong> tokens let AI agents work through MCP; this team's managers make them on their profile page. Revoking stops a token at once.</p>
           <p class="muted small-text" x-show="channels && !channels.api.enabled"><strong>The REST API is turned off on this site</strong> (<code>[api] enabled</code> in the configuration), so no team token can be made.</p>
-          <p class="muted small-text" x-show="channels && channels.api.enabled && !tokenGrant">To make a team token, first turn on and save <a href="#" @click.prevent="showTeamTab('api')">API access</a>.</p>
+          <p class="muted small-text" x-show="channels && channels.api.enabled && !tokenGrant">To make a team token, first turn on and save <a :href="viewURL('api')" @click="follow($event, true)">API access</a>.</p>
           <div class="line mb-2">
             <button type="button" class="small" @click="openTeamToken()" :disabled="busy || !tokenGrant || !channels || !channels.api.enabled">+ New team token</button>
             <a class="small-text" :href="'/audit?entity=token&team=' + encodeURIComponent(team.name)">Audit log</a>
@@ -127,17 +130,42 @@
           {{ template "datatable" "tokens" }}
         </div>
       </div>
-      <div class="dlg-foot">
-        <button class="outline" data-variant="danger" x-show="team.name && teamTab === 'details'" @click="deleteTeam()" :disabled="busy">Delete</button>
-        <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-        <button x-show="teamTab === 'details' || teamTab === 'sharing'" @click="saveTeam()" :disabled="busy">Save</button>
+      <div class="panel-foot" x-show="['details', 'sharing', 'mcp', 'api'].includes(recordTab)">
+        <button class="outline small" data-variant="danger" x-show="recordTab === 'details'" @click="deleteTeam()" :disabled="busy">Delete</button>
+        <button class="push" x-show="recordTab === 'details' || recordTab === 'sharing'" @click="saveTeam()" :disabled="busy">Save</button>
         <template x-for="ch in grantChannels" :key="ch.id">
-          <button x-show="teamTab === ch.id" @click="saveGrant(ch.id)" x-text="'Save ' + ch.title"
+          <button class="push" x-show="recordTab === ch.id" @click="saveGrant(ch.id)" x-text="'Save ' + ch.title"
                   :disabled="busy || !grants[ch.id] || (grants[ch.id].enabled && grants[ch.id].permissions.length === 0)"></button>
         </template>
       </div>
+      </section>
     </div>
   </template>
+</section>
+
+<!-- A new team: its name and description. It then opens as a page. -->
+<dialog aria-labelledby="adminNewTeamModal-title" id="adminNewTeamModal" x-ref="adminNewTeamModal" class="mid">
+  <form @submit.prevent="createTeam()">
+    <div class="dlg-head">
+      <h3 id="adminNewTeamModal-title">New team</h3>
+      {{ template "dlg-close" }}
+    </div>
+    <div class="dlg-body">
+      <div data-field>
+        <label for="team-name" class="req">Name</label>
+        <input id="team-name" type="text" x-model="newTeam.team_name" maxlength="140" required>
+      </div>
+      <div data-field>
+        <label for="new-team-desc">Description</label>
+        <textarea id="new-team-desc" rows="3" x-model="newTeam.description"></textarea>
+      </div>
+      <p class="muted small-text">The team's page opens next, for its sharing, managers, access and tokens.</p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
+      <button type="submit" :disabled="busy || !newTeam.team_name.trim()">Create team</button>
+    </div>
+  </form>
 </dialog>
 
 <!-- Make a token of the open team for the REST API -->

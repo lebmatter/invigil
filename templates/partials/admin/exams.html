@@ -10,7 +10,7 @@
 {{ end }}
 
 <!-- Exams: every exam of the site. Schedules, candidates and questions are worked on in the Studio. -->
-<section class="view" x-show="tab === 'exams'" x-cloak>
+<section class="view" x-show="tab === 'exams' && !record" x-cloak>
   <div class="page-head">
     <div>
       <h1>Exams <span class="count" x-text="tables.exams.total" x-show="tables.exams.total > 0"></span></h1>
@@ -21,30 +21,41 @@
   {{ template "datatable" "exams" }}
 </section>
 
-<!-- Create or edit an exam -->
-<dialog aria-labelledby="adminExamModal-title" id="adminExamModal" x-ref="adminExamModal" class="wide tabbed">
-  <div class="dlg-head">
-    <h3 id="adminExamModal-title"><span x-text="examForm.name ? 'Edit exam' : 'New exam'"></span>
-      <span class="badge" data-variant="info" x-show="examForm.name && examForm.require_seb" title="Candidates must take this exam in Safe Exam Browser">SEB</span></h3>
-    <div class="dlg-head-tools">
-      <label class="head-switch" title="Lists the exam's schedules on the open exams page, where anyone with an account can register"><input type="checkbox" role="switch" x-model="examForm.is_public"> Public exam</label>
-      {{ template "dlg-close" }}
+<!-- An exam's page, /admin/exams/<name>[/<tab>], or a new exam's at
+     /admin/exams/new. Its form is always there (x-show, not x-if), so the
+     rich text boxes keep their references. -->
+<section class="view record" id="exam-page" x-show="tab === 'exams' && record" x-cloak aria-labelledby="exam-title">
+  {{ template "record-back" "Exams" }}
+  {{ template "record-state" "exam" }}
+  <div class="view" x-show="shownExam">
+    <div class="page-head">
+      <div>
+        <h1 id="exam-title"><span x-text="examForm.name ? examTitle : 'New exam'"></span>
+          <span class="badge" data-variant="info" x-show="examForm.name && examForm.require_seb" title="Candidates must take this exam in Safe Exam Browser">SEB</span></h1>
+        <p x-show="examForm.name"><code x-text="examForm.name"></code></p>
+      </div>
+      <div class="actions">
+        <label class="head-switch" title="Lists the exam's schedules on the open exams page, where anyone with an account can register"><input type="checkbox" role="switch" x-model="examForm.is_public"> Public exam</label>
+        <a class="button outline small" href="/studio/exams" x-show="examForm.name">Open the Studio</a>
+        <a class="button outline small" data-history x-show="examForm.name" :href="historyURL('exam', examForm.name)">{{ template "icon" "history" }} History</a>
+      </div>
     </div>
-  </div>
-  <div class="dlg-tabs">
-    <div role="tablist">
-      <template x-for="s in examTabs" :key="s.key">
-        <button role="tab" :aria-selected="examTab === s.key" @click="examTab = s.key">
-          <span x-text="s.label"></span>
-          <span class="count" x-show="s.key === 'questions' && examForm.select_questions.length > 0" x-text="examForm.select_questions.length"></span>
-        </button>
-      </template>
-    </div>
-  </div>
-  <div class="dlg-body">
+
+    <nav class="studio-tabs" aria-label="Exam">
+      <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "file-text" }} Details</a>
+      <a :href="viewURL('questions')" :aria-current="recordTab === 'questions' && 'page'" @click="follow($event, true)">{{ template "icon" "help-circle" }} Questions <span class="count" x-show="examForm.select_questions.length > 0" x-text="examForm.select_questions.length"></span></a>
+      <a :href="viewURL('proctoring')" :aria-current="recordTab === 'proctoring' && 'page'" @click="follow($event, true)">{{ template "icon" "video" }} Proctoring</a>
+      <a :href="viewURL('results')" :aria-current="recordTab === 'results' && 'page'" @click="follow($event, true)">{{ template "icon" "chart-bar" }} Results</a>
+      <a :href="viewURL('certificate')" :aria-current="recordTab === 'certificate' && 'page'" @click="follow($event, true)">{{ template "icon" "certificate" }} Certificate</a>
+      <a :href="viewURL('payment')" :aria-current="recordTab === 'payment' && 'page'" @click="follow($event, true)">{{ template "icon" "credit-card" }} Payment</a>
+      <a :href="viewURL('partner')" :aria-current="recordTab === 'partner' && 'page'" @click="follow($event, true)">{{ template "icon" "building" }} Partner</a>
+    </nav>
+
+    <section class="panel" aria-labelledby="exam-title">
+    <div class="panel-pad">
 
     <!-- Details -->
-    <div x-show="examTab === 'details'">
+    <div x-show="recordTab === 'details'">
       <div class="row">
         <div class="col-8" data-field>
           <label class="req" for="ax-title">Title</label>
@@ -105,7 +116,7 @@
     </div>
 
     <!-- Questions -->
-    <div x-show="examTab === 'questions'">
+    <div x-show="recordTab === 'questions'">
       <div class="line mb-4">
         <p class="muted grow">Which categories to pull questions from, and how many from each. Changing this draws the exam's questions again.</p>
         <button type="button" class="outline small" @click="addExamCategory()">+ Add category</button>
@@ -130,7 +141,7 @@
     </div>
 
     <!-- Proctoring -->
-    <div x-show="examTab === 'proctoring'">
+    <div x-show="recordTab === 'proctoring'">
       <p class="muted" x-show="examForm.exam_mode !== 'Exam'">Proctoring settings apply to Exam mode only.</p>
       <div x-show="examForm.exam_mode === 'Exam'">
         <div class="checks col mb-4">
@@ -150,7 +161,7 @@
     </div>
 
     <!-- Results -->
-    <div x-show="examTab === 'results'">
+    <div x-show="recordTab === 'results'">
       <div class="row">
         <div class="col-6" data-field>
           <label for="ax-show-result">Show result to candidates</label>
@@ -196,7 +207,7 @@
     </div>
 
     <!-- Certificate -->
-    <div x-show="examTab === 'certificate'">
+    <div x-show="recordTab === 'certificate'">
       <div data-field>
         <label><input type="checkbox" x-model="examForm.enable_certification"> Issue a certificate to candidates who pass</label>
       </div>
@@ -219,7 +230,7 @@
     </div>
 
     <!-- Payment -->
-    <div x-show="examTab === 'payment'">
+    <div x-show="recordTab === 'payment'">
       <p class="muted" x-show="!examForm.is_public">Only a public exam takes payment. Turn on <strong>Public exam</strong> at the top to charge for registration.</p>
       <div class="checks col">
         <label x-show="examForm.is_public"><input type="checkbox" x-model="examForm.enable_payment"> Require payment to register</label>
@@ -231,7 +242,7 @@
     </div>
 
     <!-- Partner -->
-    <div x-show="examTab === 'partner'">
+    <div x-show="recordTab === 'partner'">
       <div data-field>
         <label for="ax-partner">Partner</label>
         <select id="ax-partner" x-model="examForm.partner">
@@ -244,16 +255,15 @@
       </div>
     </div>
 
+    </div>
+    <div class="panel-foot">
+      <button class="outline small" data-variant="danger" x-show="examForm.name" @click="deleteExam()" :disabled="busy">Delete</button>
+      <button type="button" class="ghost small field-link" x-show="examRequirement(examForm)"
+              @click="goTab('details'); focusExamField(document.getElementById('exam-page'), examForm)"
+              x-text="({ title: 'Enter a title', duration: 'Set a duration of at least 1 minute', description: 'Enter a description' })[examRequirement(examForm)]"></button>
+      <button class="push" @click="saveExam()" :disabled="busy || !!examRequirement(examForm)"
+              x-text="examForm.name ? 'Save exam' : 'Create exam'"></button>
+    </div>
+    </section>
   </div>
-  <div class="dlg-foot">
-    <button class="outline" data-variant="danger" x-show="examForm.name" @click="deleteExam()" :disabled="busy">Delete</button>
-    <button type="button" class="ghost small field-link" x-show="examRequirement(examForm)"
-            @click="examTab = 'details'; focusExamField($el.closest('dialog'), examForm)"
-            x-text="({ title: 'Enter a title', duration: 'Set a duration of at least 1 minute', description: 'Enter a description' })[examRequirement(examForm)]"></button>
-    <a class="button outline" href="/studio/exams" x-show="examForm.name">Open the Studio</a>
-    <a class="button outline" data-history x-show="examForm.name" :href="historyURL('exam', examForm.name)">History</a>
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-    <button @click="saveExam()" :disabled="busy || !!examRequirement(examForm)"
-            x-text="examForm.name ? 'Save exam' : 'Create exam'"></button>
-  </div>
-</dialog>
+</section>

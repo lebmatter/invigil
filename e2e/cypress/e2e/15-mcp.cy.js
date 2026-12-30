@@ -3,8 +3,8 @@
 // stops it. The admin sees the team's tokens, and their calls in the audit log.
 import { email, uid } from "../support/commands";
 
-const modal = () => cy.get("#adminTeamModal[open]");
-const teamTab = (name) => modal().contains('[role="tab"]', name).click();
+const modal = () => cy.get("#team-page");
+const teamTab = (name) => modal().contains(".studio-tabs a", name).click();
 
 // mcp posts one JSON-RPC message to /mcp with a token, as an agent does:
 // no cookie, no CSRF header.
@@ -41,7 +41,7 @@ describe("MCP access", () => {
     mcp().contains("label", "questions:read").find("input").check();
     mcp().contains("label", "exams:read").find("input").check();
     mcp().find("#team-mcp-ttl").select("7 days");
-    modal().contains(".dlg-foot button", "Save MCP access").click();
+    modal().contains(".panel-foot button", "Save MCP access").click();
     cy.toast("MCP access saved");
     cy.sql("SELECT permissions, enabled, max_ttl_days FROM team_grants WHERE team_id = $1 AND channel = 'mcp'", [team])
       .its("0")

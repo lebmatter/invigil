@@ -7,7 +7,9 @@ exams on your site.
 ## Exam teams
 
 An admin makes teams in **Admin > Teams** and names each team's managers. A
-manager can belong to several teams.
+manager can belong to several teams. Each team has a page of its own,
+`/admin/teams/<name>`, with a tab each for its details, sharing, managers, MCP
+access, API access and tokens.
 
 - A team owns exams (with their schedules, submissions, results and
   certificates) and question categories (with their questions). What a manager

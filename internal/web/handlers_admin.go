@@ -76,9 +76,13 @@ var adminSections = map[string]bool{
 // /admin/<section>/<item>, and the tabs of that page: the first is the one
 // the bare address shows, the others are /admin/<section>/<item>/<tab>.
 // static/js/admin.js (RECORDS) lists the same tabs.
+// An exam's page at /admin/exams/new is a new exam (exam ids are made by
+// the server, so none is "new"); a new team is made in a dialog.
 var adminRecords = map[string][]string{
 	"schedules":   {"candidates", "actions"},
 	"submissions": {"overview", "messages", "gaze", "recordings"},
+	"exams":       {"details", "questions", "proctoring", "results", "certificate", "payment", "partner"},
+	"teams":       {"details", "sharing", "managers", "mcp", "api", "tokens"},
 }
 
 type adminPage struct {

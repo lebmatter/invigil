@@ -1,6 +1,6 @@
 // Admin > Exams: the list of every exam of the site (search, filters,
-// sorting, pages) and the dialog a row opens, where all of an exam's
-// settings are edited.
+// sorting, pages) and the page a row opens, where all of an exam's
+// settings are edited, a tab for each part.
 import { uid, choice } from "../support/commands";
 import { choiceExam } from "../support/ops";
 
@@ -8,8 +8,9 @@ const EXAMS = '[data-table="exams"]';
 const table = () => cy.get(EXAMS);
 const rows = () => table().find("tbody tr.dt-row");
 const search = (text) => table().find("input[type=search]").clear().type(text);
-const modal = () => cy.get("#adminExamModal[open]");
-const tab = (name) => modal().contains("[role=tab]", name).click();
+const modal = () => cy.get("#exam-page");
+const tab = (name) => modal().contains(".studio-tabs a", name).click();
+const backToList = () => modal().contains(".record-back a", "Exams").click();
 // The cell of an exam's row under a column heading.
 const cell = (title, heading) =>
   table()
@@ -123,8 +124,11 @@ describe("admin exams: one exam", () => {
     cy.then(() => {
       search(s.exam.title);
       rows().should("have.length", 1).click();
+      cy.location("pathname").should("eq", `/admin/exams/${s.exam.name}`);
       modal().within(() => {
-        cy.contains("h3", "Edit exam");
+        cy.contains("h1", s.exam.title);
+        cy.contains(".page-head code", s.exam.name);
+        cy.contains('[role="status"]', "Loading").should("not.be.visible");
         cy.get("#ax-title").should("have.value", s.exam.title);
         cy.get("#ax-duration").should("have.value", "30");
         cy.get('[aria-label="Description"]').should("contain", "An end-to-end test exam.");
@@ -139,6 +143,8 @@ describe("admin exams: one exam", () => {
 
       // The questions are shown as the exam has them.
       tab("Questions");
+      cy.location("pathname").should("eq", `/admin/exams/${s.exam.name}/questions`);
+      modal().contains(".studio-tabs a", "Questions").find(".count").should("have.text", "1");
       modal().find('select[aria-label="Category"]').should("have.length", 1).and("have.value", s.category);
       modal().find('input[aria-label="Number of questions"]').should("have.value", "2");
       modal().contains("p", "2 questions · 2 marks");
@@ -155,9 +161,12 @@ describe("admin exams: one exam", () => {
 
       modal().contains("button", "Save exam").click();
       cy.toast("Exam saved");
-      cy.get("#adminExamModal").should("not.have.attr", "open");
+      // The page stays, its heading now the new title.
+      modal().contains("h1", title);
+      cy.location("pathname").should("eq", `/admin/exams/${s.exam.name}/payment`);
 
       // The list shows the change; the exam keeps its id and its questions.
+      backToList();
       table().contains("tbody tr", title).should("contain", s.exam.name);
       cy.dtShow(EXAMS, "team");
       cell(title, "Duration").should("have.text", "75 min");
@@ -183,11 +192,14 @@ describe("admin exams: one exam", () => {
 
     cy.visit("/admin/exams");
     cy.contains("button", "+ New exam").click();
-    modal().contains("h3", "New exam");
-    // Nothing to create until there is a title and a description.
+    cy.location("pathname").should("eq", "/admin/exams/new");
+    modal().contains("h1", "New exam");
+    // Nothing to create until there is a title and a description; the
+    // footer says what is missing.
     modal().contains("button", "Create exam").should("be.disabled");
+    modal().contains(".panel-foot button", "Enter a title").should("be.visible");
     modal().contains("a", "Open the Studio").should("not.be.visible");
-    modal().find(".dlg-foot").contains("button", "Delete").should("not.be.visible");
+    modal().find(".panel-foot").contains("button", "Delete").should("not.be.visible");
     cy.get("#ax-title").type(title);
     modal().find('[aria-label="Description"]').type("Made on the admin page.");
     modal().contains("button", "Create exam").should("be.enabled");
@@ -200,13 +212,17 @@ describe("admin exams: one exam", () => {
     modal().find('input[aria-label="Number of questions"]').clear().type("9");
     modal().contains("button", "Create exam").click();
     cy.uiDialog().should("contain", `Category ${category} has only 3 question(s)`).find('button[aria-label="Close"]').click();
-    modal().should("exist");
+    cy.location("pathname").should("eq", "/admin/exams/new/questions");
 
     modal().find('input[aria-label="Number of questions"]').clear().type("2");
     modal().contains("button", "Create exam").click();
     cy.toast("Exam created");
-    cy.get("#adminExamModal").should("not.have.attr", "open");
+    // The new exam moves to its own address, on the same tab.
+    cy.location("pathname").should("match", /^\/admin\/exams\/(?!new)[^/]+\/questions$/);
+    modal().contains("h1", title);
+    modal().contains("button", "Save exam");
 
+    backToList();
     search(title);
     rows().should("have.length", 1);
     cy.dtShow(EXAMS, "marks");
@@ -229,16 +245,19 @@ describe("admin exams: one exam", () => {
     cy.then(() => {
       search(s.exam.title);
       rows().should("have.length", 1).click();
-      modal().find(".dlg-foot").contains("button", "Delete").click();
+      modal().find(".panel-foot").contains("button", "Delete").click();
       cy.uiDialog().should("contain", "Delete this exam?");
       cy.confirmDialog("No");
-      modal().contains("h3", "Edit exam");
+      modal().contains("h1", s.exam.title);
       cy.sql("SELECT id FROM exams WHERE id = $1", [s.exam.name]).should("have.length", 1);
 
-      modal().find(".dlg-foot").contains("button", "Delete").click();
+      modal().find(".panel-foot").contains("button", "Delete").click();
       cy.confirmDialog("Yes");
       cy.toast("Exam deleted");
-      cy.get("#adminExamModal").should("not.have.attr", "open");
+      // Back on the list as it was left (searched), the exam gone.
+      cy.location("pathname").should("eq", "/admin/exams");
+      modal().should("not.be.visible");
+      table().find("input[type=search]").should("have.value", s.exam.title);
       table().contains("td.none", "No exams match.");
       cy.sql("SELECT id FROM exams WHERE id = $1", [s.exam.name]).should("have.length", 0);
     });

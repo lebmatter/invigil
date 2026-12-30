@@ -92,6 +92,8 @@ func TestAdminAccess(t *testing.T) {
 			t.Errorf("%s does not open %q: %d", path, want, r.code)
 		}
 	}
+	wantPage(t, "an exam's tab", e.admin.get("/admin/exams/new/questions"), `item: "new"`, `view: "questions"`)
+	wantPage(t, "a team's tab", e.admin.get("/admin/teams/Ops%20team/tokens"), `item: "Ops team"`, `view: "tokens"`)
 	for _, path := range []string{"/admin/nope", "/admin/users/7", "/admin/users/7/roles"} {
 		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != "/admin" {
 			t.Errorf("%s: %d", path, r.code)
@@ -606,5 +608,5 @@ func TestAdminLists(t *testing.T) {
 	}
 	must(t, adm.ad("get_certificate_verifications", map[string]any{"search": "abc", "result": "Valid"}))
 
-	wantPage(t, "exams section", adm.get("/admin/exams"), `tab: "exams"`, `data-table="exams"`, "adminExamModal", `href="/admin/exams"`)
+	wantPage(t, "exams section", adm.get("/admin/exams"), `tab: "exams"`, `data-table="exams"`, `id="exam-page"`, `aria-label="Exam"`, `href="/admin/exams"`)
 }

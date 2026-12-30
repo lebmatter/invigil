@@ -235,9 +235,14 @@ function adminApp() {
   // /admin/<section>/<id>, and the tabs of that page; the first tab is the
   // one the bare address shows, the others are /admin/<section>/<id>/<tab>.
   // The server (adminRecords in handlers_admin.go) knows the same tabs.
+  // /admin/exams/new is a new exam's page (the server makes exam ids, so
+  // none is "new"); a new team is made in a dialog, as a team's name is
+  // its address.
   var RECORDS = {
     schedules: ["candidates", "actions"],
     submissions: ["overview", "messages", "gaze", "recordings"],
+    exams: ["details", "questions", "proctoring", "results", "certificate", "payment", "partner"],
+    teams: ["details", "sharing", "managers", "mcp", "api", "tokens"],
   };
 
   // decode is one part of a path, decoded; a broken escape stays as it is.
@@ -349,7 +354,8 @@ function adminApp() {
     tables: {
       exams: dataTable({
         name: "exams", hint: "Search by title", empty: "No exams match.", method: "get_exams", rows: "exams",
-        open: function (r) { app.openExam(r); },
+        open: function (r) { app.openExam(r.name); },
+        href: function (r) { return app.recordURL("exams", r.name); },
         columns: [
           { key: "title", label: "Exam", type: "text", sub: function (r) { return r.name; } },
           { key: "type", label: "Question type", type: "enum", hidden: true, arg: "question_type", value: function (r) { return r.question_type; },
@@ -512,7 +518,8 @@ function adminApp() {
       teams: dataTable({
         name: "teams", hint: "Search teams", empty: "No teams match.",
         list: function () { return call("get_teams"); },
-        open: function (r) { app.openTeam(r); },
+        open: function (r) { app.openTeam(r.name); },
+        href: function (r) { return app.recordURL("teams", r.name); },
         columns: [
           { key: "name", label: "Team", type: "text", sub: function (r) { return r.description || ""; } },
           { key: "managers", label: "Managers", type: "number", value: function (r) { return r.manager_count; } },
@@ -555,17 +562,11 @@ function adminApp() {
     info: { title: "", fields: [], actions: [] },
 
     // exams
+    // The exam open as a page: its form, the record it was read for ("new"
+    // for a new exam) and its title as saved, for the heading.
     examForm: newExamForm(),
-    examTab: "details",
-    examTabs: [
-      { key: "details", label: "Details" },
-      { key: "questions", label: "Questions" },
-      { key: "proctoring", label: "Proctoring" },
-      { key: "results", label: "Results" },
-      { key: "certificate", label: "Certificate" },
-      { key: "payment", label: "Payment" },
-      { key: "partner", label: "Partner" },
-    ],
+    examFor: "",
+    examTitle: "",
     // What the exam form chooses from, by name.
     examOptions: { categories: [], teams: [], partners: [], certificate_templates: [] },
 
@@ -595,17 +596,11 @@ function adminApp() {
     teamToken: null,
     tokenMade: null,
     copied: "",
-    // The tabs of the team dialog; those marked saved need a saved team.
-    teamTab: "details",
-    teamTabs: [
-      { key: "details", label: "Details" },
-      { key: "sharing", label: "Sharing" },
-      { key: "managers", label: "Managers", saved: true },
-      { key: "mcp", label: "MCP access", saved: true },
-      { key: "api", label: "API access", saved: true },
-      { key: "tokens", label: "Tokens", saved: true },
-    ],
     teamForm: newTeamForm(),
+    // Every team, as read with the open team: what it may share with.
+    allTeams: [],
+    // The new team dialog: a team is made with its name, then opens.
+    newTeam: { team_name: "", description: "" },
     teamManagers: [],
     teamManagerEmail: "",
     teamKinds: [
@@ -889,7 +884,9 @@ function adminApp() {
       window.scrollTo(0, 0);
       if (same) this.recordView();
       else if (section === "schedules") this.loadBoard(id);
-      else this.loadSubmission(id);
+      else if (section === "submissions") this.loadSubmission(id);
+      else if (section === "exams") this.loadExam(id);
+      else if (section === "teams") this.loadTeam(id);
     },
 
     // closeRecord leaves the open record. What its page showed (board,
@@ -914,6 +911,31 @@ function adminApp() {
       return this.tab === "submissions" && !!this.record && !!this.detail && this.detail.submission.name === this.record.id;
     },
 
+    get shownExam() {
+      return this.tab === "exams" && !!this.record && this.examFor === this.record.id;
+    },
+
+    get shownTeam() {
+      return this.tab === "teams" && !!this.record && !!this.team && this.team.name === this.record.id;
+    },
+
+    // leaveDeleted goes back to the list of a record just deleted, in place
+    // of its page: Back does not lead to it again.
+    leaveDeleted: function (section) {
+      if (this.loaded[section]) this.tables[section].reload();
+      this.navigate(this.listHref(), true);
+    },
+
+    // recordShown says the open record's page has what it shows.
+    get recordShown() {
+      return this.shownBoard || this.shownDetail || this.shownExam || this.shownTeam;
+    },
+
+    // goTab shows another tab of the open record.
+    goTab: function (view) {
+      this.navigate(this.viewURL(view), true);
+    },
+
     // current says whether the record a reply is for is still the one open.
     current: function (section, id) {
       return this.tab === section && !!this.record && this.record.id === id;
@@ -930,6 +952,10 @@ function adminApp() {
     // recordView loads what the open tab shows, the first time it is shown.
     recordView: function () {
       var self = this;
+      // A team's tokens start from the list's own view, not another team's.
+      if (self.shownTeam && self.record.view === "tokens") {
+        self.$nextTick(function () { self.tables.tokens.clear(); });
+      }
       if (!self.shownDetail) return;
       var view = self.record.view;
       if (view === "recordings" && !self.detailMediaLoaded) self.loadMedia(self.detail.submission.name);
@@ -964,23 +990,26 @@ function adminApp() {
       document.execCommand(command, false, null);
     },
 
-    // openExam shows an exam's form, or an empty one for a new exam. What
-    // an exam holds is read and written through the studio's calls.
-    openExam: function (row) {
+    // openExam opens an exam's page, or a new exam's (no name).
+    openExam: function (name) {
+      this.navigate(this.recordURL("exams", name || "new"));
+    },
+
+    // loadExam fills the form of an exam's page: empty for "new". What an
+    // exam holds is read and written through the studio's calls.
+    loadExam: function (id) {
       var self = this;
-      self.examTab = "details";
       self.loadExamOptions();
-      if (!row) {
-        self.examForm = newExamForm();
-        self.$refs.adminExamModal.showModal();
+      var done = function (form) {
+        self.examForm = form;
+        self.examTitle = form.title;
+        self.examFor = id;
         self.syncExamEditors();
-        return;
-      }
-      self.run(apiCall({ method: "studio.get_exam_detail", args: { name: row.name } })).then(function (r) {
-        self.examForm = examFormFrom(r.message);
-        self.$refs.adminExamModal.showModal();
-        self.syncExamEditors();
-      });
+      };
+      if (id === "new") return done(newExamForm());
+      apiCall({ method: "studio.get_exam_detail", args: { name: id } }).then(function (r) {
+        if (self.current("exams", id)) done(examFormFrom(r.message));
+      }, self.recordFailed("exams", id));
     },
 
     addExamCategory: function () {
@@ -1010,10 +1039,12 @@ function adminApp() {
         show_result_after_date: f.show_result === "After Specific Date" ? f.show_result_after_date : "",
       });
       if (!f.name) delete payload.name;
-      self.run(apiCall({ method: "studio.save_exam", args: { data: JSON.stringify(payload) } })).then(function () {
-        self.$refs.adminExamModal.close();
+      self.run(apiCall({ method: "studio.save_exam", args: { data: JSON.stringify(payload) } })).then(function (r) {
         alertOK(f.name ? "Exam saved" : "Exam created");
-        self.tables.exams.reload();
+        if (self.loaded.exams) self.tables.exams.reload();
+        // A new exam moves to its own address, on the tab it was saved from.
+        if (!f.name) return self.navigate(self.recordURL("exams", r.message.name, self.recordTab), true);
+        self.examTitle = f.title;
       });
     },
 
@@ -1021,9 +1052,8 @@ function adminApp() {
       var self = this;
       invigil.confirm("<strong>" + invigil.utils.escape_html(self.examForm.name) + "</strong><br>Delete this exam? Its schedules, submissions and certificates are deleted with it.", function () {
         self.run(apiCall({ method: "studio.delete_exam", args: { name: self.examForm.name } })).then(function () {
-          self.$refs.adminExamModal.close();
           alertOK("Exam deleted");
-          self.tables.exams.reload();
+          self.leaveDeleted("exams");
         });
       });
     },
@@ -1429,17 +1459,45 @@ function adminApp() {
     // The teams this one can share with.
     otherTeams: function () {
       var self = this;
-      return self.tables.teams.all.filter(function (t) {
+      return self.allTeams.filter(function (t) {
         return !self.team || t.name !== self.team.name;
       });
     },
 
-    // openTeam shows a team's form and managers, or an empty form for a new
-    // team.
-    openTeam: function (t) {
-      this.teamTab = "details";
-      this.selectTeam(t || { name: "" });
-      this.$refs.adminTeamModal.showModal();
+    // openTeam opens a team's page.
+    openTeam: function (name) {
+      this.navigate(this.recordURL("teams", name));
+    },
+
+    // loadTeam reads a team for its page: from the list of teams, which
+    // the server sends whole.
+    loadTeam: function (name) {
+      var self = this;
+      call("get_teams").then(function (list) {
+        if (!self.current("teams", name)) return;
+        self.allTeams = list || [];
+        var t = self.allTeams.find(function (x) { return x.name === name; });
+        if (!t) throw new Error("There is no team called " + name + ".");
+        self.selectTeam(t);
+        self.recordView();
+      }).catch(self.recordFailed("teams", name));
+    },
+
+    // A new team is made in a dialog, with its name, and then opens.
+    openNewTeam: function () {
+      this.newTeam = { team_name: "", description: "" };
+      this.$refs.adminNewTeamModal.showModal();
+    },
+
+    createTeam: function () {
+      var self = this;
+      var args = Object.assign(newTeamForm(), self.newTeam, { name: "" });
+      self.run(call("save_team", args)).then(function (t) {
+        self.$refs.adminNewTeamModal.close();
+        alertOK("Team created");
+        if (self.loaded.teams) self.tables.teams.reload();
+        self.openTeam(t.name);
+      });
     },
 
     selectTeam: function (t) {
@@ -1454,14 +1512,6 @@ function adminApp() {
       self.fillTeamForm(t);
       self.loadGrants(t.name);
       self.loadTeamManagers();
-    },
-
-    showTeamTab: function (tab) {
-      this.teamTab = tab;
-      // Another team's tokens and filters must not show.
-      if (tab === "tokens") {
-        this.tables.tokens.clear();
-      }
     },
 
     fillTeamForm: function (t) {
@@ -1483,20 +1533,15 @@ function adminApp() {
       });
     },
 
-    // A saved team stays open: a new one can be given its managers. What is
-    // not saved on the other tabs of an existing team stays as edited.
+    // What is not saved on the other tabs stays as edited.
     saveTeam: function () {
       var self = this;
       var args = Object.assign({ name: self.team.name }, self.teamForm);
       self.run(call("save_team", args)).then(function (t) {
         alertOK("Team saved");
-        if (self.team.name) {
-          self.team = t;
-          self.fillTeamForm(t);
-        } else {
-          self.selectTeam(t);
-        }
-        self.tables.teams.reload();
+        self.team = t;
+        self.fillTeamForm(t);
+        if (self.loaded.teams) self.tables.teams.reload();
       });
     },
 
@@ -1504,8 +1549,8 @@ function adminApp() {
       var self = this;
       invigil.confirm("<strong>" + invigil.utils.escape_html(self.team.name) + "</strong><br>Delete this team? Its exams and question categories must be moved or deleted first.", function () {
         self.run(call("delete_team", { team: self.team.name })).then(function () {
-          self.$refs.adminTeamModal.close();
-          self.tables.teams.reload();
+          alertOK("Team deleted");
+          self.leaveDeleted("teams");
         });
       });
     },
@@ -1515,7 +1560,7 @@ function adminApp() {
       self.run(call("add_team_manager", { team: self.team.name, email: self.teamManagerEmail.trim() })).then(function () {
         self.teamManagerEmail = "";
         self.loadTeamManagers();
-        self.tables.teams.reload();
+        if (self.loaded.teams) self.tables.teams.reload();
       });
     },
 
@@ -1523,7 +1568,7 @@ function adminApp() {
       var self = this;
       self.run(call("remove_team_manager", { team: self.team.name, user: m.id })).then(function () {
         self.loadTeamManagers();
-        self.tables.teams.reload();
+        if (self.loaded.teams) self.tables.teams.reload();
       });
     },
 

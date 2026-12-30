@@ -17,5 +17,5 @@
 <div role="alert" data-variant="danger" x-show="record && record.error">
   <div>This {{ . }} cannot be shown: <span x-text="record ? record.error : ''"></span></div>
 </div>
-<p class="muted" role="status" x-show="record && !record.error && !shownBoard && !shownDetail">Loading…</p>
+<p class="muted" role="status" x-show="record && !record.error && !recordShown">Loading…</p>
 {{ end }}

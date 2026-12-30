@@ -430,7 +430,7 @@ input:is([type=checkbox], [type=radio]):not([role=switch], :checked) { border-co
 /* ---------- Dialogs ---------- */
 
 dialog { max-height: 90dvh; overflow-y: auto; scroll-padding-block: 5rem 7rem; }
-.dlg-foot .field-link { white-space: normal; color: var(--primary); text-align: start; }
+:is(.dlg-foot, .panel-foot) .field-link { white-space: normal; color: var(--primary); text-align: start; }
 .dlg-foot [data-variant=danger] { margin-inline-end: var(--space-2); }
 .dlg-tabs [role=tab] { flex-shrink: 0; }
 dialog.mid { width: min(100% - 2rem, 44rem); }
@@ -656,7 +656,7 @@ dialog.cert-viewer { width: min(100% - 2rem, 90rem); }
   .panel-head button, .panel-foot button, .menu-wrap > button, .dlg-head button, .seg button { min-height: 2.5rem; }
   .menu-wrap > button, .dlg-head button { min-width: 2.5rem; }
   .dlg-foot { gap: var(--space-2); }
-  .dlg-foot .field-link { flex-basis: 100%; }
+  :is(.dlg-foot, .panel-foot) .field-link { flex-basis: 100%; }
   [data-sidebar-toggle] { min-width: 2.5rem; min-height: 2.5rem; padding: 0; font-size: 1.25rem; }
   .image-row { flex-wrap: wrap; }
   .image-row .item-main { flex-basis: calc(100% - 5rem); }

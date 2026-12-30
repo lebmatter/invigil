@@ -3,8 +3,8 @@
 // reads results with it; revoking it stops it.
 import { email, uid } from "../support/commands";
 
-const teamModal = () => cy.get("#adminTeamModal[open]");
-const teamTab = (name) => teamModal().contains('[role="tab"]', name).click();
+const teamModal = () => cy.get("#team-page");
+const teamTab = (name) => teamModal().contains(".studio-tabs a", name).click();
 
 // api sends one REST request with a token, as an integration does: no
 // cookie, no CSRF header.
@@ -42,7 +42,7 @@ describe("REST API", () => {
       grant().contains("label", p).find("input").check()
     );
     grant().find("#team-api-ttl").select("365 days");
-    teamModal().contains(".dlg-foot button", "Save API access").click();
+    teamModal().contains(".panel-foot button", "Save API access").click();
     cy.toast("API access saved");
     cy.sql("SELECT enabled, max_ttl_days FROM team_grants WHERE team_id = $1 AND channel = 'api'", [team])
       .its("0")

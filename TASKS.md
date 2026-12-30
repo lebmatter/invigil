@@ -297,7 +297,9 @@ Decided 2026-12-30: a row of an admin list opens as a page of its own with tabs 
 - [x] Shared layout (`templates/partials/admin/record.html`): link back, loading and "cannot be shown" states, page head, tabs, panels
 - [x] Schedule page: Candidates (add, table; a row links to the attempt's page), Actions (results, invite link, force terminate)
 - [x] Submission page: Overview, Messages, Gaze, Recordings; gaze and recordings load when their tab is first opened
-- [ ] Exams, teams, users, partners, certificates, payments, templates, email; audit entries and imports (`/audit/<id>`, `/imports/<id>`)
+- [x] Exam page: the seven tabs of the old dialog; `/admin/exams/new` for a new exam, which moves to its own address once created; deleting returns to the list
+- [x] Team page: Details, Sharing, Managers, MCP access, API access, Tokens; a new team is made in a small dialog (its name is its address) and then opens; the token dialogs stay dialogs
+- [ ] Users, partners, certificates, payments, templates, email; audit entries and imports (`/audit/<id>`, `/imports/<id>`)
 
 ## Team dialog in tabs
 
