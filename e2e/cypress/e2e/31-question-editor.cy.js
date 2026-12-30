@@ -49,8 +49,8 @@ describe("updating a saved question", () => {
 
     editor().within(() => {
       cy.get('[x-ref="questionEditor"]').should("have.text", "What is a rights issue?").clear().type("What is a bonus issue?");
-      cy.contains('[aria-label="Difficulty"] button', "Simple").should("have.attr", "aria-pressed", "true");
-      cy.contains('[aria-label="Difficulty"] button', "Hard").click();
+      cy.get("#q-difficulty").should("have.value", "Simple");
+      cy.get("#q-difficulty").select("Hard");
       cy.get("#q-mark").should("have.value", "1").type("{selectall}3");
       cy.get('input[aria-label="Option 1"]').should("have.value", "What is a rights issue? - right").clear().type("Free shares to holders");
       cy.get('input[aria-label="Explanation for option 1"]').clear().type("Issued out of reserves.");
@@ -88,7 +88,7 @@ describe("updating a saved question", () => {
     editor().within(() => {
       cy.get('[x-ref="questionEditor"]').should("have.text", "What is a bonus issue?");
       cy.get("#q-mark").should("have.value", "3");
-      cy.contains('[aria-label="Difficulty"] button', "Hard").should("have.attr", "aria-pressed", "true");
+      cy.get("#q-difficulty").should("have.value", "Hard");
       cy.get('input[aria-label="Option 4 is correct"]').should("be.checked");
       cy.get('input[aria-label="Option 2 is correct"]').should("not.be.checked");
     });
@@ -232,7 +232,7 @@ describe("the editor's Help text tab", () => {
       });
     editor().find("#q-help-show").should("have.value", "Do not show");
     // With help off there is nothing else to fill in.
-    editor().find('[aria-label="Help type"]').should("not.exist");
+    editor().find("#q-help-type").should("not.exist");
     closeEditor();
 
     panel("Approved").contains(".item", "A typed question").click();
@@ -250,7 +250,7 @@ describe("the editor's Help text tab", () => {
     openSaved(cat, "Explain margin");
     editorTab("Help text");
     editor().find("#q-help-show").select("After wrong answer");
-    editor().contains('[aria-label="Help type"] button', "Text").should("have.attr", "aria-pressed", "true");
+    editor().find("#q-help-type").should("have.value", "Text");
     // A text help has no link field.
     editor().find("#q-help-link").should("not.be.visible");
 
@@ -291,12 +291,12 @@ describe("the editor's Help text tab", () => {
     openSaved(cat, "Help before");
     editorTab("Help text");
     editor().find("#q-help-show").should("have.value", "Before question");
-    editor().contains('[aria-label="Help type"] button', "Text").should("have.attr", "aria-pressed", "true");
+    editor().find("#q-help-type").should("have.value", "Text");
     editor().find('[x-ref="helpTextEditor"]').should("have.text", "Read this.");
 
     // Switching help off again is saved; the text is kept for later.
     editor().find("#q-help-show").select("Do not show");
-    editor().find('[aria-label="Help type"]').should("not.exist");
+    editor().find("#q-help-type").should("not.exist");
     update().its("response.statusCode").should("eq", 200);
     theQuestion(cat).then((q) => {
       expect(q.help_show).to.eq("Do not show");
@@ -309,7 +309,7 @@ describe("the editor's Help text tab", () => {
     openSaved(cat, "Watch and learn");
     editorTab("Help text");
     editor().find("#q-help-show").select("Before question");
-    editor().contains('[aria-label="Help type"] button', "YouTube Video").click();
+    editor().find("#q-help-type").select("YouTube Video");
     editor().find("#q-help-link").should("be.visible").and("have.attr", "placeholder", "https://www.youtube.com/watch?v=...");
     editor().contains("A YouTube watch, youtu.be or embed link.");
     // The text editor gives way to the link.
@@ -339,7 +339,7 @@ describe("the editor's Help text tab", () => {
     openSaved(cat, "Read the deck");
     editorTab("Help text");
     editor().find("#q-help-show").select("After any answer");
-    editor().contains('[aria-label="Help type"] button', "Google Slides").click();
+    editor().find("#q-help-type").select("Google Slides");
     editor().contains("A Google Slides URL or embed link.");
 
     update().its("response.statusCode").should("eq", 400);
@@ -364,9 +364,9 @@ describe("the editor's Help text tab", () => {
     editor().find("#q-help-show").select("Before question");
     cy.intercept("POST", "/api/studio/generate_help_text").as("help");
 
-    editor().contains('[aria-label="Length"] button', "medium").should("have.attr", "aria-pressed", "true");
-    editor().contains('[aria-label="Length"] button', "compact").click();
-    editor().contains('[aria-label="Length"]', "compact").parent().contains("button", "Generate").click();
+    editor().find("#q-length").should("have.value", "medium");
+    editor().find("#q-length").select("compact");
+    editor().find("#q-length").parent().contains("button", "Generate").click();
     cy.wait("@help").then(({ request, response }) => {
       expect(request.body).to.include({ question: "What is a demat account?", question_type: "Choices", category: cat, text_size: "compact" });
       expect(JSON.parse(request.body.options)).to.have.length(4);
@@ -521,8 +521,9 @@ describe("the editor's Images tab", () => {
     editorTab("Images");
     cy.intercept("POST", "/api/studio/generate_image").as("image");
 
-    editor().find('[aria-label="Image style"] button').should("have.length.at.least", 2);
-    editor().find('[aria-label="Image style"] button').eq(1).click().should("have.attr", "aria-pressed", "true");
+    editor().find("#q-image-style option").should("have.length.at.least", 2).eq(1).invoke("val").then((style) => {
+      editor().find("#q-image-style").select(style).should("have.value", style);
+    });
     imageRow("Option 1").contains("button", "Generate").click();
     cy.wait("@image").then(({ request, response }) => {
       expect(request.body).to.include({ prompt: "Draw a candlestick - right", field_context: "option_1_image" });

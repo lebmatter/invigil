@@ -165,12 +165,10 @@
 
         <div class="row">
           <div class="col-6" data-field>
-            <label>Difficulty</label>
-            <div class="seg" role="group" aria-label="Difficulty">
-              <template x-for="d in ['Simple', 'Medium', 'Hard']" :key="'modal-' + d">
-                <button type="button" :aria-pressed="currentQ().difficulty === d" @click="currentQ().difficulty = d" x-text="d"></button>
-              </template>
-            </div>
+            <label for="q-difficulty">Difficulty</label>
+            <select id="q-difficulty" x-model="currentQ().difficulty">
+              <template x-for="d in ['Simple', 'Medium', 'Hard']" :key="'modal-' + d"><option :value="d" x-text="d" :selected="currentQ().difficulty === d"></option></template>
+            </select>
           </div>
           <div class="col-3" data-field>
             <label for="q-mark">Mark</label>
@@ -234,12 +232,10 @@
         <template x-if="currentQ().help_show !== 'Do not show'">
           <div>
             <div data-field>
-              <label>Help type</label>
-              <div class="seg" role="group" aria-label="Help type">
-                <template x-for="t in ['Text', 'YouTube Video', 'Google Slides']" :key="'ht-' + t">
-                  <button type="button" :aria-pressed="currentQ().help_type === t" @click="currentQ().help_type = t" x-text="t"></button>
-                </template>
-              </div>
+              <label for="q-help-type">Help type</label>
+              <select id="q-help-type" x-model="currentQ().help_type">
+                <template x-for="t in ['Text', 'YouTube Video', 'Google Slides']" :key="'ht-' + t"><option :value="t" x-text="t" :selected="currentQ().help_type === t"></option></template>
+              </select>
             </div>
 
             <div data-field x-show="currentQ().help_type !== 'Text'">
@@ -252,11 +248,9 @@
             <div data-field x-show="currentQ().help_type === 'Text'">
               <label>Help text</label>
               <div class="line mb-2" x-show="aiConfigured">
-                <div class="seg" role="group" aria-label="Length">
-                  <template x-for="s in ['compact', 'medium', 'large']" :key="'hs-' + s">
-                    <button type="button" :aria-pressed="helpTextSize === s" @click="helpTextSize = s" x-text="s"></button>
-                  </template>
-                </div>
+                <select id="q-length" aria-label="Length" x-model="helpTextSize">
+                  <template x-for="s in ['compact', 'medium', 'large']" :key="'hs-' + s"><option :value="s" x-text="s.charAt(0).toUpperCase() + s.slice(1)" :selected="helpTextSize === s"></option></template>
+                </select>
                 <button type="button" class="small" @click="generateHelpText()" :aria-busy="generatingHelpText" data-spinner="small"
                         :disabled="generatingHelpText || !currentQ().question">Generate</button>
               </div>
@@ -300,11 +294,9 @@
       <!-- Images -->
       <div class="dlg-body" x-show="modalTab === 'images'">
         <div class="line mb-2" x-show="aiConfigured">
-          <div class="seg grow" role="group" aria-label="Image style">
-            <template x-for="s in imageStyles" :key="'seg-' + s.key">
-              <button type="button" :aria-pressed="imageStyle === s.key" @click="imageStyle = s.key" x-text="s.label"></button>
-            </template>
-          </div>
+          <select id="q-image-style" class="grow" aria-label="Image style" x-model="imageStyle">
+            <template x-for="s in imageStyles" :key="'seg-' + s.key"><option :value="s.key" x-text="s.label" :selected="imageStyle === s.key"></option></template>
+          </select>
           <button type="button" class="outline small" @click="generateAllImages()" :disabled="generatingImage || !currentQ().question">Generate all</button>
         </div>
 
@@ -361,20 +353,16 @@
     </div>
     <div class="row">
       <div class="col-6" data-field>
-        <label>Difficulty</label>
-        <div class="seg" role="group" aria-label="Difficulty">
-          <template x-for="d in ['Simple', 'Medium', 'Hard']" :key="d">
-            <button type="button" :aria-pressed="difficulty === d" @click="difficulty = d" x-text="d"></button>
-          </template>
-        </div>
+        <label for="gen-difficulty">Difficulty</label>
+        <select id="gen-difficulty" x-model="difficulty">
+          <template x-for="d in ['Simple', 'Medium', 'Hard']" :key="d"><option :value="d" x-text="d" :selected="difficulty === d"></option></template>
+        </select>
       </div>
       <div class="col-6" data-field>
-        <label>Question type</label>
-        <div class="seg" role="group" aria-label="Question type">
-          <template x-for="t in ['Choices', 'User Input']" :key="t">
-            <button type="button" :aria-pressed="questionType === t" @click="questionType = t" x-text="t"></button>
-          </template>
-        </div>
+        <label for="gen-question-type">Question type</label>
+        <select id="gen-question-type" x-model="questionType">
+          <template x-for="t in ['Choices', 'User Input']" :key="t"><option :value="t" x-text="t" :selected="questionType === t"></option></template>
+        </select>
       </div>
     </div>
     <div data-field>

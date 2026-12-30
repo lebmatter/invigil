@@ -111,9 +111,9 @@ describe("quiz studio", () => {
         cy.contains("button", "Create quiz").should("be.disabled");
         cy.get("#quiz-title").type(title);
         // What a new quiz starts as.
-        cy.contains('[aria-label="Mode"] button', "Simple").should("have.attr", "aria-pressed", "true");
-        cy.contains('[aria-label="Access"] button', "PIN").should("have.attr", "aria-pressed", "true");
-        cy.contains('[aria-label="Theme"] button', "Default").should("have.attr", "aria-pressed", "true");
+        cy.get("#quiz-mode").should("have.value", "Simple");
+        cy.get("#quiz-access").should("have.value", "PIN");
+        cy.get("#quiz-theme").should("have.value", "Default");
         cy.get("#quiz-marks").should("have.value", "1");
         cy.get("#quiz-pin")
           .invoke("val")
@@ -173,13 +173,13 @@ describe("quiz studio", () => {
       settings().within(() => {
         cy.get("#quiz-title").type(title);
         cy.contains("label", "Randomize question order").should("be.visible");
-        cy.contains('[aria-label="Mode"] button', "Kahoot").click();
+        cy.get("#quiz-mode").select("Kahoot");
         // The host decides the order of a hosted quiz.
         cy.contains("label", "Randomize question order").should("not.be.visible");
         cy.get("#quiz-pin").should("be.visible");
-        cy.contains('[aria-label="Access"] button', "Signed-in users").click();
+        cy.get("#quiz-access").select("Signed-in users");
         cy.get("#quiz-pin").should("not.be.visible");
-        cy.contains('[aria-label="Theme"] button', "Dark Mode").click();
+        cy.get("#quiz-theme").select("Dark Mode");
         cy.get("#quiz-marks").type("{selectall}10");
         cy.get("#quiz-timer").should("not.be.visible");
         cy.contains("label", "Time each question").find("input").check();
@@ -373,8 +373,8 @@ describe("quiz studio", () => {
           cy.contains("button", "Generate questions").should("be.disabled");
           cy.get("#quiz-ai-topic").type("World capitals");
           cy.get("#quiz-ai-count").should("have.value", "5").type("{selectall}3");
-          cy.contains('[aria-label="Tone"] button', "fun").should("have.attr", "aria-pressed", "true");
-          cy.contains('[aria-label="Tone"] button', "serious").click();
+          cy.get("#quiz-tone").should("have.value", "fun");
+          cy.get("#quiz-tone").select("serious");
           cy.contains("button", "Generate questions").should("be.enabled").click();
         });
         cy.wait("@generate").then(({ request, response }) => {
@@ -505,7 +505,7 @@ describe("quiz studio", () => {
           cy.contains("h3", "Quiz settings");
           cy.get("#quiz-title").should("have.value", quiz.title).clear().type(renamed);
           cy.get("#quiz-pin").should("have.value", "4321").clear().type("9753");
-          cy.contains('[aria-label="Theme"] button', "Pastel").click();
+          cy.get("#quiz-theme").select("Pastel");
           cy.get("#quiz-marks").type("{selectall}5");
           cy.contains("label", "Time each question").find("input").should("not.be.checked").check();
           cy.get("#quiz-timer").type("{selectall}10");
@@ -541,7 +541,7 @@ describe("quiz studio", () => {
         // Opened again, the dialog shows the new settings; switches go off again.
         menu(renamed, "Settings");
         settings().within(() => {
-          cy.contains('[aria-label="Theme"] button', "Pastel").should("have.attr", "aria-pressed", "true");
+          cy.get("#quiz-theme").should("have.value", "Pastel");
           cy.get("#quiz-timer").should("have.value", "10");
           cy.contains("label", "Allow multiple attempts").find("input").should("be.checked").uncheck();
           cy.contains("label", "Time each question").find("input").should("be.checked").uncheck();

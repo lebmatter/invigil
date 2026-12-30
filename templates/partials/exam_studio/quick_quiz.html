@@ -175,20 +175,16 @@
           </div>
           <div class="row">
             <div class="col-6" data-field>
-              <label>Mode</label>
-              <div class="seg" role="group" aria-label="Mode">
-                <template x-for="mode in ['Simple', 'Kahoot']" :key="'m-' + mode">
-                  <button type="button" :aria-pressed="modalData.quiz_mode === mode" @click="modalData.quiz_mode = mode" x-text="mode"></button>
-                </template>
-              </div>
+              <label for="quiz-mode">Mode</label>
+              <select id="quiz-mode" x-model="modalData.quiz_mode">
+                <template x-for="mode in ['Simple', 'Kahoot']" :key="'m-' + mode"><option :value="mode" x-text="mode" :selected="modalData.quiz_mode === mode"></option></template>
+              </select>
             </div>
             <div class="col-6" data-field>
-              <label>Access</label>
-              <div class="seg" role="group" aria-label="Access">
-                <template x-for="atype in ['Auth', 'PIN']" :key="'m-' + atype">
-                  <button type="button" :aria-pressed="modalData.access_type === atype" @click="modalData.access_type = atype" x-text="atype === 'Auth' ? 'Signed-in users' : 'PIN'"></button>
-                </template>
-              </div>
+              <label for="quiz-access">Access</label>
+              <select id="quiz-access" x-model="modalData.access_type">
+                <template x-for="atype in ['Auth', 'PIN']" :key="'m-' + atype"><option :value="atype" x-text="atype === 'Auth' ? 'Signed-in users' : 'PIN'" :selected="modalData.access_type === atype"></option></template>
+              </select>
             </div>
           </div>
           <div data-field x-show="modalData.access_type === 'PIN'">
@@ -199,12 +195,10 @@
             </div>
           </div>
           <div data-field>
-            <label>Theme</label>
-            <div class="seg" role="group" aria-label="Theme">
-              <template x-for="t in ['Default', 'Fun Neon', 'Dark Mode', 'Pastel']" :key="'m-' + t">
-                <button type="button" :aria-pressed="modalData.theme === t" @click="modalData.theme = t" x-text="t"></button>
-              </template>
-            </div>
+            <label for="quiz-theme">Theme</label>
+            <select id="quiz-theme" x-model="modalData.theme">
+              <template x-for="t in ['Default', 'Fun Neon', 'Dark Mode', 'Pastel']" :key="'m-' + t"><option :value="t" x-text="t" :selected="modalData.theme === t"></option></template>
+            </select>
           </div>
           <div class="row">
             <div class="col-6" data-field>
@@ -257,12 +251,10 @@
           <input id="quiz-ai-count" type="number" x-model.number="aiCount" min="1" max="20">
         </div>
         <div class="col-6" data-field>
-          <label>Tone</label>
-          <div class="seg" role="group" aria-label="Tone">
-            <template x-for="t in ['fun', 'serious']" :key="'tone-' + t">
-              <button type="button" :aria-pressed="aiTone === t" @click="aiTone = t" x-text="t"></button>
-            </template>
-          </div>
+          <label for="quiz-tone">Tone</label>
+          <select id="quiz-tone" x-model="aiTone">
+            <template x-for="t in ['fun', 'serious']" :key="'tone-' + t"><option :value="t" x-text="t.charAt(0).toUpperCase() + t.slice(1)" :selected="aiTone === t"></option></template>
+          </select>
         </div>
       </div>
     </div>

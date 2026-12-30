@@ -31,7 +31,7 @@ import {
 
 const createButton = () => scheduleDialog().contains(".dlg-foot button", "Create schedule");
 const saveButton = () => scheduleDialog().contains(".dlg-foot button", "Save schedule");
-const typeSeg = (option) => scheduleDialog().find('[aria-label="Schedule type"]').contains("button", exactly(option));
+const scheduleType = () => scheduleDialog().find("#exam-schedule-type");
 const batchButton = (batch) => scheduleDialog().find('[aria-label="Batches"]').contains("button", exactly(batch));
 const examinerRow = (who) => scheduleDialog().contains(".line.box", who);
 const duty = (who, label) => examinerRow(who).contains("label", label).find("input");
@@ -87,7 +87,7 @@ describe("studio schedules, as an admin", () => {
     scheduleDialog().contains(noOverlap).should("be.visible");
     createButton().should("be.enabled");
 
-    typeSeg("Fixed").should("have.attr", "aria-pressed", "true");
+    scheduleType().should("have.value", "Fixed");
     cy.get("#schedule-expire").should("not.exist");
     cy.get("#schedule-badge").type("BATCH A");
     createButton().click();
@@ -124,8 +124,8 @@ describe("studio schedules, as an admin", () => {
     cy.get("#schedule-name").type(name, { delay: 0 });
     setScheduleStart(at);
 
-    typeSeg("Flexible").click();
-    typeSeg("Flexible").should("have.attr", "aria-pressed", "true");
+    scheduleType().select("Flexible");
+    scheduleType().should("have.value", "Flexible");
     cy.get("#schedule-expire").should("be.visible").and("have.value", "7");
 
     // It must stay open for a day at least.
@@ -220,14 +220,14 @@ describe("studio schedules, as an admin", () => {
     cy.get("#schedule-name").should("have.value", name);
     cy.get("#schedule-datetime-picker").should("have.value", localInput(at));
     cy.get("#schedule-badge").should("have.value", "OLD");
-    typeSeg("Fixed").should("have.attr", "aria-pressed", "true");
+    scheduleType().should("have.value", "Fixed");
     // The schedule does not overlap itself.
     scheduleDialog().contains(noOverlap).should("be.visible");
 
     setScheduleStart(later);
     cy.get("#schedule-badge").clear();
     cy.get("#schedule-badge").type("NEW");
-    typeSeg("Flexible").click();
+    scheduleType().select("Flexible");
     setNumber("#schedule-expire", 2);
     saveButton().click();
     cy.toast("Schedule updated");

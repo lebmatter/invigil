@@ -164,7 +164,7 @@ describe("partner: studio", () => {
         cy.get('input[aria-label="Explanation for option 2"]').type("Iron oxide makes it red.");
         cy.get('input[aria-label="Option 2 is correct"]').check();
         cy.get(".option.correct").should("have.length", 1).find('input[aria-label="Option 2"]').should("have.value", "Mars");
-        cy.contains('[role="group"][aria-label="Difficulty"] button', "Simple").click();
+        cy.get("#q-difficulty").select("Simple");
         cy.get("#q-mark").clear().type("2");
         cy.contains("button", "Save changes").click();
       });

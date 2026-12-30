@@ -27,7 +27,7 @@ import {
 const createButton = () => examDialog().contains(".dlg-foot button", "Create exam");
 const saveButton = () => examDialog().contains(".dlg-foot button", "Save exam");
 const check = (label) => examDialog().contains("label", label).find("input[type=checkbox]");
-const seg = (group, option) => examDialog().find(`[aria-label="${group}"]`).contains("button", exactly(option));
+const field = (label) => examDialog().find({ Mode: "#exam-mode", "Question type": "#exam-question-type" }[label]);
 const detail = (name) => cy.api("studio.get_exam_detail", { name });
 const examCount = (title) => cy.sql("SELECT id FROM exams WHERE title = $1", [title]).its("length");
 
@@ -79,8 +79,8 @@ describe("studio exams, as an admin", () => {
 
     // Details
     examDialog().contains("h3", "New exam");
-    seg("Mode", "Exam").should("have.attr", "aria-pressed", "true");
-    seg("Question type", "Choices").should("have.attr", "aria-pressed", "true");
+    field("Mode").should("have.value", "Exam");
+    field("Question type").should("have.value", "Choices");
     cy.get("#exam-duration").should("have.value", "60");
     setNumber("#exam-duration", 45);
     setNumber("#exam-pass", 60);
@@ -344,9 +344,8 @@ describe("studio exams, as an admin", () => {
     check("Calculator").check();
 
     examTab("Details");
-    seg("Mode", "Training").click();
-    seg("Mode", "Training").should("have.attr", "aria-pressed", "true");
-    seg("Question type", "Mixed").click();
+    field("Mode").select("Training").should("have.value", "Training");
+    field("Question type").select("Mixed");
 
     examTab("Proctoring");
     examDialog().contains("Proctoring settings apply to Exam mode only.").should("be.visible");

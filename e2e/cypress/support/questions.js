@@ -51,8 +51,8 @@ export function generate(opts) {
   cy.get("#generateQuestionsModal[open]").within(() => {
     if (opts.count !== undefined) cy.get("#gen-count").type("{selectall}" + opts.count);
     if (opts.mark !== undefined) cy.get("#gen-mark").type("{selectall}" + opts.mark);
-    if (opts.difficulty) cy.contains('[aria-label="Difficulty"] button', opts.difficulty).click();
-    if (opts.type) cy.contains('[aria-label="Question type"] button', opts.type).click();
+    if (opts.difficulty) cy.get("#gen-difficulty").select(opts.difficulty);
+    if (opts.type) cy.get("#gen-question-type").select(opts.type);
     if (opts.prompt !== undefined) {
       cy.get("#gen-prompt").clear();
       if (opts.prompt) cy.get("#gen-prompt").type(opts.prompt);

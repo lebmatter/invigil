@@ -206,8 +206,8 @@ describe("generating questions with AI", () => {
       cy.contains("button", "Generate questions").should("be.disabled");
       cy.get("#gen-count").type("{selectall}3");
       cy.get("#gen-mark").type("{selectall}2");
-      cy.contains('[aria-label="Difficulty"] button', "Hard").click().should("have.attr", "aria-pressed", "true");
-      cy.contains('[aria-label="Question type"] button', "Choices").should("have.attr", "aria-pressed", "true");
+      cy.get("#gen-difficulty").select("Hard").should("have.value", "Hard");
+      cy.get("#gen-question-type").should("have.value", "Choices");
       cy.get("#gen-prompt").type("Order types on an exchange");
       cy.contains("button", "Generate questions").should("be.enabled").click();
     });
@@ -233,7 +233,7 @@ describe("generating questions with AI", () => {
     editor().within(() => {
       cy.contains("h3", "Question").should("contain", "Not saved");
       cy.get('[x-ref="questionEditor"]').should("have.text", "E2E generated question 2");
-      cy.contains('[aria-label="Difficulty"] button', "Hard").should("have.attr", "aria-pressed", "true");
+      cy.get("#q-difficulty").should("have.value", "Hard");
       cy.get("#q-mark").should("have.value", "2");
       cy.get("#q-type").should("have.value", "Choices").and("be.disabled");
       cy.get('input[aria-label="Option 1"]').should("have.value", "Right answer 2");
@@ -463,7 +463,7 @@ describe("approving and saving drafts", () => {
     panel("Generated").contains(".item", "E2E generated question 1").click();
     editor().within(() => {
       cy.get('[x-ref="questionEditor"]').should("have.text", "E2E generated question 1").clear().type("What does a stop-loss order do?");
-      cy.contains('[aria-label="Difficulty"] button', "Medium").click();
+      cy.get("#q-difficulty").select("Medium");
       cy.get("#q-mark").type("{selectall}5");
       cy.get('input[aria-label="Option 1"]').clear().type("Guarantees a profit");
       cy.get('input[aria-label="Explanation for option 1"]').clear().type("Nothing guarantees a profit.");
@@ -554,7 +554,7 @@ describe("approving and saving drafts", () => {
       cy.get("#gen-category").should("have.value", cat);
       cy.get("#gen-count").should("have.value", "3");
       cy.get("#gen-prompt").should("have.value", "A topic to remember");
-      cy.contains('[aria-label="Difficulty"] button', "Medium").should("have.attr", "aria-pressed", "true");
+      cy.get("#gen-difficulty").should("have.value", "Medium");
     });
 
     // The draft is the user's own: nothing was saved to the bank.

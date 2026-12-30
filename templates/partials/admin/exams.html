@@ -62,12 +62,10 @@
           <input id="ax-title" type="text" x-model="examForm.title" data-required="title" aria-required="true" maxlength="140" placeholder="Exam title">
         </div>
         <div class="col-4" data-field>
-          <label>Mode</label>
-          <div class="seg" role="group" aria-label="Mode">
-            <template x-for="m in ['Exam', 'Training']" :key="m">
-              <button type="button" :aria-pressed="examForm.exam_mode === m" @click="examForm.exam_mode = m" x-text="m"></button>
-            </template>
-          </div>
+          <label for="ax-mode">Mode</label>
+          <select id="ax-mode" x-model="examForm.exam_mode">
+            <template x-for="m in ['Exam', 'Training']" :key="m"><option :value="m" x-text="m" :selected="examForm.exam_mode === m"></option></template>
+          </select>
         </div>
       </div>
       <div class="row">
@@ -80,12 +78,10 @@
           <input id="ax-pass" type="number" x-model.number="examForm.pass_percentage" min="0" max="100" step="0.01">
         </div>
         <div class="col-6" data-field>
-          <label>Question type</label>
-          <div class="seg" role="group" aria-label="Question type">
-            <template x-for="t in ['Choices', 'User Input', 'Mixed']" :key="t">
-              <button type="button" :aria-pressed="examForm.question_type === t" @click="examForm.question_type = t" x-text="t"></button>
-            </template>
-          </div>
+          <label for="ax-question-type">Question type</label>
+          <select id="ax-question-type" x-model="examForm.question_type">
+            <template x-for="t in ['Choices', 'User Input', 'Mixed']" :key="t"><option :value="t" x-text="t" :selected="examForm.question_type === t"></option></template>
+          </select>
         </div>
       </div>
       <div data-field>

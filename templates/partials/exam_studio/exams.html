@@ -209,12 +209,10 @@
           <input id="exam-title" type="text" x-model="examForm.title" data-required="title" aria-required="true" placeholder="Exam title">
         </div>
         <div class="col-4" data-field>
-          <label>Mode</label>
-          <div class="seg" role="group" aria-label="Mode">
-            <template x-for="m in ['Exam', 'Training']" :key="'em-' + m">
-              <button type="button" :aria-pressed="examForm.exam_mode === m" @click="examForm.exam_mode = m" x-text="m"></button>
-            </template>
-          </div>
+          <label for="exam-mode">Mode</label>
+          <select id="exam-mode" x-model="examForm.exam_mode">
+            <template x-for="m in ['Exam', 'Training']" :key="'em-' + m"><option :value="m" x-text="m" :selected="examForm.exam_mode === m"></option></template>
+          </select>
         </div>
       </div>
       <div class="row">
@@ -227,12 +225,10 @@
           <input id="exam-pass" type="number" x-model.number="examForm.pass_percentage" min="0" max="100" step="0.01">
         </div>
         <div class="col-6" data-field>
-          <label>Question type</label>
-          <div class="seg" role="group" aria-label="Question type">
-            <template x-for="t in ['Choices', 'User Input', 'Mixed']" :key="'eqt-' + t">
-              <button type="button" :aria-pressed="examForm.question_type === t" @click="examForm.question_type = t" x-text="t"></button>
-            </template>
-          </div>
+          <label for="exam-question-type">Question type</label>
+          <select id="exam-question-type" x-model="examForm.question_type">
+            <template x-for="t in ['Choices', 'User Input', 'Mixed']" :key="'eqt-' + t"><option :value="t" x-text="t" :selected="examForm.question_type === t"></option></template>
+          </select>
         </div>
       </div>
       <div data-field>
@@ -464,12 +460,10 @@
 
     <div class="row">
       <div class="col-6" data-field>
-        <label>Schedule type</label>
-        <div class="seg" role="group" aria-label="Schedule type">
-          <template x-for="t in ['Fixed', 'Flexible']" :key="'st-' + t">
-            <button type="button" :aria-pressed="scheduleForm.schedule_type === t" @click="scheduleForm.schedule_type = t" x-text="t"></button>
-          </template>
-        </div>
+        <label for="exam-schedule-type">Schedule type</label>
+        <select id="exam-schedule-type" x-model="scheduleForm.schedule_type">
+          <template x-for="t in ['Fixed', 'Flexible']" :key="'st-' + t"><option :value="t" x-text="t" :selected="scheduleForm.schedule_type === t"></option></template>
+        </select>
       </div>
       <template x-if="scheduleForm.schedule_type === 'Flexible'">
         <div class="col-6" data-field>
