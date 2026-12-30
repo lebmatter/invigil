@@ -1,0 +1,21 @@
+{{/* A record's page, /admin/<section>/<id>[/<tab>]: a row of a section's
+     list opened as a page of its own (record in static/js/admin.js). Every
+     such page is laid out alike:
+
+       record-back      the link back to the list it was opened from
+       record-state     loading, or why the record cannot be shown
+       .page-head       its name, status and the actions on it as a whole
+       .studio-tabs     its tabs, links each with an address of its own
+       .panel           each tab's content, in one or more panels
+*/}}
+
+{{/* record-back takes the list's name. */}}
+{{ define "record-back" }}<nav class="record-back" aria-label="Breadcrumb"><a :href="listHref()" @click="follow($event)">{{ template "icon" "arrow-left" }} {{ . }}</a></nav>{{ end }}
+
+{{/* record-state takes what the record is called ("schedule"). */}}
+{{ define "record-state" }}
+<div role="alert" data-variant="danger" x-show="record && record.error">
+  <div>This {{ . }} cannot be shown: <span x-text="record ? record.error : ''"></span></div>
+</div>
+<p class="muted" role="status" x-show="record && !record.error && !shownBoard && !shownDetail">Loading…</p>
+{{ end }}

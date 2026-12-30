@@ -33,7 +33,8 @@ certificate and buttons to share on LinkedIn and X. The share text is set in
 
 ## Closing out a schedule
 
-**Admin > Schedules** has the actions for a finished schedule:
+**Admin > Schedules** opens each schedule as a page of its own. Its
+**Actions** tab has the actions for a finished schedule:
 
 | Action | What it does |
 |---|---|
@@ -48,9 +49,12 @@ too.
 
 ## Looking at one attempt
 
-**Admin > Submissions** lists every attempt across all schedules. Open one for
-its marks, result, evaluation status, start and submit times, messages and
-warnings, gaze metrics and recordings.
+**Admin > Submissions** lists every attempt across all schedules. Each opens as
+a page of its own, with tabs: **Overview** (marks, result, evaluation status,
+start and submit times, extra time and examiners), **Messages** (messages and
+warnings), **Gaze** (gaze metrics) and **Recordings**. Every tab has its own
+address, such as `/admin/submissions/<id>/recordings`, to share with another
+admin.
 
 ## Next
 

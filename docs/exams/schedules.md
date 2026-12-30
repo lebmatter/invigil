@@ -80,15 +80,19 @@ click its card on the Studio overview) to follow it at
 Admins, managers and partners see the schedules of their scope. Partners
 see no proctoring figures.
 
-**Admin > Schedules** holds the admin's tools for a schedule, below.
+**Admin > Schedules** holds the admin's tools for a schedule, below. Each
+schedule opens as a page of its own, at `/admin/schedules/<name>`: the
+**Candidates** tab lists who is registered and how they are doing, the
+**Actions** tab (`/admin/schedules/<name>/actions`) has the rest.
 
-| Action | What it does |
-|---|---|
-| Add candidates | Register latecomers. |
-| Copy invite link | The link described above. |
-| Force terminate | Ends every exam of the schedule that is registered or under way. Cannot be undone. |
+| Action | Tab | What it does |
+|---|---|---|
+| Add candidates | Candidates | Register latecomers. |
+| Copy invite link | Actions | The link described above. |
+| Force terminate | Actions | Ends every exam of the schedule that is registered or under way. Cannot be undone. |
 
-A single attempt is handled in **Admin > Submissions**: give **extra time**,
+A single attempt is handled on its own page in **Admin > Submissions** (a
+candidate's row on the schedule's page leads there): give **extra time**,
 change the assigned proctor or evaluator, or terminate that one exam.
 
 ## Candidate statuses

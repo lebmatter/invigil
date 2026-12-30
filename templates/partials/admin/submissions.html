@@ -1,5 +1,5 @@
 <!-- Submissions -->
-<section class="view" x-show="tab === 'submissions'" x-cloak>
+<section class="view" x-show="tab === 'submissions' && !record" x-cloak>
   <div class="page-head">
     <div>
       <h1>Submissions <span class="count" x-text="tables.submissions.total" x-show="tables.submissions.total > 0"></span></h1>
@@ -10,151 +10,189 @@
   {{ template "datatable" "submissions" }}
 </section>
 
-<!-- Submission detail: opened from the dashboard, a schedule or the list -->
-<dialog aria-labelledby="adminSubmissionModal-title" id="adminSubmissionModal" x-ref="adminSubmissionModal" class="mid">
-  <div class="dlg-head">
-    <h3 id="adminSubmissionModal-title" x-text="detail ? detail.submission.candidate_name : 'Submission'"></h3>
-    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
-  </div>
-  <div class="dlg-body">
-    <template x-if="detail">
-      <div>
-        <p class="muted">
-          <span x-text="detail.submission.candidate"></span> ·
-          <span x-text="detail.exam_title"></span> ·
-          <span x-text="detail.submission.exam_schedule"></span>
-        </p>
-        <h4>Attempt summary</h4>
-        <div class="actions mb-4">
-          <span class="badge" :data-variant="statusVariant(detail.submission.status)" x-text="detail.submission.status"></span>
-          <span class="badge outline">Marks: <strong class="num" x-text="detail.submission.total_marks + ' / ' + detail.exam_total_marks"></strong></span>
-          <span class="badge outline">Result: <strong x-text="detail.submission.result_status"></strong></span>
-          <span class="badge outline">Evaluation: <strong x-text="detail.submission.evaluation_status"></strong></span>
-          <span class="badge outline">Warnings: <strong class="num" x-text="detail.submission.warning_count"></strong></span>
-          <span class="badge outline">Attention: <strong class="num" x-text="detail.submission.attention_score"></strong></span>
+<!-- A submission's page, /admin/submissions/<id>[/<tab>]: opened from the
+     list, a schedule, a payment, the dashboard or the studio -->
+<section class="view record" id="submission-page" x-show="tab === 'submissions' && record" x-cloak aria-labelledby="submission-title">
+  {{ template "record-back" "Submissions" }}
+  {{ template "record-state" "submission" }}
+  <template x-if="shownDetail">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="submission-title"><span x-text="detail.submission.candidate_name"></span>
+            <span class="badge" :data-variant="statusVariant(detail.submission.status)" x-text="detail.submission.status"></span></h1>
+          <p>
+            <span x-text="detail.submission.candidate"></span> ·
+            <span x-text="detail.exam_title"></span> ·
+            <a :href="recordURL('schedules', detail.submission.exam_schedule)" @click="follow($event)" x-text="detail.submission.exam_schedule"></a>
+          </p>
         </div>
-        <p class="muted small-text">
-          Started: <span x-text="detail.submission.exam_started_time ? invigil.datetime.str_to_user(detail.submission.exam_started_time) : 'not yet'"></span> ·
-          Submitted: <span x-text="detail.submission.exam_submitted_time ? invigil.datetime.str_to_user(detail.submission.exam_submitted_time) : 'not yet'"></span> ·
-          Schedule ends: <span x-text="invigil.datetime.str_to_user(detail.schedule_end)"></span>
-        </p>
-
-        <h4>Session controls</h4>
-        <div class="row">
-          <div class="col-4" data-field>
-            <label for="sub-extra">Extra time (minutes)</label>
-            <div class="line">
-              <input id="sub-extra" type="number" min="0" max="600" x-model.number="extraMinutes" :disabled="!detailOpen">
-              <button class="small" @click="saveExtraTime()" :disabled="busy || !detailOpen">Set</button>
-            </div>
-          </div>
-          <div class="col-4" data-field>
-            <label for="sub-proctor">Proctor</label>
-            <select id="sub-proctor" x-model="reassignProctor" @change="reassign()" :disabled="busy">
-              <option value="" disabled>Unassigned</option>
-              <template x-for="e in detail.examiners.filter(function (e) { return e.can_proctor; })" :key="e.examiner">
-                <option :value="e.examiner" x-text="e.full_name || e.examiner" :selected="e.examiner === reassignProctor"></option>
-              </template>
-            </select>
-          </div>
-          <div class="col-4" data-field>
-            <label for="sub-evaluator">Evaluator</label>
-            <select id="sub-evaluator" x-model="reassignEvaluator" @change="reassign()" :disabled="busy">
-              <option value="" disabled>Unassigned</option>
-              <template x-for="e in detail.examiners.filter(function (e) { return e.can_evaluate; })" :key="e.examiner">
-                <option :value="e.examiner" x-text="e.full_name || e.examiner" :selected="e.examiner === reassignEvaluator"></option>
-              </template>
-            </select>
-          </div>
-        </div>
-
         <div class="actions">
           <a class="button outline small" :href="'/exam/' + encodeURIComponent(detail.submission.name)">Result page</a>
-          <a class="button outline small" data-history :href="historyURL('submission', detail.submission.name)">History</a>
-          <button class="outline small push" data-variant="danger" x-show="detailOpen" @click="terminateSubmission()" :disabled="busy">Terminate exam</button>
-        </div>
-
-        <h4>Messages and warnings</h4>
-        <p class="muted" x-show="detailMessages.length === 0">None.</p>
-        <div class="log">
-          <template x-for="m in detailMessages" :key="m.id">
-            <div>
-              <span class="badge" data-variant="secondary" x-text="m.type_of_message"></span>
-              <strong x-text="m.from"></strong>
-              <span class="muted small-text" x-text="invigil.datetime.str_to_user(m.creation)"></span>
-              <div x-text="m.message"></div>
-            </div>
-          </template>
-        </div>
-
-        <h4>Gaze metrics</h4>
-        <button class="outline small" x-show="!detailGaze" @click="showGaze()" :disabled="busy">Show gaze metrics</button>
-        <p class="muted" x-show="detailGaze === 'none'">No gaze data was recorded.</p>
-        <div x-show="detailGaze === 'shown'">
-          <!-- The charts paint their own light background. -->
-          <canvas id="admin-gaze-timeline" class="gaze-canvas" x-ref="gazeTimeline" width="600" height="420"></canvas>
-          <div class="actions small-text mt-2">
-            <template x-for="l in GazeCharts.LANES" :key="l.key">
-              <span><span class="gaze-legend-dot" :style="'background-color:' + l.color"></span> <span x-text="l.label"></span></span>
-            </template>
-          </div>
-          <div id="admin-gaze-caption" class="muted small-text mt-2" x-text="gaze ? gaze.caption : ''"></div>
-          <div class="actions gap-wide mt-4">
-            <canvas id="admin-gaze-pie" class="gaze-pie" x-ref="gazePie" width="240" height="240"></canvas>
-            <div class="gaze-detail">
-              <div id="admin-gaze-score">
-                <template x-if="gaze && gaze.attention">
-                  <div>
-                    <div class="gaze-score">
-                      <span class="gaze-score-value" :style="{ color: gaze.attention.color }" x-text="gaze.attention.score"></span>
-                      <span class="gaze-score-label" :style="{ color: gaze.attention.color }" x-text="gaze.attention.label"></span>
-                      <span class="muted small-text">Attention Score</span>
-                    </div>
-                    <div class="gaze-score-meta muted small-text">
-                      <span x-text="'Away: ' + gaze.attention.awayPct + '%'"></span>
-                      <span x-text="'Distracted: ' + gaze.attention.distractedPct + '%'"></span>
-                      <span x-text="'Face changes/hr: ' + gaze.attention.changesPerHr"></span>
-                    </div>
-                  </div>
-                </template>
-              </div>
-              <div id="admin-gaze-breakdown" class="gaze-breakdown">
-                <template x-if="gaze && gaze.rows.length > 0">
-                  <div>
-                    <div class="gaze-breakdown-title" x-text="'Time by state (total ' + gaze.total + ')'"></div>
-                    <template x-for="row in gaze.rows" :key="row.key">
-                      <div class="gaze-row">
-                        <span class="gaze-legend-dot" :style="{ background: row.color }"></span>
-                        <span class="gaze-row-label" x-text="row.label"></span>
-                        <span class="gaze-row-duration" x-text="row.duration"></span>
-                        <span class="muted num" x-text="row.percent + '%'"></span>
-                      </div>
-                    </template>
-                  </div>
-                </template>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <h4>Recordings</h4>
-        <p class="muted" x-show="detailMediaNote" x-text="detailMediaNote"></p>
-        <div x-show="detailVideos.length > 0">
-          <video controls preload="none" class="recording" :src="currentVideo"></video>
-          <div class="actions mt-2 mb-4">
-            <template x-for="(v, i) in detailVideos" :key="v.name">
-              <button class="small" :class="{ outline: currentVideo !== v.url }" @click="currentVideo = v.url" x-text="'Part ' + (i + 1)" :title="v.name"></button>
-            </template>
-          </div>
-        </div>
-        <div class="shots" x-show="detailScreenshots.length > 0">
-          <template x-for="s in detailScreenshots" :key="s.key">
-            <a :href="s.url" target="_blank" rel="noopener noreferrer" :title="s.filename">
-              <img :src="s.url" :alt="'Screenshot ' + s.filename" loading="lazy">
-            </a>
-          </template>
+          <a class="button outline small" data-history :href="historyURL('submission', detail.submission.name)">{{ template "icon" "history" }} History</a>
+          <button class="outline small" data-variant="danger" x-show="detailOpen" @click="terminateSubmission()" :disabled="busy">Terminate exam</button>
         </div>
       </div>
-    </template>
-  </div>
-</dialog>
+
+      <nav class="studio-tabs" aria-label="Submission">
+        <a :href="viewURL('overview')" :aria-current="recordTab === 'overview' && 'page'" @click="follow($event, true)">{{ template "icon" "layout-dashboard" }} Overview</a>
+        <a :href="viewURL('messages')" :aria-current="recordTab === 'messages' && 'page'" @click="follow($event, true)">{{ template "icon" "message" }} Messages <span class="count" x-show="detailMessages.length > 0" x-text="detailMessages.length"></span></a>
+        <a :href="viewURL('gaze')" :aria-current="recordTab === 'gaze' && 'page'" @click="follow($event, true)">{{ template "icon" "eye" }} Gaze</a>
+        <a :href="viewURL('recordings')" :aria-current="recordTab === 'recordings' && 'page'" @click="follow($event, true)">{{ template "icon" "video" }} Recordings</a>
+      </nav>
+
+      <!-- Overview -->
+      <div class="view" x-show="recordTab === 'overview'">
+        <section class="panel" aria-labelledby="submission-attempt-title">
+          <div class="panel-head"><h2 id="submission-attempt-title">Attempt</h2></div>
+          <div class="panel-pad">
+            <div class="actions mb-4">
+              <span class="badge outline">Marks: <strong class="num" x-text="detail.submission.total_marks + ' / ' + detail.exam_total_marks"></strong></span>
+              <span class="badge outline">Result: <strong x-text="detail.submission.result_status"></strong></span>
+              <span class="badge outline">Evaluation: <strong x-text="detail.submission.evaluation_status"></strong></span>
+              <span class="badge outline">Warnings: <strong class="num" x-text="detail.submission.warning_count"></strong></span>
+              <span class="badge outline">Attention: <strong class="num" x-text="detail.submission.attention_score"></strong></span>
+            </div>
+            <p class="muted small-text">
+              Started: <span x-text="detail.submission.exam_started_time ? invigil.datetime.str_to_user(detail.submission.exam_started_time) : 'not yet'"></span> ·
+              Submitted: <span x-text="detail.submission.exam_submitted_time ? invigil.datetime.str_to_user(detail.submission.exam_submitted_time) : 'not yet'"></span> ·
+              Schedule ends: <span x-text="invigil.datetime.str_to_user(detail.schedule_end)"></span>
+            </p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="submission-session-title">
+          <div class="panel-head"><h2 id="submission-session-title">Session controls</h2></div>
+          <div class="panel-pad"><div class="row">
+            <div class="col-4" data-field>
+              <label for="sub-extra">Extra time (minutes)</label>
+              <div class="line">
+                <input id="sub-extra" type="number" min="0" max="600" x-model.number="extraMinutes" :disabled="!detailOpen">
+                <button class="small" @click="saveExtraTime()" :disabled="busy || !detailOpen">Set</button>
+              </div>
+            </div>
+            <div class="col-4" data-field>
+              <label for="sub-proctor">Proctor</label>
+              <select id="sub-proctor" x-model="reassignProctor" @change="reassign()" :disabled="busy">
+                <option value="" disabled>Unassigned</option>
+                <template x-for="e in detail.examiners.filter(function (e) { return e.can_proctor; })" :key="e.examiner">
+                  <option :value="e.examiner" x-text="e.full_name || e.examiner" :selected="e.examiner === reassignProctor"></option>
+                </template>
+              </select>
+            </div>
+            <div class="col-4" data-field>
+              <label for="sub-evaluator">Evaluator</label>
+              <select id="sub-evaluator" x-model="reassignEvaluator" @change="reassign()" :disabled="busy">
+                <option value="" disabled>Unassigned</option>
+                <template x-for="e in detail.examiners.filter(function (e) { return e.can_evaluate; })" :key="e.examiner">
+                  <option :value="e.examiner" x-text="e.full_name || e.examiner" :selected="e.examiner === reassignEvaluator"></option>
+                </template>
+              </select>
+            </div>
+          </div></div>
+        </section>
+      </div>
+
+      <!-- Messages -->
+      <section class="panel" x-show="recordTab === 'messages'" aria-labelledby="submission-messages-title">
+        <div class="panel-head"><h2 id="submission-messages-title">Messages and warnings</h2></div>
+        <div class="panel-pad">
+          <p class="muted" x-show="detailMessages.length === 0">None.</p>
+          <div class="log">
+            <template x-for="m in detailMessages" :key="m.id">
+              <div>
+                <span class="badge" data-variant="secondary" x-text="m.type_of_message"></span>
+                <strong x-text="m.from"></strong>
+                <span class="muted small-text" x-text="invigil.datetime.str_to_user(m.creation)"></span>
+                <div x-text="m.message"></div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </section>
+
+      <!-- Gaze -->
+      <section class="panel" x-show="recordTab === 'gaze'" aria-labelledby="submission-gaze-title">
+        <div class="panel-head"><h2 id="submission-gaze-title">Gaze metrics</h2></div>
+        <div class="panel-pad">
+          <p class="muted" role="status" x-show="detailGaze === 'loading'">Loading…</p>
+          <p class="muted" x-show="detailGaze === 'none'">No gaze data was recorded.</p>
+          <div x-show="detailGaze === 'failed'">
+            <p class="muted">The gaze data could not be loaded.</p>
+            <button class="outline small" @click="showGaze()">Try again</button>
+          </div>
+          <div x-show="detailGaze === 'shown'">
+            <!-- The charts paint their own light background. -->
+            <canvas id="admin-gaze-timeline" class="gaze-canvas" x-ref="gazeTimeline" width="600" height="420"></canvas>
+            <div class="actions small-text mt-2">
+              <template x-for="l in GazeCharts.LANES" :key="l.key">
+                <span><span class="gaze-legend-dot" :style="'background-color:' + l.color"></span> <span x-text="l.label"></span></span>
+              </template>
+            </div>
+            <div id="admin-gaze-caption" class="muted small-text mt-2" x-text="gaze ? gaze.caption : ''"></div>
+            <div class="actions gap-wide mt-4">
+              <canvas id="admin-gaze-pie" class="gaze-pie" x-ref="gazePie" width="240" height="240"></canvas>
+              <div class="gaze-detail">
+                <div id="admin-gaze-score">
+                  <template x-if="gaze && gaze.attention">
+                    <div>
+                      <div class="gaze-score">
+                        <span class="gaze-score-value" :style="{ color: gaze.attention.color }" x-text="gaze.attention.score"></span>
+                        <span class="gaze-score-label" :style="{ color: gaze.attention.color }" x-text="gaze.attention.label"></span>
+                        <span class="muted small-text">Attention Score</span>
+                      </div>
+                      <div class="gaze-score-meta muted small-text">
+                        <span x-text="'Away: ' + gaze.attention.awayPct + '%'"></span>
+                        <span x-text="'Distracted: ' + gaze.attention.distractedPct + '%'"></span>
+                        <span x-text="'Face changes/hr: ' + gaze.attention.changesPerHr"></span>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+                <div id="admin-gaze-breakdown" class="gaze-breakdown">
+                  <template x-if="gaze && gaze.rows.length > 0">
+                    <div>
+                      <div class="gaze-breakdown-title" x-text="'Time by state (total ' + gaze.total + ')'"></div>
+                      <template x-for="row in gaze.rows" :key="row.key">
+                        <div class="gaze-row">
+                          <span class="gaze-legend-dot" :style="{ background: row.color }"></span>
+                          <span class="gaze-row-label" x-text="row.label"></span>
+                          <span class="gaze-row-duration" x-text="row.duration"></span>
+                          <span class="muted num" x-text="row.percent + '%'"></span>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Recordings -->
+      <section class="panel" x-show="recordTab === 'recordings'" aria-labelledby="submission-recordings-title">
+        <div class="panel-head"><h2 id="submission-recordings-title">Recordings</h2></div>
+        <div class="panel-pad">
+          <p class="muted" role="status" x-show="detailMediaLoaded && !detailMediaNote && detailVideos.length === 0 && detailScreenshots.length === 0">Loading…</p>
+          <p class="muted" x-show="detailMediaNote" x-text="detailMediaNote"></p>
+          <div x-show="detailVideos.length > 0">
+            <video controls preload="none" class="recording" :src="currentVideo"></video>
+            <div class="actions mt-2 mb-4">
+              <template x-for="(v, i) in detailVideos" :key="v.name">
+                <button class="small" :class="{ outline: currentVideo !== v.url }" @click="currentVideo = v.url" x-text="'Part ' + (i + 1)" :title="v.name"></button>
+              </template>
+            </div>
+          </div>
+          <div class="shots" x-show="detailScreenshots.length > 0">
+            <template x-for="s in detailScreenshots" :key="s.key">
+              <a :href="s.url" target="_blank" rel="noopener noreferrer" :title="s.filename">
+                <img :src="s.url" :alt="'Screenshot ' + s.filename" loading="lazy">
+              </a>
+            </template>
+          </div>
+        </div>
+      </section>
+    </div>
+  </template>
+</section>

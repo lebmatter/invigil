@@ -288,6 +288,17 @@ Plan: `~/.claude/plans/invigil-audit-log.md`. Decided 2026-12-21: one row per bu
 - [x] Docs (`docs/features/audit-log.md`) and e2e spec for the page per role; `15-mcp` and `16-api` read the audit log on `/audit`
 
 
+## Record pages instead of dialogs
+
+Decided 2026-12-30: a row of an admin list opens as a page of its own with tabs (studio tab design, `.panel` per section), at an address that can be shared; dialogs stay for confirmations and small forms. Done section by section, schedules and submissions first.
+
+- [x] Routing: `/admin/<section>/<id>[/<tab>]` (`adminRecords` in `handlers_admin.go`, `RECORDS` in `admin.js`); an unknown tab leads to the record's first; Back and Forward move between a list and its records; the link back returns to the list as it was left (search, filters)
+- [x] DataTable `rowHref`: a row's first cell links to its page, so Ctrl/Cmd-click, middle click and "Copy link" work; a plain click stays in the page
+- [x] Shared layout (`templates/partials/admin/record.html`): link back, loading and "cannot be shown" states, page head, tabs, panels
+- [x] Schedule page: Candidates (add, table; a row links to the attempt's page), Actions (results, invite link, force terminate)
+- [x] Submission page: Overview, Messages, Gaze, Recordings; gaze and recordings load when their tab is first opened
+- [ ] Exams, teams, users, partners, certificates, payments, templates, email; audit entries and imports (`/audit/<id>`, `/imports/<id>`)
+
 ## Team dialog in tabs
 
 - [x] Admin > Teams: the team dialog has tabs (Details, Sharing, Managers, MCP access, API access, Tokens); the last four wait until a new team is saved; permissions show only while access is on; what is not saved on one tab survives saving another

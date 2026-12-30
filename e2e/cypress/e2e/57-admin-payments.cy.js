@@ -119,11 +119,16 @@ describe("admin payments", () => {
       panel().contains("tbody tr", s.paid).click();
       facts().contains("dd.mono", s.payment);
       facts().contains("button", "Submission").click();
-      cy.get("#adminSubmissionModal[open]").within(() => {
-        cy.contains("h3", s.a.name);
+      cy.get("#submission-page").within(() => {
+        cy.contains("h1", s.a.name);
         cy.contains("p", s.schedule);
       });
-      cy.location("pathname").should("eq", "/admin/submissions");
+      cy.get("dialog[open]").should("not.exist");
+      // The attempt's page, and Back returns to the payments.
+      cy.location("pathname").should("match", /^\/admin\/submissions\/.+/);
+      cy.go("back");
+      cy.location("pathname").should("eq", "/admin/payments");
+      panel().should("be.visible");
     });
   });
 });

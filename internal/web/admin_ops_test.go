@@ -44,7 +44,7 @@ func TestAdminOpsAccess(t *testing.T) {
 	}
 
 	for _, tab := range []string{"", "/schedules", "/submissions"} {
-		wantPage(t, "admin"+tab, s.adm().get("/admin"+tab), "Schedules", "Submissions", "adminSubmissionModal", "Force terminate")
+		wantPage(t, "admin"+tab, s.adm().get("/admin"+tab), "Schedules", "Submissions", `id="submission-title"`, "Force terminate", `aria-label="Schedule"`, `aria-label="Submission"`)
 	}
 }
 

@@ -33,6 +33,7 @@
 .dt .dt-row { cursor: pointer; }
 .dt .dt-row:is(:hover, :focus-visible) > td { background: var(--accent); }
 .dt .dt-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.dt a.dt-open { color: inherit; text-decoration: none; }
 .dt-foot { flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-7); }
 .dt-foot label { margin: 0; font-size: inherit; color: var(--muted-foreground); }
 .dt-foot select { width: auto; margin: 0; padding-inline-end: var(--space-8); }

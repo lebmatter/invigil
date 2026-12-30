@@ -41,6 +41,9 @@
 // search: false leaves the search box out, for a source that cannot search.
 // view: false leaves out the View menu, and with it hiding columns.
 // onRow(row) opens a row: a click, Enter or Space on it.
+// rowHref(row) is the address a row opens at: its first cell links there,
+//   so a click with Ctrl or Cmd, a middle click or "Copy link" work as on
+//   any link, while a plain click still goes through onRow.
 // url: true (or a prefix for its parameter names) keeps the search,
 //   filters, sort and page in the address while the table is on screen,
 //   so a view can be shared and Back returns to the one before.
@@ -266,7 +269,7 @@
     }
   };
 
-  function create(el, { columns, source, state, onChange, onRow, url, sizes = [20, 50, 100], search = true, view: viewable = true, searchLabel = "Search", empty = "No rows match these filters.", nothing = "Nothing to show yet." }) {
+  function create(el, { columns, source, state, onChange, onRow, rowHref, url, sizes = [20, 50, 100], search = true, view: viewable = true, searchLabel = "Search", empty = "No rows match these filters.", nothing = "Nothing to show yet." }) {
     const id = "dt" + ++uid, cols = columns.map(norm), col = (k) => cols.find((c) => c.key === k);
     const filterable = cols.filter((c) => c.ops.length);
     const pre = typeof url === "string" ? url : "";
@@ -370,7 +373,7 @@
         + (fs.length > 1 && anyAllowed ? `<label><input type="checkbox" role="switch" data-a="match" id="${id}-any"${S.match === "any" ? " checked" : ""}>Match any</label>` : "")
         + (fs.length || S.search ? `<button type="button" class="ghost" data-a="reset">Reset</button>` : "");
     }
-    function cell(c, r) {
+    function cell(c, r, open) {
       const v = c.get(r);
       let html;
       if (c.links) {
@@ -389,6 +392,9 @@
       else html = esc(fmt(c, v));
       const h = c.href ? safeHref(c.href(r)) : "";
       if (h) html = `<a href="${esc(h)}">${html}</a>`;
+      // The row's own link; the row, not the link, takes keyboard focus.
+      const o = !h && open ? safeHref(open) : "";
+      if (o) html = `<a class="dt-open" href="${esc(o)}" tabindex="-1">${html}</a>`;
       const sub = c.sub ? c.sub(r) : "";
       if (!nil(sub)) html = `<span class="dt-main">${html}</span><span class="sub">${esc(sub)}</span>`;
       return html;
@@ -405,9 +411,9 @@
       const none = (msg, btn) => `<tr><td class="none" colspan="${span}"><p class="text-light">${esc(msg)}</p>${btn}</td></tr>`;
       $("tbody").innerHTML = failed
         ? none("Could not load the data.", `<button type="button" class="outline" data-a="retry">Try again</button>`)
-        : rows.map((r, i) => `<tr data-i="${i}"${onRow ? ` class="dt-row" tabindex="0"` : ""}>${cs.map((c) => {
+        : rows.map((r, i) => `<tr data-i="${i}"${onRow ? ` class="dt-row" tabindex="0"` : ""}>${cs.map((c, j) => {
           const cls = [c.type === "number" ? "num" : "", c.cls || ""].filter(Boolean).join(" ");
-          return `<td data-l="${esc(c.label)}"${cls ? ` class="${esc(cls)}"` : ""}>${cell(c, r)}</td>`;
+          return `<td data-l="${esc(c.label)}"${cls ? ` class="${esc(cls)}"` : ""}>${cell(c, r, j === 0 && rowHref ? rowHref(r) : "")}</td>`;
         }).join("")}</tr>`).join("")
           || none(live().length || S.search ? empty : nothing, live().length || S.search ? `<button type="button" class="outline" data-a="reset">Reset filters</button>` : "");
       foot();
@@ -667,7 +673,28 @@
       if (b && el.contains(b)) return act[b.dataset.a]?.(b);
       if (!onRow) return;
       const tr = e.target.closest("tbody tr[data-i]");
-      if (tr && !e.target.closest("a,button,input,select,label")) onRow(rows[+tr.dataset.i]);
+      if (!tr) return;
+      const row = rows[+tr.dataset.i];
+      const mod = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+      // The row's link: with a modifier the browser opens it its own way.
+      if (e.target.closest("a.dt-open")) {
+        if (mod) return;
+        e.preventDefault();
+        return onRow(row);
+      }
+      if (e.target.closest("a,button,input,select,label")) return;
+      if (mod && rowHref) return openNew(rowHref(row));
+      onRow(row);
+    };
+    // A middle click anywhere on a row opens it in a new browser tab.
+    const onAux = (e) => {
+      if (e.button !== 1 || !rowHref || e.target.closest("a,button,input,select,label")) return;
+      const tr = e.target.closest("tbody tr[data-i]");
+      if (tr) openNew(rowHref(rows[+tr.dataset.i]));
+    };
+    const openNew = (href) => {
+      const h = safeHref(href);
+      if (h) window.open(h, "_blank", "noopener");
     };
     const onKey = (e) => {
       if (!onRow || (e.key !== "Enter" && e.key !== " ")) return;
@@ -705,6 +732,7 @@
     };
     el.addEventListener("pointerdown", onPress, true);
     el.addEventListener("click", onClick);
+    el.addEventListener("auxclick", onAux);
     el.addEventListener("keydown", onKey);
     el.addEventListener("change", onChangeEv);
     el.addEventListener("input", onInput);
@@ -735,6 +763,7 @@
         if (pop.matches(":popover-open")) pop.hidePopover();
         el.removeEventListener("pointerdown", onPress, true);
         el.removeEventListener("click", onClick);
+        el.removeEventListener("auxclick", onAux);
         el.removeEventListener("keydown", onKey);
         el.removeEventListener("change", onChangeEv);
         el.removeEventListener("input", onInput);

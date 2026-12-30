@@ -193,6 +193,7 @@ function adminApp() {
           searchLabel: def.hint,
           empty: def.empty,
           onRow: def.open,
+          rowHref: def.href,
         });
       },
 
@@ -228,6 +229,20 @@ function adminApp() {
       if (v !== null && v !== undefined && v !== "") out[v] = true;
     });
     return names(Object.keys(out).sort());
+  }
+
+  // RECORDS are the sections whose rows open as a page of their own,
+  // /admin/<section>/<id>, and the tabs of that page; the first tab is the
+  // one the bare address shows, the others are /admin/<section>/<id>/<tab>.
+  // The server (adminRecords in handlers_admin.go) knows the same tabs.
+  var RECORDS = {
+    schedules: ["candidates", "actions"],
+    submissions: ["overview", "messages", "gaze", "recordings"],
+  };
+
+  // decode is one part of a path, decoded; a broken escape stays as it is.
+  function decode(p) {
+    try { return decodeURIComponent(p); } catch (_) { return p; }
   }
 
   // How a team shares its questions or results.
@@ -368,6 +383,7 @@ function adminApp() {
           });
         },
         open: function (r) { app.openBoard(r.name); },
+        href: function (r) { return app.recordURL("schedules", r.name); },
         columns: [
           { key: "name", label: "Schedule", type: "text" },
           { key: "exam", label: "Exam", type: "enum", value: function (r) { return r.exam_title; },
@@ -384,6 +400,7 @@ function adminApp() {
       submissions: dataTable({
         name: "submissions", hint: "Candidate name, email or submission id", empty: "No submissions match.", method: "get_submissions", rows: "submissions",
         open: function (r) { app.openSubmission(r.name); },
+        href: function (r) { return app.recordURL("submissions", r.name); },
         columns: [
           { key: "candidate", label: "Candidate", type: "text", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
           { key: "exam", label: "Exam", type: "text", value: function (r) { return r.exam_title; } },
@@ -693,9 +710,14 @@ function adminApp() {
     // certificates
     certView: "issued",
 
+    // The record open as a page, /admin/<tab>/<id>[/<view>]: { id, view,
+    // error }; null on a section's list. listURL keeps, for each section,
+    // the address of the list it was opened from (search and filters).
+    record: null,
+    listURL: {},
+
     // schedules
     board: null,
-    terminating: false,
     terminateConfirm: "",
     bulkEmails: "",
 
@@ -705,6 +727,7 @@ function adminApp() {
     detailVideos: [],
     detailScreenshots: [],
     detailMediaNote: "",
+    detailMediaLoaded: false,
     detailGaze: "",
     // What GazeCharts.renderAll() worked out, for the text beside the charts.
     gaze: null,
@@ -721,15 +744,14 @@ function adminApp() {
     init: function () {
       var self = this;
       app = self;
-      self.show(self.tab, true);
-      // /admin/schedules/<name> and /admin/submissions/<id> open on that item.
-      if (data.item && self.tab === "schedules") self.openBoard(data.item);
-      if (data.item && self.tab === "submissions") self.openSubmission(data.item);
-      // A running schedule's board keeps itself current while it is on
-      // screen and nothing is open over it.
+      self.route(true);
+      // Back and Forward between a list and its records.
+      window.addEventListener("popstate", function () { self.route(); });
+      // A running schedule's page keeps itself current while it is on
+      // screen, nothing is open over it and nobody is typing in it.
       setInterval(function () {
-        if (!self.board || self.board.schedule.status !== "Ongoing" || !self.$refs.adminScheduleModal.open) return;
-        if (document.hidden || self.busy || self.terminating || document.querySelectorAll("dialog[open]").length > 1) return;
+        if (!self.shownBoard || self.board.schedule.status !== "Ongoing") return;
+        if (document.hidden || self.busy || self.terminateConfirm || self.bulkEmails || document.querySelector("dialog[open]")) return;
         self.refreshBoard();
       }, 30000);
     },
@@ -748,10 +770,18 @@ function adminApp() {
         });
     },
 
+    // show puts a section on screen: from the sidebar (its list, leaving
+    // any record) or, with initial, as the address already says.
     show: function (tab, initial) {
+      if (!initial) {
+        var fromRecord = !!this.record;
+        this.closeRecord();
+        history[fromRecord ? "pushState" : "replaceState"](null, "", "/admin/" + tab);
+      }
       this.tab = tab;
       Alpine.store("nav").section = tab;
-      if (!initial) history.replaceState(null, "", "/admin/" + tab);
+      // A record's page: its section's list loads when it is shown.
+      if (this.record) return;
       if (this.loaded[tab]) {
         // The section's table puts its view back in the address.
         var shown = this.sectionTable(tab);
@@ -798,6 +828,112 @@ function adminApp() {
       } else {
         Alpine.nextTick(function () { t.sync(); });
       }
+    },
+
+    // ---- record pages ----------------------------------------------------
+
+    // recordURL is the address of a record's page, on one of its tabs.
+    recordURL: function (section, id, view) {
+      var u = "/admin/" + section + "/" + encodeURIComponent(id);
+      return view && view !== RECORDS[section][0] ? u + "/" + view : u;
+    },
+
+    // viewURL is the open record's address on another of its tabs.
+    viewURL: function (view) {
+      return this.record ? this.recordURL(this.tab, this.record.id, view) : "#";
+    },
+
+    // listHref is the list a record was opened from, as it was left.
+    listHref: function () {
+      return this.listURL[this.tab] || "/admin/" + this.tab;
+    },
+
+    // follow opens a link of this page in place. With a modifier key the
+    // browser opens it its own way (a new tab), as any link. Tabs of a
+    // record replace the address rather than add to Back.
+    follow: function (e, replace) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      this.navigate(e.currentTarget.getAttribute("href"), replace);
+    },
+
+    navigate: function (url, replace) {
+      // Leaving a list for a record: remember the list's view for its link.
+      if (!this.record && RECORDS[this.tab]) this.listURL[this.tab] = location.pathname + location.search;
+      if (url !== location.pathname + location.search) history[replace ? "replaceState" : "pushState"](null, "", url);
+      this.route();
+    },
+
+    // route shows what the address names: a section's list, or a record on
+    // one of its tabs. The first time the server's reading of the address
+    // is used (it decodes names with a comma or a percent sign).
+    route: function (initial) {
+      var parts = location.pathname.split("/").slice(2).map(decode);
+      var section = initial ? data.tab || "schedules" : parts[0] || "schedules";
+      var views = RECORDS[section];
+      var id = views ? (initial ? data.item : parts[1]) || "" : "";
+      if (!id) {
+        var wasRecord = !!this.record;
+        this.closeRecord();
+        // Back within a list is the list's own business (its view is in the
+        // address): only a change of section or leaving a record shows it.
+        if (initial || wasRecord || section !== this.tab) this.show(section, true);
+        return;
+      }
+      var want = initial ? data.view : parts[2];
+      var view = views.indexOf(want) >= 0 ? want : views[0];
+      var same = this.record && this.tab === section && this.record.id === id;
+      if (!same) this.closeRecord();
+      this.record = { id: id, view: view, error: same ? this.record.error : "" };
+      this.show(section, true);
+      window.scrollTo(0, 0);
+      if (same) this.recordView();
+      else if (section === "schedules") this.loadBoard(id);
+      else this.loadSubmission(id);
+    },
+
+    // closeRecord leaves the open record. What its page showed (board,
+    // detail) stays until another record is read: a page is shown only
+    // while what it holds is the record the address names (shownBoard,
+    // shownDetail), so nothing on it ever reads a null.
+    closeRecord: function () {
+      this.terminateConfirm = "";
+      this.record = null;
+    },
+
+    // recordTab is the open record's tab ("" on a list).
+    get recordTab() {
+      return this.record ? this.record.view : "";
+    },
+
+    get shownBoard() {
+      return this.tab === "schedules" && !!this.record && !!this.board && this.board.schedule.name === this.record.id;
+    },
+
+    get shownDetail() {
+      return this.tab === "submissions" && !!this.record && !!this.detail && this.detail.submission.name === this.record.id;
+    },
+
+    // current says whether the record a reply is for is still the one open.
+    current: function (section, id) {
+      return this.tab === section && !!this.record && this.record.id === id;
+    },
+
+    // recordFailed shows why a record cannot be shown, in its page.
+    recordFailed: function (section, id) {
+      var self = this;
+      return function (err) {
+        if (self.current(section, id)) self.record.error = err.message || "Could not load this record.";
+      };
+    },
+
+    // recordView loads what the open tab shows, the first time it is shown.
+    recordView: function () {
+      var self = this;
+      if (!self.shownDetail) return;
+      var view = self.record.view;
+      if (view === "recordings" && !self.detailMediaLoaded) self.loadMedia(self.detail.submission.name);
+      if (view === "gaze" && !self.detailGaze) self.$nextTick(function () { self.showGaze(); });
     },
 
     showInfo: function (info) {
@@ -894,16 +1030,28 @@ function adminApp() {
 
     // ---- schedules ---------------------------------------------------------
 
-    // openBoard shows a schedule's board in its dialog, or brings an open
-    // one up to date.
+    // openBoard opens a schedule's page.
     openBoard: function (name) {
+      this.navigate(this.recordURL("schedules", name));
+    },
+
+    // loadBoard reads the open schedule's page, or brings it up to date.
+    loadBoard: function (name) {
       var self = this;
-      self.terminating = false;
-      return self.run(call("get_schedule_board", { schedule: name })).then(function (b) {
-        self.board = b;
-        var modal = self.$refs.adminScheduleModal;
-        if (!modal.open) modal.showModal();
-      });
+      return call("get_schedule_board", { schedule: name }).then(function (b) {
+        if (self.current("schedules", name)) self.board = b;
+      }, self.recordFailed("schedules", name));
+    },
+
+    // reloadBoard is the Refresh button, and what follows a change.
+    reloadBoard: function () {
+      return this.run(this.loadBoard(this.board.schedule.name));
+    },
+
+    // boardTotal is how many candidates the schedule has.
+    boardTotal: function () {
+      var c = this.board ? this.board.counts : {};
+      return Object.keys(c).reduce(function (n, k) { return n + c[k]; }, 0);
     },
 
     // refreshBoard reloads the open board quietly: no busy state, and a
@@ -912,7 +1060,7 @@ function adminApp() {
       var self = this;
       var name = self.board.schedule.name;
       call("get_schedule_board", { schedule: name }).then(function (b) {
-        if (self.board && self.board.schedule.name === name) self.board = b;
+        if (self.current("schedules", name)) self.board = b;
       }).catch(function () {});
     },
 
@@ -920,7 +1068,7 @@ function adminApp() {
       var self = this;
       self.run(call("recompute_schedule", { schedule: self.board.schedule.name })).then(function (r) {
         alertOK(r.updated + " result(s) updated");
-        self.openBoard(self.board.schedule.name);
+        self.reloadBoard();
       });
     },
 
@@ -930,7 +1078,7 @@ function adminApp() {
       self.run(call("terminate_schedule", { schedule: name, confirm: self.terminateConfirm })).then(function (r) {
         alertOK(r.terminated + " exam(s) terminated");
         self.terminateConfirm = "";
-        self.openBoard(name);
+        if (self.current("schedules", name)) self.reloadBoard();
       });
     },
 
@@ -944,7 +1092,7 @@ function adminApp() {
         alertOK(note);
         // Addresses that were refused stay in the box to be corrected.
         self.bulkEmails = (r.invalid_users || []).join("\n");
-        self.openBoard(self.board.schedule.name);
+        self.reloadBoard();
         self.tables.schedules.reload();
       });
     },
@@ -982,36 +1130,53 @@ function adminApp() {
       return "/audit?entity=" + encodeURIComponent(entity) + "&id=" + encodeURIComponent(id || "");
     },
 
+    // openSubmission opens a submission's page.
     openSubmission: function (id) {
+      this.navigate(this.recordURL("submissions", id));
+    },
+
+    // loadSubmission reads a submission for its page. Its messages come
+    // with it (their count is on the tab); recordings and gaze wait for
+    // their tab.
+    loadSubmission: function (id) {
       var self = this;
-      self.detail = null;
       self.detailMessages = [];
       self.detailVideos = [];
       self.detailScreenshots = [];
       self.detailMediaNote = "";
+      self.detailMediaLoaded = false;
       self.detailGaze = "";
       self.gaze = null;
       self.currentVideo = "";
-      self.run(call("get_submission", { submission: id })).then(function (d) {
+      call("get_submission", { submission: id }).then(function (d) {
+        if (!self.current("submissions", id)) return;
         self.setDetail(d);
-        self.$refs.adminSubmissionModal.showModal();
-        self.loadDetailExtras(id);
+        self.loadMessages(id);
+        self.recordView();
+      }, self.recordFailed("submissions", id));
+    },
+
+    // submissionCall is one of the submission API's calls about one attempt.
+    submissionCall: function (fn, id) {
+      return apiCall({ method: "submission." + fn, args: { exam_submission: id } }).then(function (r) {
+        return r.message;
       });
     },
 
-    // Messages and recordings come from the submission API. A missing
-    // recordings bucket is a note on the page, not an error dialog.
-    loadDetailExtras: function (id) {
+    loadMessages: function (id) {
       var self = this;
-      var sub = function (fn) {
-        return apiCall({ method: "submission." + fn, args: { exam_submission: id } }).then(function (r) {
-          return r.message;
-        });
-      };
-      sub("exam_messages").then(function (r) {
-        self.detailMessages = r.messages || [];
+      self.submissionCall("exam_messages", id).then(function (r) {
+        if (self.current("submissions", id)) self.detailMessages = r.messages || [];
       }).catch(function () {});
-      Promise.all([sub("exam_video_list"), sub("get_screenshot_list")]).then(function (res) {
+    },
+
+    // Recordings and screenshots. A missing recordings bucket is a note on
+    // the page, not an error dialog.
+    loadMedia: function (id) {
+      var self = this;
+      self.detailMediaLoaded = true;
+      Promise.all([self.submissionCall("exam_video_list", id), self.submissionCall("get_screenshot_list", id)]).then(function (res) {
+        if (!self.current("submissions", id)) return;
         var vids = res[0].videos || {};
         self.detailVideos = Object.keys(vids).sort().map(function (name) {
           return { name: name, url: vids[name] };
@@ -1020,16 +1185,18 @@ function adminApp() {
         self.detailScreenshots = res[1].screenshots || [];
         if (!self.detailVideos.length && !self.detailScreenshots.length) self.detailMediaNote = "No recordings or screenshots.";
       }).catch(function (err) {
-        self.detailMediaNote = "Recordings are not available: " + err.message;
+        if (self.current("submissions", id)) self.detailMediaNote = "Recordings are not available: " + err.message;
       });
     },
 
-    // Gaze charts are drawn on request: the canvas needs its final width,
-    // which it only has once the modal is on screen.
+    // Gaze charts are drawn when their tab is first shown: the canvas needs
+    // its final width, which it only has once it is on screen.
     showGaze: function () {
       var self = this;
-      var args = { exam_submission: self.detail.submission.name };
-      self.run(apiCall({ method: "proctor.get_submission_gaze_data", args: args })).then(function (r) {
+      var id = self.detail.submission.name;
+      self.detailGaze = "loading";
+      apiCall({ method: "proctor.get_submission_gaze_data", args: { exam_submission: id } }).then(function (r) {
+        if (!self.current("submissions", id)) return;
         var g = r.message || {};
         if (!g.retina_location_log || !g.retina_location_log.length) {
           self.detailGaze = "none";
@@ -1049,13 +1216,15 @@ function adminApp() {
             examSubmittedTime: g.exam_submitted_time,
           });
         });
+      }).catch(function () {
+        if (self.current("submissions", id)) self.detailGaze = "failed";
       });
     },
 
-    // After a change to a submission: the lists that show it.
+    // After a change to a submission: the list that shows it. (A schedule's
+    // page reads its candidates again when it is opened.)
     refreshLists: function () {
       if (this.loaded.submissions) this.tables.submissions.reload();
-      if (this.board) this.openBoard(this.board.schedule.name);
     },
 
     saveExtraTime: function () {
@@ -1183,7 +1352,6 @@ function adminApp() {
 
     openPaymentSubmission: function (p) {
       this.$refs.adminInfoModal.close();
-      this.show("submissions");
       this.openSubmission(p.exam_submission);
     },
 

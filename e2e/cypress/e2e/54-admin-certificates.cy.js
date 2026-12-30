@@ -58,15 +58,15 @@ const view = (name) => cy.contains('[role="group"][aria-label="View"] button', n
 // The editor's fields, in the admin page's dialog.
 const SOURCE = "#cert-tpl-source-admin";
 const NAME = "#cert-tpl-name-admin";
-// The lists of the sections, and the dialogs their rows open: the
-// template editor, and the facts of an issued certificate.
+// The lists of the sections, and what their rows open: the template
+// editor, the facts of an issued certificate, a schedule's page.
 const templates = () => cy.get('[data-table="certTemplates"]');
 const editor = () => cy.get("#adminCertTemplateModal[open]");
 const closeEditor = () => editor().find(".dlg-foot").contains("button", "Close").click();
 const issuedPanel = () => cy.get('[data-table="certificates"]');
 const logPanel = () => cy.get('[data-table="verifications"]');
 const facts = () => cy.get("#adminInfoModal[open]");
-const board = () => cy.get("#adminScheduleModal[open]");
+const board = () => cy.get("#schedule-page");
 
 // templateRow finds a template in its list, which is paged, by searching.
 function templateRow(name) {
@@ -255,9 +255,9 @@ describe("admin certificates: templates", () => {
 describe("admin certificates: issuing", () => {
   it("sends certificates to those who passed a completed schedule and lists them", () => {
     certified().then((s) => {
-      cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
-      board().contains("h3", s.schedule);
-      board().contains(".dlg-body > div > .actions .badge", "Completed");
+      cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}/actions`);
+      board().contains("h1", s.schedule);
+      board().contains("h1 .badge", "Completed");
       board().contains("button", "Send certificates").should("be.visible").click();
       cy.toast("1 certificate(s) issued and emailed");
 
@@ -291,8 +291,9 @@ describe("admin certificates: issuing", () => {
         cy.mail(s.b.email).should("have.length", 0);
 
         // The issued list: found by candidate, by exam and by id.
-        board().find(".dlg-foot").contains("button", "Close").click();
+        // The sidebar leaves the schedule's page.
         cy.section("admin", "certificates");
+        board().should("not.be.visible");
         cy.location("pathname").should("eq", "/admin/certificates");
         const search = (text) => issuedPanel().find("input[type=search]").clear().type(text);
         search(s.a.email);
@@ -386,8 +387,8 @@ describe("admin certificates: issuing", () => {
     cy.loginAdmin();
     choiceExam(1).then(({ exam }) => {
       cy.seedSchedule(exam.name).then((schedule) => {
-        cy.visit(`/admin/schedules/${encodeURIComponent(schedule.name)}`);
-        board().contains("h3", schedule.name);
+        cy.visit(`/admin/schedules/${encodeURIComponent(schedule.name)}/actions`);
+        board().contains("h1", schedule.name);
         board().contains("button", "Send certificates").should("not.be.visible");
         cy.api("admin.send_certificates", { schedule: schedule.name }, { raw: true }).then((res) => {
           expect(res.status).to.eq(400);

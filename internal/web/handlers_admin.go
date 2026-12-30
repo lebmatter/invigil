@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	g.GET("/admin", a.pageAdmin, admin)
 	g.GET("/admin/:tab", a.pageAdmin, admin)
 	g.GET("/admin/:tab/:item", a.pageAdmin, admin)
+	g.GET("/admin/:tab/:item/:view", a.pageAdmin, admin)
 
 	o := g.Group("/api/admin", admin)
 	o.POST("/get_partners", a.adPartners)
@@ -63,17 +65,26 @@ func (a *App) adminRoutes(g *echo.Group) {
 }
 
 // adminSections are the page's sections, as listed in the sidebar
-// (templates/console.html). Schedules and submissions can be opened on one
-// item: /admin/schedules/<schedule>, /admin/submissions/<submission>.
+// (templates/console.html).
 var adminSections = map[string]bool{
 	"exams": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
 	"partners": true, "teams": true, "users": true, "settings": true, "email": true,
 	"certificate-templates": true,
 }
 
+// adminRecords are the sections whose rows open as a page of their own,
+// /admin/<section>/<item>, and the tabs of that page: the first is the one
+// the bare address shows, the others are /admin/<section>/<item>/<tab>.
+// static/js/admin.js (RECORDS) lists the same tabs.
+var adminRecords = map[string][]string{
+	"schedules":   {"candidates", "actions"},
+	"submissions": {"overview", "messages", "gaze", "recordings"},
+}
+
 type adminPage struct {
 	Tab   string
 	Item  string
+	View  string
 	Roles []string
 }
 
@@ -95,10 +106,16 @@ func (a *App) pageAdmin(c echo.Context) error {
 	if tab == "tokens" {
 		return c.Redirect(http.StatusFound, "/admin/teams")
 	}
-	if !adminSections[tab] || (item != "" && tab != "schedules" && tab != "submissions") {
+	view := c.Param("view")
+	views, isRecord := adminRecords[tab]
+	if !adminSections[tab] || (item != "" && !isRecord) {
 		return c.Redirect(http.StatusFound, "/admin")
 	}
-	return a.render(c, http.StatusOK, "admin", adminPage{Tab: tab, Item: item, Roles: models.AllRoles})
+	// An unknown tab of a record is its first one.
+	if view != "" && !slices.Contains(views, view) {
+		return c.Redirect(http.StatusFound, "/admin/"+tab+"/"+url.PathEscape(item))
+	}
+	return a.render(c, http.StatusOK, "admin", adminPage{Tab: tab, Item: item, View: view, Roles: models.AllRoles})
 }
 
 // pathParam is a path parameter, decoded. Echo matches on the escaped path

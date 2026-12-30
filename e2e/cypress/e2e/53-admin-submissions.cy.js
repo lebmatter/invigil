@@ -1,6 +1,6 @@
 // Admin > Submissions: the list of every attempt with its search and
-// filters, and the detail dialog of one attempt (extra time, examiners,
-// termination, messages, gaze metrics, recordings).
+// filters, and the page of one attempt with its tabs (extra time,
+// examiners, termination, messages, gaze metrics, recordings).
 import { person, people, choiceExam, sitExam, startExam, submissionOf, warn } from "../support/ops";
 
 // attempts seeds a running schedule with two examiners and three
@@ -48,13 +48,14 @@ function attempts() {
 const SUBMISSIONS = '[data-table="submissions"]';
 const panel = () => cy.get(SUBMISSIONS);
 const rows = () => panel().find("tbody tr");
-const dialog = () => cy.get("#adminSubmissionModal[open]");
+const dialog = () => cy.get("#submission-page");
 const fact = (label) => dialog().contains(".badge.outline", new RegExp(`^${label}: `)).find("strong");
+const tab = (label) => dialog().contains(".studio-tabs a", label);
 
-// open opens an attempt's detail dialog from its deep link.
-function open(id) {
-  cy.visit(`/admin/submissions/${id}`);
-  dialog().should("be.visible");
+// open opens an attempt's page from its address, on one of its tabs.
+function open(id, view) {
+  cy.visit(`/admin/submissions/${id}${view ? "/" + view : ""}`);
+  dialog().find("h1").should("be.visible");
 }
 
 describe("admin submissions: list", () => {
@@ -111,9 +112,15 @@ describe("admin submissions: list", () => {
       marks().should("have.attr", "aria-sort", "descending");
       rows().should("have.length", 3).first().should("contain", s.a.email);
 
-      // A row opens the attempt.
+      // A row opens the attempt's page; Back returns to the list as it was.
       panel().contains("tbody tr", s.a.email).click();
-      dialog().contains("h3", s.a.name);
+      cy.location("pathname").should("eq", `/admin/submissions/${s.a.submission}`);
+      dialog().contains("h1", s.a.name);
+      panel().should("not.be.visible");
+      cy.go("back");
+      cy.location("pathname").should("eq", "/admin/submissions");
+      rows().should("have.length", 3).first().should("contain", s.a.email);
+      panel().find(".dt-bar").should("contain", s.schedule);
     });
   });
 });
@@ -123,9 +130,10 @@ describe("admin submissions: one attempt", () => {
     attempts().then((s) => {
       open(s.b.submission);
       dialog().within(() => {
-        cy.contains("h3", s.b.name);
+        cy.contains("h1", s.b.name);
+        cy.contains("h1 .badge", "Started");
         cy.contains("p", s.b.email).should("contain", s.exam.title).and("contain", s.schedule);
-        cy.contains(".badge", "Started");
+        cy.contains(".studio-tabs a[aria-current=page]", "Overview");
         cy.contains("p", "Submitted: not yet");
         cy.contains("a", "Result page").should("have.attr", "href", `/exam/${s.b.submission}`);
       });
@@ -133,33 +141,60 @@ describe("admin submissions: one attempt", () => {
       fact("Result").should("have.text", "NA");
       fact("Warnings").should("have.text", "1");
 
-      // The chat and the warning, oldest first, each with its kind and sender.
+      // The chat and the warning, oldest first, each with its kind and
+      // sender, on the Messages tab, whose count is on the tab.
+      tab("Messages").find(".count").should("have.text", "2");
+      tab("Messages").click();
+      cy.location("pathname").should("eq", `/admin/submissions/${s.b.submission}/messages`);
+      dialog().find("#sub-extra").should("not.be.visible");
       dialog().find(".log > div").should("have.length", 2);
       dialog().find(".log > div").eq(0).should("contain", "General").and("contain", "Candidate").and("contain", "May I use a calculator?");
       dialog().find(".log > div").eq(1).should("contain", "Warning").and("contain", "Candidate switched tabs");
 
+      // The schedule in the heading leads to its page.
+      dialog().contains(".page-head p a", s.schedule).click();
+      cy.location("pathname").should("eq", `/admin/schedules/${encodeURIComponent(s.schedule)}`);
+      cy.get("#schedule-page").contains("h1", s.schedule);
+
       // An attempt nobody wrote to says so.
       open(s.c.submission);
-      dialog().contains("h3", s.c.name);
+      dialog().contains("h1", s.c.name);
       dialog().contains("p", "Started: not yet");
-      dialog().contains("h4", "Messages and warnings").next("p").should("be.visible").and("have.text", "None.");
+      tab("Messages").click();
+      dialog().contains("h2", "Messages and warnings").parents(".panel").contains("p", "None.").should("be.visible");
     });
+  });
+
+  it("says so when the attempt does not exist", () => {
+    cy.loginAdmin();
+    cy.visit("/admin/submissions/no-such-attempt/gaze");
+    dialog().find('[role="alert"]').should("be.visible").and("contain", "This submission cannot be shown");
+    cy.get("dialog[open]").should("not.exist");
   });
 
   it("copes without gaze data and without a recordings bucket", () => {
     attempts().then((s) => {
+      // Gaze and recordings load when their tab is first opened.
+      cy.intercept("POST", "/api/proctor/get_submission_gaze_data").as("gaze");
+      cy.intercept("POST", "/api/submission/exam_video_list").as("videos");
       open(s.a.submission);
-      dialog().contains("h3", s.a.name);
-
-      dialog().contains("button", "Show gaze metrics").click();
+      dialog().contains("h1", s.a.name);
+      tab("Gaze").click();
+      cy.wait("@gaze");
       dialog().contains("p", "No gaze data was recorded.").should("be.visible");
-      dialog().contains("button", "Show gaze metrics").should("not.be.visible");
       dialog().find("#admin-gaze-timeline").should("not.be.visible");
 
       // No bucket is configured: a note, not an error dialog, and no player.
-      dialog().contains("h4", "Recordings").next("p").should("be.visible").and("have.text", "No recordings or screenshots.");
+      tab("Recordings").click();
+      cy.wait("@videos");
+      dialog().contains("p", "No recordings or screenshots.").should("be.visible");
       dialog().find("video").should("not.be.visible");
-      cy.get("dialog[open]").should("have.length", 1);
+      cy.get("dialog[open]").should("not.exist");
+
+      // The tab's address opens the page on it.
+      open(s.a.submission, "gaze");
+      tab("Gaze").should("have.attr", "aria-current", "page");
+      dialog().contains("p", "No gaze data was recorded.").should("be.visible");
     });
   });
 
@@ -252,7 +287,7 @@ describe("admin submissions: one attempt", () => {
       cy.sql("SELECT status FROM submissions WHERE id = $1", [s.b.submission]).its("0.status").should("eq", "Terminated");
 
       // Opened again, the log ends with the system's notice.
-      open(s.b.submission);
+      open(s.b.submission, "messages");
       dialog().find(".log > div").should("have.length", 3).last().should("contain", "Critical").and("contain", "System").and("contain", "Exam is terminated.");
     });
   });

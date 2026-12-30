@@ -92,9 +92,25 @@ func TestAdminAccess(t *testing.T) {
 			t.Errorf("%s does not open %q: %d", path, want, r.code)
 		}
 	}
-	for _, path := range []string{"/admin/nope", "/admin/users/7"} {
+	for _, path := range []string{"/admin/nope", "/admin/users/7", "/admin/users/7/roles"} {
 		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != "/admin" {
 			t.Errorf("%s: %d", path, r.code)
+		}
+	}
+
+	// A record's tab has an address of its own; an unknown one is the first.
+	r = e.admin.get("/admin/submissions/SUB-1/recordings")
+	if !strings.Contains(r.body, `item: "SUB-1"`) || !strings.Contains(r.body, `view: "recordings"`) {
+		t.Errorf("a submission's tab does not open it: %d", r.code)
+	}
+	wantPage(t, "schedule's actions", e.admin.get("/admin/schedules/Batch%20A/actions"), `item: "Batch A"`, `view: "actions"`)
+	for path, to := range map[string]string{
+		"/admin/submissions/SUB-1/nope":     "/admin/submissions/SUB-1",
+		"/admin/schedules/Batch%20A/nope":   "/admin/schedules/Batch%20A",
+		"/admin/schedules/a%2Fb/recordings": "/admin/schedules/a%2Fb",
+	} {
+		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != to {
+			t.Errorf("%s: %d %q, want %q", path, r.code, r.hdr.Get("Location"), to)
 		}
 	}
 }

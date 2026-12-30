@@ -112,7 +112,7 @@ describe("live monitor", () => {
         .contains("a", "Live monitor")
         .should("have.attr", "href", `/monitor/${encodeURIComponent(t.schedule)}`);
       cy.visit(`/admin/schedules/${encodeURIComponent(t.schedule)}`);
-      cy.get("#adminScheduleModal[open]")
+      cy.get("#schedule-page")
         .contains("a", "Live monitor")
         .should("have.attr", "href", `/monitor/${encodeURIComponent(t.schedule)}`);
     });

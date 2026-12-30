@@ -1,7 +1,7 @@
 // Admin > Schedules: following a schedule while it runs and closing it
-// out: the list and its status filter, the live board, adding candidates in
-// bulk, recomputing results, force-terminating, the CSV exports and the
-// invite link.
+// out: the list and its status filter, a schedule's own page (its address,
+// its tabs, Back), adding candidates in bulk, recomputing results,
+// force-terminating, the CSV exports and the invite link.
 import { email, iso } from "../support/commands";
 import { person, people, choiceExam, sitExam, startExam, submissionOf, csv } from "../support/ops";
 
@@ -38,12 +38,14 @@ function running() {
     .then(() => s);
 }
 
-// The list of schedules, and the board of one: the dialog its row opens.
+// The list of schedules, and the page of one that its row opens.
 const SCHEDULES = '[data-table="schedules"]';
 const list = () => cy.get(SCHEDULES);
-const board = () => cy.get("#adminScheduleModal[open]");
+const board = () => cy.get("#schedule-page");
 const row = (who) => board().contains("tbody tr", who.email);
 const count = (status) => board().contains(".badge.outline", new RegExp(`^${status}: `)).find("strong");
+const tab = (label) => board().contains(".studio-tabs a", label);
+const pageOf = (name, view) => `/admin/schedules/${encodeURIComponent(name)}${view ? "/" + view : ""}`;
 
 describe("admin schedules: list", () => {
   it("lists schedules with their status and filters by it", () => {
@@ -81,7 +83,7 @@ describe("admin schedules: list", () => {
       rows().eq(0).should("contain", s.ongoing);
       rows().eq(1).should("contain", s.upcoming);
       rows().eq(2).should("contain", s.completed);
-      cy.get("#adminScheduleModal").should("not.have.attr", "open");
+      board().should("not.be.visible");
 
       // Each status shows its own schedules only.
       const only = (status, shown) => {
@@ -116,13 +118,19 @@ describe("admin schedules: board", () => {
     running().then((s) => {
       cy.visit("/admin/schedules");
       list().find("input[type=search]").type(s.schedule);
-      list().contains("tbody tr", s.schedule).click();
+      // The row's first cell is a link to the schedule's page.
+      list().contains("tbody tr", s.schedule).find("a.dt-open").should("have.attr", "href", pageOf(s.schedule));
+      list().contains("tbody tr", s.schedule).find("td").eq(2).click();
 
+      // A page of its own, at an address of its own.
+      cy.location("pathname").should("eq", pageOf(s.schedule));
+      list().should("not.be.visible");
       board().within(() => {
-        cy.contains("h3", s.schedule);
-        cy.contains(".dlg-body > div > .actions .badge", "Ongoing");
+        cy.contains("h1", s.schedule);
+        cy.contains("h1 .badge", "Ongoing");
         cy.contains("Refreshes every 30 seconds").should("be.visible");
-        cy.contains("p", s.exam.title);
+        cy.contains(".page-head p", s.exam.title);
+        cy.contains(".studio-tabs a[aria-current=page]", "Candidates").find(".count").should("have.text", "3");
       });
       count("Submitted").should("have.text", "1");
       count("Started").should("have.text", "1");
@@ -141,26 +149,58 @@ describe("admin schedules: board", () => {
       row(s.c).contains(".badge", "Registered");
       board().find("tbody tr").should("have.length", 3);
 
-      // A running schedule has no archive and, with no certificate
-      // template on the exam, nothing to certify.
+      // The Actions tab has an address of its own. A running schedule has
+      // no archive and, with no certificate template on the exam, nothing
+      // to certify.
+      tab("Actions").click();
+      cy.location("pathname").should("eq", pageOf(s.schedule, "actions"));
+      tab("Actions").should("have.attr", "aria-current", "page");
+      board().find("table").should("not.be.visible");
       board().contains("a", "Proctor archive").should("not.be.visible");
       board().contains("button", "Send certificates").should("not.be.visible");
+      tab("Candidates").click();
+      cy.location("pathname").should("eq", pageOf(s.schedule));
 
-      // A row opens that attempt, over the board.
-      row(s.a).click();
-      cy.get("#adminSubmissionModal[open]").within(() => {
-        cy.contains("h3", s.a.name);
+      // A row opens that attempt's page; Back returns to the schedule.
+      row(s.a).find("a.row-open").should("have.attr", "href", `/admin/submissions/${s.a.submission}`);
+      row(s.a).find("td").eq(1).click();
+      cy.location("pathname").should("eq", `/admin/submissions/${s.a.submission}`);
+      cy.get("#submission-page").within(() => {
+        cy.contains("h1", s.a.name);
         cy.contains(s.a.email);
       });
+      board().should("not.be.visible");
+      cy.go("back");
+      cy.location("pathname").should("eq", pageOf(s.schedule));
+      board().contains("h1", s.schedule);
+      row(s.a).should("be.visible");
+
+      // The link back leads to the list as it was left, searched.
+      board().contains(".record-back a", "Schedules").click();
+      cy.location("pathname").should("eq", "/admin/schedules");
+      board().should("not.be.visible");
+      list().find("input[type=search]").should("have.value", s.schedule);
+      list().find("tbody tr.dt-row").should("have.length", 1);
+      // And Back opens the schedule again.
+      cy.go("back");
+      board().contains("h1", s.schedule);
     });
+  });
+
+  it("says so when the schedule does not exist", () => {
+    cy.loginAdmin();
+    cy.visit(pageOf("No such schedule"));
+    board().find('[role="alert"]').should("be.visible").and("contain", "This schedule cannot be shown");
+    board().contains(".record-back a", "Schedules").click();
+    list().should("be.visible");
   });
 
   it("opens straight on a schedule from /admin/schedules/<name>", () => {
     running().then((s) => {
       cy.shiftSchedule(s.schedule, -180);
-      cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
-      board().contains("h3", s.schedule);
-      board().contains(".dlg-body > div > .actions .badge", "Completed");
+      cy.visit(pageOf(s.schedule));
+      board().contains("h1", s.schedule);
+      board().contains("h1 .badge", "Completed");
       board().find("tbody tr").should("have.length", 3);
       // Time ran out: the paper under way was handed in, the unused
       // registration closed.
@@ -168,6 +208,7 @@ describe("admin schedules: board", () => {
       row(s.c).contains(".badge", "Not Attempted");
       count("Submitted").should("have.text", "2");
       board().contains("Refreshes every 30 seconds").should("not.be.visible");
+      tab("Actions").click();
       board()
         .contains("a", "Proctor archive")
         .should("be.visible")
@@ -179,7 +220,7 @@ describe("admin schedules: board", () => {
     running().then((s) => {
       const unknown = email("nobody");
       people("cand", 2).then(([d, e]) => {
-        cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
+        cy.visit(pageOf(s.schedule));
         board().find("tbody tr").should("have.length", 3);
         board().contains("button", /^Add$/).should("be.disabled");
 
@@ -206,7 +247,7 @@ describe("admin schedules: board", () => {
     running().then((s) => {
       person("cand").then((d) => {
         cy.shiftSchedule(s.schedule, -180);
-        cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
+        cy.visit(pageOf(s.schedule));
         board().find("#bulk-emails").type(d.email);
         board().contains("button", /^Add$/).click();
         cy.uiDialog().should("contain", "This schedule is over; candidates can no longer be added");
@@ -220,17 +261,20 @@ describe("admin schedules: board", () => {
       // A result that no longer matches the answers, as after a corrected
       // answer key.
       cy.sql("UPDATE submissions SET total_marks = 0, result_status = 'Failed' WHERE id = $1 RETURNING id", [s.a.submission]);
-      cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
+      cy.visit(pageOf(s.schedule));
       row(s.a).should("contain", "0 / 2").and("contain", "Failed");
 
+      tab("Actions").click();
       board().contains("button", "Recompute results").click();
       cy.toast("1 result(s) updated");
+      tab("Candidates").click();
       row(s.a).should("contain", "2 / 2").and("contain", "Passed");
       cy.sql("SELECT total_marks, result_status FROM submissions WHERE id = $1", [s.a.submission]).should("deep.equal", [
         { total_marks: 2, result_status: "Passed" },
       ]);
 
       // Nothing is left to correct.
+      tab("Actions").click();
       board().contains("button", "Recompute results").click();
       cy.toast("0 result(s) updated");
     });
@@ -238,11 +282,10 @@ describe("admin schedules: board", () => {
 
   it("force-terminates the open exams only after the schedule name is typed", () => {
     running().then((s) => {
-      cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
-      board().find('[role="alert"][data-variant="danger"]').should("not.be.visible");
-      board().contains("button", "Force terminate").click();
+      // Straight to the Actions tab by its address.
+      cy.visit(pageOf(s.schedule, "actions"));
       board()
-        .find('[role="alert"][data-variant="danger"]')
+        .contains(".panel", "Force terminate")
         .should("be.visible")
         .and("contain", "It cannot be undone")
         .and("contain", s.schedule);
@@ -256,11 +299,12 @@ describe("admin schedules: board", () => {
 
       // The started and the registered exam end; the submitted paper stays.
       cy.toast("2 exam(s) terminated");
+      board().find('input[aria-label="Schedule name to confirm"]').should("have.value", "");
+      tab("Candidates").click();
       row(s.b).contains(".badge", "Terminated");
       row(s.c).contains(".badge", "Terminated");
       row(s.a).contains(".badge", "Submitted");
       count("Terminated").should("have.text", "2");
-      board().find('[role="alert"][data-variant="danger"]').should("not.be.visible");
 
       cy.sql("SELECT status FROM submissions WHERE schedule_id = $1 ORDER BY status", [s.schedule]).should("deep.equal", [
         { status: "Submitted" },
@@ -284,7 +328,7 @@ describe("admin schedules: board", () => {
       );
       cy.loginAdmin();
 
-      cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
+      cy.visit(pageOf(s.schedule, "actions"));
       const q = encodeURIComponent(s.schedule);
       board().contains("a", "Export results (CSV)").should("have.attr", "href", `/admin/export/results?schedule=${q}`);
       board().contains("a", "Export answers (CSV)").should("have.attr", "href", `/admin/export/answers?schedule=${q}`);
@@ -341,13 +385,14 @@ describe("admin schedules: board", () => {
 
   it("copies the schedule's invite link", () => {
     running().then((s) => {
-      cy.visit(`/admin/schedules/${encodeURIComponent(s.schedule)}`);
-      board().contains("h3", s.schedule);
+      cy.visit(pageOf(s.schedule, "actions"));
+      board().contains("h1", s.schedule);
+      board().find('input[aria-label="Invite link"]').invoke("val").should("match", /\/exam\/invite\/[\w-]+$/);
       // The clipboard itself is the browser's; the test stands in for it.
       cy.window().then((win) => {
         cy.stub(win.navigator.clipboard, "writeText").resolves().as("copied");
       });
-      board().contains("button", "Copy invite link").click();
+      board().contains(".panel", "Invite link").contains("button", "Copy").click();
       cy.toast("Invite link copied");
 
       cy.get("@copied").should("have.been.calledOnce");
