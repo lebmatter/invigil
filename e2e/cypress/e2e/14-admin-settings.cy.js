@@ -224,7 +224,7 @@ describe("admin: email templates", () => {
     cy.contains('[data-table="email"] tbody td:first-of-type', new RegExp(`^${Cypress._.escapeRegExp(id)}$`)).closest("tr");
   const page = () => cy.get("#email-page");
   const tab = (name) => page().contains(".studio-tabs a", name);
-  const save = () => page().contains(".panel-foot button", "Save template").click();
+  const save = () => page().recordSave();
 
   beforeEach(() => {
     cy.loginAdmin();
@@ -268,7 +268,7 @@ describe("admin: email templates", () => {
       save();
       cy.toast("Template saved");
       page().contains(".page-head p", `${marker} for you`);
-      page().contains(".record-back a", "Email templates").click();
+      page().contains(".page-head .crumb", "Email templates").click();
       templateRow(invite.id).should("contain", `${marker} for you`);
       // The list is searched by subject as well as by name.
       cy.get('[data-table="email"] input[type=search]').type(marker);
@@ -306,7 +306,7 @@ describe("admin: partners", () => {
   const page = () => cy.get("#partner-page");
   const newPartner = () => cy.get("#adminNewPartnerModal[open]");
   const tab = (name) => page().contains(".studio-tabs a", name);
-  const backToList = () => page().contains(".record-back a", "Partners").click();
+  const backToList = () => page().contains(".page-head .crumb", "Partners").click();
   const partnerRow = (name) => {
     cy.get('[data-table="partners"] input[type=search]').then(($in) => {
       if ($in.val() !== name) cy.wrap($in).clear({ force: true }).type(name, { force: true });
@@ -318,7 +318,7 @@ describe("admin: partners", () => {
       .contains("th", "Members")
       .then(($th) => $th.parent().children("th").index($th))
       .then((i) => partnerRow(name).find("td").eq(i));
-  const save = () => page().find(".panel-foot").contains("button", "Save").click();
+  const save = () => page().recordSave();
 
   beforeEach(() => {
     cy.loginAdmin();
@@ -463,11 +463,11 @@ describe("admin: partners", () => {
     cy.reload();
 
     partnerRow(name).click();
-    page().find(".panel-foot").contains("button", "Delete").click();
+    page().recordAction("Delete");
     cy.confirmDialog("No");
     page().contains("h1", name);
 
-    page().find(".panel-foot").contains("button", "Delete").click();
+    page().recordAction("Delete");
     cy.confirmDialog("Yes");
     // Back on the list, with the partner gone.
     cy.toast("Partner deleted");

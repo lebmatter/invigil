@@ -8,7 +8,7 @@ const USERS = '[data-table="users"]';
 // A user's page, and its parts.
 const page = () => cy.get("#user-page");
 const tab = (name) => page().contains(".studio-tabs a", name);
-const backToList = () => page().contains(".record-back a", "Users").click();
+const backToList = () => page().contains(".page-head .crumb", "Users").click();
 
 function searchFor(text) {
   cy.get(`${USERS} input[type=search]`).clear().type(text);
@@ -160,7 +160,7 @@ describe("admin: users", () => {
       cy.get('input[type=checkbox][value="proctor"]').check();
       cy.get('input[type=checkbox][value="manager"]').check();
       cy.get('input[type=checkbox][value="candidate"]').uncheck();
-      cy.contains(".panel-foot button", "Save").click();
+      cy.get("[data-record-save]:visible").click();
     });
     cy.toast("User saved");
     page().contains("h1", "Eddy After");
@@ -194,7 +194,7 @@ describe("admin: users", () => {
         const box = cy.contains("label", "Account enabled").find("input");
         if (on) box.check();
         else box.uncheck();
-        cy.contains(".panel-foot button", "Save").click();
+        cy.get("[data-record-save]:visible").click();
       });
       cy.toast("User saved");
     };
@@ -224,7 +224,7 @@ describe("admin: users", () => {
     tab("Roles").click();
     page().within(() => {
       cy.get('input[type=checkbox][value="admin"]').uncheck();
-      cy.contains(".panel-foot button", "Save").click();
+      cy.get("[data-record-save]:visible").click();
     });
     cy.uiDialog().should("contain", "You cannot remove your own admin role");
     cy.api("admin.get_users", { search: me }).its("users.0.roles").should("include", "admin");
@@ -242,7 +242,7 @@ describe("admin: users", () => {
     cy.ensureUser({ email: who });
     searchFor(who);
     row(who).click();
-    page().contains("button", "Send password link").click();
+    page().recordAction("Send password link");
     cy.toast("Password link sent");
     cy.mailLink(who, /set-password\?token=/).should("contain", "/set-password?token=");
   });

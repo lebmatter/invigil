@@ -63,7 +63,7 @@ const NAME = "#cert-tpl-name-admin";
 const templates = () => cy.get('[data-table="certTemplates"]');
 const editor = () => cy.get("#cert-template-page");
 const tab = (name) => editor().contains(".studio-tabs a", name);
-const backToList = () => editor().contains(".record-back a", "Certificate templates").click();
+const backToList = () => editor().contains(".page-head .crumb", "Certificate templates").click();
 // The dialog that names a new template or a copy.
 const namer = () => cy.get("#adminNewCertTplModal[open]");
 const templateSource = (name) => cy.sql("SELECT source FROM certificate_templates WHERE id = $1", [name]).its("0.source");
@@ -117,8 +117,10 @@ describe("admin certificates: templates", () => {
     diagnostics().should("not.be.visible");
 
     // A stock template cannot be deleted, only copied.
-    editor().contains("button", "Delete").should("not.be.visible");
-    editor().contains("button", "Make a copy").should("be.visible");
+    editor().find(".record-more").click();
+    editor().contains(".menu [role=menuitem]", "Make a copy").should("be.visible");
+    editor().contains(".menu [role=menuitem]", "Delete").should("not.be.visible");
+    editor().find(".record-more").click();
 
     // Live preview compiles a moment after typing stops.
     cy.intercept("POST", "/api/admin/preview_certificate_template").as("preview");
@@ -129,7 +131,7 @@ describe("admin certificates: templates", () => {
     editor().find(".cert-live input").uncheck();
     editor().find(SOURCE).type(" ", { delay: 0 });
     editor().contains("Changed since this preview").should("be.visible");
-    editor().contains(".panel-foot button", "Preview").click();
+    editor().recordAction("Preview");
     editor().contains("Changed since this preview").should("not.be.visible");
     editor().find(".cert-live input").check();
   });
@@ -138,7 +140,7 @@ describe("admin certificates: templates", () => {
     const name = uid("Copy");
     cy.visit("/admin/certificate-templates");
     templateRow("Elegant Portrait").click();
-    editor().contains("button", "Make a copy").click();
+    editor().recordAction("Make a copy");
     namer().contains("h3", "Copy of the template");
     namer().find("#new-cert-tpl-name").should("have.value", "Elegant Portrait (copy)");
     // A new template may not take a name in use.
@@ -152,7 +154,9 @@ describe("admin certificates: templates", () => {
     // The copy opens as its own page.
     cy.location("pathname").should("eq", `/admin/certificate-templates/${encodeURIComponent(name)}`);
     editor().contains("h1", name).find(".badge").should("not.be.visible");
-    editor().contains("button", "Delete").should("be.visible");
+    editor().find(".record-more").click();
+    editor().contains(".menu [role=menuitem]", "Delete").should("be.visible");
+    editor().find(".record-more").click();
     cy.sql("SELECT source FROM certificate_templates WHERE id = $1", [name]).its("0.source").should("include", "of Excellence");
     cy.sql("DELETE FROM certificate_templates WHERE id = $1", [name]);
   });
@@ -175,14 +179,14 @@ describe("admin certificates: templates", () => {
     // preview lists the error at its line, which a click selects, and the
     // save says so too.
     typeTemplate('#let d = json("data.json")\n#d.nonsense\n');
-    editor().contains(".panel-foot button", "Preview").click();
+    editor().recordAction("Preview");
     previewImage().should("not.be.visible");
     diagnostics().should("be.visible").contains("li.error", "line 2, column").and("contain", "nonsense").click();
     editor().find(SOURCE).then(($ta) => {
       const ta = $ta[0];
       expect(ta.value.slice(ta.selectionStart, ta.selectionEnd)).to.contain("nonsense");
     });
-    editor().contains("button", "Save template").click();
+    editor().recordSave();
     cy.uiDialog().should("contain", "The template has errors");
     cy.uiDialog().find("button").first().click();
     templateSource(name).should("not.include", "nonsense");
@@ -195,7 +199,7 @@ describe("admin certificates: templates", () => {
     editor().find(SOURCE).type("{ctrl}{enter}");
     previewImage().should("be.visible").invoke("attr", "src").should("match", /^data:image\/svg\+xml;base64,/);
 
-    editor().contains("button", "Save template").click();
+    editor().recordSave();
     cy.toast("Template saved");
     templateSource(name).should("include", "First draft");
     backToList();
@@ -211,18 +215,18 @@ describe("admin certificates: templates", () => {
     typeTemplate(templateTypst("Second draft"));
     // The first save's toast may still show: wait for this save itself.
     cy.intercept("POST", "/api/admin/save_certificate_template").as("save");
-    editor().contains("button", "Save template").click();
+    editor().recordSave();
     cy.wait("@save").its("response.statusCode").should("eq", 200);
     cy.sql("SELECT source FROM certificate_templates WHERE id = $1", [name]).should("deep.equal", [
       { source: templateTypst("Second draft").trim() },
     ]);
 
     // Delete it, after a confirmation.
-    editor().contains("button", "Delete").click();
+    editor().recordAction("Delete");
     cy.uiDialog().should("contain", "Delete this certificate template?");
     cy.confirmDialog("No");
     editor().contains("h1", name);
-    editor().contains("button", "Delete").click();
+    editor().recordAction("Delete");
     cy.confirmDialog("Yes");
     // Back on the list, with the template gone.
     cy.location("pathname").should("eq", "/admin/certificate-templates");
@@ -236,7 +240,7 @@ describe("admin certificates: templates", () => {
     cy.seedExam({ enable_certification: 1, certificate_template: name }).then((exam) => {
       cy.visit("/admin/certificate-templates");
       templateRow(name).should("contain", "1 exam").click();
-      editor().contains("button", "Delete").click();
+      editor().recordAction("Delete");
       cy.confirmDialog("Yes");
       cy.uiDialog().should("contain", "An exam still uses this template");
       cy.uiDialog().find("button").first().click();
@@ -253,7 +257,7 @@ describe("admin certificates: templates", () => {
       // An empty template is refused.
       tab("Template").click();
       editor().find(SOURCE).clear();
-      editor().contains("button", "Save template").click();
+      editor().recordSave();
       cy.uiDialog().should("contain", "The template is empty");
       cy.uiDialog().find("button").first().click();
 
@@ -347,7 +351,7 @@ describe("admin certificates: issuing", () => {
         cy.location("pathname").should("match", /^\/admin\/users\/\d+$/);
         cy.get("#user-page").contains("h1", s.a.name);
         cy.go("back");
-        certPage().contains(".record-back a", "Certificates").click();
+        certPage().contains(".page-head .crumb", "Certificates").click();
         cy.location("pathname").should("eq", "/admin/certificates");
         search(s.exam.title);
         issuedPanel().find("tbody tr").should("have.length", 1).and("contain", s.cert);
@@ -403,7 +407,7 @@ describe("admin certificates: issuing", () => {
       cy.visit("/admin/certificates");
       issuedPanel().find("input[type=search]").type(s.cert);
       issuedPanel().find("tbody tr").should("have.length", 1).and("contain", s.cert).click();
-      certPage().contains("button", "Email again").click();
+      certPage().recordAction("Email again");
       cy.toast(`Certificate emailed to ${s.a.email}`);
       certPage().contains("h1", s.a.name);
 
@@ -513,7 +517,7 @@ describe("admin certificates: verification", () => {
         cy.get('[data-table="certChecks"] tbody tr.dt-row').first().should("contain", "Expired").and("contain", v.email);
         certPage().find(".page-head").contains(".badge", "Expired");
         // Back to the log, as it was left.
-        certPage().contains(".record-back a", "Certificates").click();
+        certPage().contains(".page-head .crumb", "Certificates").click();
         logPanel().should("be.visible").find("input[type=search]").should("have.value", v.email);
       });
     });

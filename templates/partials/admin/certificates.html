@@ -26,7 +26,7 @@
     <div class="view">
       <div class="page-head">
         <div>
-          <h1 id="certificate-title"><span x-text="cert.candidate_name"></span>
+          <h1 id="certificate-title">{{ template "record-crumb" "Certificates" }}<span x-text="cert.candidate_name"></span>
             <span class="badge" :data-variant="statusVariant('Expired')" x-show="certExpired">Expired</span></h1>
           <p>
             <code x-text="cert.name"></code>
@@ -34,17 +34,21 @@
             · Issued <span x-text="dateText(cert.issue_date.slice(0, 10))"></span>
           </p>
         </div>
-        <div class="actions">
-          <button class="outline small" @click="resendCertificate()" :disabled="busy">{{ template "icon" "send" }} Email again</button>
-          <a class="button outline small" :href="'/certificate/' + encodeURIComponent(cert.name) + '/certificate.pdf'" download>{{ template "icon" "download" }} PDF</a>
-          <a class="button outline small" :href="'/certificate/' + encodeURIComponent(cert.name)" target="_blank" rel="noopener">{{ template "icon" "eye" }} View</a>
-        </div>
       </div>
 
+      <div class="record-bar">
       <nav class="studio-tabs" aria-label="Certificate">
         <a :href="viewURL('certificate')" :aria-current="recordTab === 'certificate' && 'page'" @click="follow($event, true)">{{ template "icon" "certificate" }} Certificate</a>
         <a :href="viewURL('verifications')" :aria-current="recordTab === 'verifications' && 'page'" @click="follow($event, true)">{{ template "icon" "shield" }} Verifications</a>
       </nav>
+      <div class="record-actions">
+          {{ template "record-menu" }}
+            <button type="button" role="menuitem" @click="resendCertificate()" :disabled="busy">Email again</button>
+            <a role="menuitem" :href="'/certificate/' + encodeURIComponent(cert.name) + '/certificate.pdf'" download>Download PDF</a>
+            <a role="menuitem" :href="'/certificate/' + encodeURIComponent(cert.name)" target="_blank" rel="noopener">View</a>
+          {{ template "end-record-menu" }}
+      </div>
+      </div>
 
       <div class="record-split" x-show="recordTab === 'certificate'">
         <section class="panel" aria-labelledby="certificate-title">

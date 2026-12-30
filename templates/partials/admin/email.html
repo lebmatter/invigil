@@ -19,18 +19,23 @@
     <div class="view">
       <div class="page-head">
         <div>
-          <h1 id="email-title" x-text="emailWas.id"></h1>
+          <h1 id="email-title">{{ template "record-crumb" "Email templates" }}<span x-text="emailWas.id"></span></h1>
           <p x-text="emailWas.subject"></p>
-        </div>
-        <div class="actions">
-          <a class="button outline small" data-history :href="historyURL('email_template', emailWas.id)">{{ template "icon" "history" }} History</a>
         </div>
       </div>
 
+      <div class="record-bar">
       <nav class="studio-tabs" aria-label="Email template">
         <a :href="viewURL('wording')" :aria-current="recordTab === 'wording' && 'page'" @click="follow($event, true)">{{ template "icon" "edit" }} Wording</a>
         <a :href="viewURL('preview')" :aria-current="recordTab === 'preview' && 'page'" @click="follow($event, true)">{{ template "icon" "eye" }} Preview</a>
       </nav>
+      <div class="record-actions">
+          <button class="small" data-record-save @click="saveEmail()" :disabled="busy">Save</button>
+          {{ template "record-menu" }}
+            <a role="menuitem" data-history :href="historyURL('email_template', emailWas.id)">History</a>
+          {{ template "end-record-menu" }}
+      </div>
+      </div>
 
       <section class="panel" aria-labelledby="email-title">
         <div class="panel-pad" x-show="recordTab === 'wording'">
@@ -47,9 +52,6 @@
         <div class="panel-pad" x-show="recordTab === 'preview'">
           <p class="muted small-text">The email as written on the Wording tab, saved or not, in the layout every email is sent in, values left as they are. External content is blocked. Subject: <strong x-text="emailForm.subject"></strong></p>
           <iframe class="preview" title="Email preview" sandbox="" inert :srcdoc="emailPreview"></iframe>
-        </div>
-        <div class="panel-foot">
-          <button class="push" @click="saveEmail()" :disabled="busy">Save template</button>
         </div>
       </section>
     </div>

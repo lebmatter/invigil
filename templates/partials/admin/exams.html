@@ -30,17 +30,14 @@
   <div class="view" x-show="shownExam">
     <div class="page-head">
       <div>
-        <h1 id="exam-title"><span x-text="examForm.name ? examTitle : 'New exam'"></span>
-          <span class="badge" data-variant="info" x-show="examForm.name && examForm.require_seb" title="Candidates must take this exam in Safe Exam Browser">SEB</span></h1>
+        <h1 id="exam-title">{{ template "record-crumb" "Exams" }}<span x-text="examForm.name ? examTitle : 'New exam'"></span>
+          <span class="badge" data-variant="info" x-show="examForm.name && examForm.require_seb" title="Candidates must take this exam in Safe Exam Browser">SEB</span>
+          <span class="badge" data-variant="secondary" x-show="examForm.name && examForm.is_public">Public</span></h1>
         <p x-show="examForm.name"><code x-text="examForm.name"></code></p>
-      </div>
-      <div class="actions">
-        <label class="head-switch" title="Lists the exam's schedules on the open exams page, where anyone with an account can register"><input type="checkbox" role="switch" x-model="examForm.is_public"> Public exam</label>
-        <a class="button outline small" href="/studio/exams" x-show="examForm.name">Open the Studio</a>
-        <a class="button outline small" data-history x-show="examForm.name" :href="historyURL('exam', examForm.name)">{{ template "icon" "history" }} History</a>
       </div>
     </div>
 
+    <div class="record-bar">
     <nav class="studio-tabs" aria-label="Exam">
       <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "file-text" }} Details</a>
       <a :href="viewURL('questions')" :aria-current="recordTab === 'questions' && 'page'" @click="follow($event, true)">{{ template "icon" "help-circle" }} Questions <span class="count" x-show="examForm.select_questions.length > 0" x-text="examForm.select_questions.length"></span></a>
@@ -50,6 +47,24 @@
       <a :href="viewURL('payment')" :aria-current="recordTab === 'payment' && 'page'" @click="follow($event, true)">{{ template "icon" "credit-card" }} Payment</a>
       <a :href="viewURL('partner')" :aria-current="recordTab === 'partner' && 'page'" @click="follow($event, true)">{{ template "icon" "building" }} Partner</a>
     </nav>
+    <div class="record-actions">
+      <button type="button" class="ghost small field-link" x-show="examRequirement(examForm)"
+              @click="goTab('details'); focusExamField(document.getElementById('exam-page'), examForm)"
+              x-text="({ title: 'Enter a title', duration: 'Set a duration of at least 1 minute', description: 'Enter a description' })[examRequirement(examForm)]"></button>
+      <button class="small" data-record-save @click="saveExam()" :disabled="busy || !!examRequirement(examForm)"
+              x-text="examForm.name ? 'Save' : 'Create exam'"></button>
+      <template x-if="examForm.name">
+        <div>
+        {{ template "record-menu" }}
+          <a role="menuitem" href="/studio/exams">Open the Studio</a>
+          <a role="menuitem" data-history :href="historyURL('exam', examForm.name)">History</a>
+          <hr>
+          <button type="button" role="menuitem" class="danger" @click="deleteExam()" :disabled="busy">Delete</button>
+        {{ template "end-record-menu" }}
+        </div>
+      </template>
+    </div>
+    </div>
 
     <section class="panel" aria-labelledby="exam-title">
     <div class="panel-pad">
@@ -108,7 +123,11 @@
                @input="examForm.instructions = $event.target.innerHTML" data-placeholder="Instructions for candidates"></div>
         </div>
       </div>
-      <label><input type="checkbox" x-model="examForm.randomize_questions"> Randomize question order</label>
+      <div class="checks col">
+        <label><input type="checkbox" x-model="examForm.randomize_questions"> Randomize question order</label>
+        <label><input type="checkbox" role="switch" x-model="examForm.is_public"> Public exam</label>
+      </div>
+      <small data-hint>A public exam's schedules are listed on the open exams page, where anyone with an account can register.</small>
     </div>
 
     <!-- Questions -->
@@ -227,7 +246,7 @@
 
     <!-- Payment -->
     <div x-show="recordTab === 'payment'">
-      <p class="muted" x-show="!examForm.is_public">Only a public exam takes payment. Turn on <strong>Public exam</strong> at the top to charge for registration.</p>
+      <p class="muted" x-show="!examForm.is_public">Only a public exam takes payment. Turn on <strong>Public exam</strong> in Details to charge for registration.</p>
       <div class="checks col">
         <label x-show="examForm.is_public"><input type="checkbox" x-model="examForm.enable_payment"> Require payment to register</label>
       </div>
@@ -251,14 +270,6 @@
       </div>
     </div>
 
-    </div>
-    <div class="panel-foot">
-      <button class="outline small" data-variant="danger" x-show="examForm.name" @click="deleteExam()" :disabled="busy">Delete</button>
-      <button type="button" class="ghost small field-link" x-show="examRequirement(examForm)"
-              @click="goTab('details'); focusExamField(document.getElementById('exam-page'), examForm)"
-              x-text="({ title: 'Enter a title', duration: 'Set a duration of at least 1 minute', description: 'Enter a description' })[examRequirement(examForm)]"></button>
-      <button class="push" @click="saveExam()" :disabled="busy || !!examRequirement(examForm)"
-              x-text="examForm.name ? 'Save exam' : 'Create exam'"></button>
     </div>
     </section>
   </div>

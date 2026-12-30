@@ -11,7 +11,7 @@ const rows = () => panel().find("tbody tr");
 const page = () => cy.get("#payment-page");
 const fact = (label) => page().contains(".facts dt", label).next("dd");
 const tab = (name) => page().contains(".studio-tabs a", name);
-const backToList = () => page().contains(".record-back a", "Payments").click();
+const backToList = () => page().contains(".page-head .crumb", "Payments").click();
 const search = (text) => panel().find("input[type=search]").clear().type(text);
 const STATUS = { Paid: "Paid", Created: "Created (not completed)", Failed: "Failed" };
 const status = (value) => (value ? cy.dtFilter(PAYMENTS, "status", STATUS[value]) : cy.dtUnfilter(PAYMENTS, "status"));
@@ -132,7 +132,7 @@ describe("admin payments", () => {
       // A paid order leads to the attempt it paid for.
       panel().contains("tbody tr", s.paid).click();
       fact("Payment id").invoke("text").invoke("trim").should("eq", s.payment);
-      page().contains(".page-head a", "Submission").click();
+      page().recordAction("Submission");
       cy.get("#submission-page").within(() => {
         cy.contains("h1", s.a.name);
         cy.contains("p", s.schedule);

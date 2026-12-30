@@ -19,7 +19,7 @@
     <div class="view">
       <div class="page-head">
         <div>
-          <h1 id="submission-title"><span x-text="detail.submission.candidate_name"></span>
+          <h1 id="submission-title">{{ template "record-crumb" "Submissions" }}<span x-text="detail.submission.candidate_name"></span>
             <span class="badge" :data-variant="statusVariant(detail.submission.status)" x-text="detail.submission.status"></span></h1>
           <p>
             <span x-text="detail.submission.candidate"></span> ·
@@ -27,19 +27,24 @@
             <a :href="recordURL('schedules', detail.submission.exam_schedule)" @click="follow($event)" x-text="detail.submission.exam_schedule"></a>
           </p>
         </div>
-        <div class="actions">
-          <a class="button outline small" :href="'/exam/' + encodeURIComponent(detail.submission.name)">Result page</a>
-          <a class="button outline small" data-history :href="historyURL('submission', detail.submission.name)">{{ template "icon" "history" }} History</a>
-          <button class="outline small" data-variant="danger" x-show="detailOpen" @click="terminateSubmission()" :disabled="busy">Terminate exam</button>
-        </div>
       </div>
 
+      <div class="record-bar">
       <nav class="studio-tabs" aria-label="Submission">
         <a :href="viewURL('overview')" :aria-current="recordTab === 'overview' && 'page'" @click="follow($event, true)">{{ template "icon" "layout-dashboard" }} Overview</a>
         <a :href="viewURL('messages')" :aria-current="recordTab === 'messages' && 'page'" @click="follow($event, true)">{{ template "icon" "message" }} Messages <span class="count" x-show="detailMessages.length > 0" x-text="detailMessages.length"></span></a>
         <a :href="viewURL('gaze')" :aria-current="recordTab === 'gaze' && 'page'" @click="follow($event, true)">{{ template "icon" "eye" }} Gaze</a>
         <a :href="viewURL('recordings')" :aria-current="recordTab === 'recordings' && 'page'" @click="follow($event, true)">{{ template "icon" "video" }} Recordings</a>
       </nav>
+      <div class="record-actions">
+          {{ template "record-menu" }}
+            <a role="menuitem" :href="'/exam/' + encodeURIComponent(detail.submission.name)">Result page</a>
+            <a role="menuitem" data-history :href="historyURL('submission', detail.submission.name)">History</a>
+            <hr x-show="detailOpen">
+            <button type="button" role="menuitem" class="danger" x-show="detailOpen" @click="terminateSubmission()" :disabled="busy">Terminate exam</button>
+          {{ template "end-record-menu" }}
+      </div>
+      </div>
 
       <!-- Overview -->
       <div class="view" x-show="recordTab === 'overview'">

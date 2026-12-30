@@ -40,7 +40,7 @@
       <div class="view">
         <div class="page-head">
           <div>
-            <h1 id="import-title"><span x-text="kindLabel(detail.kind)"></span>
+            <h1 id="import-title">{{ template "record-crumb" "Bulk imports" }}<span x-text="kindLabel(detail.kind)"></span>
               <span class="badge" :data-variant="variant(detail)" x-text="statusLabel(detail)"></span></h1>
             <p><span x-text="detail.filename || 'No file name'"></span> · <span x-text="DataTable.date(detail.created_at, true)"></span></p>
           </div>

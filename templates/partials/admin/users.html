@@ -23,7 +23,7 @@
     <div class="view">
       <div class="page-head">
         <div>
-          <h1 id="user-title"><span x-text="userWas.full_name || userWas.email"></span>
+          <h1 id="user-title">{{ template "record-crumb" "Users" }}<span x-text="userWas.full_name || userWas.email"></span>
             <span class="badge" data-variant="danger" x-show="!userWas.enabled">Disabled</span></h1>
           <p>
             <span x-text="userWas.email"></span>
@@ -32,17 +32,22 @@
             · Last sign-in: <span x-text="userWas.last_login ? invigil.datetime.str_to_user(userWas.last_login) : 'never'"></span>
           </p>
         </div>
-        <div class="actions">
-          <button class="outline small" @click="sendPasswordLink()" :disabled="busy">{{ template "icon" "send" }} Send password link</button>
-          <a class="button outline small" data-history :href="historyURL('user', userForm.id)">{{ template "icon" "history" }} History</a>
-        </div>
       </div>
 
+      <div class="record-bar">
       <nav class="studio-tabs" aria-label="User">
         <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "user" }} Details</a>
         <a :href="viewURL('roles')" :aria-current="recordTab === 'roles' && 'page'" @click="follow($event, true)">{{ template "icon" "shield" }} Roles <span class="count" x-text="userForm.roles.length"></span></a>
         <a :href="viewURL('submissions')" :aria-current="recordTab === 'submissions' && 'page'" @click="follow($event, true)">{{ template "icon" "inbox" }} Submissions</a>
       </nav>
+      <div class="record-actions">
+          <button class="small" data-record-save x-show="recordTab === 'details' || recordTab === 'roles'" @click="saveUser()" :disabled="busy">Save</button>
+          {{ template "record-menu" }}
+            <button type="button" role="menuitem" @click="sendPasswordLink()" :disabled="busy">Send password link</button>
+            <a role="menuitem" data-history :href="historyURL('user', userForm.id)">History</a>
+          {{ template "end-record-menu" }}
+      </div>
+      </div>
 
       <!-- Details and roles: one form, saved together -->
       <section class="panel" x-show="recordTab === 'details' || recordTab === 'roles'" aria-labelledby="user-title">
@@ -73,9 +78,6 @@
               </template>
             </div>
           </fieldset>
-        </div>
-        <div class="panel-foot">
-          <button class="push" @click="saveUser()" :disabled="busy">Save</button>
         </div>
       </section>
 

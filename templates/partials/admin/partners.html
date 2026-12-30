@@ -19,19 +19,26 @@
     <div class="view">
       <div class="page-head">
         <div>
-          <h1 id="partner-title"><span x-text="partner.name"></span>
+          <h1 id="partner-title">{{ template "record-crumb" "Partners" }}<span x-text="partner.name"></span>
             <span class="badge" data-variant="secondary" x-show="!partner.is_active">Inactive</span></h1>
           <p x-show="partner.description" x-text="partner.description"></p>
         </div>
-        <div class="actions">
-          <a class="button outline small" data-history :href="historyURL('partner', partner.name)">{{ template "icon" "history" }} History</a>
-        </div>
       </div>
 
+      <div class="record-bar">
       <nav class="studio-tabs" aria-label="Partner">
         <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "building" }} Details</a>
         <a :href="viewURL('members')" :aria-current="recordTab === 'members' && 'page'" @click="follow($event, true)">{{ template "icon" "users" }} Members <span class="count" x-show="members.length > 0" x-text="members.length"></span></a>
       </nav>
+      <div class="record-actions">
+          <button class="small" data-record-save x-show="recordTab === 'details'" @click="savePartner()" :disabled="busy">Save</button>
+          {{ template "record-menu" }}
+            <a role="menuitem" data-history :href="historyURL('partner', partner.name)">History</a>
+            <hr>
+            <button type="button" role="menuitem" class="danger" @click="deletePartner()" :disabled="busy">Delete</button>
+          {{ template "end-record-menu" }}
+      </div>
+      </div>
 
       <!-- Details -->
       <section class="panel" x-show="recordTab === 'details'" aria-labelledby="partner-title">
@@ -51,10 +58,6 @@
             <small data-hint>Shown on this partner's certificates.</small>
           </div>
           <label><input type="checkbox" role="switch" x-model="partnerForm.is_active"> Active</label>
-        </div>
-        <div class="panel-foot">
-          <button class="outline small" data-variant="danger" @click="deletePartner()" :disabled="busy">Delete</button>
-          <button class="push" @click="savePartner()" :disabled="busy">Save</button>
         </div>
       </section>
 

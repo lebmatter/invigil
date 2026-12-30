@@ -42,7 +42,7 @@ describe("REST API", () => {
       grant().contains("label", p).find("input").check()
     );
     grant().find("#team-api-ttl").select("365 days");
-    teamModal().contains(".panel-foot button", "Save API access").click();
+    teamModal().recordSave();
     cy.toast("API access saved");
     cy.sql("SELECT enabled, max_ttl_days FROM team_grants WHERE team_id = $1 AND channel = 'api'", [team])
       .its("0")

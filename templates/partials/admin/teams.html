@@ -19,14 +19,12 @@
     <div class="view">
       <div class="page-head">
         <div>
-          <h1 id="team-title" x-text="team.name"></h1>
+          <h1 id="team-title">{{ template "record-crumb" "Teams" }}<span x-text="team.name"></span></h1>
           <p x-show="team.description" x-text="team.description"></p>
-        </div>
-        <div class="actions">
-          <a class="button outline small" data-history :href="historyURL('team', team.name)">{{ template "icon" "history" }} History</a>
         </div>
       </div>
 
+      <div class="record-bar">
       <nav class="studio-tabs" aria-label="Team">
         <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "file-text" }} Details</a>
         <a :href="viewURL('sharing')" :aria-current="recordTab === 'sharing' && 'page'" @click="follow($event, true)">{{ template "icon" "share" }} Sharing</a>
@@ -35,6 +33,19 @@
         <a :href="viewURL('api')" :aria-current="recordTab === 'api' && 'page'" @click="follow($event, true)">{{ template "icon" "world" }} API access</a>
         <a :href="viewURL('tokens')" :aria-current="recordTab === 'tokens' && 'page'" @click="follow($event, true)">{{ template "icon" "key" }} Tokens</a>
       </nav>
+      <div class="record-actions">
+          <button class="small" data-record-save x-show="recordTab === 'details' || recordTab === 'sharing'" @click="saveTeam()" :disabled="busy">Save</button>
+          <template x-for="ch in grantChannels" :key="ch.id">
+            <button class="small" data-record-save x-show="recordTab === ch.id" @click="saveGrant(ch.id)"
+                    :disabled="busy || !grants[ch.id] || (grants[ch.id].enabled && grants[ch.id].permissions.length === 0)">Save</button>
+          </template>
+          {{ template "record-menu" }}
+            <a role="menuitem" data-history :href="historyURL('team', team.name)">History</a>
+            <hr>
+            <button type="button" role="menuitem" class="danger" @click="deleteTeam()" :disabled="busy">Delete</button>
+          {{ template "end-record-menu" }}
+      </div>
+      </div>
 
       <section class="panel" aria-labelledby="team-title">
       <div class="panel-pad">
@@ -129,14 +140,6 @@
           </div>
           {{ template "datatable" "tokens" }}
         </div>
-      </div>
-      <div class="panel-foot" x-show="['details', 'sharing', 'mcp', 'api'].includes(recordTab)">
-        <button class="outline small" data-variant="danger" x-show="recordTab === 'details'" @click="deleteTeam()" :disabled="busy">Delete</button>
-        <button class="push" x-show="recordTab === 'details' || recordTab === 'sharing'" @click="saveTeam()" :disabled="busy">Save</button>
-        <template x-for="ch in grantChannels" :key="ch.id">
-          <button class="push" x-show="recordTab === ch.id" @click="saveGrant(ch.id)" x-text="'Save ' + ch.title"
-                  :disabled="busy || !grants[ch.id] || (grants[ch.id].enabled && grants[ch.id].permissions.length === 0)"></button>
-        </template>
       </div>
       </section>
     </div>

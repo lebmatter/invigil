@@ -176,7 +176,7 @@ describe("admin schedules: board", () => {
       row(s.a).should("be.visible");
 
       // The link back leads to the list as it was left, searched.
-      board().contains(".record-back a", "Schedules").click();
+      board().contains(".page-head .crumb", "Schedules").click();
       cy.location("pathname").should("eq", "/admin/schedules");
       board().should("not.be.visible");
       list().find("input[type=search]").should("have.value", s.schedule);

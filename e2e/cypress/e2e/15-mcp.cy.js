@@ -41,7 +41,7 @@ describe("MCP access", () => {
     mcp().contains("label", "questions:read").find("input").check();
     mcp().contains("label", "exams:read").find("input").check();
     mcp().find("#team-mcp-ttl").select("7 days");
-    modal().contains(".panel-foot button", "Save MCP access").click();
+    modal().recordSave();
     cy.toast("MCP access saved");
     cy.sql("SELECT permissions, enabled, max_ttl_days FROM team_grants WHERE team_id = $1 AND channel = 'mcp'", [team])
       .its("0")

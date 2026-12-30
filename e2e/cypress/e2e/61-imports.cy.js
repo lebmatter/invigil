@@ -107,7 +107,7 @@ describe("bulk imports page", () => {
       cy.reload();
       cy.get("#import-page").contains(".studio-tabs a", "Failed rows").should("have.attr", "aria-current", "page");
       cy.get("#import-page").contains("tr", "No answer");
-      cy.get("#import-page").contains(".record-back a", "Bulk imports").click();
+      cy.get("#import-page").contains(".page-head .crumb", "Bulk imports").click();
       cy.location("pathname").should("eq", list);
       row(bad).should("be.visible");
     });

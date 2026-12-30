@@ -297,7 +297,7 @@ describe("admin submissions: one attempt", () => {
   it("terminates an attempt after a confirmation", () => {
     attempts().then((s) => {
       open(s.b.submission);
-      dialog().contains("button", "Terminate exam").should("be.visible").click();
+      dialog().recordAction("Terminate exam");
 
       // "No" leaves the exam running.
       cy.uiDialog().should("contain", "Terminate this candidate's exam? This cannot be undone.");
@@ -305,7 +305,7 @@ describe("admin submissions: one attempt", () => {
       cy.uiDialog().should("not.exist");
       cy.sql("SELECT status FROM submissions WHERE id = $1", [s.b.submission]).its("0.status").should("eq", "Started");
 
-      dialog().contains("button", "Terminate exam").click();
+      dialog().recordAction("Terminate exam");
       cy.confirmDialog("Yes");
       dialog().contains(".badge", "Terminated");
       dialog().contains("button", "Terminate exam").should("not.be.visible");

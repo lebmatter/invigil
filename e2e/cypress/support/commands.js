@@ -332,3 +332,15 @@ Cypress.Commands.add("dtShow", (table, ...keys) => {
   keys.forEach((k) => dtPop().find(`input[data-a=col][data-col="${k}"]`).check());
   return dtClose();
 });
+
+// recordAction picks an item of a record page's "..." menu, at the right of
+// its tabs: cy.get("#exam-page").recordAction("Delete").
+Cypress.Commands.add("recordAction", { prevSubject: "element" }, (page, label) => {
+  cy.wrap(page).find(".record-actions .record-more:visible").click();
+  cy.wrap(page).contains(".menu:visible [role=menuitem]", label).click();
+});
+
+// recordSave clicks a record page's Save button, at the right of its tabs.
+Cypress.Commands.add("recordSave", { prevSubject: "element" }, (page) => {
+  cy.wrap(page).find("[data-record-save]:visible").click();
+});

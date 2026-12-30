@@ -7,7 +7,7 @@ import { email, uid, choice } from "../support/commands";
 const table = () => cy.get('[data-table="teams"]');
 const page = () => cy.get("#team-page");
 const teamTab = (name) => page().contains(".studio-tabs a", name).click();
-const backToList = () => page().contains(".record-back a", "Teams").click();
+const backToList = () => page().contains(".page-head .crumb", "Teams").click();
 const newTeam = () => cy.get("#adminNewTeamModal[open]");
 const pageOf = (name, view) => `/admin/teams/${encodeURIComponent(name)}${view ? "/" + view : ""}`;
 
@@ -26,7 +26,7 @@ function cell(name, heading) {
 }
 
 function saveTeam() {
-  page().find(".panel-foot").contains("button", /^Save$/).click();
+  page().recordSave();
 }
 
 describe("admin: teams", () => {
@@ -165,7 +165,7 @@ describe("admin: teams", () => {
 
     cell(full, "Question categories").should("have.text", "1");
     teamRow(full).click();
-    page().find(".panel-foot").contains("button", "Delete").click();
+    page().recordAction("Delete");
     cy.confirmDialog("Yes");
     cy.uiDialog().should("contain", "still owns exams or question categories").find('button[aria-label="Close"]').click();
     page().contains("h1", full);
@@ -173,10 +173,10 @@ describe("admin: teams", () => {
     teamRow(full).should("exist");
 
     teamRow(empty).click();
-    page().find(".panel-foot").contains("button", "Delete").click();
+    page().recordAction("Delete");
     cy.confirmDialog("No");
     page().contains("h1", empty);
-    page().find(".panel-foot").contains("button", "Delete").click();
+    page().recordAction("Delete");
     cy.confirmDialog("Yes");
     // Back on the list, with the team gone; Back does not return to it.
     cy.toast("Team deleted");

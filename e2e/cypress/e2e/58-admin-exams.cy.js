@@ -10,7 +10,7 @@ const rows = () => table().find("tbody tr.dt-row");
 const search = (text) => table().find("input[type=search]").clear().type(text);
 const modal = () => cy.get("#exam-page");
 const tab = (name) => modal().contains(".studio-tabs a", name).click();
-const backToList = () => modal().contains(".record-back a", "Exams").click();
+const backToList = () => modal().contains(".page-head .crumb", "Exams").click();
 // The cell of an exam's row under a column heading.
 const cell = (title, heading) =>
   table()
@@ -140,6 +140,8 @@ describe("admin exams: one exam", () => {
       cy.get("#ax-duration").clear().type("75");
       cy.get("#ax-pass").clear().type("60");
       cy.get("#ax-team").select(s.team);
+      // Public is a setting of the Details tab, not a switch in the head.
+      modal().contains("label", "Public exam").find("input").check();
 
       // The questions are shown as the exam has them.
       tab("Questions");
@@ -157,9 +159,8 @@ describe("admin exams: one exam", () => {
       cy.get("#ax-leaderboard").select("Per schedule");
       cy.get("#ax-leaderboard-rows").clear().type("25");
       tab("Payment");
-      modal().contains("label", "Public exam").find("input").check();
 
-      modal().contains("button", "Save exam").click();
+      modal().recordSave();
       cy.toast("Exam saved");
       // The page stays, its heading now the new title.
       modal().contains("h1", title);
@@ -195,11 +196,10 @@ describe("admin exams: one exam", () => {
     cy.location("pathname").should("eq", "/admin/exams/new");
     modal().contains("h1", "New exam");
     // Nothing to create until there is a title and a description; the
-    // footer says what is missing.
+    // bar beside the tabs says what is missing. A new exam has no "..." menu.
     modal().contains("button", "Create exam").should("be.disabled");
-    modal().contains(".panel-foot button", "Enter a title").should("be.visible");
-    modal().contains("a", "Open the Studio").should("not.be.visible");
-    modal().find(".panel-foot").contains("button", "Delete").should("not.be.visible");
+    modal().contains(".record-actions button", "Enter a title").should("be.visible");
+    modal().find(".record-more").should("not.exist");
     cy.get("#ax-title").type(title);
     modal().find('[aria-label="Description"]').type("Made on the admin page.");
     modal().contains("button", "Create exam").should("be.enabled");
@@ -220,7 +220,8 @@ describe("admin exams: one exam", () => {
     // The new exam moves to its own address, on the same tab.
     cy.location("pathname").should("match", /^\/admin\/exams\/(?!new)[^/]+\/questions$/);
     modal().contains("h1", title);
-    modal().contains("button", "Save exam");
+    modal().contains("[data-record-save]", /^Save$/);
+    modal().find(".record-more").should("be.visible");
 
     backToList();
     search(title);
@@ -245,13 +246,13 @@ describe("admin exams: one exam", () => {
     cy.then(() => {
       search(s.exam.title);
       rows().should("have.length", 1).click();
-      modal().find(".panel-foot").contains("button", "Delete").click();
+      modal().recordAction("Delete");
       cy.uiDialog().should("contain", "Delete this exam?");
       cy.confirmDialog("No");
       modal().contains("h1", s.exam.title);
       cy.sql("SELECT id FROM exams WHERE id = $1", [s.exam.name]).should("have.length", 1);
 
-      modal().find(".panel-foot").contains("button", "Delete").click();
+      modal().recordAction("Delete");
       cy.confirmDialog("Yes");
       cy.toast("Exam deleted");
       // Back on the list as it was left (searched), the exam gone.

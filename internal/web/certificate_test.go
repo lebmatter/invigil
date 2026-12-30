@@ -223,7 +223,7 @@ func TestCertificateTemplatesAPI(t *testing.T) {
 
 	// The admin page has the sections; a manager is sent away from them.
 	wantPage(t, "admin section", e.admin.get("/admin/certificates"), "Verification log", "/admin/certificate-templates")
-	wantPage(t, "admin templates", e.admin.get("/admin/certificate-templates"), "Certificate templates", "Save template", "Make a copy")
+	wantPage(t, "admin templates", e.admin.get("/admin/certificate-templates"), "Certificate templates", "data-record-save", "Make a copy")
 	for _, path := range []string{"/admin/certificates", "/admin/certificate-templates"} {
 		if r := e.mgr.get(path); r.code != 302 || r.hdr.Get("Location") != "/dashboard" {
 			t.Errorf("manager opens %s: %d", path, r.code)

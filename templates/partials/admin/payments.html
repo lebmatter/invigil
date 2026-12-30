@@ -19,7 +19,7 @@
     <div class="view">
       <div class="page-head">
         <div>
-          <h1 id="payment-title"><span x-text="paymentAmount"></span>
+          <h1 id="payment-title">{{ template "record-crumb" "Payments" }}<span x-text="paymentAmount"></span>
             <span class="badge" :data-variant="statusVariant(payment.status)" x-text="payment.status"></span></h1>
           <p>
             <a :href="recordURL('users', payment.candidate_id)" @click="follow($event)" x-text="payment.candidate_name || payment.candidate"></a>
@@ -27,15 +27,21 @@
             · <span x-text="dateText(payment.created_at, true)"></span>
           </p>
         </div>
-        <div class="actions" x-show="payment.exam_submission">
-          <a class="button outline small" :href="recordURL('submissions', payment.exam_submission)" @click="follow($event)">{{ template "icon" "inbox" }} Submission</a>
-        </div>
       </div>
 
+      <div class="record-bar">
       <nav class="studio-tabs" aria-label="Payment">
         <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "credit-card" }} Details</a>
         <a :href="viewURL('orders')" :aria-current="recordTab === 'orders' && 'page'" @click="follow($event, true)">{{ template "icon" "list" }} Their orders</a>
       </nav>
+      <div class="record-actions">
+          <div x-show="payment.exam_submission">
+          {{ template "record-menu" }}
+            <a role="menuitem" :href="recordURL('submissions', payment.exam_submission)" @click="follow($event)">Submission</a>
+          {{ template "end-record-menu" }}
+          </div>
+      </div>
+      </div>
 
       <section class="panel" x-show="recordTab === 'details'" aria-labelledby="payment-title">
         <div class="panel-pad">{{ template "facts" "paymentFacts" }}</div>

@@ -21,29 +21,32 @@
     <div class="view">
       <div class="page-head">
         <div>
-          <h1 id="cert-template-title"><span x-text="certForm.name"></span>
+          <h1 id="cert-template-title">{{ template "record-crumb" "Certificate templates" }}<span x-text="certForm.name"></span>
             <span class="badge" data-variant="secondary" x-show="certForm.stock">Stock</span></h1>
           <p x-show="certForm.stock">A stock template: it can be changed, not deleted.</p>
         </div>
-        <div class="actions">
-          <button class="outline small" @click="copyOpenCertTemplate()">{{ template "icon" "copy" }} Make a copy</button>
-          <a class="button outline small" data-history :href="historyURL('certificate_template', certForm.name)">{{ template "icon" "history" }} History</a>
-        </div>
       </div>
 
+      <div class="record-bar">
       <nav class="studio-tabs" aria-label="Certificate template">
         <a :href="viewURL('template')" :aria-current="recordTab === 'template' && 'page'" @click="follow($event, true)">{{ template "icon" "certificate" }} Template</a>
         <a :href="viewURL('exams')" :aria-current="recordTab === 'exams' && 'page'" @click="follow($event, true)">{{ template "icon" "file-text" }} Used by</a>
       </nav>
+      <div class="record-actions">
+          <button class="small" data-record-save x-show="recordTab === 'template'" @click="saveCertTemplate()" :disabled="certBusy">Save</button>
+          {{ template "record-menu" }}
+            <button type="button" role="menuitem" @click="goTab('template'); previewCertTemplate()" :disabled="certChecking">Preview</button>
+            <button type="button" role="menuitem" @click="copyOpenCertTemplate()">Make a copy</button>
+            <a role="menuitem" data-history :href="historyURL('certificate_template', certForm.name)">History</a>
+            <hr x-show="!certForm.stock">
+            <button type="button" role="menuitem" class="danger" x-show="!certForm.stock" @click="deleteCertTemplate()" :disabled="certBusy">Delete</button>
+          {{ template "end-record-menu" }}
+      </div>
+      </div>
 
       <section class="panel" x-show="recordTab === 'template'" aria-labelledby="cert-template-title">
         <div class="panel-pad">
           {{ template "cert-editor" "admin" }}
-        </div>
-        <div class="panel-foot">
-          <button class="outline small" data-variant="danger" x-show="!certForm.stock" @click="deleteCertTemplate()" :disabled="certBusy">Delete</button>
-          <button class="outline push" @click="previewCertTemplate()" :disabled="certChecking">Preview</button>
-          <button @click="saveCertTemplate()" :disabled="certBusy">Save template</button>
         </div>
       </section>
 

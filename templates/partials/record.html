@@ -4,15 +4,38 @@
      gives record, recordShown, listHref() and follow(). Every such page is
      laid out alike:
 
-       record-back      the link back to the list it was opened from
+       record-back      the list's breadcrumb alone, while the record loads
+                        or cannot be shown
        record-state     loading, or why the record cannot be shown
-       .page-head       its name, status and the actions on it as a whole
-       .studio-tabs     its tabs, links each with an address of its own
+       .page-head       an h1 of breadcrumbs, "<list> > <name>" (record-crumb
+                        then the name), its status badges and a line of facts
+       .record-bar      its tabs, links each with an address of its own, and
+                        at the right the record's actions: Save, the one
+                        primary button, then everything else in the "..."
+                        menu (record-menu / end-record-menu). No other
+                        buttons in the head; a setting lives in a tab.
        .panel           each tab's content, in one or more panels
 */}}
 
+{{/* record-crumb takes the list's name: the link back to it, inside the h1. */}}
+{{ define "record-crumb" }}<a class="crumb" :href="listHref()" @click="follow($event)">{{ . }}</a><span class="crumb-sep" aria-hidden="true">{{ template "icon" "chevron-right" }}</span>{{ end }}
+
 {{/* record-back takes the list's name. */}}
-{{ define "record-back" }}<nav class="record-back" aria-label="Breadcrumb"><a :href="listHref()" @click="follow($event)">{{ template "icon" "arrow-left" }} {{ . }}</a></nav>{{ end }}
+{{ define "record-back" }}<nav class="record-back" aria-label="Breadcrumb" x-show="!recordShown"><a :href="listHref()" @click="follow($event)">{{ . }}</a></nav>{{ end }}
+
+{{/* record-menu opens the "..." menu of a record's actions; end-record-menu
+     closes it. Between them go its items: links and buttons, a danger one
+     (Delete) last, after an <hr>. An item's click closes the menu. */}}
+{{ define "record-menu" }}
+<div class="menu-wrap" x-data="{ open: false, at: {} }" @keydown.escape.stop="open = false; $refs.more.focus()">
+  <button type="button" class="outline small icon record-more" x-ref="more" aria-label="More actions" title="More actions" aria-haspopup="menu" :aria-expanded="open"
+          @click.stop="if (open) { open = false; return } const r = $el.getBoundingClientRect(); at = { top: (r.bottom + 2) + 'px', right: (innerWidth - r.right) + 'px', left: 'auto' }; open = true">&hellip;</button>
+  <div class="menu" role="menu" :style="at" x-show="open" @click.outside="open = false" @click="open = false" x-cloak>
+{{ end }}
+{{ define "end-record-menu" }}
+  </div>
+</div>
+{{ end }}
 
 {{/* record-state takes what the record is called ("schedule"). */}}
 {{ define "record-state" }}

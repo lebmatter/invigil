@@ -88,7 +88,7 @@ describe("audit log", () => {
     tab("Record's history").click();
     cy.get("[data-audit-history] tbody tr.dt-row").should("have.length.at.least", 1).first().should("contain", "Create category");
     // Back to the log, as it was searched.
-    entry().contains(".record-back a", "Audit log").click();
+    entry().contains(".page-head .crumb", "Audit log").click();
     cy.location("pathname").should("eq", "/audit");
     search().should("have.value", catA);
     table().contains("tbody tr", catA);
