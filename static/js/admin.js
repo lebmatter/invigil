@@ -87,6 +87,12 @@ function adminApp() {
     return v ? String(v).slice(0, 10) : "";
   }
 
+  // dateText writes a date as the tables do: "30 Dec 2026", with time
+  // "30 Dec 2026, 13:22".
+  function dateText(v, time) {
+    return v ? DataTable.date(v, time) : "";
+  }
+
   function plural(n, one, many) {
     return n + " " + (n === 1 ? one : many);
   }
@@ -247,6 +253,8 @@ function adminApp() {
     teams: ["details", "sharing", "managers", "mcp", "api", "tokens"],
     users: ["details", "roles", "submissions"],
     partners: ["details", "members"],
+    certificates: ["certificate", "verifications"],
+    payments: ["details", "orders"],
   };
 
   // decode is one part of a path, decoded; a broken escape stays as it is.
@@ -427,7 +435,8 @@ function adminApp() {
 
       certificates: dataTable({
         name: "certificates", hint: "Certificate id, candidate or exam", empty: "No certificates match.", method: "get_certificates", rows: "certificates",
-        open: function (r) { app.openCertificate(r); },
+        open: function (r) { app.openCertificate(r.name); },
+        href: function (r) { return app.recordURL("certificates", r.name); },
         columns: [
           { key: "name", label: "Certificate", type: "text", mono: true },
           { key: "candidate", label: "Candidate", type: "text", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
@@ -455,7 +464,10 @@ function adminApp() {
       verifications: dataTable({
         name: "verifications", hint: "Certificate id, candidate, exam or who checked", empty: "No verifications match.",
         method: "get_certificate_verifications", rows: "verifications",
+        // A check of a real certificate opens that certificate's checks; one
+        // of an id that matched nothing has only itself to show.
         open: function (r) { app.openVerification(r); },
+        href: function (r) { return r.result === "Not Found" ? "" : app.recordURL("certificates", r.certificate_id) + "/verifications"; },
         columns: [
           { key: "when", label: "When", type: "date", time: true, value: function (r) { return r.created_at; } },
           { key: "certificate", label: "Certificate", type: "text", mono: true, value: function (r) { return r.certificate_id; } },
@@ -469,7 +481,8 @@ function adminApp() {
 
       payments: dataTable({
         name: "payments", hint: "Candidate, exam, order id or payment id", empty: "No payments match.", method: "get_payments", rows: "payments",
-        open: function (r) { app.openPayment(r); },
+        open: function (r) { app.openPayment(r.name); },
+        href: function (r) { return app.recordURL("payments", r.name); },
         columns: [
           { key: "date", label: "Date", type: "date", time: true, value: function (r) { return r.created_at; } },
           { key: "candidate", label: "Candidate", type: "text", value: function (r) { return r.candidate_name; }, sub: function (r) { return r.candidate; } },
@@ -479,6 +492,38 @@ function adminApp() {
           { key: "status", label: "Status", type: "enum", quick: true, arg: "status",
             options: badges(["Paid", "Created", "Failed"]),
             choices: [{ value: "Paid", label: "Paid" }, { value: "Created", label: "Created (not completed)" }, { value: "Failed", label: "Failed" }] },
+          { key: "order", label: "Order", type: "text", mono: true, value: function (r) { return r.razorpay_order_id; } },
+          { key: "payment", label: "Payment", type: "text", mono: true, sort: false, value: function (r) { return r.razorpay_payment_id; } },
+        ],
+      }),
+
+      // The open certificate's checks (the Verifications tab of its page).
+      certChecks: dataTable({
+        name: "certChecks", hint: "Who checked", empty: "No checks match.", nothing: "Nobody has checked this certificate yet.",
+        method: "get_certificate_verifications", rows: "verifications", url: false,
+        args: function () { return { certificate: app.cert ? app.cert.name : "" }; },
+        open: function (r) { app.openVerification(r); },
+        columns: [
+          { key: "when", label: "When", type: "date", time: true, value: function (r) { return r.created_at; } },
+          { key: "result", label: "Result", type: "enum", quick: true, arg: "result", options: badges(["Valid", "Expired"]) },
+          { key: "verified_by", label: "Checked by", type: "text" },
+          { key: "ip", label: "IP address", type: "text", mono: true, sort: false, value: function (r) { return r.ip_address; } },
+        ],
+      }),
+
+      // Every order the open payment's candidate opened for its schedule
+      // (the Orders tab of its page): the tries that came before or after.
+      payOrders: dataTable({
+        name: "payOrders", hint: "Order or payment id", empty: "No orders match.", nothing: "No orders.",
+        method: "get_payments", rows: "payments", url: false,
+        args: function () { return app.payment ? { schedule: app.payment.exam_schedule, candidate: app.payment.candidate_id } : {}; },
+        open: function (r) { app.openPayment(r.name); },
+        href: function (r) { return app.recordURL("payments", r.name); },
+        columns: [
+          { key: "date", label: "Date", type: "date", time: true, value: function (r) { return r.created_at; } },
+          { key: "amount", label: "Amount", type: "number", value: function (r) { return Number(r.amount); },
+            text: function (r) { return r.currency + " " + Number(r.amount).toFixed(2); } },
+          { key: "status", label: "Status", type: "enum", quick: true, arg: "status", options: badges(["Paid", "Created", "Failed"]) },
           { key: "order", label: "Order", type: "text", mono: true, value: function (r) { return r.razorpay_order_id; } },
           { key: "payment", label: "Payment", type: "text", mono: true, sort: false, value: function (r) { return r.razorpay_payment_id; } },
         ],
@@ -737,6 +782,9 @@ function adminApp() {
 
     // certificates
     certView: "issued",
+    // The certificate and the payment open as a page.
+    cert: null,
+    payment: null,
 
     // The record open as a page, /admin/<tab>/<id>[/<view>]: { id, view,
     // error }; null on a section's list. listURL keeps, for each section,
@@ -922,6 +970,8 @@ function adminApp() {
       else if (section === "teams") this.loadTeam(id);
       else if (section === "users") this.loadUser(id);
       else if (section === "partners") this.loadPartner(id);
+      else if (section === "certificates") this.loadCertificate(id);
+      else if (section === "payments") this.loadPayment(id);
     },
 
     // closeRecord leaves the open record. What its page showed (board,
@@ -958,6 +1008,14 @@ function adminApp() {
       return this.tab === "partners" && !!this.record && !!this.partner && this.partner.name === this.record.id;
     },
 
+    get shownCert() {
+      return this.tab === "certificates" && !!this.record && !!this.cert && this.cert.name === this.record.id;
+    },
+
+    get shownPayment() {
+      return this.tab === "payments" && !!this.record && !!this.payment && this.payment.name === this.record.id;
+    },
+
     get shownTeam() {
       return this.tab === "teams" && !!this.record && !!this.team && this.team.name === this.record.id;
     },
@@ -971,7 +1029,8 @@ function adminApp() {
 
     // recordShown says the open record's page has what it shows.
     get recordShown() {
-      return this.shownBoard || this.shownDetail || this.shownExam || this.shownTeam || this.shownUser || this.shownPartner;
+      return this.shownBoard || this.shownDetail || this.shownExam || this.shownTeam || this.shownUser || this.shownPartner ||
+        this.shownCert || this.shownPayment;
     },
 
     // goTab shows another tab of the open record.
@@ -1002,6 +1061,12 @@ function adminApp() {
       // A user's attempts, read for the user now open.
       if (self.shownUser && self.record.view === "submissions") {
         self.$nextTick(function () { self.tables.userSubs.clear(); });
+      }
+      if (self.shownCert && self.record.view === "verifications") {
+        self.$nextTick(function () { self.tables.certChecks.clear(); });
+      }
+      if (self.shownPayment && self.record.view === "orders") {
+        self.$nextTick(function () { self.tables.payOrders.clear(); });
       }
       if (!self.shownDetail) return;
       var view = self.record.view;
@@ -1341,46 +1406,68 @@ function adminApp() {
 
     // ---- certificates ------------------------------------------------------
 
-    openCertificate: function (ct) {
-      var self = this;
-      self.showInfo({
-        title: "Certificate",
-        fields: [
-          { label: "Certificate id", value: ct.name, mono: true },
-          { label: "Candidate", value: ct.candidate_name },
-          { label: "Email", value: ct.candidate },
-          { label: "Exam", value: ct.exam_title },
-          { label: "Schedule", value: ct.exam_schedule },
-          { label: "Template", value: ct.certificate_template || "Default" },
-          { label: "Issued", value: day(ct.issue_date) },
-          { label: "Expires", value: day(ct.expiry_date) || "Never" },
-          { label: "Emailed", value: when(ct.email_sent_at) || "No" },
-        ],
-        actions: [
-          { label: "View", href: "/certificate/" + encodeURIComponent(ct.name) },
-          { label: "Resend", run: function () { self.resendCertificate(ct); } },
-        ],
-      });
+    // openCertificate opens an issued certificate's page.
+    openCertificate: function (id) {
+      this.navigate(this.recordURL("certificates", id));
     },
 
-    resendCertificate: function (ct) {
+    loadCertificate: function (id) {
       var self = this;
+      call("get_certificate", { certificate: id }).then(function (ct) {
+        if (!self.current("certificates", id)) return;
+        self.cert = ct;
+        self.recordView();
+      }, self.recordFailed("certificates", id));
+    },
+
+    // certExpired says the open certificate's validity has run out.
+    get certExpired() {
+      return !!(this.cert && this.cert.expiry_date && day(this.cert.expiry_date) < day(new Date().toISOString()));
+    },
+
+    // certFacts are what the Certificate tab lists; links lead to the
+    // records the certificate came from.
+    get certFacts() {
+      var ct = this.cert;
+      if (!ct) return [];
+      return [
+        { label: "Certificate id", value: ct.name, mono: true },
+        { label: "Candidate", value: ct.candidate_name, href: this.recordURL("users", ct.candidate_id) },
+        { label: "Email", value: ct.candidate },
+        { label: "Exam", value: ct.exam_title, href: this.recordURL("exams", ct.exam) },
+        { label: "Schedule", value: ct.exam_schedule, href: this.recordURL("schedules", ct.exam_schedule) },
+        { label: "Submission", value: ct.exam_submission, mono: true, href: this.recordURL("submissions", ct.exam_submission) },
+        { label: "Template", value: ct.certificate_template || "Default" },
+        { label: "Issued", value: dateText(day(ct.issue_date)) },
+        { label: "Expires", value: dateText(day(ct.expiry_date)) || "Never" },
+        { label: "Emailed", value: dateText(ct.email_sent_at, true) || "No" },
+      ];
+    },
+
+    resendCertificate: function () {
+      var self = this;
+      var ct = self.cert;
       self.run(call("resend_certificate", { certificate: ct.name })).then(function () {
         alertOK("Certificate emailed to " + ct.candidate);
-        self.$refs.adminInfoModal.close();
-        self.tables.certificates.reload();
+        self.loadCertificate(ct.name);
+        if (self.loaded.certificates) self.tables.certificates.reload();
       });
     },
 
+    // openVerification opens the checked certificate's checks; a check of
+    // an id that matched nothing is shown by itself.
     openVerification: function (v) {
+      if (v.result !== "Not Found") {
+        if (this.shownCert && this.cert.name === v.certificate_id) this.goTab("verifications");
+        else this.navigate(this.recordURL("certificates", v.certificate_id) + "/verifications");
+        return;
+      }
       this.showInfo({
         title: "Certificate verification",
         fields: [
           { label: "When", value: when(v.created_at) },
           { label: "Certificate id", value: v.certificate_id, mono: true },
           { label: "Result", value: v.result, badge: true },
-          { label: "Candidate", value: v.candidate_name || "—" },
-          { label: "Exam", value: v.exam_title || "—" },
           { label: "Checked by", value: v.verified_by || "—" },
           { label: "IP address", value: v.ip_address || "—", mono: true },
         ],
@@ -1406,31 +1493,47 @@ function adminApp() {
 
     // ---- payments ----------------------------------------------------------
 
-    openPayment: function (p) {
-      var self = this;
-      self.showInfo({
-        title: "Payment",
-        fields: [
-          { label: "Date", value: when(p.created_at) },
-          { label: "Status", value: p.status, badge: true },
-          { label: "Amount", value: p.currency + " " + Number(p.amount).toFixed(2) },
-          { label: "Candidate", value: p.candidate_name },
-          { label: "Email", value: p.candidate },
-          { label: "Exam", value: p.exam_title },
-          { label: "Schedule", value: p.exam_schedule },
-          { label: "Order id", value: p.razorpay_order_id, mono: true },
-          { label: "Payment id", value: p.razorpay_payment_id || "—", mono: true },
-          { label: "Last change", value: when(p.updated_at) },
-        ],
-        // An order that was never paid has no attempt to open.
-        actions: p.exam_submission ? [{ label: "Submission", run: function () { self.openPaymentSubmission(p); } }] : [],
-      });
+    // openPayment opens a payment order's page.
+    openPayment: function (id) {
+      this.navigate(this.recordURL("payments", id));
     },
 
-    openPaymentSubmission: function (p) {
-      this.$refs.adminInfoModal.close();
-      this.openSubmission(p.exam_submission);
+    loadPayment: function (id) {
+      var self = this;
+      call("get_payment", { payment: id }).then(function (p) {
+        if (!self.current("payments", id)) return;
+        self.payment = p;
+        self.recordView();
+      }, self.recordFailed("payments", id));
     },
+
+    get paymentAmount() {
+      return this.payment ? this.payment.currency + " " + Number(this.payment.amount).toFixed(2) : "";
+    },
+
+    // paymentFacts are what the Details tab lists. An order that was never
+    // paid has no attempt to link to.
+    get paymentFacts() {
+      var p = this.payment;
+      if (!p) return [];
+      return [
+        { label: "Date", value: dateText(p.created_at, true) },
+        { label: "Status", value: p.status, badge: true },
+        { label: "Amount", value: this.paymentAmount },
+        { label: "Candidate", value: p.candidate_name, href: this.recordURL("users", p.candidate_id) },
+        { label: "Email", value: p.candidate },
+        { label: "Exam", value: p.exam_title, href: this.recordURL("exams", p.exam) },
+        { label: "Schedule", value: p.exam_schedule, href: this.recordURL("schedules", p.exam_schedule) },
+        { label: "Submission", value: p.exam_submission || "—", mono: !!p.exam_submission,
+          href: p.exam_submission ? this.recordURL("submissions", p.exam_submission) : "" },
+        { label: "Order id", value: p.razorpay_order_id, mono: true },
+        { label: "Payment id", value: p.razorpay_payment_id || "—", mono: !!p.razorpay_payment_id },
+        { label: "Last change", value: dateText(p.updated_at, true) },
+      ];
+    },
+
+    // dateText writes a date as the tables do, for the record pages.
+    dateText: dateText,
 
     // ---- partners ----------------------------------------------------------
 

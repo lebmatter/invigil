@@ -57,7 +57,7 @@ func TestCreatePaymentOrder(t *testing.T) {
 	if g.Amount != 49900 || g.Currency != "INR" || len(g.Receipt) != 16 || g.Receipt[:4] != "PAY-" {
 		t.Fatalf("sent to the gateway: %+v", g)
 	}
-	list, total, err := c.QueryPayments(boss(t, c), "", "", core.Sort{}, 0, 0)
+	list, total, err := c.QueryPayments(boss(t, c), core.PaymentFilter{}, 0, 0)
 	noErr(t, err)
 	if total != 1 || list[0].Status != core.PayCreated || list[0].Amount != 499 || list[0].OrderID != "order_1" ||
 		list[0].Candidate != "buyer@example.com" || list[0].SubmissionID != nil || list[0].ID != g.Receipt {
@@ -116,7 +116,7 @@ func TestVerifyPayment(t *testing.T) {
 	if st := statuses(t, c, s.ID); st["buyer@example.com"] != models.SubRegistered || len(st) != 1 {
 		t.Fatalf("after paying: %v", st)
 	}
-	list, _, err := c.QueryPayments(boss(t, c), "buyer", core.PayPaid, core.Sort{}, 0, 0)
+	list, _, err := c.QueryPayments(boss(t, c), core.PaymentFilter{Search: "buyer", Status: core.PayPaid}, 0, 0)
 	noErr(t, err)
 	if len(list) != 1 || list[0].PaymentID != "pay_1" || list[0].SubmissionID == nil || *list[0].SubmissionID != sub1 {
 		t.Fatalf("ledger: %+v", list)
@@ -145,7 +145,7 @@ func TestVerifyPaymentBadSignature(t *testing.T) {
 	if st := statuses(t, c, s.ID); len(st) != 0 {
 		t.Fatalf("a forged signature bought a place: %v", st)
 	}
-	list, _, err := c.QueryPayments(boss(t, c), o.OrderID, "", core.Sort{}, 0, 0)
+	list, _, err := c.QueryPayments(boss(t, c), core.PaymentFilter{Search: o.OrderID}, 0, 0)
 	noErr(t, err)
 	if len(list) != 1 || list[0].Status != core.PayFailed {
 		t.Fatalf("ledger: %+v", list)
@@ -164,9 +164,30 @@ func TestVerifyPaymentBadSignature(t *testing.T) {
 	_, err = c.VerifyPayment(u, o2.OrderID, "pay_1", gateway.Sign(o.OrderID, "pay_1"))
 	wantCode(t, err, 400)
 
+	// One order, by its id, and the orders of a schedule or a candidate.
+	one, err := c.GetPayment(boss(t, c), list[0].ID)
+	noErr(t, err)
+	if one.OrderID != o.OrderID || one.CandidateID != u.ID {
+		t.Fatalf("one payment: %+v", one)
+	}
+	_, err = c.GetPayment(boss(t, c), "no-such-payment")
+	wantCode(t, err, 404)
+	mine, total, err := c.QueryPayments(boss(t, c), core.PaymentFilter{Schedule: s.ID, Candidate: u.ID}, 0, 0)
+	noErr(t, err)
+	if total != 2 || len(mine) != 2 {
+		t.Fatalf("their orders for the schedule: %d %+v", total, mine)
+	}
+	none, _, err := c.QueryPayments(boss(t, c), core.PaymentFilter{Schedule: s.ID, Candidate: u.ID + 1000}, 0, 0)
+	noErr(t, err)
+	if len(none) != 0 {
+		t.Fatalf("someone else's orders: %+v", none)
+	}
+
 	// The ledger is for staff.
-	_, _, err = c.QueryPayments(u, "", "", core.Sort{}, 0, 0)
+	_, err = c.GetPayment(u, one.ID)
 	wantCode(t, err, 403)
-	_, _, err = c.QueryPayments(boss(t, c), "", "Refunded", core.Sort{}, 0, 0)
+	_, _, err = c.QueryPayments(u, core.PaymentFilter{}, 0, 0)
+	wantCode(t, err, 403)
+	_, _, err = c.QueryPayments(boss(t, c), core.PaymentFilter{Status: "Refunded"}, 0, 0)
 	wantCode(t, err, 400)
 }

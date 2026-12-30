@@ -43,7 +43,8 @@
 // onRow(row) opens a row: a click, Enter or Space on it.
 // rowHref(row) is the address a row opens at: its first cell links there,
 //   so a click with Ctrl or Cmd, a middle click or "Copy link" work as on
-//   any link, while a plain click still goes through onRow.
+//   any link, while a plain click still goes through onRow. A row it
+//   gives no address ("") has no link and opens only through onRow.
 // url: true (or a prefix for its parameter names) keeps the search,
 //   filters, sort and page in the address while the table is on screen,
 //   so a view can be shared and Back returns to the one before.
@@ -683,14 +684,15 @@
         return onRow(row);
       }
       if (e.target.closest("a,button,input,select,label")) return;
-      if (mod && rowHref) return openNew(rowHref(row));
+      if (mod && rowHref && rowHref(row)) return openNew(rowHref(row));
       onRow(row);
     };
     // A middle click anywhere on a row opens it in a new browser tab.
     const onAux = (e) => {
       if (e.button !== 1 || !rowHref || e.target.closest("a,button,input,select,label")) return;
       const tr = e.target.closest("tbody tr[data-i]");
-      if (tr) openNew(rowHref(rows[+tr.dataset.i]));
+      const href = tr && rowHref(rows[+tr.dataset.i]);
+      if (href) openNew(href);
     };
     const openNew = (href) => {
       const h = safeHref(href);
@@ -777,4 +779,7 @@
   create.OPS = OPS;
   create.dayOf = dayOf;
   window.DataTable = create;
+  // DataTable.date writes a date (or, with time, a date and time) as the
+  // tables do, in the site's time zone, for pages that show the same rows.
+  create.date = (v, time) => fmt({ type: "date", time: !!time, empty: "" }, v);
 })(window, document);

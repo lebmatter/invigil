@@ -35,6 +35,10 @@ Candidates pay on the registration page and are registered once the payment
 succeeds. Card details go to Razorpay and never reach your server.
 
 **Admin > Payments** lists the orders. An order left at *Created* was opened
-but never paid. Refunds and settlements are made in the Razorpay dashboard.
+but never paid. Each order has a page, `/admin/payments/<id>`, linking to its
+candidate, exam, schedule and the submission it paid for; its **Their orders**
+tab lists every order the same candidate opened for that schedule, so a failed
+try and the payment that followed are side by side. Refunds and settlements
+are made in the Razorpay dashboard.
 
 Without keys, a paid exam shows that online payment is not available.

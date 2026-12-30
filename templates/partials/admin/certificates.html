@@ -1,5 +1,5 @@
 <!-- Certificates -->
-<section class="view" x-show="tab === 'certificates'" x-cloak>
+<section class="view" x-show="tab === 'certificates' && !record" x-cloak>
   <div class="page-head">
     <div>
       <h1>Certificates</h1>
@@ -15,4 +15,55 @@
 
   <div x-show="certView === 'issued'">{{ template "datatable" "certificates" }}</div>
   <div x-show="certView === 'log'">{{ template "datatable" "verifications" }}</div>
+</section>
+
+<!-- An issued certificate's page, /admin/certificates/<id>[/verifications]:
+     the certificate as drawn, where it came from, and who checked it. -->
+<section class="view record" id="certificate-page" x-show="tab === 'certificates' && record" x-cloak aria-labelledby="certificate-title">
+  {{ template "record-back" "Certificates" }}
+  {{ template "record-state" "certificate" }}
+  <template x-if="shownCert">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="certificate-title"><span x-text="cert.candidate_name"></span>
+            <span class="badge" :data-variant="statusVariant('Expired')" x-show="certExpired">Expired</span></h1>
+          <p>
+            <code x-text="cert.name"></code>
+            · <a :href="recordURL('exams', cert.exam)" @click="follow($event)" x-text="cert.exam_title"></a>
+            · Issued <span x-text="dateText(cert.issue_date.slice(0, 10))"></span>
+          </p>
+        </div>
+        <div class="actions">
+          <button class="outline small" @click="resendCertificate()" :disabled="busy">{{ template "icon" "send" }} Email again</button>
+          <a class="button outline small" :href="'/certificate/' + encodeURIComponent(cert.name) + '/certificate.pdf'" download>{{ template "icon" "download" }} PDF</a>
+          <a class="button outline small" :href="'/certificate/' + encodeURIComponent(cert.name)" target="_blank" rel="noopener">{{ template "icon" "eye" }} View</a>
+        </div>
+      </div>
+
+      <nav class="studio-tabs" aria-label="Certificate">
+        <a :href="viewURL('certificate')" :aria-current="recordTab === 'certificate' && 'page'" @click="follow($event, true)">{{ template "icon" "certificate" }} Certificate</a>
+        <a :href="viewURL('verifications')" :aria-current="recordTab === 'verifications' && 'page'" @click="follow($event, true)">{{ template "icon" "shield" }} Verifications</a>
+      </nav>
+
+      <div class="record-split" x-show="recordTab === 'certificate'">
+        <section class="panel" aria-labelledby="certificate-title">
+          <div class="panel-pad">{{ template "facts" "certFacts" }}</div>
+        </section>
+        <section class="panel" aria-label="As drawn">
+          <div class="panel-pad">
+            <img class="cert-drawing" :src="'/certificate/' + encodeURIComponent(cert.name) + '/image.svg'" :alt="'Certificate ' + cert.name">
+          </div>
+        </section>
+      </div>
+
+      <section class="panel" x-show="recordTab === 'verifications'" aria-labelledby="certificate-checks-title">
+        <div class="panel-head"><h2 id="certificate-checks-title">Who checked it</h2></div>
+        <div class="panel-pad">
+          <p class="muted small-text">Each time someone looked this certificate up on the verification page.</p>
+          {{ template "datatable" "certChecks" }}
+        </div>
+      </section>
+    </div>
+  </template>
 </section>

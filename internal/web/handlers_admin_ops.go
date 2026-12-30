@@ -16,6 +16,7 @@ import (
 // submission API.
 func (a *App) adminOpsRoutes(staff *echo.Group, pages *echo.Group, guard echo.MiddlewareFunc) {
 	staff.POST("/get_payments", a.adPayments)
+	staff.POST("/get_payment", a.adPayment)
 	staff.POST("/get_submissions", a.adSubmissions)
 	staff.POST("/get_submission", a.adSubmission)
 	staff.POST("/set_extra_time", a.adExtraTime)
@@ -39,11 +40,30 @@ func (a *App) adPayments(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.co(c).QueryPayments(auth.User(c), in.str("search"), in.str("status"), p.Sort, p.offset(), p.Size)
+	candidate, err := in.int("candidate", 0)
+	if err != nil || candidate < 0 {
+		return core.Invalid("Unknown candidate")
+	}
+	list, total, err := a.co(c).QueryPayments(auth.User(c), core.PaymentFilter{
+		Search: in.str("search"), Status: in.str("status"), Schedule: in.str("schedule"), Candidate: int64(candidate), Sort: p.Sort,
+	}, p.offset(), p.Size)
 	if err != nil {
 		return err
 	}
 	return p.reply(c, "payments", list, total)
+}
+
+// adPayment is one payment order, for its page.
+func (a *App) adPayment(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	pay, err := a.co(c).GetPayment(auth.User(c), in.str("payment"))
+	if err != nil {
+		return err
+	}
+	return ok(c, pay)
 }
 
 func (a *App) adSubmissions(c echo.Context) error {

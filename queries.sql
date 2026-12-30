@@ -1116,7 +1116,8 @@ UPDATE payments SET status = 'Failed', updated_at = $2 WHERE id = $1 AND status 
 
 -- name: query-payments
 -- $1 search (candidate, exam, order or payment id), $2 status ('' = any), $3 offset, $4 limit,
--- $5 sort column ('' = newest first), $6 'asc' or 'desc'.
+-- $5 sort column ('' = newest first), $6 'asc' or 'desc', $7 one payment's id ('' = any),
+-- $8 schedule ('' = any), $9 candidate's user id (0 = any).
 SELECT p.id, p.candidate_id, p.schedule_id, p.exam_id, p.submission_id, p.razorpay_order_id, p.razorpay_payment_id,
        p.amount, p.currency, p.status, p.created_at, p.updated_at,
        u.email AS candidate, u.full_name AS candidate_name, e.title AS exam_title, COUNT(*) OVER () AS total
@@ -1126,6 +1127,9 @@ JOIN exams e ON e.id = p.exam_id
 WHERE ($1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%' OR e.title ILIKE '%' || $1 || '%'
        OR p.razorpay_order_id = $1 OR p.razorpay_payment_id = $1)
   AND ($2 = '' OR p.status = $2)
+  AND ($7 = '' OR p.id = $7)
+  AND ($8 = '' OR p.schedule_id = $8)
+  AND ($9::bigint = 0 OR p.candidate_id = $9)
 ORDER BY
   CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'status' THEN p.status WHEN 'order' THEN p.razorpay_order_id END END ASC,
   CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'status' THEN p.status WHEN 'order' THEN p.razorpay_order_id END END DESC,
@@ -1324,7 +1328,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 -- name: query-certificate-verifications
 -- $1 offset, $2 limit, $3 search (certificate id, candidate, exam or who
 -- checked), $4 result ('' = any), $5 sort column ('' = newest first),
--- $6 'asc' or 'desc'.
+-- $6 'asc' or 'desc', $7 one certificate's id, exactly ('' = any).
 SELECT v.id, v.certificate_id, v.result, v.ip_address, v.candidate_name, v.exam_title, v.created_at,
        COALESCE(u.email, '') AS verified_by,
        COUNT(*) OVER () AS total
@@ -1333,6 +1337,7 @@ LEFT JOIN users u ON u.id = v.verified_by_id
 WHERE ($3 = '' OR v.certificate_id ILIKE '%' || $3 || '%' OR v.candidate_name ILIKE '%' || $3 || '%'
        OR v.exam_title ILIKE '%' || $3 || '%' OR u.email ILIKE '%' || $3 || '%')
   AND ($4 = '' OR v.result = $4)
+  AND ($7 = '' OR v.certificate_id = $7)
 ORDER BY
   CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'certificate' THEN v.certificate_id WHEN 'result' THEN v.result WHEN 'candidate' THEN LOWER(v.candidate_name) WHEN 'exam' THEN LOWER(v.exam_title) WHEN 'verified_by' THEN LOWER(COALESCE(u.email, '')) END END ASC,
   CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'certificate' THEN v.certificate_id WHEN 'result' THEN v.result WHEN 'candidate' THEN LOWER(v.candidate_name) WHEN 'exam' THEN LOWER(v.exam_title) WHEN 'verified_by' THEN LOWER(COALESCE(u.email, '')) END END DESC,

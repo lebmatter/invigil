@@ -48,7 +48,7 @@ func (c *Core) PaymentsEnabled() bool {
 // Payment is one order and what became of it.
 type Payment struct {
 	ID            string    `db:"id" json:"name"`
-	CandidateID   int64     `db:"candidate_id" json:"-"`
+	CandidateID   int64     `db:"candidate_id" json:"candidate_id"`
 	ScheduleID    string    `db:"schedule_id" json:"exam_schedule"`
 	ExamID        string    `db:"exam_id" json:"exam"`
 	SubmissionID  *string   `db:"submission_id" json:"exam_submission"`
@@ -181,11 +181,39 @@ func (c *Core) VerifyPayment(u *models.User, orderID, paymentID, signature strin
 	return submission, nil
 }
 
+// PaymentFilter narrows the payment ledger: by a search, a status, one
+// payment, a schedule or a candidate (their user id).
+type PaymentFilter struct {
+	Search    string
+	Status    string
+	ID        string
+	Schedule  string
+	Candidate int64
+	Sort      Sort
+}
+
+// GetPayment returns one payment order, for staff.
+func (c *Core) GetPayment(u *models.User, id string) (*Payment, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, NotFound("Payment")
+	}
+	list, _, err := c.QueryPayments(u, PaymentFilter{ID: id}, 0, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, NotFound("Payment")
+	}
+	return &list[0], nil
+}
+
 // QueryPayments lists payments for staff, newest first.
-func (c *Core) QueryPayments(u *models.User, search, status string, sort Sort, offset, limit int) ([]Payment, int, error) {
+func (c *Core) QueryPayments(u *models.User, f PaymentFilter, offset, limit int) ([]Payment, int, error) {
 	if err := staffOnly(u); err != nil {
 		return nil, 0, err
 	}
+	status, sort := f.Status, f.Sort
 	if status != "" && status != PayCreated && status != PayPaid && status != PayFailed {
 		return nil, 0, Invalid("Unknown status: %s", status)
 	}
@@ -194,7 +222,8 @@ func (c *Core) QueryPayments(u *models.User, search, status string, sort Sort, o
 	}
 	out := []Payment{}
 	by, dir := sort.args("date", "candidate", "exam", "amount", "status", "order")
-	if err := c.q.QueryPayments.Select(&out, strings.TrimSpace(search), status, max(offset, 0), limit, by, dir); err != nil {
+	if err := c.q.QueryPayments.Select(&out, strings.TrimSpace(f.Search), status, max(offset, 0), limit, by, dir,
+		f.ID, strings.TrimSpace(f.Schedule), f.Candidate); err != nil {
 		return nil, 0, err
 	}
 	total := 0

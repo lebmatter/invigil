@@ -30,6 +30,7 @@ func (a *App) certificateRoutes(g *echo.Group) {
 	o := g.Group("/api/admin", admin)
 	o.POST("/get_certificate_templates", a.adCertTemplates)
 	o.POST("/get_certificates", a.adCertificates)
+	o.POST("/get_certificate", a.adCertificate)
 	o.POST("/resend_certificate", a.adResendCertificate)
 	o.POST("/get_certificate_verifications", a.adCertVerifications)
 	o.POST("/send_certificates", a.adSendCertificates)
@@ -215,6 +216,19 @@ func (a *App) adCertificates(c echo.Context) error {
 	return p.reply(c, "certificates", list, total)
 }
 
+// adCertificate is one issued certificate, for its page.
+func (a *App) adCertificate(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	ct, err := a.co(c).GetCertificate(auth.User(c), in.str("certificate"))
+	if err != nil {
+		return err
+	}
+	return ok(c, ct)
+}
+
 func (a *App) adResendCertificate(c echo.Context) error {
 	in, err := readArgs(c)
 	if err != nil {
@@ -235,7 +249,7 @@ func (a *App) adCertVerifications(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	f := core.VerificationFilter{Search: in.str("search"), Result: in.str("result"), Sort: p.Sort}
+	f := core.VerificationFilter{Search: in.str("search"), Result: in.str("result"), Certificate: in.str("certificate"), Sort: p.Sort}
 	list, total, err := a.co(c).CertificateVerifications(auth.User(c), f, p.offset(), p.Size)
 	if err != nil {
 		return err

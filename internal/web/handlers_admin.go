@@ -79,14 +79,17 @@ var adminSections = map[string]bool{
 // static/js/admin.js (RECORDS) lists the same tabs.
 // An exam's page at /admin/exams/new is a new exam (exam ids are made by
 // the server, so none is "new"); a new team, partner or user is made in a
-// dialog. A user's address is their id, not their email.
+// dialog. A user's address is their id, not their email. Certificates and
+// payments are only read.
 var adminRecords = map[string][]string{
-	"schedules":   {"candidates", "actions"},
-	"submissions": {"overview", "messages", "gaze", "recordings"},
-	"exams":       {"details", "questions", "proctoring", "results", "certificate", "payment", "partner"},
-	"teams":       {"details", "sharing", "managers", "mcp", "api", "tokens"},
-	"users":       {"details", "roles", "submissions"},
-	"partners":    {"details", "members"},
+	"schedules":    {"candidates", "actions"},
+	"submissions":  {"overview", "messages", "gaze", "recordings"},
+	"exams":        {"details", "questions", "proctoring", "results", "certificate", "payment", "partner"},
+	"teams":        {"details", "sharing", "managers", "mcp", "api", "tokens"},
+	"users":        {"details", "roles", "submissions"},
+	"partners":     {"details", "members"},
+	"certificates": {"certificate", "verifications"},
+	"payments":     {"details", "orders"},
 }
 
 type adminPage struct {

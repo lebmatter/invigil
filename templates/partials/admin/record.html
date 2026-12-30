@@ -19,3 +19,21 @@
 </div>
 <p class="muted" role="status" x-show="record && !record.error && !recordShown">Loading…</p>
 {{ end }}
+
+{{/* facts lists label and value pairs from the expression it takes: each
+     { label, value } may be a badge, monospaced, or a link (href) to another
+     record's page. */}}
+{{ define "facts" }}
+<dl class="facts">
+  <template x-for="f in {{ . }}" :key="f.label">
+    <div>
+      <dt x-text="f.label"></dt>
+      <dd :class="{ mono: f.mono }">
+        <template x-if="f.badge"><span class="badge" :data-variant="statusVariant(f.value)" x-text="f.value"></span></template>
+        <template x-if="!f.badge && f.href"><a :href="f.href" @click="follow($event)" x-text="f.value"></a></template>
+        <template x-if="!f.badge && !f.href"><span x-text="f.value"></span></template>
+      </dd>
+    </div>
+  </template>
+</dl>
+{{ end }}

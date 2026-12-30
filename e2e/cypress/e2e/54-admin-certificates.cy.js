@@ -59,13 +59,15 @@ const view = (name) => cy.contains('[role="group"][aria-label="View"] button', n
 const SOURCE = "#cert-tpl-source-admin";
 const NAME = "#cert-tpl-name-admin";
 // The lists of the sections, and what their rows open: the template
-// editor, the facts of an issued certificate, a schedule's page.
+// editor, an issued certificate's page, a schedule's page.
 const templates = () => cy.get('[data-table="certTemplates"]');
 const editor = () => cy.get("#adminCertTemplateModal[open]");
 const closeEditor = () => editor().find(".dlg-foot").contains("button", "Close").click();
 const issuedPanel = () => cy.get('[data-table="certificates"]');
 const logPanel = () => cy.get('[data-table="verifications"]');
-const facts = () => cy.get("#adminInfoModal[open]");
+const certPage = () => cy.get("#certificate-page");
+const certTab = (name) => certPage().contains(".studio-tabs a", name);
+const fact = (label) => certPage().contains(".facts dt", label).next("dd");
 const board = () => cy.get("#schedule-page");
 
 // templateRow finds a template in its list, which is paged, by searching.
@@ -305,17 +307,29 @@ describe("admin certificates: issuing", () => {
           cy.get("td").eq(4).invoke("text").should("match", /^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
           cy.get("td").eq(5).should("not.have.text", "No");
         });
-        // The row opens the certificate's facts, with a link to its page.
+        // The row opens the certificate's page: its facts, linked to where
+        // it came from, and the certificate as drawn.
         issuedPanel().contains("tbody tr", s.cert).click();
-        facts().within(() => {
-          cy.contains("h3", "Certificate");
-          cy.contains("dd.mono", s.cert);
-          cy.contains("dd", s.a.email);
-          cy.contains("dd", s.schedule);
-          cy.contains("dd", s.template);
+        cy.location("pathname").should("eq", `/admin/certificates/${s.cert}`);
+        certPage().within(() => {
+          cy.contains("h1", s.a.name);
+          cy.contains(".page-head p code", s.cert);
+          cy.contains('[role="status"]', "Loading").should("not.be.visible");
           cy.contains("a", "View").should("have.attr", "href", `/certificate/${s.cert}`).and("have.attr", "target", "_blank");
-          cy.contains(".dlg-foot button", "Close").click();
+          cy.contains("a", "PDF").should("have.attr", "href", `/certificate/${s.cert}/certificate.pdf`);
+          cy.get("img.cert-drawing").should("be.visible").and(($img) => expect($img[0].naturalWidth).to.be.greaterThan(0));
         });
+        fact("Certificate id").should("have.class", "mono").invoke("text").invoke("trim").should("eq", s.cert);
+        fact("Email").invoke("text").invoke("trim").should("eq", s.a.email);
+        fact("Template").invoke("text").invoke("trim").should("eq", s.template);
+        fact("Schedule").find("a").should("have.attr", "href", `/admin/schedules/${encodeURIComponent(s.schedule)}`);
+        fact("Submission").find("a").should("have.attr", "href", `/admin/submissions/${s.a.submission}`);
+        fact("Candidate").find("a").should("have.text", s.a.name).click();
+        cy.location("pathname").should("match", /^\/admin\/users\/\d+$/);
+        cy.get("#user-page").contains("h1", s.a.name);
+        cy.go("back");
+        certPage().contains(".record-back a", "Certificates").click();
+        cy.location("pathname").should("eq", "/admin/certificates");
         search(s.exam.title);
         issuedPanel().find("tbody tr").should("have.length", 1).and("contain", s.cert);
         search(s.cert.toLowerCase());
@@ -370,9 +384,9 @@ describe("admin certificates: issuing", () => {
       cy.visit("/admin/certificates");
       issuedPanel().find("input[type=search]").type(s.cert);
       issuedPanel().find("tbody tr").should("have.length", 1).and("contain", s.cert).click();
-      facts().contains("button", "Resend").click();
+      certPage().contains("button", "Email again").click();
       cy.toast(`Certificate emailed to ${s.a.email}`);
-      cy.get("#adminInfoModal").should("not.have.attr", "open");
+      certPage().contains("h1", s.a.name);
 
       cy.mail(s.a.email).then((mails) => {
         expect(mails).to.have.length(2);
@@ -463,6 +477,25 @@ describe("admin certificates: verification", () => {
             expect(cells(2).slice(1, 6)).to.deep.equal([s.cert, "Valid", s.a.name, s.exam.title, v.email]);
             expect(cells(0)[6], "the verifier's address").to.match(/^[0-9a-f.:]+$/);
           });
+
+        // A check of an id that matched nothing is shown by itself.
+        logPanel().contains("tbody tr", bogus).click();
+        cy.get("#adminInfoModal[open]").within(() => {
+          cy.contains("dd.mono", bogus);
+          cy.contains(".badge", "Not Found");
+          cy.contains(".dlg-foot button", "Close").click();
+        });
+        // A check of the certificate opens its page, on the checks of it
+        // alone: the bogus id is not among them.
+        logPanel().contains("tbody tr", "Valid").click();
+        cy.location("pathname").should("eq", `/admin/certificates/${s.cert}/verifications`);
+        certTab("Verifications").should("have.attr", "aria-current", "page");
+        cy.get('[data-table="certChecks"] tbody tr.dt-row').should("have.length", 2).and("not.contain", bogus);
+        cy.get('[data-table="certChecks"] tbody tr.dt-row').first().should("contain", "Expired").and("contain", v.email);
+        certPage().find(".page-head").contains(".badge", "Expired");
+        // Back to the log, as it was left.
+        certPage().contains(".record-back a", "Certificates").click();
+        logPanel().should("be.visible").find("input[type=search]").should("have.value", v.email);
       });
     });
   });

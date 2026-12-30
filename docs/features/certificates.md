@@ -32,8 +32,10 @@ Everyone who passed and has no certificate yet gets one, with an email linking
 to it. Running it again is safe. For exams that need evaluation, finish the
 evaluation first.
 
-Issued certificates are listed under **Admin > Certificates**, where one can
-be sent again.
+Issued certificates are listed under **Admin > Certificates**. Each has a
+page of its own, `/admin/certificates/<id>`: the certificate as drawn, with
+links to its candidate, exam, schedule and submission, **Email again**, the
+PDF, and a **Verifications** tab listing every check of it.
 
 ## Templates
 
@@ -142,4 +144,5 @@ Anyone with an account can check a certificate at `/verify-certificate` by
 entering its ID. The page shows the candidate, exam, issuer, and the issue and
 expiry dates.
 
-Every check is recorded under **Admin > Certificates > Verification log**.
+Every check is recorded under **Admin > Certificates > Verification log**. A
+check of a real certificate opens that certificate's page, on its checks.

@@ -7,8 +7,11 @@ import { person, choiceExam, submissionOf } from "../support/ops";
 const PAYMENTS = '[data-table="payments"]';
 const panel = () => cy.get(PAYMENTS);
 const rows = () => panel().find("tbody tr");
-// The facts of one order: the dialog its row opens.
-const facts = () => cy.get("#adminInfoModal[open]");
+// One order's page, which its row opens, and its parts.
+const page = () => cy.get("#payment-page");
+const fact = (label) => page().contains(".facts dt", label).next("dd");
+const tab = (name) => page().contains(".studio-tabs a", name);
+const backToList = () => page().contains(".record-back a", "Payments").click();
 const search = (text) => panel().find("input[type=search]").clear().type(text);
 const STATUS = { Paid: "Paid", Created: "Created (not completed)", Failed: "Failed" };
 const status = (value) => (value ? cy.dtFilter(PAYMENTS, "status", STATUS[value]) : cy.dtUnfilter(PAYMENTS, "status"));
@@ -80,15 +83,26 @@ describe("admin payments", () => {
         // Never paid: no payment id, and no attempt to open.
         cy.get("td").eq(6).should("have.text", "—");
       });
-      // An order opens as its facts; one never paid has no attempt to go to.
+      // An order opens as its page; one never paid has no attempt to go to.
       panel().contains("tbody tr", s.open).click();
-      facts().within(() => {
-        cy.contains("h3", "Payment");
-        cy.contains("dd.mono", s.open);
-        cy.contains("dd", s.schedule);
-        cy.contains("button", "Submission").should("not.exist");
-        cy.contains(".dlg-foot button", "Close").click();
+      cy.location("pathname").should("match", /^\/admin\/payments\/pay-/);
+      page().within(() => {
+        cy.contains("h1", "INR 499.00").contains(".badge", "Created");
+        cy.contains('[role="status"]', "Loading").should("not.be.visible");
+        cy.contains("a", "Submission").should("not.be.visible");
       });
+      fact("Order id").invoke("text").invoke("trim").should("eq", s.open);
+      fact("Schedule").find("a").should("have.text", s.schedule);
+      fact("Submission").invoke("text").invoke("trim").should("eq", "—");
+      // The candidate's other orders for the schedule: the failed one too.
+      tab("Their orders").click();
+      cy.location("pathname").should("match", /\/orders$/);
+      cy.get('[data-table="payOrders"] tbody tr.dt-row').should("have.length", 2).and("contain", s.open).and("contain", s.failed);
+      cy.get('[data-table="payOrders"] tbody tr.dt-row').contains("tr", s.failed).click();
+      page().contains("h1", "INR 499.50").contains(".badge", "Failed");
+      tab("Details").should("have.attr", "aria-current", "page");
+      backToList();
+      cy.location("pathname").should("eq", "/admin/payments");
       panel().contains("tbody tr", s.failed).should("contain", "INR 499.50").contains(".badge", "Failed");
 
       // By status.
@@ -117,15 +131,16 @@ describe("admin payments", () => {
 
       // A paid order leads to the attempt it paid for.
       panel().contains("tbody tr", s.paid).click();
-      facts().contains("dd.mono", s.payment);
-      facts().contains("button", "Submission").click();
+      fact("Payment id").invoke("text").invoke("trim").should("eq", s.payment);
+      page().contains(".page-head a", "Submission").click();
       cy.get("#submission-page").within(() => {
         cy.contains("h1", s.a.name);
         cy.contains("p", s.schedule);
       });
-      cy.get("dialog[open]").should("not.exist");
-      // The attempt's page, and Back returns to the payments.
+      // The attempt's page, and Back returns to the order, then the payments.
       cy.location("pathname").should("match", /^\/admin\/submissions\/.+/);
+      cy.go("back");
+      page().contains("h1", "INR 499.00");
       cy.go("back");
       cy.location("pathname").should("eq", "/admin/payments");
       panel().should("be.visible");

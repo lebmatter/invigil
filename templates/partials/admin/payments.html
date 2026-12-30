@@ -1,5 +1,5 @@
 <!-- Payments: a read-only ledger of orders opened with the payment gateway. -->
-<section class="view" x-show="tab === 'payments'" x-cloak>
+<section class="view" x-show="tab === 'payments' && !record" x-cloak>
   <div class="page-head">
     <div>
       <h1>Payments <span class="count" x-text="tables.payments.total" x-show="tables.payments.total > 0"></span></h1>
@@ -10,24 +10,57 @@
   <p class="muted small-text">An order left at “Created” was opened but never paid.</p>
 </section>
 
-<!-- A record that is only read: a payment, an issued certificate, a verification -->
+<!-- A payment order's page, /admin/payments/<id>[/orders]: the order, and
+     every order its candidate opened for the same schedule. Only read. -->
+<section class="view record" id="payment-page" x-show="tab === 'payments' && record" x-cloak aria-labelledby="payment-title">
+  {{ template "record-back" "Payments" }}
+  {{ template "record-state" "payment" }}
+  <template x-if="shownPayment">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="payment-title"><span x-text="paymentAmount"></span>
+            <span class="badge" :data-variant="statusVariant(payment.status)" x-text="payment.status"></span></h1>
+          <p>
+            <a :href="recordURL('users', payment.candidate_id)" @click="follow($event)" x-text="payment.candidate_name || payment.candidate"></a>
+            · <a :href="recordURL('exams', payment.exam)" @click="follow($event)" x-text="payment.exam_title"></a>
+            · <span x-text="dateText(payment.created_at, true)"></span>
+          </p>
+        </div>
+        <div class="actions" x-show="payment.exam_submission">
+          <a class="button outline small" :href="recordURL('submissions', payment.exam_submission)" @click="follow($event)">{{ template "icon" "inbox" }} Submission</a>
+        </div>
+      </div>
+
+      <nav class="studio-tabs" aria-label="Payment">
+        <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "credit-card" }} Details</a>
+        <a :href="viewURL('orders')" :aria-current="recordTab === 'orders' && 'page'" @click="follow($event, true)">{{ template "icon" "list" }} Their orders</a>
+      </nav>
+
+      <section class="panel" x-show="recordTab === 'details'" aria-labelledby="payment-title">
+        <div class="panel-pad">{{ template "facts" "paymentFacts" }}</div>
+      </section>
+
+      <section class="panel" x-show="recordTab === 'orders'" aria-labelledby="payment-orders-title">
+        <div class="panel-head"><h2 id="payment-orders-title">Their orders for this schedule</h2></div>
+        <div class="panel-pad">
+          <p class="muted small-text">Every order this candidate opened for <span x-text="payment.exam_schedule"></span>: an order left at “Created” was opened but never paid.</p>
+          {{ template "datatable" "payOrders" }}
+        </div>
+      </section>
+    </div>
+  </template>
+</section>
+
+<!-- A record that is only read and has no page: an API token, a check of
+     a certificate id that matched nothing -->
 <dialog aria-labelledby="adminInfoModal-title" id="adminInfoModal" x-ref="adminInfoModal">
   <div class="dlg-head">
     <h3 id="adminInfoModal-title" x-text="info.title"></h3>
     {{ template "dlg-close" }}
   </div>
   <div class="dlg-body">
-    <dl class="facts">
-      <template x-for="f in info.fields" :key="f.label">
-        <div>
-          <dt x-text="f.label"></dt>
-          <dd :class="{ mono: f.mono }">
-            <template x-if="f.badge"><span class="badge" :data-variant="statusVariant(f.value)" x-text="f.value"></span></template>
-            <template x-if="!f.badge"><span x-text="f.value"></span></template>
-          </dd>
-        </div>
-      </template>
-    </dl>
+    {{ template "facts" "info.fields" }}
   </div>
   <div class="dlg-foot">
     <template x-for="a in info.actions" :key="a.label">

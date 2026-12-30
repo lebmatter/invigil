@@ -26,7 +26,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 }
 
 // Calls of the admin API; all of them are for admins only.
-var adminCalls = []string{"get_exams", "get_exam_options", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
+var adminCalls = []string{"get_certificate", "get_exams", "get_exam_options", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
 	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "get_storage_report", "save_settings", "get_email_templates", "save_email_template",
 	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
@@ -96,7 +96,9 @@ func TestAdminAccess(t *testing.T) {
 	wantPage(t, "a team's tab", e.admin.get("/admin/teams/Ops%20team/tokens"), `item: "Ops team"`, `view: "tokens"`)
 	wantPage(t, "a user's tab", e.admin.get("/admin/users/7/submissions"), `item: "7"`, `view: "submissions"`)
 	wantPage(t, "a partner's tab", e.admin.get("/admin/partners/Acme/members"), `item: "Acme"`, `view: "members"`)
-	for _, path := range []string{"/admin/nope", "/admin/payments/7", "/admin/settings/app/x"} {
+	wantPage(t, "a certificate's tab", e.admin.get("/admin/certificates/CERT-ABC/verifications"), `item: "CERT-ABC"`, `view: "verifications"`, `id="certificate-page"`)
+	wantPage(t, "a payment's page", e.admin.get("/admin/payments/7"), `item: "7"`, `id="payment-page"`)
+	for _, path := range []string{"/admin/nope", "/admin/audit/7", "/admin/settings/app/x"} {
 		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != "/admin" {
 			t.Errorf("%s: %d", path, r.code)
 		}
@@ -112,6 +114,7 @@ func TestAdminAccess(t *testing.T) {
 		"/admin/submissions/SUB-1/nope":     "/admin/submissions/SUB-1",
 		"/admin/schedules/Batch%20A/nope":   "/admin/schedules/Batch%20A",
 		"/admin/schedules/a%2Fb/recordings": "/admin/schedules/a%2Fb",
+		"/admin/payments/7/refunds":         "/admin/payments/7",
 	} {
 		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != to {
 			t.Errorf("%s: %d %q, want %q", path, r.code, r.hdr.Get("Location"), to)

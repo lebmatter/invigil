@@ -394,6 +394,21 @@ func TestVerifyCertificate(t *testing.T) {
 		logs[0].VerifiedBy != "stranger@example.com" || logs[1].Result != core.VerifyNotFound || logs[2].Result != core.VerifyValid {
 		t.Fatalf("log: %d %+v", total, logs)
 	}
+	// One certificate's checks, by its id exactly.
+	logs, total, err = c.CertificateVerifications(x.mgr, core.VerificationFilter{Certificate: id}, 0, 0)
+	noErr(t, err)
+	if total != 2 || logs[0].CertificateID != id || logs[1].CertificateID != id {
+		t.Fatalf("one certificate's log: %d %+v", total, logs)
+	}
+	ct, err := c.GetCertificate(x.mgr, id)
+	noErr(t, err)
+	if ct.ID != id {
+		t.Fatalf("get: %+v", ct)
+	}
+	_, err = c.GetCertificate(x.mgr, "CERT-NOPE")
+	wantCode(t, err, 404)
+	_, err = c.GetCertificate(x.stranger, id)
+	wantCode(t, err, 403)
 	_, _, err = c.CertificateVerifications(x.stranger, core.VerificationFilter{}, 0, 0)
 	wantCode(t, err, 403)
 	_, _, err = c.QueryCertificates(x.stranger, "", core.Sort{}, 0, 0)

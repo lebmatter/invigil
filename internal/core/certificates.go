@@ -252,7 +252,7 @@ type Certificate struct {
 	ExamID        string          `db:"exam_id" json:"exam"`
 	ScheduleID    string          `db:"schedule_id" json:"exam_schedule"`
 	SubmissionID  string          `db:"submission_id" json:"exam_submission"`
-	CandidateID   int64           `db:"candidate_id" json:"-"`
+	CandidateID   int64           `db:"candidate_id" json:"candidate_id"`
 	CandidateName string          `db:"candidate_name" json:"candidate_name"`
 	IssueDate     time.Time       `db:"issue_date" json:"issue_date"`
 	ExpiryDate    *time.Time      `db:"expiry_date" json:"expiry_date"`
@@ -427,6 +427,14 @@ func (c *Core) ResendCertificate(u *models.User, id string) error {
 	return nil
 }
 
+// GetCertificate returns one issued certificate, for staff.
+func (c *Core) GetCertificate(u *models.User, id string) (*Certificate, error) {
+	if err := staffOnly(u); err != nil {
+		return nil, err
+	}
+	return c.getCertificate(id)
+}
+
 // QueryCertificates lists issued certificates for staff, newest first.
 func (c *Core) QueryCertificates(u *models.User, search string, sort Sort, offset, limit int) ([]Certificate, int, error) {
 	if err := staffOnly(u); err != nil {
@@ -569,9 +577,10 @@ type VerificationLog struct {
 // VerificationFilter narrows and orders the verification log. Result is
 // one of the Verify* results.
 type VerificationFilter struct {
-	Search string
-	Result string
-	Sort   Sort
+	Search      string
+	Result      string
+	Certificate string
+	Sort        Sort
 }
 
 // CertificateVerifications lists verification requests for staff, newest
@@ -588,7 +597,8 @@ func (c *Core) CertificateVerifications(u *models.User, f VerificationFilter, of
 		limit = 50
 	}
 	out := []VerificationLog{}
-	if err := c.q.QueryCertificateVerifications.Select(&out, max(offset, 0), limit, strings.TrimSpace(f.Search), f.Result, by, dir); err != nil {
+	if err := c.q.QueryCertificateVerifications.Select(&out, max(offset, 0), limit, strings.TrimSpace(f.Search), f.Result, by, dir,
+		strings.TrimSpace(f.Certificate)); err != nil {
 		return nil, 0, err
 	}
 	total := 0
