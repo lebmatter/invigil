@@ -574,9 +574,12 @@ type ExamFilter struct {
 	Visibility   string
 	// Browser is "seb" (exams that require Safe Exam Browser) or "any".
 	Browser string
-	Sort    Sort
-	Offset  int
-	Limit   int
+	// CertificateTemplate is the template the exams' certificates are
+	// drawn from.
+	CertificateTemplate string
+	Sort                Sort
+	Offset              int
+	Limit               int
 }
 
 // ListExams is the admin page's exam list: every exam of the site, a page
@@ -600,7 +603,7 @@ func (c *Core) ListExams(sc Scope, f ExamFilter) ([]ExamRow, int, error) {
 	by, dir := f.Sort.args("title", "type", "team", "partner", "questions", "marks", "duration", "schedules", "public", "updated")
 	out := []ExamRow{}
 	err := c.q.QueryAdminExams.Select(&out, strings.TrimSpace(f.Search), f.QuestionType, strings.TrimSpace(f.Team),
-		strings.TrimSpace(f.Partner), f.Visibility, max(f.Offset, 0), f.Limit, by, dir, f.Browser)
+		strings.TrimSpace(f.Partner), f.Visibility, max(f.Offset, 0), f.Limit, by, dir, f.Browser, strings.TrimSpace(f.CertificateTemplate))
 	if err != nil {
 		return nil, 0, err
 	}

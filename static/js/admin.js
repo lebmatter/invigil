@@ -256,6 +256,7 @@ function adminApp() {
     certificates: ["certificate", "verifications"],
     payments: ["details", "orders"],
     email: ["wording", "preview"],
+    "certificate-templates": ["template", "exams"],
   };
 
   // decode is one part of a path, decoded; a broken escape stays as it is.
@@ -451,7 +452,8 @@ function adminApp() {
       certTemplates: dataTable({
         name: "certTemplates", hint: "Search by name", empty: "No templates match.",
         list: function () { return call("get_certificate_templates"); },
-        open: function (r) { app.openCertTemplate(r); },
+        open: function (r) { app.openCertTemplate(r.name); },
+        href: function (r) { return app.recordURL("certificate-templates", r.name); },
         columns: [
           { key: "name", label: "Template", type: "text" },
           { key: "kind", label: "Kind", type: "enum", quick: true, value: function (r) { return r.stock ? "Stock" : "Custom"; },
@@ -618,6 +620,22 @@ function adminApp() {
         ],
       }),
 
+      // The exams that draw their certificates from the open template (the
+      // Used by tab of its page).
+      certTplExams: dataTable({
+        name: "certTplExams", hint: "Search by title", empty: "No exams match.", nothing: "No exam uses this template.",
+        method: "get_exams", rows: "exams", url: false,
+        args: function () { return { certificate_template: app.certTplFor }; },
+        open: function (r) { app.openExam(r.name); },
+        href: function (r) { return app.recordURL("exams", r.name); },
+        columns: [
+          { key: "title", label: "Exam", type: "text", sub: function (r) { return r.name; } },
+          { key: "schedules", label: "Schedules", type: "number", value: function (r) { return r.schedule_count; } },
+          { key: "partner", label: "Partner", type: "text", sort: false, value: function (r) { return r.partner; } },
+          { key: "updated", label: "Updated", type: "date", time: true, value: function (r) { return r.updated_at; } },
+        ],
+      }),
+
       email: dataTable({
         name: "email", hint: "Search by email or subject", empty: "No email templates match.",
         list: function () { return call("get_email_templates"); },
@@ -780,6 +798,12 @@ function adminApp() {
 
     // email templates
     emailPreview: "",
+    // The certificate template open as a page: the name it was read for
+    // (the editor's state is certEditor's), and the dialog that names a new
+    // one or a copy.
+    certTplFor: "",
+    newCertTpl: { name: "", source: "", copy: false },
+
     // The email template open as a page (emailWas is it as saved).
     emailForm: { id: "", subject: "", body: "" },
     emailWas: null,
@@ -977,6 +1001,7 @@ function adminApp() {
       else if (section === "certificates") this.loadCertificate(id);
       else if (section === "payments") this.loadPayment(id);
       else if (section === "email") this.loadEmail(id);
+      else if (section === "certificate-templates") this.loadCertTemplate(id);
     },
 
     // closeRecord leaves the open record. What its page showed (board,
@@ -1013,6 +1038,10 @@ function adminApp() {
       return this.tab === "partners" && !!this.record && !!this.partner && this.partner.name === this.record.id;
     },
 
+    get shownCertTpl() {
+      return this.tab === "certificate-templates" && !!this.record && this.certTplFor === this.record.id && this.certForm.name === this.record.id;
+    },
+
     get shownEmail() {
       return this.tab === "email" && !!this.record && !!this.emailWas && this.emailWas.id === this.record.id;
     },
@@ -1032,14 +1061,15 @@ function adminApp() {
     // leaveDeleted goes back to the list of a record just deleted, in place
     // of its page: Back does not lead to it again.
     leaveDeleted: function (section) {
-      if (this.loaded[section]) this.tables[section].reload();
+      if (this.loaded[section]) this.sectionTable(section).reload();
       this.navigate(this.listHref(), true);
     },
 
     // recordShown says the open record's page has what it shows.
     get recordShown() {
       return this.shownBoard || this.shownDetail || this.shownExam || this.shownTeam || this.shownUser || this.shownPartner ||
-        this.shownCert || this.shownPayment || this.shownEmail;
+        this.shownCert || this.shownPayment || this.shownEmail ||
+        this.shownCertTpl;
     },
 
     // goTab shows another tab of the open record.
@@ -1073,6 +1103,9 @@ function adminApp() {
       }
       if (self.shownCert && self.record.view === "verifications") {
         self.$nextTick(function () { self.tables.certChecks.clear(); });
+      }
+      if (self.shownCertTpl && self.record.view === "exams") {
+        self.$nextTick(function () { self.tables.certTplExams.clear(); });
       }
       // The preview is drawn from the form as it stands, saved or not.
       if (self.shownEmail && self.record.view === "preview") self.previewEmail();
@@ -1485,21 +1518,58 @@ function adminApp() {
       });
     },
 
-    // openCertTemplate shows a template in the editor dialog, or a new one
-    // started from the default template, and previews it (cert-editor.js).
-    openCertTemplate: function (t) {
-      var stock = (this.tables.certTemplates.all || []).find(function (r) { return r.name === "Default Certificate"; });
-      this.certOpen(t, stock ? stock.template : "");
-      this.$refs.adminCertTemplateModal.showModal();
+    // openCertTemplate opens a certificate template's page.
+    openCertTemplate: function (name) {
+      this.navigate(this.recordURL("certificate-templates", name));
+    },
+
+    // loadCertTemplate reads a template, from the list of them, into the
+    // editor (cert-editor.js), which previews it.
+    loadCertTemplate: function (name) {
+      var self = this;
+      call("get_certificate_templates").then(function (list) {
+        if (!self.current("certificate-templates", name)) return;
+        var t = (list || []).find(function (x) { return x.name === name; });
+        if (!t) throw new Error("There is no certificate template called " + name + ".");
+        self.certOpen(t);
+        self.certTplFor = name;
+        self.recordView();
+      }).catch(self.recordFailed("certificate-templates", name));
+    },
+
+    // A new template is named in a dialog, started from the stock one, and
+    // then opens; a copy is named the same way, with the open one's source.
+    openNewCertTemplate: function () {
+      var self = this;
+      call("get_certificate_templates").then(function (list) {
+        var stock = (list || []).find(function (r) { return r.name === "Default Certificate"; });
+        self.newCertTpl = { name: "", source: stock ? stock.template : "", copy: false };
+        self.$refs.adminNewCertTplModal.showModal();
+      }).catch(function (err) { invigil.msgprint(invigil.utils.escape_html(err.message)); });
+    },
+
+    copyOpenCertTemplate: function () {
+      this.newCertTpl = { name: this.certForm.name + " (copy)", source: this.certForm.template, copy: true };
+      this.$refs.adminNewCertTplModal.showModal();
+    },
+
+    createCertTemplate: function () {
+      var self = this;
+      var f = self.newCertTpl;
+      self.run(call("save_certificate_template", { name: f.name.trim(), template: f.source, new: true })).then(function (t) {
+        self.$refs.adminNewCertTplModal.close();
+        alertOK("Template created");
+        if (self.loaded["certificate-templates"]) self.tables.certTemplates.reload();
+        self.openCertTemplate(t.name);
+      });
     },
 
     certSaved: function () {
-      this.tables.certTemplates.reload();
+      if (this.loaded["certificate-templates"]) this.tables.certTemplates.reload();
     },
 
     certDeleted: function () {
-      this.$refs.adminCertTemplateModal.close();
-      this.tables.certTemplates.reload();
+      this.leaveDeleted("certificate-templates");
     },
 
     // ---- payments ----------------------------------------------------------

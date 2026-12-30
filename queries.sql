@@ -490,7 +490,7 @@ LIMIT $3;
 -- '-' = exams of no team), $4 partner ('' = any, '-' = exams of no partner),
 -- $5 'public' or 'private' ('' = both), $6 offset, $7 limit,
 -- $8 sort column ('' = most recently edited first), $9 'asc' or 'desc',
--- $10 'seb' or 'any' (browser; '' = both).
+-- $10 'seb' or 'any' (browser; '' = both), $11 certificate template ('' = any).
 SELECT e.id, e.title, e.exam_mode, e.question_type, e.total_questions, e.total_marks, e.duration,
        e.pass_percentage, e.is_public, e.require_seb, e.team_id, e.partner_id, e.updated_at,
        (SELECT COUNT(*) FROM schedules s WHERE s.exam_id = e.id) AS schedule_count,
@@ -502,6 +502,7 @@ WHERE ($1 = '' OR e.title ILIKE '%' || $1 || '%' OR e.id ILIKE '%' || $1 || '%')
   AND ($4 = '' OR ($4 = '-' AND e.partner_id IS NULL) OR e.partner_id = $4)
   AND ($5 = '' OR e.is_public = ($5 = 'public'))
   AND ($10 = '' OR e.require_seb = ($10 = 'seb'))
+  AND ($11 = '' OR e.certificate_template_id = $11)
 ORDER BY
   CASE WHEN $9 = 'asc' THEN CASE $8 WHEN 'title' THEN LOWER(e.title) WHEN 'type' THEN e.question_type WHEN 'team' THEN LOWER(COALESCE(e.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(e.partner_id, '')) END END ASC,
   CASE WHEN $9 = 'desc' THEN CASE $8 WHEN 'title' THEN LOWER(e.title) WHEN 'type' THEN e.question_type WHEN 'team' THEN LOWER(COALESCE(e.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(e.partner_id, '')) END END DESC,

@@ -98,6 +98,7 @@ func TestAdminAccess(t *testing.T) {
 	wantPage(t, "a partner's tab", e.admin.get("/admin/partners/Acme/members"), `item: "Acme"`, `view: "members"`)
 	wantPage(t, "a certificate's tab", e.admin.get("/admin/certificates/CERT-ABC/verifications"), `item: "CERT-ABC"`, `view: "verifications"`, `id="certificate-page"`)
 	wantPage(t, "a payment's page", e.admin.get("/admin/payments/7"), `item: "7"`, `id="payment-page"`)
+	wantPage(t, "a certificate template's exams", e.admin.get("/admin/certificate-templates/Default%20Certificate/exams"), `item: "Default Certificate"`, `view: "exams"`, `id="cert-template-page"`)
 	wantPage(t, "an email's preview", e.admin.get("/admin/email/invite/preview"), `item: "invite"`, `view: "preview"`, `id="email-page"`)
 	for _, path := range []string{"/admin/nope", "/admin/audit/7", "/admin/settings/app/x"} {
 		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != "/admin" {

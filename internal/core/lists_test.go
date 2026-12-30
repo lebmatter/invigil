@@ -107,6 +107,13 @@ func TestListExams(t *testing.T) {
 		t.Fatal("the row must say the exam requires SEB")
 	}
 	is(titles(core.ExamFilter{QuestionType: models.TypeUserInput}))
+	// By the certificate template the exam draws from.
+	_, err = tdb.Exec(`INSERT INTO certificate_templates (id, source) VALUES ('Mine', 'x')`)
+	noErr(t, err)
+	_, err = tdb.Exec(`UPDATE exams SET certificate_template_id = 'Mine' WHERE id = $1`, b.ID)
+	noErr(t, err)
+	is(titles(core.ExamFilter{CertificateTemplate: "Mine"}), "Beta")
+	is(titles(core.ExamFilter{CertificateTemplate: "Nobody's"}))
 
 	list, total, err := c.ListExams(staff, core.ExamFilter{Sort: core.Sort{By: "title"}, Offset: 1, Limit: 1})
 	noErr(t, err)

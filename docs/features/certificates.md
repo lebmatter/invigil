@@ -66,8 +66,10 @@ values are in a file next to it, `data.json`, all of them text:
 | `site_name`, `partner_name` | Who issues it |
 | `site_logo`, `partner_logo` | Image file names, for `image(d.partner_logo)`; `""` when there is none |
 
-The stock templates show most of them. A new template starts as a copy of
-the default one; **Make a copy** starts one from any other.
+The stock templates show most of them. A new template is named first and
+starts as a copy of the default one; **Make a copy** starts one from any
+other. Each template has a page, `/admin/certificate-templates/<name>`: its
+editor, and **Used by**, the exams whose certificates it draws.
 
 Templates belong to the site, not to a team: an edit changes the certificates
 of every exam that uses the template, including those already issued, the

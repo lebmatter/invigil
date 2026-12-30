@@ -1,31 +1,81 @@
 <!-- Certificate templates -->
-<section class="view" x-show="tab === 'certificate-templates'" x-cloak>
+<section class="view" x-show="tab === 'certificate-templates' && !record" x-cloak>
   <div class="page-head">
     <div>
       <h1>Certificate templates</h1>
       <p>The layouts certificates are drawn from, written in Typst. Managers edit them too, under Studio, Certificates.</p>
     </div>
     <div class="actions">
-      <button @click="openCertTemplate()">+ New template</button>
+      <button @click="openNewCertTemplate()">+ New template</button>
     </div>
   </div>
   {{ template "datatable" "certTemplates" }}
 </section>
 
-<!-- Create or edit a certificate template (Typst) -->
-<dialog aria-labelledby="adminCertTemplateModal-title" id="adminCertTemplateModal" x-ref="adminCertTemplateModal" class="wide cert-editor-dialog">
-  <div class="dlg-head">
-    <h3 id="adminCertTemplateModal-title" x-text="certForm.isNew ? 'New certificate template' : certForm.name"></h3>
-    {{ template "dlg-close" }}
-  </div>
-  <div class="dlg-body">
-    {{ template "cert-editor" "admin" }}
-  </div>
-  <div class="dlg-foot">
-    <button class="outline" data-variant="danger" x-show="!certForm.isNew && !certForm.stock" @click="deleteCertTemplate()" :disabled="certBusy">Delete</button>
-    <button class="outline" x-show="!certForm.isNew" @click="copyCertTemplate()">Make a copy</button>
-    <button class="outline" @click="previewCertTemplate()" :disabled="certChecking">Preview</button>
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-    <button @click="saveCertTemplate()" :disabled="certBusy">Save template</button>
-  </div>
+<!-- A certificate template's page, /admin/certificate-templates/<name>[/exams]:
+     its editor, and the exams that draw their certificates from it. -->
+<section class="view record" id="cert-template-page" x-show="tab === 'certificate-templates' && record" x-cloak aria-labelledby="cert-template-title">
+  {{ template "record-back" "Certificate templates" }}
+  {{ template "record-state" "template" }}
+  <template x-if="shownCertTpl">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="cert-template-title"><span x-text="certForm.name"></span>
+            <span class="badge" data-variant="secondary" x-show="certForm.stock">Stock</span></h1>
+          <p x-show="certForm.stock">A stock template: it can be changed, not deleted.</p>
+        </div>
+        <div class="actions">
+          <button class="outline small" @click="copyOpenCertTemplate()">{{ template "icon" "copy" }} Make a copy</button>
+          <a class="button outline small" data-history :href="historyURL('certificate_template', certForm.name)">{{ template "icon" "history" }} History</a>
+        </div>
+      </div>
+
+      <nav class="studio-tabs" aria-label="Certificate template">
+        <a :href="viewURL('template')" :aria-current="recordTab === 'template' && 'page'" @click="follow($event, true)">{{ template "icon" "certificate" }} Template</a>
+        <a :href="viewURL('exams')" :aria-current="recordTab === 'exams' && 'page'" @click="follow($event, true)">{{ template "icon" "file-text" }} Used by</a>
+      </nav>
+
+      <section class="panel" x-show="recordTab === 'template'" aria-labelledby="cert-template-title">
+        <div class="panel-pad">
+          {{ template "cert-editor" "admin" }}
+        </div>
+        <div class="panel-foot">
+          <button class="outline small" data-variant="danger" x-show="!certForm.stock" @click="deleteCertTemplate()" :disabled="certBusy">Delete</button>
+          <button class="outline push" @click="previewCertTemplate()" :disabled="certChecking">Preview</button>
+          <button @click="saveCertTemplate()" :disabled="certBusy">Save template</button>
+        </div>
+      </section>
+
+      <section class="panel" x-show="recordTab === 'exams'" aria-labelledby="cert-template-exams-title">
+        <div class="panel-head"><h2 id="cert-template-exams-title">Exams that use it</h2></div>
+        <div class="panel-pad">
+          <p class="muted small-text">The certificates of these exams are drawn from this template. An exam picks its template on its Certificate tab.</p>
+          {{ template "datatable" "certTplExams" }}
+        </div>
+      </section>
+    </div>
+  </template>
+</section>
+
+<!-- A new certificate template, or a copy of the open one: its name. Its
+     page opens next. -->
+<dialog aria-labelledby="adminNewCertTplModal-title" id="adminNewCertTplModal" x-ref="adminNewCertTplModal" class="mid">
+  <form @submit.prevent="createCertTemplate()">
+    <div class="dlg-head">
+      <h3 id="adminNewCertTplModal-title" x-text="newCertTpl.copy ? 'Copy of the template' : 'New certificate template'"></h3>
+      {{ template "dlg-close" }}
+    </div>
+    <div class="dlg-body">
+      <div data-field>
+        <label for="new-cert-tpl-name" class="req">Name</label>
+        <input id="new-cert-tpl-name" type="text" x-model="newCertTpl.name" maxlength="140" required>
+      </div>
+      <p class="muted small-text" x-text="newCertTpl.copy ? 'It starts as the template open now.' : 'It starts from the default certificate.'"></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
+      <button type="submit" :disabled="busy || !newCertTpl.name.trim()">Create template</button>
+    </div>
+  </form>
 </dialog>

@@ -82,15 +82,16 @@ var adminSections = map[string]bool{
 // dialog. A user's address is their id, not their email. Certificates and
 // payments are only read.
 var adminRecords = map[string][]string{
-	"schedules":    {"candidates", "actions"},
-	"submissions":  {"overview", "messages", "gaze", "recordings"},
-	"exams":        {"details", "questions", "proctoring", "results", "certificate", "payment", "partner"},
-	"teams":        {"details", "sharing", "managers", "mcp", "api", "tokens"},
-	"users":        {"details", "roles", "submissions"},
-	"partners":     {"details", "members"},
-	"certificates": {"certificate", "verifications"},
-	"payments":     {"details", "orders"},
-	"email":        {"wording", "preview"},
+	"schedules":             {"candidates", "actions"},
+	"submissions":           {"overview", "messages", "gaze", "recordings"},
+	"exams":                 {"details", "questions", "proctoring", "results", "certificate", "payment", "partner"},
+	"teams":                 {"details", "sharing", "managers", "mcp", "api", "tokens"},
+	"users":                 {"details", "roles", "submissions"},
+	"partners":              {"details", "members"},
+	"certificates":          {"certificate", "verifications"},
+	"payments":              {"details", "orders"},
+	"email":                 {"wording", "preview"},
+	"certificate-templates": {"template", "exams"},
 }
 
 type adminPage struct {
@@ -200,7 +201,7 @@ func (a *App) adExams(c echo.Context) error {
 	list, total, err := a.co(c).ListExams(sc, core.ExamFilter{
 		Search: in.str("search"), QuestionType: in.str("question_type"), Team: in.str("team"),
 		Partner: in.str("partner"), Visibility: in.str("visibility"), Browser: in.str("browser"),
-		Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
+		CertificateTemplate: in.str("certificate_template"), Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
 	})
 	if err != nil {
 		return err
