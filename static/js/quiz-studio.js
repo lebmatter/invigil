@@ -5,6 +5,8 @@ function quizStudioApp() {
     selectedQuiz: null,
     editData: null,
     searchQuery: "",
+    // The Archived view: the archived quizzes alone.
+    showArchived: false,
     editingQuestionIdx: -1,
     saving: false,
     aiConfigured: false,
@@ -41,15 +43,31 @@ function quizStudioApp() {
     analyticsLoading: false,
 
     get filteredQuizzes() {
-      if (!this.searchQuery) {
-        return this.quizzes.filter(function (quiz) {
-          return quiz.status !== "Archived";
-        }).slice(0, 10);
-      }
+      var want = this.showArchived;
+      var list = this.quizzes.filter(function (quiz) {
+        return (quiz.status === "Archived") === want;
+      });
+      if (!this.searchQuery) return want ? list : list.slice(0, 10);
       var q = this.searchQuery.toLowerCase();
-      return this.quizzes.filter(function (quiz) {
+      return list.filter(function (quiz) {
         return quiz.title.toLowerCase().includes(q);
       });
+    },
+
+    get archivedCount() {
+      return this.quizzes.filter(function (quiz) { return quiz.status === "Archived"; }).length;
+    },
+
+    toggleArchived() {
+      this.showArchived = !this.showArchived;
+      this.searchQuery = "";
+      this.leaveQuiz();
+    },
+
+    leaveQuiz() {
+      this.selectedQuiz = null;
+      this.editData = null;
+      this.submissions = [];
     },
 
     init() {
@@ -207,19 +225,26 @@ function quizStudioApp() {
       });
     },
 
-    archiveQuiz() {
-      if (!confirm("Archive this quiz?")) return;
+    // archiveQuiz archives the selected quiz (or, with false, brings it
+    // back as a draft).
+    archiveQuiz(archived) {
       var self = this;
-      invigil.call({
-        method: "quizstudio.delete_quiz",
-        args: { name: self.editData.name },
-        callback: function () {
-          self.selectedQuiz = null;
-          self.editData = null;
-          self.submissions = [];
-          self.loadQuizzes();
-          invigil.show_alert({ message: "Quiz archived", indicator: "orange" });
-        },
+      invigil.records.archive("studio", "quiz", self.editData.name, archived !== false).then(function () {
+        self.leaveQuiz();
+        self.loadQuizzes();
+      }, function (e) {
+        invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
+      });
+    },
+
+    deleteQuiz() {
+      var self = this;
+      invigil.records.remove("studio", "quiz", self.editData.name).then(function (done) {
+        if (!done) return;
+        self.leaveQuiz();
+        self.loadQuizzes();
+      }, function (e) {
+        invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
       });
     },
 

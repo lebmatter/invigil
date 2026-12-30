@@ -57,6 +57,19 @@
 </div>
 {{ end }}
 
+{{/* item-menu opens the "..." menu of one item of a studio list;
+     end-item-menu closes it. A click inside it does not select the item. */}}
+{{ define "item-menu" }}
+<div class="menu-wrap item-menu" x-data="{ open: false, at: {} }" @click.stop @keydown.escape.stop="open = false; $refs.more.focus()">
+  <button type="button" class="ghost small icon" x-ref="more" aria-label="Actions" title="Actions" aria-haspopup="menu" :aria-expanded="open"
+          @click="if (open) { open = false; return } const r = $el.getBoundingClientRect(); at = { top: (r.bottom + 2) + 'px', right: (innerWidth - r.right) + 'px', left: 'auto' }; open = true">&hellip;</button>
+  <div class="menu" role="menu" :style="at" x-show="open" @click.outside="open = false" @click="open = false" x-cloak>
+{{ end }}
+{{ define "end-item-menu" }}
+  </div>
+</div>
+{{ end }}
+
 {{/* record-state takes what the record is called ("schedule"). */}}
 {{ define "record-state" }}
 <div role="alert" data-variant="danger" x-show="record && record.error">

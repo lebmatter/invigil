@@ -180,12 +180,12 @@ describe("updating a saved question", () => {
     cy.seedQuestions([choice(cat, "Stays in the bank"), choice(cat, "Goes away")]);
     openSaved(cat, "Goes away");
     editor().contains("button", "Remove").click();
-    // Deleting from the bank is asked about first; No leaves it alone.
-    cy.confirmDialog("No");
+    // Deleting from the bank is asked about first; Cancel leaves it alone.
+    cy.answerDelete("Cancel");
     cy.sql("SELECT count(*)::int AS n FROM questions WHERE category_id = $1", [cat]).its("0.n").should("eq", 2);
     editor().contains("button", "Remove").click();
-    cy.confirmDialog("Yes");
-    cy.toast("Question deleted");
+    cy.answerDelete("Delete");
+    cy.toast("Deleted question");
     panel("Approved").find(".item").should("have.length", 1).and("contain", "Stays in the bank");
     panel("Categories").contains(".item", cat).should("contain", "1 questions");
     cy.reload();

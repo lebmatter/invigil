@@ -3,7 +3,9 @@
 // schedules and submissions with it; the record's page says so and brings
 // it back; deleting a schedule with attempts asks for its name and takes
 // the attempts with it, and archiving instead keeps everything.
+import { uid, choice } from "../support/commands";
 import { people, choiceExam, sitExam } from "../support/ops";
+import { panel, pickCategory, openQuestions, clearDraft } from "../support/questions";
 
 const EXAMS = '[data-table="exams"]';
 const SCHEDULES = '[data-table="schedules"]';
@@ -134,5 +136,45 @@ describe("archive and delete", () => {
       cy.answerDelete("Cancel");
       cy.sql("SELECT COUNT(*)::int AS n FROM exams WHERE id = $1", [s.exam.name]).its("0.n").should("eq", 1);
     });
+  });
+
+  it("archives a question category in the studio, keeps its questions out of new papers, and deletes it", () => {
+    const cat = uid("Cat");
+    cy.loginAdmin();
+    clearDraft();
+    cy.seedCategory(cat);
+    cy.seedQuestions([choice(cat, "First of the pile"), choice(cat, "Second of the pile")]);
+    openQuestions();
+    pickCategory(cat);
+    const itemMenu = (label) => {
+      panel("Categories").contains(".item", cat).find(".item-menu > button").click();
+      panel("Categories").contains(".item", cat).contains('.menu [role="menuitem"]', label).click();
+    };
+
+    // One of its questions alone first.
+    panel("Approved").contains(".item", "First of the pile").find(".item-menu > button").click();
+    panel("Approved").contains(".item", "First of the pile").contains('.menu [role="menuitem"]', "Archive").click();
+    cy.toast("Archived question");
+    panel("Approved").contains(".item", "First of the pile").find(".badge").should("contain", "Archived");
+    cy.api("studio.get_question_breakdown").then((rows) => {
+      const mine = (rows || []).filter((r) => r.category === cat);
+      expect(mine.reduce((n, r) => n + r.count, 0)).to.eq(1);
+    });
+
+    // The category leaves the list for the Archived view.
+    itemMenu("Archive");
+    cy.toast("Archived question category");
+    cy.get('input[aria-label="Search categories"]').clear().type(cat);
+    panel("Categories").should("not.contain", cat);
+    panel("Categories").find(".archived-toggle").click();
+    panel("Categories").contains(".item", cat).find(".badge").should("contain", "Archived");
+
+    // Deleting it lists its questions, and offers nothing to archive.
+    itemMenu("Delete");
+    cy.deleteDialog().should("contain", "2 questions").find(".dlg-foot").should("not.contain", "Archive instead");
+    cy.answerDelete("Delete");
+    cy.toast("Deleted question category");
+    panel("Categories").should("not.contain", cat);
+    cy.sql("SELECT COUNT(*)::int AS n FROM questions WHERE category_id = $1", [cat]).its("0.n").should("eq", 0);
   });
 });

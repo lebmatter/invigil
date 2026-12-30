@@ -56,6 +56,9 @@ function examStudioApp() {
     loadingExisting: false,
 
     categorySearchQuery: "",
+    // The Questions section's Archived view: the archived categories.
+    showArchivedCats: false,
+    archivedCats: [],
 
     _cacheTimer: null,
 
@@ -150,6 +153,7 @@ function examStudioApp() {
     init() {
       this.restoreState();
       this.loadOngoingSchedules();
+      this.loadArchivedCategories();
       this.show(this.section, true);
       // /studio/exams?new=1 opens the New exam dialog.
       if (new URLSearchParams(location.search).get("new") === "1" && this.section === "exams") {
@@ -330,6 +334,11 @@ function examStudioApp() {
 
     async searchCategories() {
       var q = (this.categorySearchQuery || "").trim();
+      if (this.showArchivedCats) {
+        var low = q.toLowerCase();
+        this.categories = this.archivedCats.filter(function (c) { return !low || c.name.toLowerCase().includes(low); });
+        return;
+      }
       if (!q) {
         this.categories = this.allCategories;
         return;
@@ -345,9 +354,101 @@ function examStudioApp() {
       }
     },
 
+    // ---- archive and delete: categories and questions -----------------------
+
+    async loadArchivedCategories() {
+      try {
+        const r = await invigil.call({ method: "studio.get_archived_categories", silent: true });
+        this.archivedCats = r.message || [];
+      } catch (e) {
+        this.archivedCats = [];
+      }
+      if (this.showArchivedCats) this.searchCategories();
+    },
+
+    // toggleArchivedCats shows the archived categories, or the others again.
+    toggleArchivedCats() {
+      this.showArchivedCats = !this.showArchivedCats;
+      this.categorySearchQuery = "";
+      this.categories = this.showArchivedCats ? this.archivedCats : this.allCategories;
+      if (this.category && !this.categories.some((c) => c.name === this.category)) {
+        this.category = "";
+        this.onCategoryChange();
+      }
+    },
+
+    // moveArchived files a category with the live ones or the archived ones.
+    moveArchived(cat, archived) {
+      var drop = function (list) { return list.filter(function (c) { return c.name !== cat.name; }); };
+      this.allCategories = drop(this.allCategories);
+      this.examCategories = drop(this.examCategories);
+      this.archivedCats = drop(this.archivedCats);
+      if (archived === true) this.archivedCats = [Object.assign({}, cat, { archived: true })].concat(this.archivedCats);
+      if (archived === false) {
+        var back = Object.assign({}, cat, { archived: false });
+        this.allCategories = [back].concat(this.allCategories);
+        this.examCategories = [back].concat(this.examCategories);
+      }
+      this.categories = this.showArchivedCats ? this.archivedCats : this.allCategories;
+      if (this.category === cat.name && !this.categories.some((c) => c.name === cat.name)) {
+        this.category = "";
+        this.onCategoryChange();
+      } else if (this.category === cat.name) {
+        this.onCategoryChange();
+      }
+    },
+
+    async archiveCategory(cat, archived) {
+      try {
+        await invigil.records.archive("studio", "category", cat.name, archived);
+      } catch (e) {
+        return invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
+      }
+      this.moveArchived(cat, archived);
+    },
+
+    async deleteCategory(cat) {
+      var done;
+      try {
+        done = await invigil.records.remove("studio", "category", cat.name);
+      } catch (e) {
+        return invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
+      }
+      if (done === "deleted") this.moveArchived(cat, null);
+      if (done === "archived") this.moveArchived(cat, true);
+    },
+
+    async archiveQuestion(q, archived) {
+      try {
+        await invigil.records.archive("studio", "question", q.name, archived);
+      } catch (e) {
+        return invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
+      }
+      q.archived = archived || !!q.archived_via;
+      this.persistState();
+    },
+
+    // deleteQuestion deletes a saved question, or archives it instead.
+    async deleteQuestion(q) {
+      var done;
+      try {
+        done = await invigil.records.remove("studio", "question", q.name);
+      } catch (e) {
+        return invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
+      }
+      if (done === "archived") q.archived = true;
+      if (done === "deleted") {
+        var at = this.approvedQuestions.findIndex(function (x) { return x.name === q.name; });
+        if (at >= 0) this.approvedQuestions.splice(at, 1);
+        this.setQuestionCount(q.category || this.category, -1);
+      }
+      this.persistState();
+      return done;
+    },
+
     clearCategorySearch() {
       this.categorySearchQuery = "";
-      this.categories = this.allCategories;
+      this.categories = this.showArchivedCats ? this.archivedCats : this.allCategories;
     },
 
     openGenerateModal() {
@@ -810,18 +911,8 @@ function examStudioApp() {
         this.closeModal();
         return;
       }
-      invigil.confirm("Delete this question from the bank? Exams that use it lose it too. This cannot be undone.", async function () {
-        try {
-          await invigil.call({ method: "studio.delete_question", args: { name: q.name } });
-        } catch (e) {
-          return; // error shown by invigil
-        }
-        var at = self.approvedQuestions.findIndex(function (x) { return x.name === q.name; });
-        if (at >= 0) self.approvedQuestions.splice(at, 1);
-        self.setQuestionCount(q.category || self.category, -1);
-        self.persistState();
-        self.closeModal();
-        invigil.show_alert({ message: "Question deleted", indicator: "green" });
+      self.deleteQuestion(q).then(function (done) {
+        if (done) self.closeModal();
       });
     },
 

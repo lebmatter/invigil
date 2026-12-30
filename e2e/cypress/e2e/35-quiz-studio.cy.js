@@ -681,30 +681,15 @@ describe("quiz studio", () => {
       });
     });
 
-    it("archives a quiz after asking, which takes it off the list and out of reach", () => {
+    it("archives a quiz, which takes it off the list and out of reach, brings it back and deletes it", () => {
       seedQuiz().then((quiz) => {
         openQuiz(quiz.title);
-        cy.intercept("POST", "/api/quizstudio/delete_quiz").as("archive");
-
-        // Saying no changes nothing.
-        const asked = cy.stub().returns(false).as("asked");
-        cy.on("window:confirm", asked);
         menu(quiz.title, "Archive");
-        cy.get("@asked").should("have.been.calledOnceWith", "Archive this quiz?");
-        quizRow(quiz.title).its("status").should("eq", "Published");
-
-        cy.get("@asked").then((stub) => stub.returns(true));
-        menu(quiz.title, "Archive");
-        cy.wait("@archive").its("response.statusCode").should("eq", 200);
-        cy.toast("Quiz archived");
+        cy.toast("Archived quiz");
         quizRow(quiz.title).its("status").should("eq", "Archived");
         // Its questions are kept.
         quizQuestions(quiz.title).should("have.length", 2);
         panel("Questions").contains("Select or create a quiz");
-
-        // Still found by a search, marked archived; gone from the plain list.
-        quizItem(quiz.title).find(".badge").should("have.text", "Archived");
-        cy.get('input[aria-label="Search quizzes"]').clear();
         panel("Quizzes").should("not.contain", quiz.title);
 
         // Nobody can open or join it any more.
@@ -712,6 +697,29 @@ describe("quiz studio", () => {
         other("quiz.join_quiz", { short_uuid: quiz.short_uuid, participant_name: "Late Larry", pin: quiz.pin_code }, { raw: true })
           .its("status")
           .should("eq", 404);
+
+        // The Archived view lists it, marked so; Unarchive brings it back as a draft.
+        panel("Quizzes").find(".archived-toggle").click();
+        quizItem(quiz.title).find(".badge").should("have.text", "Archived");
+        pickQuiz(quiz.title);
+        menu(quiz.title, "Unarchive");
+        cy.toast("Unarchived quiz");
+        quizRow(quiz.title).its("status").should("eq", "Draft");
+        panel("Quizzes").should("not.contain", quiz.title);
+        panel("Quizzes").find(".archived-toggle").click();
+        panel("Quizzes").find(".archived-toggle").should("have.attr", "aria-pressed", "false");
+
+        // Delete asks first, and can archive instead.
+        cy.get('input[aria-label="Search quizzes"]').type(quiz.title);
+        pickQuiz(quiz.title);
+        menu(quiz.title, "Delete");
+        cy.deleteDialog().should("contain", "Delete this quiz: " + quiz.title);
+        cy.answerDelete("Cancel");
+        quizRow(quiz.title).its("status").should("eq", "Draft");
+        menu(quiz.title, "Delete");
+        cy.answerDelete("Delete");
+        cy.toast("Deleted quiz");
+        cy.sql("SELECT COUNT(*)::int AS n FROM quizzes WHERE id = $1", [quiz.name]).its("0.n").should("eq", 0);
       });
     });
   });

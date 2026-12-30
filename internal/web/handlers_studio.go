@@ -64,6 +64,7 @@ func (a *App) studioRoutes(g *echo.Group) {
 
 	post("create_category", a.stCreateCategory)
 	post("search_categories", a.stSearchCategories)
+	post("get_archived_categories", a.stArchivedCategories)
 	post("delete_category", a.stDeleteCategory)
 	post("set_category_team", a.stSetCategoryTeam)
 	post("get_category_questions", a.stCategoryQuestions)
@@ -228,7 +229,8 @@ func (a *App) pageStudio(c echo.Context) error {
 func categoryViews(cats []models.Category) []map[string]any {
 	out := make([]map[string]any, len(cats))
 	for i, c := range cats {
-		out[i] = map[string]any{"name": c.ID, "title": c.ID, "question_count": c.QuestionCount, "team": c.TeamID, "access": c.Access}
+		out[i] = map[string]any{"name": c.ID, "title": c.ID, "question_count": c.QuestionCount, "team": c.TeamID, "access": c.Access,
+			"archived": c.Archived}
 	}
 	return out
 }
@@ -247,6 +249,7 @@ func questionView(q *models.Question) map[string]any {
 	v := map[string]any{
 		"name": q.ID, "question": q.Question, "type": q.Type, "category": q.CategoryID,
 		"mark": q.Mark, "difficulty": q.Difficulty, "_existing": true,
+		"archived": q.Archived, "archived_via": q.ArchivedVia,
 		"help_show": q.HelpShow, "help_type": q.HelpType, "help_text": q.HelpText, "help_link": q.HelpLink,
 		"help_quiz": q.HelpQuiz, "description_image": q.DescriptionImage, "helper_text_image": q.HelperTextImage,
 	}
@@ -332,6 +335,16 @@ func (a *App) stSearchCategories(c echo.Context, sc core.Scope, in args) error {
 		return ok(c, []any{})
 	}
 	cats, err := a.co(c).QueryCategories(sc, q, 20, core.Live)
+	if err != nil {
+		return err
+	}
+	return ok(c, categoryViews(cats))
+}
+
+// stArchivedCategories lists the caller's archived categories, for the
+// Questions section's Archived view.
+func (a *App) stArchivedCategories(c echo.Context, sc core.Scope, _ args) error {
+	cats, err := a.co(c).QueryCategories(sc, "", 0, core.OnlyArchived)
 	if err != nil {
 		return err
 	}
