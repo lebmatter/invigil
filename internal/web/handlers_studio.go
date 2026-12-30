@@ -57,6 +57,7 @@ func (a *App) studioRoutes(g *echo.Group) {
 	s := g.Group("/api/studio", login)
 	post := func(name string, h studioHandler) { s.POST("/"+name, a.studio(h)) }
 
+	a.archiveRoutes(post)
 	post("get_cached_state", a.stGetDraft)
 	post("set_cached_state", a.stSetDraft)
 	post("clear_cached_state", a.stClearDraft)

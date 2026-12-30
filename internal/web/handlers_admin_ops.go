@@ -81,12 +81,19 @@ func (a *App) adSubmissions(c echo.Context) error {
 	}
 	list, total, err := a.co(c).QuerySubmissions(auth.User(c), core.SubmissionFilter{
 		Search: in.str("search"), Status: in.str("status"), Schedule: in.str("schedule"), Candidate: int64(candidate),
-		Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
+		Archived: core.ArchiveFilterOf(in.str("archived")), Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
 	})
 	if err != nil {
 		return err
 	}
-	return p.reply(c, "submissions", list, total)
+	// How many are archived, of this candidate's (or everyone's).
+	_, archived, err := a.co(c).QuerySubmissions(auth.User(c), core.SubmissionFilter{
+		Candidate: int64(candidate), Archived: core.OnlyArchived, Limit: 1,
+	})
+	if err != nil {
+		return err
+	}
+	return p.replyArchived(c, "submissions", list, total, archived)
 }
 
 func (a *App) adSubmission(c echo.Context) error {
@@ -145,7 +152,9 @@ func (a *App) adSchedules(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, err := a.co(c).QuerySchedules(sc, "")
+	// Every schedule, the archived ones with their flag: the page shows
+	// them apart.
+	list, err := a.co(c).QuerySchedulesIn(sc, "", core.WithArchived)
 	if err != nil {
 		return err
 	}

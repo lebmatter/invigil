@@ -357,6 +357,9 @@
             <template x-for="t in allCertificateTemplates" :key="t.name">
               <option :value="t.name" x-text="t.title || t.name"></option>
             </template>
+            <template x-if="examForm.certificate_template && !allCertificateTemplates.some((t) => t.name === examForm.certificate_template)">
+              <option :value="examForm.certificate_template" x-text="examForm.certificate_template + ' (archived)'" selected></option>
+            </template>
           </select>
         </div>
         <div class="col-4" data-field>

@@ -43,6 +43,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	a.adminOpsRoutes(o, g, admin)
 
 	o.POST("/get_exams", a.adExams)
+	a.archiveRoutes(func(name string, h studioHandler) { o.POST("/"+name, a.studio(h)) })
 	o.POST("/get_exam_options", a.adExamOptions)
 	o.POST("/get_users", a.adUsers)
 	o.POST("/get_user", a.adUser)
@@ -208,15 +209,22 @@ func (a *App) adExams(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	list, total, err := a.co(c).ListExams(sc, core.ExamFilter{
+	f := core.ExamFilter{
 		Search: in.str("search"), QuestionType: in.str("question_type"), Team: in.str("team"),
 		Partner: in.str("partner"), Visibility: in.str("visibility"), Browser: in.str("browser"),
-		CertificateTemplate: in.str("certificate_template"), Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
-	})
+		CertificateTemplate: in.str("certificate_template"), Archived: core.ArchiveFilterOf(in.str("archived")),
+		Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
+	}
+	list, total, err := a.co(c).ListExams(sc, f)
 	if err != nil {
 		return err
 	}
-	return p.reply(c, "exams", list, total)
+	// How many are archived, of every exam (the filters aside).
+	_, archived, err := a.co(c).ListExams(sc, core.ExamFilter{Archived: core.OnlyArchived, Limit: 1})
+	if err != nil {
+		return err
+	}
+	return p.replyArchived(c, "exams", list, total, archived)
 }
 
 // adExamOptions is what the exam form chooses from: question categories,
