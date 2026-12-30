@@ -74,6 +74,9 @@ svg.icon { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
 :is(button, .button).icon.small { flex-shrink: 0; width: 1.75rem; height: 1.75rem; font-size: 1rem; }
 :is(button, .button) > .icon { width: 1rem; height: 1rem; }
 
+/* The page scrolls under the sticky header: what is scrolled into view
+   stops below it. */
+html { scroll-padding-top: 5rem; }
 /* The app's pages are as wide as the header's content, like the public pages. */
 main.page { width: 100%; max-width: 76rem; margin-inline: auto; padding: var(--space-8) max(var(--space-6), env(safe-area-inset-right)) calc(var(--space-8) + env(safe-area-inset-bottom)) max(var(--space-6), env(safe-area-inset-left)); }
 .view { display: flex; flex-direction: column; gap: var(--space-6); }
