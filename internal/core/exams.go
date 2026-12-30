@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"math/big"
@@ -645,18 +646,10 @@ func (c *Core) DuplicateExam(sc Scope, id string) (*models.Exam, error) {
 	return e, nil
 }
 
-// DeleteExam removes an exam with its schedules and submissions (cascade).
+// DeleteExam removes an exam with its schedules, submissions and their
+// recordings (see Delete).
 func (c *Core) DeleteExam(sc Scope, id string) error {
-	if err := sc.requireStaff(); err != nil {
-		return err
-	}
-	if _, err := c.GetExam(sc, id); err != nil {
-		return err
-	}
-	t := c.track("exam", "delete_exam", id)
-	err := execOne(c.q.DeleteExam, "Exam", id)
-	t.done(err)
-	return err
+	return c.Delete(context.Background(), sc, KindExam, id)
 }
 
 // CategoryBreakdown counts the available questions per category, type and

@@ -264,6 +264,7 @@ type Queries struct {
 	GetQuiz                  *sqlx.Stmt `query:"get-quiz"`
 	GetQuizByUUID            *sqlx.Stmt `query:"get-quiz-by-uuid"`
 	QueryQuizzes             *sqlx.Stmt `query:"query-quizzes"`
+	DeleteQuiz               *sqlx.Stmt `query:"delete-quiz"`
 	GetQuizQuestions         *sqlx.Stmt `query:"get-quiz-questions"`
 	DeleteQuizQuestions      *sqlx.Stmt `query:"delete-quiz-questions"`
 	InsertQuizQuestion       *sqlx.Stmt `query:"insert-quiz-question"`

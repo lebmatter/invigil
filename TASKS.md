@@ -372,3 +372,16 @@ Decided 2026-12-24: one `/analyse` page for admins, managers and partners, with 
 - [x] `/exam-analytics` redirects there. The old analytics API calls, page, JS and CSS are removed; the incidents CSV stays. The studio, monitor and calendar links point to the new page, and Chart.js is no longer loaded
 - [x] Overview: the hidden chart cards and their JS and CSS are removed, and the Analysis section links to the page
 - [x] Web tests (`analyse_test.go`) and e2e (`55-analyse.cy.js`, which checks that every card has the same width; roles, teams, studio, calendar and partner specs updated)
+
+## Archive and delete
+
+Decided 2026-12-30: every record in the admin and studio lists can be archived (a flag; it leaves the lists and takes no new activity) or deleted (for good, with a confirm that offers to archive instead). Both cascade: a schedule or submission of an archived exam, a submission of an archived schedule and a question of an archived category count as archived through their parent, worked out when read, so bringing a parent back never brings back a child archived on its own. Kinds: exams, schedules, submissions, partners, teams, certificate templates, question categories, questions, quizzes (by their status). Deleting an exam or schedule is refused while candidates have paid for it, and archiving or deleting waits while an attempt is under way. Candidates keep their results and certificates.
+
+- [x] Schema: `archived_at`/`archived_by` on the eight tables; `recording_deletions`, the queue of recordings of deleted attempts
+- [x] Core: `SetArchived`, `DeleteImpact` and `Delete` for every kind; the delete of an exam, schedule or submission queues its attempts' recordings in its transaction and deletes them after, and the retention job retries what is left (deleting an exam used to leave its recordings in the bucket). Reads fill `archived`, `archived_via` and `archived_on`. Tests: archived through a parent, a child archived on its own kept, running attempts, recordings deleted and retried, payments, permissions, content and config kinds
+- [ ] Archived records leave the lists and pickers and take no new activity (public listing, registration, invites, new schedules, attempt starts, question picks, quiz joins)
+- [ ] API: `archive`, `delete`, `delete_impact` for the admin page and the studio; the lists take `archived` and say how many are archived
+- [ ] DataTable: an "Archived N" button beside View, the Archived badge and a "..." menu on each row
+- [ ] Admin page: Archive/Unarchive and Delete in every record's "..." menu and each row's, the archived banner, and the delete dialog (what goes with it, Archive instead, type the name when attempts go)
+- [ ] Studio: categories, questions and quizzes archive and delete, with a way to see the archived ones
+- [ ] e2e spec for archive and delete

@@ -470,6 +470,11 @@ func (c *Core) PurgeRecordings(ctx context.Context, limit int) (int, error) {
 	if c.mediaStore() == nil {
 		return 0, nil
 	}
+	// First the recordings of deleted attempts that could not be deleted
+	// with them.
+	if _, err := c.drainRecordingDeletions(ctx, nil); err != nil {
+		return 0, fmt.Errorf("core: deleting recordings of deleted attempts: %w", err)
+	}
 	settings, err := c.GetSettings()
 	if err != nil {
 		return 0, err

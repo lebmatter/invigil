@@ -248,13 +248,13 @@ INSERT INTO partners (id, logo, is_active, description) VALUES ($1, $2, $3, $4);
 UPDATE partners SET logo = $2, is_active = $3, description = $4, updated_at = NOW() WHERE id = $1;
 
 -- name: get-partner
-SELECT p.*, (SELECT COUNT(*) FROM partner_users pu WHERE pu.partner_id = p.id) AS user_count
+SELECT p.*, p.archived_at IS NOT NULL AS archived, p.archived_at AS archived_on, (SELECT COUNT(*) FROM partner_users pu WHERE pu.partner_id = p.id) AS user_count
 FROM partners p WHERE p.id = $1;
 
 -- name: query-partners
--- $1 only active partners when true
-SELECT p.*, (SELECT COUNT(*) FROM partner_users pu WHERE pu.partner_id = p.id) AS user_count
-FROM partners p WHERE (NOT $1 OR p.is_active) ORDER BY p.id;
+-- $1 only active partners (and not archived) when true
+SELECT p.*, p.archived_at IS NOT NULL AS archived, p.archived_at AS archived_on, (SELECT COUNT(*) FROM partner_users pu WHERE pu.partner_id = p.id) AS user_count
+FROM partners p WHERE (NOT $1 OR (p.is_active AND p.archived_at IS NULL)) ORDER BY p.id;
 
 -- name: delete-partner
 DELETE FROM partners WHERE id = $1;
@@ -279,7 +279,7 @@ UPDATE exam_teams SET description = $2, questions_visibility = $3, results_visib
 WHERE id = $1;
 
 -- name: get-team
-SELECT t.*,
+SELECT t.*, t.archived_at IS NOT NULL AS archived, t.archived_at AS archived_on,
        (SELECT COUNT(*) FROM exam_team_managers m WHERE m.team_id = t.id) AS manager_count,
        (SELECT COUNT(*) FROM exams e WHERE e.team_id = t.id) AS exam_count,
        (SELECT COUNT(*) FROM question_categories c WHERE c.team_id = t.id) AS category_count,
@@ -288,7 +288,7 @@ SELECT t.*,
 FROM exam_teams t WHERE t.id = $1;
 
 -- name: query-teams
-SELECT t.*,
+SELECT t.*, t.archived_at IS NOT NULL AS archived, t.archived_at AS archived_on,
        (SELECT COUNT(*) FROM exam_team_managers m WHERE m.team_id = t.id) AS manager_count,
        (SELECT COUNT(*) FROM exams e WHERE e.team_id = t.id) AS exam_count,
        (SELECT COUNT(*) FROM question_categories c WHERE c.team_id = t.id) AS category_count,
@@ -322,13 +322,15 @@ DELETE FROM exam_team_managers WHERE team_id = $1 AND user_id = $2;
 INSERT INTO question_categories (id, partner_id, help_minimum_reading_time, team_id) VALUES ($1, $2, $3, $4);
 
 -- name: get-category
-SELECT c.*, (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count
+SELECT c.*, c.archived_at IS NOT NULL AS archived, c.archived_at AS archived_on,
+       (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count
 FROM question_categories c WHERE c.id = $1;
 
 -- name: query-categories
 -- $1 partner scope ('' = all), $2 search text ('' = all), $3 limit,
 -- $4 limit to teams $5 and to categories of no team (managers)
-SELECT c.*, (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count
+SELECT c.*, c.archived_at IS NOT NULL AS archived, c.archived_at AS archived_on,
+       (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count
 FROM question_categories c
 WHERE ($1 = '' OR c.partner_id = $1)
   AND (NOT $4::BOOLEAN OR COALESCE(c.team_id, '') = ANY($5::TEXT[]))
@@ -391,10 +393,16 @@ UPDATE questions SET
 WHERE id = :id;
 
 -- name: get-question
-SELECT * FROM questions WHERE id = $1;
+SELECT q.*, (q.archived_at IS NOT NULL OR c.archived_at IS NOT NULL) AS archived,
+       CASE WHEN q.archived_at IS NULL AND c.archived_at IS NOT NULL THEN 'category' ELSE '' END AS archived_via,
+       COALESCE(q.archived_at, c.archived_at) AS archived_on
+FROM questions q JOIN question_categories c ON c.id = q.category_id WHERE q.id = $1;
 
 -- name: query-category-questions
-SELECT * FROM questions WHERE category_id = $1 ORDER BY updated_at DESC, id;
+SELECT q.*, (q.archived_at IS NOT NULL OR c.archived_at IS NOT NULL) AS archived,
+       CASE WHEN q.archived_at IS NULL AND c.archived_at IS NOT NULL THEN 'category' ELSE '' END AS archived_via,
+       COALESCE(q.archived_at, c.archived_at) AS archived_on
+FROM questions q JOIN question_categories c ON c.id = q.category_id WHERE q.category_id = $1 ORDER BY q.updated_at DESC, q.id;
 
 -- name: delete-question
 DELETE FROM questions WHERE id = $1;
@@ -468,7 +476,7 @@ UPDATE exams SET
 WHERE id = :id;
 
 -- name: get-exam
-SELECT * FROM exams WHERE id = $1;
+SELECT *, archived_at IS NOT NULL AS archived, archived_at AS archived_on FROM exams WHERE id = $1;
 
 -- name: query-demo-exams
 -- The exams imported from the built-in demo exams.
@@ -646,12 +654,18 @@ WHERE sub.status IN ('Registered', 'Started')
 
 -- name: get-schedule
 SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
+       (s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL) AS archived,
+       CASE WHEN s.archived_at IS NULL AND e.archived_at IS NOT NULL THEN 'exam' ELSE '' END AS archived_via,
+       COALESCE(s.archived_at, e.archived_at) AS archived_on,
        (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
 FROM schedules s JOIN exams e ON e.id = s.exam_id
 WHERE s.id = $1;
 
 -- name: get-schedule-by-uuid
 SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
+       (s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL) AS archived,
+       CASE WHEN s.archived_at IS NULL AND e.archived_at IS NOT NULL THEN 'exam' ELSE '' END AS archived_via,
+       COALESCE(s.archived_at, e.archived_at) AS archived_on,
        (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
 FROM schedules s JOIN exams e ON e.id = s.exam_id
 WHERE s.short_uuid = $1;
@@ -660,6 +674,9 @@ WHERE s.short_uuid = $1;
 -- $1 partner scope ('' = all), $2 exam ('' = all), $3 limit to teams $4
 -- and to exams of no team (managers). Earliest first.
 SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
+       (s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL) AS archived,
+       CASE WHEN s.archived_at IS NULL AND e.archived_at IS NOT NULL THEN 'exam' ELSE '' END AS archived_via,
+       COALESCE(s.archived_at, e.archived_at) AS archived_on,
        (SELECT COUNT(*) FROM submissions sub WHERE sub.schedule_id = s.id) AS candidate_count
 FROM schedules s JOIN exams e ON e.id = s.exam_id
 WHERE ($1 = '' OR e.partner_id = $1) AND ($2 = '' OR s.exam_id = $2)
@@ -736,9 +753,12 @@ VALUES ($1, $2, $3, $4, $5, 'Registered', $6, $7, $8);
 -- name: query-public-schedules
 -- Schedules of public exams that have not closed at $1, earliest first.
 SELECT s.*, e.title AS exam_title, e.duration, e.partner_id, e.team_id, e.certificate_template_id, e.evaluation_required,
+       (s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL) AS archived,
+       CASE WHEN s.archived_at IS NULL AND e.archived_at IS NOT NULL THEN 'exam' ELSE '' END AS archived_via,
+       COALESCE(s.archived_at, e.archived_at) AS archived_on,
        0 AS candidate_count
 FROM schedules s JOIN exams e ON e.id = s.exam_id
-WHERE e.is_public
+WHERE e.is_public AND e.archived_at IS NULL AND s.archived_at IS NULL
   AND s.start_date_time + make_interval(
         days => CASE WHEN s.schedule_type = 'Flexible' THEN s.schedule_expire_in_days ELSE 0 END,
         mins => e.duration) >= $1
@@ -799,8 +819,13 @@ LIMIT $3;
 -- name: get-submission
 SELECT sub.*, u.email AS candidate, u.full_name AS candidate_name,
        (SELECT p.email FROM users p WHERE p.id = sub.assigned_proctor_id) AS assigned_proctor,
-       (SELECT v.email FROM users v WHERE v.id = sub.assigned_evaluator_id) AS assigned_evaluator
+       (SELECT v.email FROM users v WHERE v.id = sub.assigned_evaluator_id) AS assigned_evaluator,
+       (sub.archived_at IS NOT NULL OR s.archived_at IS NOT NULL OR e.archived_at IS NOT NULL) AS archived,
+       CASE WHEN sub.archived_at IS NOT NULL THEN '' WHEN s.archived_at IS NOT NULL THEN 'schedule'
+            WHEN e.archived_at IS NOT NULL THEN 'exam' ELSE '' END AS archived_via,
+       COALESCE(sub.archived_at, s.archived_at, e.archived_at) AS archived_on
 FROM submissions sub JOIN users u ON u.id = sub.candidate_id
+JOIN schedules s ON s.id = sub.schedule_id JOIN exams e ON e.id = sub.exam_id
 WHERE sub.id = $1;
 
 -- name: get-video-tiles
@@ -1396,6 +1421,9 @@ SELECT q.id, q.title, q.quiz_mode, q.status, q.access_type, q.total_questions, q
 FROM quizzes q
 WHERE ($1 = '' OR q.partner_id = $1)
 ORDER BY q.updated_at DESC, q.id;
+
+-- name: delete-quiz
+DELETE FROM quizzes WHERE id = $1;
 
 -- name: get-quiz-questions
 SELECT idx, question, question_image, option_1, option_2, option_3, option_4,

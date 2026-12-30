@@ -18,6 +18,7 @@ type Partner struct {
 	CreatedAt   time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt   time.Time `db:"updated_at" json:"updated_at"`
 	UserCount   int       `db:"user_count" json:"user_count"`
+	Archive
 }
 
 // Team visibility settings: who, besides a team's own managers, may see
@@ -51,6 +52,7 @@ type Team struct {
 	// The teams named when the matching visibility is "selected".
 	QuestionsTeams pq.StringArray `db:"questions_teams" json:"questions_teams"`
 	ResultsTeams   pq.StringArray `db:"results_teams" json:"results_teams"`
+	Archive
 }
 
 // Category groups questions. Its ID is its title.
@@ -61,6 +63,7 @@ type Category struct {
 	TeamID                 *string   `db:"team_id" json:"team"`
 	CreatedAt              time.Time `db:"created_at" json:"created_at"`
 	QuestionCount          int       `db:"question_count" json:"question_count"`
+	Archive
 	// Access is what the caller may do with it; set when it is listed.
 	Access string `db:"-" json:"access,omitempty"`
 }
@@ -120,6 +123,7 @@ type Question struct {
 	CreatedBy *int64    `db:"created_by" json:"-"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
+	Archive
 
 	HelpQuiz []HelpQuiz `db:"-" json:"help_quiz"`
 }
@@ -204,6 +208,8 @@ type Exam struct {
 	DemoKey   *string   `db:"demo_key" json:"-"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
+
+	Archive
 
 	SelectQuestions []CategorySetting `db:"-" json:"select_questions"`
 	// Access is what the caller may do with the exam: manage it, or only

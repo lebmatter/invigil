@@ -111,6 +111,7 @@ type Schedule struct {
 	CertificateTemplate *string `db:"certificate_template_id" json:"certificate_template"`
 	EvaluationRequired  bool    `db:"evaluation_required" json:"-"`
 	CandidateCount      int     `db:"candidate_count" json:"candidate_count"`
+	Archive
 
 	// Computed from the clock when the schedule is loaded.
 	Status      string   `db:"-" json:"status"`

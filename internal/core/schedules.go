@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -233,18 +234,10 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 	return c.getSchedule(s.ID)
 }
 
-// DeleteSchedule removes a schedule and its submissions (cascade).
+// DeleteSchedule removes a schedule with its submissions and their
+// recordings (see Delete).
 func (c *Core) DeleteSchedule(sc Scope, id string) error {
-	if err := sc.requireStaff(); err != nil {
-		return err
-	}
-	if _, err := c.GetSchedule(sc, id); err != nil {
-		return err
-	}
-	t := c.track("schedule", "delete_schedule", id)
-	err := execOne(c.q.DeleteSchedule, "Schedule", id)
-	t.done(err)
-	return err
+	return c.Delete(context.Background(), sc, KindSchedule, id)
 }
 
 // --- examiners -------------------------------------------------------------

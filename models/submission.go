@@ -87,6 +87,7 @@ type Submission struct {
 	CandidateName     string  `db:"candidate_name" json:"candidate_name"`
 	AssignedProctor   *string `db:"assigned_proctor" json:"assigned_proctor"`
 	AssignedEvaluator *string `db:"assigned_evaluator" json:"assigned_evaluator"`
+	Archive
 }
 
 // Open reports whether the attempt can still change: registered or under way.

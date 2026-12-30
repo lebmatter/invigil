@@ -833,3 +833,38 @@ CREATE TABLE IF NOT EXISTS upload_claims (
     expires_at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_upload_claims_expires ON upload_claims (expires_at);
+
+-- ---------------------------------------------------------------------------
+-- Archive
+-- ---------------------------------------------------------------------------
+-- A record is archived when archived_at is set: it leaves the lists and
+-- takes no new activity, and comes back unchanged when un-archived. The
+-- flag is the record's own. A schedule or submission of an archived exam,
+-- a submission of an archived schedule and a question of an archived
+-- category count as archived through their parent (worked out when read),
+-- so un-archiving a parent never revives a child archived on its own.
+-- Quizzes archive by their status.
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE schedules ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE schedules ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE exam_teams ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE exam_teams ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE certificate_templates ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE certificate_templates ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE question_categories ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE question_categories ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+
+-- Recordings still to delete, of attempts whose rows were deleted. The row
+-- is written in the transaction that deletes the attempt, so a failed
+-- bucket call is retried by the retention job and no file is left behind.
+CREATE TABLE IF NOT EXISTS recording_deletions (
+    submission_id TEXT PRIMARY KEY,
+    queued_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
