@@ -23,47 +23,76 @@ const (
 const maxMailAttempts = 5
 
 // DefaultEmailTemplates are installed on first run and editable afterwards.
-// Subjects are text templates; bodies are HTML templates (auto-escaped).
+// Subjects are text templates; bodies are HTML templates (auto-escaped),
+// sent inside emailLayout, which styles a.button, .details and .muted.
 var DefaultEmailTemplates = []models.EmailTemplate{
 	{
 		ID:      TplSetPassword,
 		Subject: "Set up your {{ .SiteName }} account",
 		Body: `<p>Hello {{ .Name }},</p>
-<p>An account has been created for you on {{ .SiteName }}.</p>
-<p><a href="{{ .Link }}">Set your password</a> to sign in. This link is valid for {{ .ValidFor }}.</p>`,
+<p>An account has been created for you on {{ .SiteName }}. Set a password to sign in.</p>
+<p><a class="button" href="{{ .Link }}">Set your password</a></p>
+<p class="muted">This link is valid for {{ .ValidFor }}.</p>`,
 	},
 	{
 		ID:      TplResetPassword,
 		Subject: "Reset your {{ .SiteName }} password",
 		Body: `<p>Hello {{ .Name }},</p>
 <p>We received a request to reset your password.</p>
-<p><a href="{{ .Link }}">Choose a new password</a>. This link is valid for {{ .ValidFor }}.</p>
-<p>If you did not ask for this, you can ignore this email.</p>`,
+<p><a class="button" href="{{ .Link }}">Choose a new password</a></p>
+<p class="muted">This link is valid for {{ .ValidFor }}. If you did not ask for this, you can ignore this email.</p>`,
 	},
 	{
 		ID:      TplExamAssignment,
 		Subject: "You have an upcoming exam: {{ .ExamName }}",
 		Body: `<p>Hello {{ .Name }},</p>
-<p>You have been registered for <strong>{{ .ExamName }}</strong>.</p>
-<p>Date: {{ .ExamDate }}<br>Time: {{ .ExamTime }}</p>
+<p>You have been registered for an exam.</p>
+<div class="details"><strong>{{ .ExamName }}</strong><br>Date: {{ .ExamDate }}<br>Time: {{ .ExamTime }}</div>
 {{ if .SetPasswordLink }}<p>This is a new account. <a href="{{ .SetPasswordLink }}">Set your password</a> before the exam.</p>{{ end }}
-<p><a href="{{ .LoginLink }}">Sign in</a> to see your exams.</p>`,
+<p><a class="button" href="{{ .LoginLink }}">Sign in to see your exams</a></p>`,
 	},
 	{
 		ID:      TplCertificate,
 		Subject: "Your certificate for {{ .ExamName }}",
 		Body: `<p>Hello {{ .Name }},</p>
 <p>Congratulations on passing <strong>{{ .ExamName }}</strong>.</p>
-<p><a href="{{ .Link }}">View your certificate</a>.</p>`,
+<p><a class="button" href="{{ .Link }}">View your certificate</a></p>`,
 	},
 }
 
-// InstallDefaultEmailTemplates inserts the default templates that are missing.
-// Existing (possibly edited) templates are not overwritten.
+// earlierDefaultBodies are bodies an earlier release installed by default.
+// A stored template that still has one was never edited, so it is moved to
+// the current default.
+var earlierDefaultBodies = map[string][]string{
+	TplSetPassword: {`<p>Hello {{ .Name }},</p>
+<p>An account has been created for you on {{ .SiteName }}.</p>
+<p><a href="{{ .Link }}">Set your password</a> to sign in. This link is valid for {{ .ValidFor }}.</p>`},
+	TplResetPassword: {`<p>Hello {{ .Name }},</p>
+<p>We received a request to reset your password.</p>
+<p><a href="{{ .Link }}">Choose a new password</a>. This link is valid for {{ .ValidFor }}.</p>
+<p>If you did not ask for this, you can ignore this email.</p>`},
+	TplExamAssignment: {`<p>Hello {{ .Name }},</p>
+<p>You have been registered for <strong>{{ .ExamName }}</strong>.</p>
+<p>Date: {{ .ExamDate }}<br>Time: {{ .ExamTime }}</p>
+{{ if .SetPasswordLink }}<p>This is a new account. <a href="{{ .SetPasswordLink }}">Set your password</a> before the exam.</p>{{ end }}
+<p><a href="{{ .LoginLink }}">Sign in</a> to see your exams.</p>`},
+	TplCertificate: {`<p>Hello {{ .Name }},</p>
+<p>Congratulations on passing <strong>{{ .ExamName }}</strong>.</p>
+<p><a href="{{ .Link }}">View your certificate</a>.</p>`},
+}
+
+// InstallDefaultEmailTemplates inserts the default templates that are
+// missing and moves unedited ones (earlierDefaultBodies) to the current
+// default. Edited templates are not overwritten.
 func (c *Core) InstallDefaultEmailTemplates() error {
 	for _, t := range DefaultEmailTemplates {
 		if _, err := c.q.InsertEmailTemplateDefault.Exec(t.ID, t.Subject, t.Body); err != nil {
 			return err
+		}
+		for _, old := range earlierDefaultBodies[t.ID] {
+			if _, err := c.q.UpgradeEmailTemplateDefault.Exec(t.ID, t.Body, old); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -93,7 +122,8 @@ func (c *Core) SaveEmailTemplate(t models.EmailTemplate) error {
 	return err
 }
 
-// RenderEmail renders a stored template with data into a subject and HTML body.
+// RenderEmail renders a stored template with data into a subject and an
+// HTML body in the site's email layout.
 func (c *Core) RenderEmail(id string, data map[string]any) (subject, body string, err error) {
 	data = c.withSiteDefaults(data)
 	var t models.EmailTemplate
@@ -117,7 +147,11 @@ func (c *Core) RenderEmail(id string, data map[string]any) (subject, body string
 	}
 	// A subject must be a single header line.
 	subject = strings.Join(strings.Fields(sb.String()), " ")
-	return subject, bb.String(), nil
+	body, err = c.wrapEmail(subject, template.HTML(bb.String()))
+	if err != nil {
+		return "", "", err
+	}
+	return subject, body, nil
 }
 
 // QueueEmail puts a mail in the outbox and wakes the mailer worker, which

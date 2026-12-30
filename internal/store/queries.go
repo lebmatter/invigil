@@ -35,15 +35,16 @@ type Queries struct {
 	SetSetting *sqlx.Stmt `query:"set-setting"`
 
 	// Email.
-	GetEmailTemplate           *sqlx.Stmt `query:"get-email-template"`
-	QueryEmailTemplates        *sqlx.Stmt `query:"query-email-templates"`
-	UpsertEmailTemplate        *sqlx.Stmt `query:"upsert-email-template"`
-	InsertEmailTemplateDefault *sqlx.Stmt `query:"insert-email-template-default"`
-	InsertOutbox               *sqlx.Stmt `query:"insert-outbox"`
-	ClaimOutbox                *sqlx.Stmt `query:"claim-outbox"`
-	MarkOutboxSent             *sqlx.Stmt `query:"mark-outbox-sent"`
-	MarkOutboxFailed           *sqlx.Stmt `query:"mark-outbox-failed"`
-	GetOutbox                  *sqlx.Stmt `query:"get-outbox"`
+	GetEmailTemplate            *sqlx.Stmt `query:"get-email-template"`
+	QueryEmailTemplates         *sqlx.Stmt `query:"query-email-templates"`
+	UpsertEmailTemplate         *sqlx.Stmt `query:"upsert-email-template"`
+	InsertEmailTemplateDefault  *sqlx.Stmt `query:"insert-email-template-default"`
+	UpgradeEmailTemplateDefault *sqlx.Stmt `query:"upgrade-email-template-default"`
+	InsertOutbox                *sqlx.Stmt `query:"insert-outbox"`
+	ClaimOutbox                 *sqlx.Stmt `query:"claim-outbox"`
+	MarkOutboxSent              *sqlx.Stmt `query:"mark-outbox-sent"`
+	MarkOutboxFailed            *sqlx.Stmt `query:"mark-outbox-failed"`
+	GetOutbox                   *sqlx.Stmt `query:"get-outbox"`
 
 	InsertUserImport     *sqlx.Stmt `query:"insert-user-import"`
 	InsertFinishedImport *sqlx.Stmt `query:"insert-finished-import"`

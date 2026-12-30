@@ -121,6 +121,10 @@ ON CONFLICT (id) DO UPDATE SET subject = EXCLUDED.subject, body = EXCLUDED.body,
 -- name: insert-email-template-default
 INSERT INTO email_templates (id, subject, body) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING;
 
+-- name: upgrade-email-template-default
+-- $3 is a body an earlier release installed: a template still on it was never edited.
+UPDATE email_templates SET body = $2 WHERE id = $1 AND body = $3;
+
 -- name: insert-outbox
 -- $4 is when the mail is due, which is now; $5 the certificate the mail is
 -- about, or NULL.

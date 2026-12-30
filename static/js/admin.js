@@ -2286,7 +2286,17 @@ function adminApp() {
       template.content.querySelectorAll("meta, base, script, iframe, object, embed, link").forEach(function (node) {
         node.remove();
       });
-      this.emailPreview = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">` + template.innerHTML;
+      // The page carries the layout every email is sent in; the body goes
+      // where its marker is.
+      var body = template.innerHTML;
+      var el = document.getElementById("email-layout");
+      if (el) {
+        var frame = JSON.parse(el.textContent);
+        var at = frame.layout.indexOf(frame.marker);
+        if (at !== -1) body = frame.layout.slice(0, at) + body + frame.layout.slice(at + frame.marker.length);
+      }
+      var csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">`;
+      this.emailPreview = body.indexOf("<head>") !== -1 ? body.replace("<head>", "<head>" + csp) : csp + body;
     },
 
     saveEmail: function () {

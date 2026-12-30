@@ -59,7 +59,7 @@ func TestSaveSiteSettings(t *testing.T) {
 		Subject: "Reset your {{ .SiteName }} password", Body: "<p>{{ .Name }}, write to {{ .ContactEmail }}</p>"}))
 	subject, body, err := c.RenderEmail(core.TplResetPassword, map[string]any{"Name": "Eve"})
 	noErr(t, err)
-	if subject != "Reset your Acme Exams password" || body != "<p>Eve, write to help@example.com</p>" {
+	if subject != "Reset your Acme Exams password" || !strings.Contains(body, "<p>Eve, write to help@example.com</p>") {
 		t.Fatalf("email: %q %q", subject, body)
 	}
 }

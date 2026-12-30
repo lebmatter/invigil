@@ -42,6 +42,65 @@ func TestEmailTemplates(t *testing.T) {
 	wantCode(t, err, 404)
 }
 
+// Every email is sent in the site's layout: its name, its accent colour
+// and its contact address frame the template's body.
+func TestEmailLayout(t *testing.T) {
+	c := setup(t)
+	noErr(t, c.InstallDefaultEmailTemplates())
+	_, body, err := c.RenderEmail(core.TplCertificate, map[string]any{"Name": "Eve", "ExamName": "Basics", "Link": "https://x.test/c"})
+	noErr(t, err)
+	for _, want := range []string{"<!DOCTYPE html>", "#5b5bf0", `class="button" href="https://x.test/c"`, "Sent by Invigil."} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body lacks %q: %s", want, body)
+		}
+	}
+
+	noErr(t, c.SaveSettings(models.Settings{Site: models.SiteSettings{Name: "Acme <Exams>", ContactEmail: "help@example.com", AccentColor: "#AA3300"}}))
+	_, body, err = c.RenderEmail(core.TplCertificate, map[string]any{"Name": "Eve"})
+	noErr(t, err)
+	for _, want := range []string{"#aa3300", "Acme &lt;Exams&gt;", `href="mailto:help@example.com"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body lacks %q: %s", want, body)
+		}
+	}
+	if strings.Contains(body, "#5b5bf0") {
+		t.Fatal("the default accent shows beside the site's own")
+	}
+
+	layout, marker, err := c.EmailLayoutPreview()
+	noErr(t, err)
+	if strings.Count(layout, marker) != 1 {
+		t.Fatalf("preview layout should hold the marker once: %s", layout)
+	}
+}
+
+// A template still on the body an earlier release installed moves to the
+// current default; an edited one stays as it is.
+func TestEmailTemplateUpgrade(t *testing.T) {
+	c := setup(t)
+	noErr(t, c.InstallDefaultEmailTemplates())
+	noErr(t, c.SaveEmailTemplate(models.EmailTemplate{ID: core.TplCertificate, Subject: "Your certificate for {{ .ExamName }}", Body: `<p>Hello {{ .Name }},</p>
+<p>Congratulations on passing <strong>{{ .ExamName }}</strong>.</p>
+<p><a href="{{ .Link }}">View your certificate</a>.</p>`}))
+	noErr(t, c.SaveEmailTemplate(models.EmailTemplate{ID: core.TplResetPassword, Subject: "Reset", Body: "<p>Mine</p>"}))
+	noErr(t, c.InstallDefaultEmailTemplates())
+
+	tpls, err := c.GetEmailTemplates()
+	noErr(t, err)
+	got := map[string]string{}
+	for _, tp := range tpls {
+		got[tp.ID] = tp.Body
+	}
+	for _, d := range core.DefaultEmailTemplates {
+		if d.ID == core.TplCertificate && got[d.ID] != d.Body {
+			t.Fatalf("unedited certificate template was not upgraded: %s", got[d.ID])
+		}
+	}
+	if got[core.TplResetPassword] != "<p>Mine</p>" {
+		t.Fatalf("edited template was overwritten: %s", got[core.TplResetPassword])
+	}
+}
+
 func TestSubjectIsSingleLine(t *testing.T) {
 	c := setup(t)
 	noErr(t, c.SaveEmailTemplate(models.EmailTemplate{ID: "t", Subject: "Hi {{ .Name }}", Body: "x"}))

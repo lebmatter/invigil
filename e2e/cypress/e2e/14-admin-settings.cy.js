@@ -262,6 +262,8 @@ describe("admin: email templates", () => {
       tab("Preview").click();
       cy.location("pathname").should("eq", `/admin/email/${encodeURIComponent(invite.id)}/preview`);
       page().find("iframe.preview").should("be.visible").and("have.attr", "sandbox", "");
+      // It shows the body in the layout every email is sent in.
+      page().find("iframe.preview").should("have.attr", "srcdoc").and("contain", "Sent by").and("contain", "Content-Security-Policy");
       page().contains(".panel-pad p", `${marker} for you`);
       save();
       cy.toast("Template saved");

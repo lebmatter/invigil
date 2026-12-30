@@ -99,6 +99,10 @@ type adminPage struct {
 	Item  string
 	View  string
 	Roles []string
+	// EmailLayout is the frame emails are sent in, with EmailMarker where
+	// the body goes; the email template preview draws the body in it.
+	EmailLayout string
+	EmailMarker string
 }
 
 func (a *App) pageAdmin(c echo.Context) error {
@@ -128,7 +132,13 @@ func (a *App) pageAdmin(c echo.Context) error {
 	if view != "" && !slices.Contains(views, view) {
 		return c.Redirect(http.StatusFound, "/admin/"+tab+"/"+url.PathEscape(item))
 	}
-	return a.render(c, http.StatusOK, "admin", adminPage{Tab: tab, Item: item, View: view, Roles: models.AllRoles})
+	pg := adminPage{Tab: tab, Item: item, View: view, Roles: models.AllRoles}
+	if tab == "email" {
+		if pg.EmailLayout, pg.EmailMarker, err = a.core.EmailLayoutPreview(); err != nil {
+			return err
+		}
+	}
+	return a.render(c, http.StatusOK, "admin", pg)
 }
 
 // pathParam is a path parameter, decoded. Echo matches on the escaped path

@@ -11,6 +11,7 @@
 
 <!-- An email template's page, /admin/email/<id>[/preview]: its wording, and
      a preview of it as it stands, saved or not. -->
+{{ if eq .Data.Tab "email" }}<script type="application/json" id="email-layout">{{ dict "layout" .Data.EmailLayout "marker" .Data.EmailMarker }}</script>{{ end }}
 <section class="view record" id="email-page" x-show="tab === 'email' && record" x-cloak aria-labelledby="email-title">
   {{ template "record-back" "Email templates" }}
   {{ template "record-state" "email template" }}
@@ -44,7 +45,7 @@
           </div>
         </div>
         <div class="panel-pad" x-show="recordTab === 'preview'">
-          <p class="muted small-text">The body as written on the Wording tab, saved or not, values left as they are. External content is blocked. Subject: <strong x-text="emailForm.subject"></strong></p>
+          <p class="muted small-text">The email as written on the Wording tab, saved or not, in the layout every email is sent in, values left as they are. External content is blocked. Subject: <strong x-text="emailForm.subject"></strong></p>
           <iframe class="preview" title="Email preview" sandbox="" inert :srcdoc="emailPreview"></iframe>
         </div>
         <div class="panel-foot">
