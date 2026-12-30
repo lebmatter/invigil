@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,18 +20,35 @@ import (
 func (a *App) auditRoutes(g *echo.Group) {
 	who := auth.RequireRoles(models.RoleAdmin, models.RoleManager, models.RolePartner)
 	g.GET("/audit", a.pageAudit, who)
+	g.GET("/audit/:item", a.pageAudit, who)
+	g.GET("/audit/:item/:view", a.pageAudit, who)
 	o := g.Group("/api/audit", auth.RequireLogin)
 	o.POST("/get_audit_log", a.auGetLog)
 	o.POST("/get_audit_entry", a.auGetEntry)
 	o.GET("/export_audit_log", a.auExport)
 }
 
+// auditViews are the tabs of one entry's page, /audit/<id>[/<tab>]: the
+// first is the bare address's.
+var auditViews = []string{"details", "changes", "history"}
+
+// pageAudit renders the log; /audit/<id> opens one entry on it. The page
+// reads the entry itself, so one the caller may not see says so there.
 func (a *App) pageAudit(c echo.Context) error {
 	if _, err := core.ScopeFor(auth.User(c)); err != nil {
 		return err
 	}
+	item, view := c.Param("item"), c.Param("view")
+	if item != "" {
+		if n, err := strconv.ParseInt(item, 10, 64); err != nil || n <= 0 {
+			return c.Redirect(http.StatusFound, "/audit")
+		}
+		if view != "" && !slices.Contains(auditViews, view) {
+			return c.Redirect(http.StatusFound, "/audit/"+item)
+		}
+	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return a.render(c, http.StatusOK, "audit", nil)
+	return a.render(c, http.StatusOK, "audit", map[string]any{"item": item, "view": view})
 }
 
 // auditFilter reads a filter from the call's arguments, or for the

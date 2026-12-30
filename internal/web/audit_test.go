@@ -24,6 +24,17 @@ func TestAuditPage(t *testing.T) {
 	// Exams, schedules, attempts and users link to their history.
 	wantPage(t, "admin history links", adm.get("/admin"), `historyURL('exam'`, `historyURL('schedule'`, `historyURL('submission'`, `historyURL('user'`)
 	wantPage(t, "studio history links", s.mgr.get("/studio/exams"), `/audit?entity=exam&id=`, `/audit?entity=schedule&id=`)
+	// One entry has an address of its own, on a tab; anything else is the
+	// log, or the entry's first tab.
+	wantPage(t, "an entry's changes", s.mgr.get("/audit/12/changes"), `"item":"12"`, `"view":"changes"`, `id="audit-entry-page"`)
+	for path, to := range map[string]string{"/audit/x": "/audit", "/audit/-3": "/audit", "/audit/12/nope": "/audit/12"} {
+		if r := s.mgr.get(path); r.code != http.StatusFound || r.hdr.Get("Location") != to {
+			t.Errorf("%s: %d %q, want %q", path, r.code, r.hdr.Get("Location"), to)
+		}
+	}
+	if r := s.cand.get("/audit/12"); r.code == http.StatusOK && strings.Contains(r.body, "auditApp") {
+		t.Fatal("a candidate sees an audit entry's page")
+	}
 	if r := s.cand.get("/audit"); r.code == http.StatusOK && strings.Contains(r.body, "auditApp") {
 		t.Fatal("a candidate sees the audit page")
 	}

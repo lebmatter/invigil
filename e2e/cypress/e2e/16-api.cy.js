@@ -124,6 +124,6 @@ describe("REST API", () => {
     // A refused call is kept as a call.
     cy.visit("/audit?kind=call&channel=api&outcome=denied&search=list_categories");
     cy.get("[data-audit-table]").contains("tbody tr", "List categories").should("contain", "Moodle").click();
-    cy.get('dialog[aria-labelledby="auditEntry-title"][open]').contains("dt", "Outcome").next().should("contain", "denied");
+    cy.get("#audit-entry-page").contains(".facts dt", "Outcome").next().should("contain", "denied");
   });
 });

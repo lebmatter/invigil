@@ -18,6 +18,12 @@ work such as closing exams whose time is up), from where (web, REST API, MCP
 or system), the action, the record and whether it succeeded. Entries made by
 the same request share a request id.
 
+Each entry has a page of its own, `/audit/<id>`: its **Details**, the
+**Changes** it made field by field, and the **Record's history**, every entry
+about the same record. For an admin, **Open the record** goes to the record's
+own page where it has one (exams, schedules, attempts, users, teams,
+partners, certificates, templates, user imports).
+
 A change keeps only the fields that changed, before and after. Creating a
 record keeps its fields; deleting it keeps what it was.
 

@@ -306,7 +306,7 @@ Decided 2026-12-30: a row of an admin list opens as a page of its own with tabs 
 - [x] Email template page (`/admin/email/<id>`): Wording; Preview, of the wording as it stands, saved or not; History
 - [x] Certificate template page (`/admin/certificate-templates/<name>`): Template (the editor), Used by (`get_exams` takes `certificate_template`); a new template or a copy is named in a dialog, then opens
 - [x] Import page (`/imports/<id>[/failures]`): Summary, Failed rows; a running import is read again until it ends. The shared record blocks (`partials/record.html`) serve every page, not only the admin's
-- [ ] Audit entries (`/audit/<id>`)
+- [x] Audit entry page (`/audit/<id>[/changes|/history]`): Details, Changes, Record's history (the log of the same record); admins open the record's own page
 
 ## Team dialog in tabs
 

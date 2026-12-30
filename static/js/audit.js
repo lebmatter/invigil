@@ -1,6 +1,6 @@
 // The audit log page (/audit): the entries the caller may see, newest
-// first, narrowed by filters kept in the address, with each entry's
-// changes in a dialog.
+// first, narrowed by filters kept in the address. Each entry opens as a page
+// of its own, /audit/<id>[/changes|/history].
 (function () {
   "use strict";
 
@@ -33,6 +33,18 @@
   };
 
   var CHANNELS = { web: "Web", api: "REST API", mcp: "MCP", system: "System" };
+
+  // VIEWS are the tabs of an entry's page; the server knows the same
+  // (auditViews).
+  var VIEWS = ["details", "changes", "history"];
+
+  // PAGES are the admin pages of the records an entry can be about, by the
+  // entity's name: what "Open" on an entry leads to.
+  var PAGES = {
+    exam: "/admin/exams/", schedule: "/admin/schedules/", submission: "/admin/submissions/", user: "/admin/users/",
+    team: "/admin/teams/", partner: "/admin/partners/", certificate: "/admin/certificates/",
+    certificate_template: "/admin/certificate-templates/", email_template: "/admin/email/", user_import: "/imports/",
+  };
 
   var KINDS = [
     { value: "change", label: "Changes" },
@@ -97,9 +109,20 @@
 
   window.auditApp = function (isAdmin) {
     var table = null;
+    // history is the open entry's record's own log (the History tab), made
+    // the first time it is shown; historyFor is the record it was read for.
+    var history_ = null;
+    var historyFor = "";
+    var data = window.auditPageData || {};
     return {
       isAdmin: isAdmin,
-      entry: null,
+      // record is the entry open as a page ({id, view, error}), or null on
+      // the log; entry is what was read for it, kept while another is read
+      // so nothing on the page reads a null.
+      record: null,
+      entry: { id: 0, action: "", changes: {}, meta: {} },
+      // listURL is the log's address as it was left, for the way back.
+      listURL: "/audit",
       // The current view's call arguments, for the download.
       viewArgs: {},
 
@@ -115,14 +138,158 @@
           empty: "Nothing recorded that you can see matches.",
           state: linked || {},
           onRow: function (r) { self.open(r); },
+          rowHref: function (r) { return "/audit/" + r.id; },
           onChange: function (q) { self.viewArgs = args(q); },
           source: self.source(),
         });
         if (linked) table.sync();
+        self.onPop = function () { self.route(); };
+        window.addEventListener("popstate", self.onPop);
+        self.route(true);
       },
 
       destroy: function () {
         if (table) table.destroy();
+        if (history_) history_.destroy();
+        window.removeEventListener("popstate", this.onPop);
+      },
+
+      // ---- one entry as a page -----------------------------------------------
+
+      // route shows what the address names: the log, or an entry on one of
+      // its tabs. The first time the server's reading of it is used.
+      route: function (initial) {
+        var parts = location.pathname.split("/").slice(2);
+        var id = initial ? data.item || "" : parts[0] || "";
+        if (!id) {
+          var was = !!this.record;
+          this.record = null;
+          if (was && table) this.$nextTick(function () { table.sync(); });
+          return;
+        }
+        var want = initial ? data.view : parts[1];
+        var view = VIEWS.indexOf(want) >= 0 ? want : VIEWS[0];
+        var same = this.record && this.record.id === id;
+        this.record = { id: id, view: view, error: same ? this.record.error : "" };
+        window.scrollTo(0, 0);
+        if (same) this.recordView();
+        else this.load(id);
+      },
+
+      load: function (id) {
+        var self = this;
+        invigil.call({ method: "audit.get_audit_entry", args: { id: id } }).then(function (r) {
+          if (!self.record || self.record.id !== id) return;
+          self.entry = r.message;
+          self.recordView();
+        }, function (err) {
+          if (self.record && self.record.id === id) self.record.error = (err && err.message) || "Could not load this entry.";
+        });
+      },
+
+      // recordView reads what the open tab shows: the History tab, the
+      // record's log, once for each record.
+      recordView: function () {
+        var self = this;
+        if (!self.shownRecord || self.record.view !== "history") return;
+        var key = self.entry.entity + "/" + self.entry.entity_id;
+        self.$nextTick(function () {
+          if (!history_) {
+            history_ = DataTable(document.querySelector("[data-audit-history]"), {
+              columns: self.columns().map(function (c) {
+                return c.key === "record" ? Object.assign({}, c, { hidden: true }) : c;
+              }),
+              url: false,
+              searchLabel: "Person, action or label",
+              empty: "No entries match.",
+              onRow: function (r) { self.open(r); },
+              rowHref: function (r) { return "/audit/" + r.id; },
+              source: self.historySource(),
+            });
+          } else if (historyFor !== key) {
+            history_.setState({});
+          }
+          historyFor = key;
+        });
+      },
+
+      // historySource is the log of the open entry's record.
+      historySource: function () {
+        var self = this;
+        var src = function (q) {
+          var a = args(q);
+          a.entity = self.entry.entity;
+          a.id = self.entry.entity_id;
+          a.limit = String(q.size);
+          if (q.cursor) a.cursor = q.cursor;
+          return invigil.call({ method: "audit.get_audit_log", args: a }).then(function (r) {
+            var page = r.message || { rows: [], next: "" };
+            return { rows: page.rows || [], next: page.next || "" };
+          });
+        };
+        src.single = true;
+        src.any = false;
+        return src;
+      },
+
+      get shownRecord() {
+        return !!this.record && String(this.entry.id) === this.record.id;
+      },
+
+      // recordShown is what the shared loading line (record-state) asks.
+      get recordShown() {
+        return this.shownRecord;
+      },
+
+      get recordTab() {
+        return this.record ? this.record.view : "";
+      },
+
+      viewURL: function (view) {
+        var u = "/audit/" + this.record.id;
+        return view === VIEWS[0] ? u : u + "/" + view;
+      },
+
+      listHref: function () {
+        return this.listURL;
+      },
+
+      // follow opens an entry, one of its tabs or the log as it was left
+      // without reloading the page; a click with a modifier key, or a link
+      // elsewhere (a record's page, a filtered log), goes the browser's way.
+      // Tabs replace the address rather than add to Back.
+      follow: function (e, replace) {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var href = e.currentTarget.getAttribute("href");
+        if (href !== this.listURL && !/^\/audit\/\d+(\/[a-z]+)?$/.test(href)) return;
+        e.preventDefault();
+        this.navigate(href, replace);
+      },
+
+      navigate: function (url, replace) {
+        if (!this.record) this.listURL = location.pathname + location.search;
+        if (url !== location.pathname + location.search) history[replace ? "replaceState" : "pushState"](null, "", url);
+        this.route();
+      },
+
+      // facts are what the Details tab lists about the entry.
+      get facts() {
+        var e = this.entry;
+        var out = [
+          { label: "When", value: DataTable.date(e.at, true) },
+          { label: "Who", value: this.who(e) },
+        ];
+        if (e.token_label) out.push({ label: "Token", value: e.token_label, href: "/audit?token=" + encodeURIComponent(e.token_id) });
+        out.push({ label: "Channel", value: this.channelName(e.channel) });
+        if (e.outcome && e.outcome !== "ok") out.push({ label: "Outcome", value: e.outcome, badge: true });
+        out.push({ label: "Record type", value: this.entityName(e.entity) });
+        out.push({ label: "Record", value: e.target || e.entity_id, href: this.recordLink(e) });
+        if (this.about(e)) out.push({ label: "About", value: this.about(e) });
+        if (e.team) out.push({ label: "Team", value: e.team });
+        if (e.partner) out.push({ label: "Partner", value: e.partner });
+        if (e.ip) out.push({ label: "Address", value: e.ip, mono: true });
+        if (e.request_id) out.push({ label: "Request", value: e.request_id, mono: true });
+        return out;
       },
 
       // source reads the log a page at a time, newest first; "Older" reads on.
@@ -171,9 +338,9 @@
         return "/api/audit/export_audit_log" + (q ? "?" + q : "");
       },
 
+      // open opens an entry's page.
       open: function (r) {
-        this.entry = r;
-        this.$refs.entry.showModal();
+        this.navigate("/audit/" + r.id);
       },
 
       when: function (v, long) {
@@ -217,11 +384,11 @@
       },
 
       // recordLink opens the record itself, where there is a page for it.
+      // Those pages are the admin's; a deleted record has none.
       recordLink: function (r) {
-        if (!this.isAdmin || !r) return "";
-        if (r.entity === "schedule") return "/admin/schedules/" + encodeURIComponent(r.entity_id);
-        if (r.entity === "submission") return "/admin/submissions/" + encodeURIComponent(r.entity_id);
-        return "";
+        if (!this.isAdmin || !r || !PAGES[r.entity] || !r.entity_id) return "";
+        if (/^delete/.test(r.action)) return "";
+        return PAGES[r.entity] + encodeURIComponent(r.entity_id);
       },
 
       variant: function (r) {

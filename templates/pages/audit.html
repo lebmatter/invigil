@@ -8,75 +8,99 @@
 
 {{ define "content" }}
 <div class="audit view" x-data="auditApp({{ if .IsAdmin }}true{{ else }}false{{ end }})">
-  <div class="page-head">
-    <div>
-      <h1>Audit log</h1>
-      <p>Who changed what, and who exported results or watched recordings, in the teams and partner you work in. One action is one entry, however many records it touched; changes show only the fields that changed. Personal details are never copied into the log, and secrets are never recorded.</p>
+  <div class="view" x-show="!record">
+    <div class="page-head">
+      <div>
+        <h1>Audit log</h1>
+        <p>Who changed what, and who exported results or watched recordings, in the teams and partner you work in. One action is one entry, however many records it touched; changes show only the fields that changed. Personal details are never copied into the log, and secrets are never recorded.</p>
+      </div>
+      <a class="button outline" :href="exportURL()" data-audit-export>Download CSV</a>
     </div>
-    <a class="button outline" :href="exportURL()" data-audit-export>Download CSV</a>
+
+    <div data-audit-table></div>
   </div>
 
-  <div data-audit-table></div>
-
-  <dialog aria-labelledby="auditEntry-title" x-ref="entry" class="wide" @close="entry = null">
-    <div class="dlg-head">
-      <h3 id="auditEntry-title" x-text="entry ? label(entry.action) : ''"></h3>
-      <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
-    </div>
-    <template x-if="entry">
-      <div class="dlg-body">
-        <dl class="facts">
-          <div><dt>When</dt><dd x-text="when(entry.at, true)"></dd></div>
-          <div><dt>Who</dt><dd x-text="who(entry)"></dd></div>
-          <div x-show="entry.token_label"><dt>Token</dt><dd><a :href="'/audit?token=' + encodeURIComponent(entry.token_id)" x-text="entry.token_label"></a></dd></div>
-          <div><dt>Channel</dt><dd x-text="channelName(entry.channel)"></dd></div>
-          <div x-show="entry.outcome !== 'ok'"><dt>Outcome</dt><dd><span class="badge" :data-variant="variant(entry)" x-text="entry.outcome"></span></dd></div>
-          <div><dt>Record</dt><dd>
-            <span x-text="entityName(entry.entity)"></span>
-            <a :href="'/audit?entity=' + encodeURIComponent(entry.entity) + '&id=' + encodeURIComponent(entry.entity_id)"
-               x-text="entry.target || entry.entity_id"></a>
-            <a class="small-text" :href="recordLink(entry)" x-show="recordLink(entry)">Open</a></dd></div>
-          <div x-show="entry.subject_email || entry.subject_id"><dt>About</dt><dd x-text="about(entry)"></dd></div>
-          <div x-show="entry.team"><dt>Team</dt><dd x-text="entry.team"></dd></div>
-          <div x-show="entry.partner"><dt>Partner</dt><dd x-text="entry.partner"></dd></div>
-          <div x-show="entry.ip"><dt>Address</dt><dd class="mono" x-text="entry.ip"></dd></div>
-          <div x-show="entry.request_id"><dt>Request</dt><dd class="mono" x-text="entry.request_id"></dd></div>
-        </dl>
-
-        <template x-if="diff(entry).length > 0">
-          <div class="table mt-4" tabindex="0" role="region" aria-label="What changed">
-            <table>
-              <thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead>
-              <tbody>
-                <template x-for="d in diff(entry)" :key="d.field">
-                  <tr>
-                    <td class="mono" x-text="d.field"></td>
-                    <template x-if="d.personal"><td colspan="2" class="muted">Changed (personal details are not recorded)</td></template>
-                    <template x-if="!d.personal"><td class="mono audit-value" x-text="d.before"></td></template>
-                    <template x-if="!d.personal"><td class="mono audit-value" x-text="d.after"></td></template>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
+  <!-- One entry's page, /audit/<id>[/changes|/history]: what was done, the
+       fields it changed, and the log of the same record. -->
+  <section class="view record" id="audit-entry-page" x-show="record" x-cloak aria-labelledby="audit-entry-title">
+    {{ template "record-back" "Audit log" }}
+    {{ template "record-state" "entry" }}
+    <template x-if="shownRecord">
+      <div class="view">
+        <div class="page-head">
+          <div>
+            <h1 id="audit-entry-title"><span x-text="label(entry.action)"></span>
+              <span class="badge" :data-variant="variant(entry)" x-show="entry.outcome && entry.outcome !== 'ok'" x-text="entry.outcome"></span></h1>
+            <p><span x-text="entityName(entry.entity)"></span> <strong x-text="entry.target || entry.entity_id"></strong>
+              · <span x-text="who(entry)"></span> · <span x-text="DataTable.date(entry.at, true)"></span></p>
           </div>
-        </template>
-        <template x-if="details(entry).length > 0">
-          <dl class="facts mt-4">
-            <template x-for="d in details(entry)" :key="d.key">
-              <div><dt x-text="d.key"></dt><dd class="mono audit-value" x-text="d.value"></dd></div>
+          <div class="actions" x-show="recordLink(entry)">
+            <a class="button outline small" :href="recordLink(entry)">{{ template "icon" "arrow-right" }} Open the record</a>
+          </div>
+        </div>
+
+        <nav class="studio-tabs" aria-label="Audit entry">
+          <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "info-circle" }} Details</a>
+          <a :href="viewURL('changes')" :aria-current="recordTab === 'changes' && 'page'" @click="follow($event, true)">{{ template "icon" "edit" }} Changes
+            <span class="count" x-show="diff(entry).length > 0" x-text="diff(entry).length"></span></a>
+          <a :href="viewURL('history')" :aria-current="recordTab === 'history' && 'page'" @click="follow($event, true)">{{ template "icon" "history" }} Record's history</a>
+        </nav>
+
+        <section class="panel" x-show="recordTab === 'details'" aria-labelledby="audit-entry-title">
+          <div class="panel-pad">{{ template "facts" "facts" }}</div>
+        </section>
+        <section class="panel" x-show="recordTab === 'details' && details(entry).length > 0" aria-labelledby="audit-meta-title">
+          <div class="panel-head"><h2 id="audit-meta-title">What else it recorded</h2></div>
+          <div class="panel-pad">
+            <dl class="facts">
+              <template x-for="d in details(entry)" :key="d.key">
+                <div><dt x-text="d.key"></dt><dd class="mono audit-value" x-text="d.value"></dd></div>
+              </template>
+            </dl>
+          </div>
+        </section>
+
+        <section class="panel" x-show="recordTab === 'changes'" aria-labelledby="audit-changes-title">
+          <div class="panel-head"><h2 id="audit-changes-title">What changed</h2></div>
+          <div class="panel-pad">
+            <p class="muted small-text" x-show="diff(entry).length === 0">This entry changed no fields: see its details.</p>
+            <template x-if="diff(entry).length > 0">
+              <div class="table" tabindex="0" role="region" aria-label="What changed">
+                <table>
+                  <thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead>
+                  <tbody>
+                    <template x-for="d in diff(entry)" :key="d.field">
+                      <tr>
+                        <td class="mono" x-text="d.field"></td>
+                        <template x-if="d.personal"><td colspan="2" class="muted">Changed (personal details are not recorded)</td></template>
+                        <template x-if="!d.personal"><td class="mono audit-value" x-text="d.before"></td></template>
+                        <template x-if="!d.personal"><td class="mono audit-value" x-text="d.after"></td></template>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
             </template>
-          </dl>
-        </template>
+          </div>
+        </section>
       </div>
     </template>
-    <div class="dlg-foot">
-      <button type="button" class="push" @click="$el.closest('dialog').close()">Close</button>
-    </div>
-  </dialog>
+
+    <!-- Outside the template above, so its table is made once and kept. -->
+    <section class="panel" x-show="shownRecord && recordTab === 'history'" aria-labelledby="audit-history-title">
+      <div class="panel-head"><h2 id="audit-history-title">Everything recorded about this record</h2></div>
+      <div class="panel-pad">
+        <div data-audit-history></div>
+      </div>
+    </section>
+  </section>
 </div>
 {{ end }}
 
 {{ define "scripts" }}
+<script>
+  window.auditPageData = {{ json .Data }};
+</script>
 <script src="{{ asset "/static/js/datatable.js" }}"></script>
 <script src="{{ asset "/static/js/audit.js" }}"></script>
 {{ end }}

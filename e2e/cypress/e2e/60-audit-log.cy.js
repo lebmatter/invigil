@@ -7,7 +7,10 @@ import { person } from "../support/ops";
 const AUDIT = "[data-audit-table]";
 const table = () => cy.get(AUDIT);
 const search = () => cy.get(`${AUDIT} input[type=search]`);
-const entry = () => cy.get('dialog[aria-labelledby="auditEntry-title"][open]');
+// An entry's page, and its parts.
+const entry = () => cy.get("#audit-entry-page");
+const tab = (name) => entry().contains(".studio-tabs a", name);
+const fact = (label) => entry().contains(".facts dt", label).next("dd");
 
 // openAudit opens the page from the sidebar and waits for its rows.
 function openAudit() {
@@ -65,16 +68,39 @@ describe("audit log", () => {
     search().type(catA);
     cy.location("search").should("contain", "q=");
     table().contains("tbody tr", catA).should("contain", mgrA).and("contain", "Create category").click();
-    entry().within(() => {
-      cy.contains("dt", "Who").next().should("contain", mgrA);
-      cy.contains("dt", "Team").next().should("contain", teamA);
-      cy.contains("dt", "Address").should("be.visible");
-      cy.contains("td", /^id$/)
-        .parent("tr")
-        .find("td")
-        .then(($td) => expect([...$td].map((el) => el.textContent.trim())).to.deep.eq(["id", "—", catA]));
-      cy.contains("button", "Close").click();
-    });
+    // The entry opens as a page of its own, at its id.
+    cy.location("pathname").should("match", /^\/audit\/\d+$/);
+    entry().contains("h1", "Create category");
+    entry().contains('[role="status"]', "Loading").should("not.be.visible");
+    fact("Who").should("contain", mgrA);
+    fact("Team").should("contain", teamA);
+    entry().contains(".facts dt", "Address").should("be.visible");
+    // A category has no page of its own to open.
+    entry().contains("a", "Open the record").should("not.be.visible");
+    tab("Changes").click();
+    cy.location("pathname").should("match", /^\/audit\/\d+\/changes$/);
+    entry()
+      .contains("td", /^id$/)
+      .parent("tr")
+      .find("td")
+      .then(($td) => expect([...$td].map((el) => el.textContent.trim())).to.deep.eq(["id", "—", catA]));
+    // The record's history lists its entries, this one among them.
+    tab("Record's history").click();
+    cy.get("[data-audit-history] tbody tr.dt-row").should("have.length.at.least", 1).first().should("contain", "Create category");
+    // Back to the log, as it was searched.
+    entry().contains(".record-back a", "Audit log").click();
+    cy.location("pathname").should("eq", "/audit");
+    search().should("have.value", catA);
+    table().contains("tbody tr", catA);
+
+    // An exam's entry opens the exam's page.
+    cy.visit("/audit?entity=exam&kind=change");
+    table().find("tbody tr.dt-row").first().click();
+    entry().contains("a", "Open the record").should("have.attr", "href").and("match", /^\/admin\/exams\/.+/);
+
+    // An entry that is not there says so.
+    cy.visit("/audit/999999999");
+    entry().find('[role="alert"]').should("be.visible").and("contain", "This entry cannot be shown");
 
     // A record's own history is a link.
     cy.visit("/audit?entity=category&id=" + encodeURIComponent(catA));
@@ -108,7 +134,16 @@ describe("audit log", () => {
     openAudit();
     table().should("contain", catA).and("not.contain", catB);
     table().contains("tbody tr", catA).click();
-    entry().contains("dt", "Address").should("not.be.visible");
+    entry().contains("h1", "Create category");
+    entry().find(".facts dt").should("not.contain", "Address");
+    // An entry of another team's is not theirs to open.
+    cy.loginAdmin();
+    cy.api("audit.get_audit_log", { search: catB, kind: "change" }).then((page) => {
+      cy.login(mgrA);
+      cy.visit(`/audit/${page.rows[0].id}`);
+      entry().find('[role="alert"]').should("be.visible");
+      entry().find("h1").should("not.exist");
+    });
     cy.api("audit.get_audit_log", { search: catB }).its("rows").should("have.length", 0);
   });
 
