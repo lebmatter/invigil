@@ -621,6 +621,7 @@ dialog.cert-viewer { width: min(100% - 2rem, 90rem); }
 /* Gaze metrics (templates/partials/gaze.html): admin submission and the
    proctor modals. The charts are drawn by gaze_charts.js in the theme's
    own ink, on the card. */
+:root { --gaze-noface: light-dark(#000000, #CFCEE6); }   /* No Face: black, lightened on dark */
 .gaze { display: grid; gap: var(--space-3); }
 .gaze-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-3); }
 .gaze-card { min-width: 0; padding: var(--space-4); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-large); }

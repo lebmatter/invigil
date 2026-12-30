@@ -28,8 +28,14 @@ var GazeCharts = (function () {
     { key: 'screen',     label: 'Screen Gaze',     color: '#27ae60' },
     { key: 'distracted', label: 'Distracted Gaze', color: '#f1c40f' },
     { key: 'away',       label: 'Away Gaze',       color: '#e74c3c' },
-    { key: 'noface',     label: 'No Face',         color: '#000000' },
+    { key: 'noface',     label: 'No Face',         color: '#000000', ink: '--gaze-noface' },
   ];
+
+  // paint is a lane's colour for HTML and SVG: its CSS variable when it has
+  // one (No Face lightens in dark mode), else the colour itself.
+  function paint(l) {
+    return l.ink ? 'var(' + l.ink + ', ' + l.color + ')' : l.color;
+  }
 
   function parseRetinaLog(raw) {
     if (typeof raw === 'string') {
@@ -92,7 +98,9 @@ var GazeCharts = (function () {
       track: color('--muted', '#F1F1F8'),
       line: color('--border', '#E3E2F0'),
       family: getComputedStyle(canvasEl).fontFamily || 'Inter, system-ui, sans-serif',
+      lane: {},
     };
+    LANES.forEach(function (l) { t.lane[l.key] = l.ink ? color(l.ink, l.color) : l.color; });
     probe.remove();
     t.font = function (px, weight) { return (weight || 400) + ' ' + px + 'px ' + t.family; };
     return t;
@@ -129,6 +137,23 @@ var GazeCharts = (function () {
     canvasEl._gazeObserver.observe(canvasEl);
   }
 
+  // A switch between light and dark (console.js sets color-scheme on the
+  // root) redraws every chart on the page in the new ink.
+  var drawn = [];
+  function remember(canvasEl, redraw) {
+    canvasEl._gazeRedraw = redraw;
+    if (drawn.indexOf(canvasEl) < 0) drawn.push(canvasEl);
+  }
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    var scheme = document.documentElement.style.colorScheme;
+    new MutationObserver(function () {
+      var now = document.documentElement.style.colorScheme;
+      if (now === scheme) return;
+      scheme = now;
+      drawn.forEach(function (c) { if (c.isConnected && c._gazeRedraw) c._gazeRedraw(); });
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+  }
+
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
@@ -138,6 +163,7 @@ var GazeCharts = (function () {
   function clear(canvasEl) {
     if (!canvasEl) return;
     canvasEl._gazeData = null;
+    canvasEl._gazePoints = null;
     var ctx = canvasEl.getContext('2d');
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -215,7 +241,7 @@ var GazeCharts = (function () {
         return {
           key: l.key,
           label: l.label,
-          color: l.color,
+          color: paint(l),
           duration: fmtMins(ms),
           percent: ((ms / grandMs) * 100).toFixed(1),
         };
@@ -230,6 +256,9 @@ var GazeCharts = (function () {
   function drawTimeline(canvasEl, points, opts) {
     if (!canvasEl) return;
     follow(canvasEl, points, opts);
+    remember(canvasEl, function () {
+      if (canvasEl._gazeData) drawTimeline(canvasEl, canvasEl._gazeData.points, canvasEl._gazeData.opts);
+    });
     var t = theme(canvasEl);
 
     var laneH = 34, barH = 14, axisH = 24, padTop = 2;
@@ -289,7 +318,7 @@ var GazeCharts = (function () {
       var yTop = yC - barH / 2;
 
       // The lane's name, after a swatch of its colour.
-      ctx.fillStyle = l.color;
+      ctx.fillStyle = t.lane[l.key];
       roundRect(ctx, 0, yC - 5, 10, 10, 3);
       ctx.fill();
       ctx.fillStyle = t.fg;
@@ -305,7 +334,7 @@ var GazeCharts = (function () {
       ctx.save();
       roundRect(ctx, padLeft, yTop, plotW, barH, 4);
       ctx.clip();
-      ctx.fillStyle = l.color;
+      ctx.fillStyle = t.lane[l.key];
       laneRuns[l.key].forEach(function (r) {
         var x1 = X(r.t0), x2 = X(r.t1);
         ctx.fillRect(x1, yTop, Math.max(1, x2 - x1), barH);
@@ -325,6 +354,8 @@ var GazeCharts = (function () {
   // the middle.
   function drawPie(canvasEl, points) {
     if (!canvasEl) return {};
+    canvasEl._gazePoints = points;
+    remember(canvasEl, function () { if (canvasEl._gazePoints) drawPie(canvasEl, canvasEl._gazePoints); });
 
     var result = computeTotals(points);
     var totals = result.totals;
@@ -356,7 +387,7 @@ var GazeCharts = (function () {
     var start = -Math.PI / 2;
     parts.forEach(function (l) {
       var sweep = (totals[l.key] / grandMs) * 2 * Math.PI;
-      ctx.strokeStyle = l.color;
+      ctx.strokeStyle = t.lane[l.key];
       ctx.beginPath();
       ctx.arc(cx, cy, r, start + gap / 2, start + Math.max(gap / 2 + 0.004, sweep - gap / 2));
       ctx.stroke();
@@ -385,6 +416,7 @@ var GazeCharts = (function () {
 
   return {
     LANES: LANES,
+    paint: paint,
     parseRetinaLog: parseRetinaLog,
     computeTotals: computeTotals,
     summarize: summarize,

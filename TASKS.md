@@ -297,7 +297,7 @@ Decided 2026-12-30: a row of an admin list opens as a page of its own with tabs 
 - [x] Shared layout (`templates/partials/admin/record.html`): link back, loading and "cannot be shown" states, page head, tabs, panels
 - [x] Schedule page: Candidates (add, table; a row links to the attempt's page), Actions (results, invite link, force terminate)
 - [x] Submission page: Overview, Messages, Recordings; Recordings has two views at their own addresses, video and screenshots (/recordings) and gaze (/gaze), each loaded when first opened
-- [x] Gaze metrics redrawn in the app's own type and ink (light or dark), sharp on dense screens and redrawn on resize: attention score card, donut with the time by state, lane timeline; one partial (gaze.html) shared by the admin page and the proctor modals; lane colours unchanged
+- [x] Gaze metrics redrawn in the app's own type and ink (light or dark), sharp on dense screens and redrawn on resize: attention score card, donut with the time by state, lane timeline; one partial (gaze.html) shared by the admin page and the proctor modals; lane colours unchanged except No Face, which lightens in dark mode (`--gaze-noface`)
 - [x] Exam page: the seven tabs of the old dialog; `/admin/exams/new` for a new exam, which moves to its own address once created; deleting returns to the list
 - [x] Team page: Details, Sharing, Managers, MCP access, API access, Tokens; a new team is made in a small dialog (its name is its address) and then opens; the token dialogs stay dialogs
 - [x] User page (`/admin/users/<id>`, the id, not the email): Details, Roles, Submissions (`get_submissions` takes `candidate`, a user id); `get_user`; a new user is made in a dialog and then opens
