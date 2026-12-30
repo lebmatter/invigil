@@ -72,8 +72,8 @@ describe("analysis: every exam", () => {
     cy.visit("/analyse?period=all");
   });
 
-  it("is in the sidebar and shows the site's cards, all one width", () => {
-    cy.get("aside [href='/analyse']").should("have.attr", "aria-current", "page");
+  it("is in the header and shows the site's cards, all one width", () => {
+    cy.get(".site-nav [href='/analyse']").should("have.attr", "aria-current", "page");
     cy.contains("h1", "Analyse");
     kinds().should("include.members", ["stats", "outcome", "funnel", "busiest", "rates", "ahead", "backlog", "alerts", "noisy", "load", "groups"]);
     sameWidths();

@@ -901,7 +901,7 @@ function adminApp() {
         });
     },
 
-    // show puts a section on screen: from the sidebar (its list, leaving
+    // show puts a section on screen: from the header's Admin menu (its list, leaving
     // any record) or, with initial, as the address already says.
     show: function (tab, initial) {
       if (!initial) {

@@ -174,7 +174,7 @@ func TestStudioOverviewScopes(t *testing.T) {
 	}
 }
 
-// The sidebar's admin counters count the whole site, for admins only.
+// The header's admin counters count the whole site, for admins only.
 func TestAdminCounts(t *testing.T) {
 	w := newWatched(t)
 	c := w.c

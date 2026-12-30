@@ -123,7 +123,7 @@ func TestTokensOnProfile(t *testing.T) {
 	// The tokens are in the team dialog; their old page leads there.
 	teams := e.admin.get("/admin/teams")
 	wantPage(t, "tokens in the team dialog", teams, `data-table="tokens"`, `/audit?entity=token&team=`)
-	wantNot(t, "sidebar", teams, `href="/admin/tokens"`)
+	wantNot(t, "header", teams, `href="/admin/tokens"`)
 	if r := e.admin.get("/admin/tokens"); r.code != 302 || r.hdr.Get("Location") != "/admin/teams" {
 		t.Fatalf("/admin/tokens: %d %q", r.code, r.hdr.Get("Location"))
 	}

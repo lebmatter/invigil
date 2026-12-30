@@ -53,7 +53,7 @@ func TestImportTemplatesServed(t *testing.T) {
 	}
 }
 
-// The import history page: in the sidebar of those who import, with the
+// The import history page: in the header of those who import, with the
 // dialogs each may open, and its API scoped to the caller.
 func TestImportHistoryPage(t *testing.T) {
 	s := newStudioEnv(t)
@@ -79,7 +79,7 @@ func TestImportHistoryPage(t *testing.T) {
 		t.Error("a candidate sees the import page")
 	}
 	if strings.Contains(s.cand.get("/my-exams").body, `href="/imports"`) {
-		t.Error("a candidate's sidebar links the import page")
+		t.Error("a candidate's header links the import page")
 	}
 
 	// The manager sees their import; the partner sees none; the admin all.

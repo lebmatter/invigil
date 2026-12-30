@@ -60,8 +60,71 @@
     </svg>
   {{- end }}
 {{ end }}
-{{- /* The header is the same on every layout: the logo at the left end, the
-       account menu (or the way in) at the right end. */ -}}
+{{- /* The header, the same on every layout and as wide as the page: the
+       logo, the app's sections for whoever runs, proctors or marks exams,
+       and the account menu (or the way in) at the right end. */ -}}
+{{ define "site-header" }}
+<header data-topnav>
+  <div class="site-header-in">
+  {{ template "header-brand" . }}
+  {{ template "header-nav" . }}
+  <span class="grow"></span>
+  {{/* A candidate's pages are in the account menu; the header carries only
+       the way into an exam that is open now. */}}
+  {{ if and .IsCandidate (ne .Path "/exam") }}{{ with .LiveExam }}
+  <a class="button small live-exam" data-variant="success" href="/exam">{{ if eq .SubmissionStatus "Started" }}Continue exam{{ else }}Start exam{{ end }}</a>
+  {{ end }}{{ end }}
+  {{ template "header-account" . }}
+  </div>
+</header>
+{{ end }}
+{{- /* The sections: Studio for everyone but a candidate; the live monitor
+       and Analyse for those who author exams; the proctor and evaluator
+       pages for those roles; then a menu of the rest (Admin for an admin).
+       A candidate gets none: their pages are in the account menu. */ -}}
+{{ define "header-nav" }}
+  {{ if and .User (not .IsCandidate) }}
+  <nav class="site-nav" aria-label="Sections" x-data>
+    <a href="/studio" data-home data-studio :aria-current="['studio', 'overview'].includes($store.nav.app) && 'page'">Studio</a>
+    {{ if or .IsManager .IsPartner }}
+    <a href="/monitor" :aria-current="$store.nav.app === 'monitor' && 'page'">Live monitor</a>
+    <a href="/analyse" :aria-current="$store.nav.app === 'analyse' && 'page'">Analyse</a>
+    {{ end }}
+    {{ if .IsProctor }}<a href="/proctor" :aria-current="$store.nav.app === 'proctor' && 'page'">Proctor</a>{{ end }}
+    {{ if .IsEvaluator }}<a href="/evaluate" :aria-current="$store.nav.app === 'evaluate' && 'page'">Evaluate</a>{{ end }}
+    {{ if or .IsManager .IsPartner }}
+    <ot-dropdown class="site-more">
+      <button type="button" class="ghost small" popovertarget="site-more" :aria-current="['admin', 'audit', 'imports'].includes($store.nav.app) && 'page'">
+        {{- if .IsAdmin }}Admin{{ with .AdminCounts.Pending }}<span class="nav-count due" title="Awaiting evaluation">{{ . }}</span>{{ end }}{{ else }}More{{ end }}{{ template "icon" "chevron-down" -}}
+      </button>
+      <div popover id="site-more">
+      {{ if .IsAdmin }}
+      {{ $n := .AdminCounts }}
+        <a role="menuitem" href="/admin/exams" data-nav="admin" data-section="exams" x-bind="navLink">{{ template "icon" "file-text" }} Exams{{ with $n.Exams }}<span class="nav-count" title="Exams">{{ . }}</span>{{ end }}</a>
+        <a role="menuitem" href="/admin/schedules" data-nav="admin" data-section="schedules" x-bind="navLink">{{ template "icon" "calendar-clock" }} Schedules{{ with $n.Upcoming }}<span class="nav-count" title="Upcoming schedules">{{ . }}</span>{{ end }}</a>
+        <a role="menuitem" href="/admin/submissions" data-nav="admin" data-section="submissions" x-bind="navLink">{{ template "icon" "inbox" }} Submissions{{ with $n.Pending }}<span class="nav-count due" title="Awaiting evaluation">{{ . }}</span>{{ end }}</a>
+        <a role="menuitem" href="/admin/certificates" data-nav="admin" data-section="certificates" x-bind="navLink">{{ template "icon" "certificate" }} Certificates</a>
+        <a role="menuitem" href="/admin/payments" data-nav="admin" data-section="payments" x-bind="navLink">{{ template "icon" "credit-card" }} Payments</a>
+        <hr>
+        <a role="menuitem" href="/admin/partners" data-nav="admin" data-section="partners" x-bind="navLink">{{ template "icon" "building" }} Partners{{ with $n.Partners }}<span class="nav-count" title="Partners">{{ . }}</span>{{ end }}</a>
+        <a role="menuitem" href="/admin/teams" data-nav="admin" data-section="teams" x-bind="navLink">{{ template "icon" "users-group" }} Teams{{ with $n.Teams }}<span class="nav-count" title="Teams">{{ . }}</span>{{ end }}</a>
+        <a role="menuitem" href="/admin/users" data-nav="admin" data-section="users" x-bind="navLink">{{ template "icon" "users" }} Users{{ with $n.Users }}<span class="nav-count" title="Active users">{{ . }}</span>{{ end }}</a>
+        <hr>
+      {{ end }}
+        <a role="menuitem" href="/audit" :aria-current="$store.nav.app === 'audit' && 'page'">{{ template "icon" "history" }} Audit log</a>
+        <a role="menuitem" href="/imports" :aria-current="$store.nav.app === 'imports' && 'page'">{{ template "icon" "file-upload" }} Bulk imports</a>
+      {{ if .IsAdmin }}
+        <hr>
+        <a role="menuitem" href="/admin/settings" data-nav="admin" data-section="settings" x-bind="navLink">{{ template "icon" "settings" }} Settings</a>
+        <a role="menuitem" href="/admin/email" data-nav="admin" data-section="email" x-bind="navLink">{{ template "icon" "mail" }} Email templates</a>
+        <a role="menuitem" href="/admin/certificate-templates" data-nav="admin" data-section="certificate-templates" x-bind="navLink">{{ template "icon" "certificate" }} Certificate templates</a>
+      {{ end }}
+      </div>
+    </ot-dropdown>
+    {{ end }}
+  </nav>
+  {{ end }}
+{{ end }}
 {{ define "header-brand" }}
   <a class="site-logo" href="{{ if .IsCandidate }}/my-exams{{ else if .User }}/studio{{ else }}/open-exams{{ end }}" aria-label="{{ .SiteName }} home">
     {{ template "logo" . }}
@@ -83,6 +146,7 @@
     </button>
     <div popover id="user-menu">
       <a role="menuitem" href="/profile">Profile</a>
+      {{ if or .IsManager .IsPartner }}<a role="menuitem" href="/calendar">Calendar</a>{{ end }}
       <a role="menuitem" href="/my-exams">My exams</a>
       <a role="menuitem" href="/open-exams">Open exams</a>
       <button role="menuitem" type="button" @click="$store.theme.toggle()" x-text="$store.theme.dark ? 'Light mode' : 'Dark mode'">Dark mode</button>
@@ -118,58 +182,9 @@
 <head>
 {{ template "console-head" . }}
 </head>
-<body data-sidebar-layout data-path="{{ .Path }}" data-app="{{ block "app" . }}{{ end }}">
+<body class="app" data-path="{{ .Path }}" data-app="{{ block "app" . }}{{ end }}">
 
-<header data-topnav>
-  {{ if .User }}<button data-sidebar-toggle aria-label="Toggle menu" class="ghost small">☰</button>{{ end }}
-  {{ template "header-brand" . }}
-  <span class="grow"></span>
-  {{ template "header-account" . }}
-</header>
-
-{{ if .User }}
-<aside data-sidebar x-data>
-  <nav aria-label="Sections">
-    <ul>
-      {{/* Studio is the home of everyone who runs, proctors or marks exams;
-           its Overview shows each only what they may see. The calendar is a
-           page of its own for those who author exams. */}}
-      {{ if not .IsCandidate }}
-      <li><a href="/studio" data-home data-studio :aria-current="['studio', 'overview'].includes($store.nav.app) && 'page'">{{ template "icon" "layout-dashboard" }} Studio</a></li>
-      {{ end }}
-      {{ if or .IsManager .IsPartner }}
-      <li><a href="/monitor" :aria-current="$store.nav.app === 'monitor' && 'page'">{{ template "icon" "activity" }} Live monitor</a></li>
-      <li><a href="/calendar" :aria-current="$store.nav.app === 'calendar' && 'page'">{{ template "icon" "calendar" }} Calendar</a></li>
-      <li><a href="/analyse" :aria-current="$store.nav.app === 'analyse' && 'page'">{{ template "icon" "chart-bar" }} Analyse</a></li>
-      {{ end }}
-      {{/* Admins find the audit log in the Admin list below. */}}
-      {{ if and (not .IsAdmin) (or .IsManager .IsPartner) }}
-      <li><a href="/audit" :aria-current="$store.nav.app === 'audit' && 'page'">{{ template "icon" "history" }} Audit log</a></li>
-      <li><a href="/imports" :aria-current="$store.nav.app === 'imports' && 'page'">{{ template "icon" "file-upload" }} Bulk imports</a></li>
-      {{ end }}
-    </ul>
-    {{ if .IsAdmin }}
-    {{ $n := .AdminCounts }}
-    <h6>Admin</h6>
-    <ul>
-      <li><a href="/admin/exams" data-nav="admin" data-section="exams" x-bind="navLink">{{ template "icon" "file-text" }} Exams{{ with $n.Exams }}<span class="nav-count" title="Exams">{{ . }}</span>{{ end }}</a></li>
-      <li><a href="/admin/schedules" data-nav="admin" data-section="schedules" x-bind="navLink">{{ template "icon" "calendar-clock" }} Schedules{{ with $n.Upcoming }}<span class="nav-count" title="Upcoming schedules">{{ . }}</span>{{ end }}</a></li>
-      <li><a href="/admin/submissions" data-nav="admin" data-section="submissions" x-bind="navLink">{{ template "icon" "inbox" }} Submissions{{ with $n.Pending }}<span class="nav-count due" title="Awaiting evaluation">{{ . }}</span>{{ end }}</a></li>
-      <li><a href="/admin/certificates" data-nav="admin" data-section="certificates" x-bind="navLink">{{ template "icon" "certificate" }} Certificates</a></li>
-      <li><a href="/admin/payments" data-nav="admin" data-section="payments" x-bind="navLink">{{ template "icon" "credit-card" }} Payments</a></li>
-      <li><a href="/admin/partners" data-nav="admin" data-section="partners" x-bind="navLink">{{ template "icon" "building" }} Partners{{ with $n.Partners }}<span class="nav-count" title="Partners">{{ . }}</span>{{ end }}</a></li>
-      <li><a href="/admin/teams" data-nav="admin" data-section="teams" x-bind="navLink">{{ template "icon" "users-group" }} Teams{{ with $n.Teams }}<span class="nav-count" title="Teams">{{ . }}</span>{{ end }}</a></li>
-      <li><a href="/audit" :aria-current="$store.nav.app === 'audit' && 'page'">{{ template "icon" "history" }} Audit log</a></li>
-      <li><a href="/imports" :aria-current="$store.nav.app === 'imports' && 'page'">{{ template "icon" "file-upload" }} Bulk imports</a></li>
-      <li><a href="/admin/users" data-nav="admin" data-section="users" x-bind="navLink">{{ template "icon" "users" }} Users{{ with $n.Users }}<span class="nav-count" title="Active users">{{ . }}</span>{{ end }}</a></li>
-      <li><a href="/admin/settings" data-nav="admin" data-section="settings" x-bind="navLink">{{ template "icon" "settings" }} Settings</a></li>
-      <li><a href="/admin/email" data-nav="admin" data-section="email" x-bind="navLink">{{ template "icon" "mail" }} Email templates</a></li>
-      <li><a href="/admin/certificate-templates" data-nav="admin" data-section="certificate-templates" x-bind="navLink">{{ template "icon" "certificate" }} Certificate templates</a></li>
-    </ul>
-    {{ end }}
-  </nav>
-</aside>
-{{ end }}
+{{ template "site-header" . }}
 
 <main class="page">
 {{ block "content" . }}{{ end }}

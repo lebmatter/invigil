@@ -139,7 +139,7 @@ describe("studio overview", () => {
     });
   });
 
-  it("gives an admin counters in the sidebar, and no Calendar or New exam buttons", () => {
+  it("gives an admin counters in the header's Admin menu, and no Calendar or New exam buttons", () => {
     cy.loginAdmin();
     cy.visit("/studio");
     cy.get(".page-head h1").should("have.text", "Studio");
@@ -148,11 +148,13 @@ describe("studio overview", () => {
     // until they are redone.
     cy.get("#analysis .ov-stats").should("exist");
     cy.get("#analysis .ov-cards, #load, #groups").should("not.exist");
-    // No admin section: the site-wide counts sit beside the sidebar's links.
+    // No admin section: the site-wide counts sit beside the Admin menu's links.
     cy.get("#admin").should("not.exist");
-    cy.contains("aside a", "Users").find(".nav-count").invoke("text").should("match", /^\d+$/);
-    cy.contains("aside a", "Exams").find(".nav-count").invoke("text").should("match", /^\d+$/);
-    cy.contains("aside a", "Settings").find(".nav-count").should("not.exist");
+    cy.headerMenu();
+    cy.contains("#site-more a", "Users").find(".nav-count").invoke("text").should("match", /^\d+$/);
+    cy.contains("#site-more a", "Exams").find(".nav-count").invoke("text").should("match", /^\d+$/);
+    cy.contains("#site-more a", "Settings").find(".nav-count").should("not.exist");
+    cy.get("body").type("{esc}");
     cy.get("#authoring").should("exist");
 
     cy.contains("#authoring .feature-card", "Question bank").should("have.attr", "href", "/studio/questions");

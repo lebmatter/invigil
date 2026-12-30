@@ -265,9 +265,17 @@ Cypress.Commands.add("answerDelete", (label) => {
   return cy.get("dialog.rec-delete").should("not.exist");
 });
 
-// section opens a section of the admin page (from the sidebar) or of the
-// studio (from its tabs).
+// headerMenu opens the header's menu of the rest (Admin for an admin, More
+// for a manager or partner) and yields it.
+Cypress.Commands.add("headerMenu", () => {
+  cy.get("header button[popovertarget=site-more]").click();
+  return cy.get("#site-more").should("be.visible");
+});
+
+// section opens a section of the admin page (from the header's Admin menu)
+// or of the studio (from its tabs).
 Cypress.Commands.add("section", (app, name) => {
+  if (app === "admin") cy.headerMenu();
   return cy.get(`a[data-nav="${app}"][data-section="${name}"]`).click();
 });
 

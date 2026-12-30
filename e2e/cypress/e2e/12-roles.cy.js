@@ -99,9 +99,9 @@ describe("roles", () => {
         });
       });
 
-      it("sees its own sidebar and overview", () => {
+      it("sees its own header and overview", () => {
         if (role === "candidate") {
-          // A candidate has no sidebar: Open exams and My exams are in the
+          // A candidate has no sections: Open exams and My exams are in the
           // account menu, and the header has no links of its own.
           cy.visit("/dashboard");
           cy.location("pathname").should("eq", "/my-exams");
@@ -118,18 +118,25 @@ describe("roles", () => {
         const runs = ["partner", "manager", "admin"].includes(role);
         // Studio is everyone's home; its sections are tabs on its own page,
         // and those who only proctor or evaluate have the Overview alone.
-        cy.get("aside a[data-studio]").should("have.length", 1).and("have.attr", "aria-current", "page");
-        cy.get("aside").contains("a", "My exams").should("not.exist");
+        cy.get("aside").should("not.exist");
+        cy.get(".site-nav a[data-studio]").should("have.length", 1).and("have.attr", "aria-current", "page");
+        cy.get(".site-nav").contains("a", "My exams").should("not.exist");
         cy.get("#user-menu").contains("a", "My exams").should("have.attr", "href", "/my-exams");
         cy.get("#user-menu").contains("a", "Open exams").should("have.attr", "href", "/open-exams");
-        cy.get("aside").contains("a", "Calendar").should(runs ? "exist" : "not.exist");
-        cy.get("aside").contains("a", "Analyse").should(runs ? "exist" : "not.exist");
+        cy.get("#user-menu a[href='/calendar']").should(runs ? "exist" : "not.exist");
+        cy.get(".site-nav a[href='/monitor']").should(runs ? "exist" : "not.exist");
+        cy.get(".site-nav a[href='/analyse']").should(runs ? "exist" : "not.exist");
+        cy.get(".site-nav a[href='/proctor']").should(role === "proctor" ? "exist" : "not.exist");
+        cy.get(".site-nav a[href='/evaluate']").should(role === "evaluator" ? "exist" : "not.exist");
         // Certificates (the site's templates) is a tab for staff only.
         const staff = ["manager", "admin"].includes(role);
         cy.get(".studio-tabs a").should("have.length", staff ? 6 : runs ? 5 : 1);
-        cy.get('aside a[data-nav="studio"]').should("not.exist");
-        cy.get("aside").contains("h6", "Admin").should(role === "admin" ? "exist" : "not.exist");
-        cy.get('aside a[data-nav="admin"]').should("have.length", role === "admin" ? 11 : 0);
+        cy.get('.site-nav a[data-nav="studio"]').should("not.exist");
+        // The menu of the rest: Admin for an admin, More for a manager or partner.
+        const menu = { admin: "Admin", manager: "More", partner: "More" }[role];
+        if (menu) cy.get("button[popovertarget=site-more]").should("contain.text", menu);
+        else cy.get("button[popovertarget=site-more]").should("not.exist");
+        cy.get('#site-more a[data-nav="admin"]').should("have.length", role === "admin" ? 11 : 0);
 
         const subheading = {
           proctor: "Your assigned candidates",
@@ -141,9 +148,9 @@ describe("roles", () => {
         else cy.get(".page-head p").should("not.exist");
 
         // A section for each role held; activity for everyone.
-        // Admin has no section on the overview: its counts are in the sidebar.
+        // Admin has no section on the overview: its counts are in the Admin menu.
         cy.get("#admin").should("not.exist");
-        cy.get("aside .nav-count").should(role === "admin" ? "exist" : "not.exist");
+        cy.get("#site-more .nav-count").should(role === "admin" ? "exist" : "not.exist");
         cy.get("#authoring").should(runs ? "exist" : "not.exist");
         cy.get("#proctoring").should(role === "proctor" ? "exist" : "not.exist");
         cy.get("#evaluation").should(role === "evaluator" ? "exist" : "not.exist");

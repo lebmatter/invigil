@@ -1,5 +1,5 @@
 {{- /* Layout of the public pages: the header of the console, the page, and a
-       footer. No sidebar. */ -}}
+       footer. */ -}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,22 +7,7 @@
 </head>
 <body class="public" data-path="{{ .Path }}" data-app="{{ block "app" . }}{{ end }}">
 
-<header data-topnav>
-  <div class="site-header-in">
-  {{ template "header-brand" . }}
-  <span class="grow"></span>
-  {{/* A candidate's pages are in the account menu; the header carries only
-       the way into an exam that is open now. */}}
-  {{ if and .IsCandidate (ne .Path "/exam") }}{{ with .LiveExam }}
-  <a class="button small live-exam" data-variant="success" href="/exam">{{ if eq .SubmissionStatus "Started" }}Continue exam{{ else }}Start exam{{ end }}</a>
-  {{ end }}{{ end }}
-  {{/* No sidebar here: one link back into the app for anyone else signed in. */}}
-  {{ if and .User (not .IsCandidate) }}
-  <a class="button ghost small" href="/studio">Studio</a>
-  {{ end }}
-  {{ template "header-account" . }}
-  </div>
-</header>
+{{ template "site-header" . }}
 
 <main class="site-main">
 {{ block "content" . }}{{ end }}

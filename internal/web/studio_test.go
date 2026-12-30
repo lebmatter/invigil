@@ -169,7 +169,7 @@ func TestStudioPage(t *testing.T) {
 			t.Errorf("manager page is missing %q", want)
 		}
 	}
-	// The Admin section of the sidebar is for admins only, and the page no
+	// The Admin menu of the header is for admins only, and the page no
 	// longer loads Bootstrap.
 	for _, gone := range []string{"/app/", "/api/method/", "{%", `href="/admin/`, "bootstrap", "data-bs-"} {
 		if strings.Contains(r.body, gone) {
@@ -181,18 +181,17 @@ func TestStudioPage(t *testing.T) {
 	}
 
 	// Each section has its own address; an unknown one goes back to the first.
-	// The calendar is a page of its own, linked from the sidebar under the
-	// studio; its old address as a studio section leads there.
+	// The calendar is a page of its own, linked from the account menu; its
+	// old address as a studio section leads there.
 	if strings.Contains(r.body, `href="/studio/calendar"`) || strings.Contains(r.body, `section === 'calendar'`) {
 		t.Error("the studio still has a calendar section")
 	}
-	wantPage(t, "sidebar", r, `href="/studio" data-home data-studio`, `<a href="/calendar"`)
+	wantPage(t, "header", r, `href="/studio" data-home data-studio`, `<a role="menuitem" href="/calendar">Calendar</a>`)
 	if r := s.mgr.get("/studio/calendar"); r.code != 302 || r.hdr.Get("Location") != "/calendar" {
 		t.Errorf("old calendar address: %d %s", r.code, r.hdr.Get("Location"))
 	}
 	r = s.mgr.get("/calendar")
-	wantPage(t, "calendar", r, `data-app="calendar"`, `x-data="calendarApp()"`, `/static/js/calendar.js`, "<h1>Calendar</h1>",
-		`:aria-current="$store.nav.app === 'calendar' && 'page'"`)
+	wantPage(t, "calendar", r, `data-app="calendar"`, `x-data="calendarApp()"`, `/static/js/calendar.js`, "<h1>Calendar</h1>")
 	if r.hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("calendar page is cacheable: %q", r.hdr.Get("Cache-Control"))
 	}

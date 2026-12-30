@@ -689,7 +689,7 @@ func TestProfileAndChangePassword(t *testing.T) {
 			t.Errorf("profile page is missing %q", want)
 		}
 	}
-	for _, not := range []string{"<aside data-sidebar", "bootstrap", "dashboard.css", "data-feather"} {
+	for _, not := range []string{"data-sidebar", "bootstrap", "dashboard.css", "data-feather"} {
 		if strings.Contains(r.body, not) {
 			t.Errorf("profile page still has %q", not)
 		}

@@ -91,8 +91,8 @@ func TestEvaluatePage(t *testing.T) {
 	r = e.ev.get("/studio")
 	wantPage(t, "overview queue", r, `id="evaluation"`, `id="evalQueue"`, `<span class="count">1</span>`, `"fresh":1,"mid":0,"old":0`)
 	wantNot(t, "overview queue", r, "cand@example.com")
-	// The admin's sidebar counts the paper as work waiting.
-	wantPage(t, "admin sidebar", e.adm().get("/studio"), `Submissions<span class="nav-count due" title="Awaiting evaluation">1</span>`)
+	// The admin's header counts the paper as work waiting.
+	wantPage(t, "admin header", e.adm().get("/studio"), `Submissions<span class="nav-count due" title="Awaiting evaluation">1</span>`)
 
 	d := obj(t, must(t, e.ev.ev("get_submission_details", id)))
 	answers := arr(t, d["answers"])

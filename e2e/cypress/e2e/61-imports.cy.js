@@ -1,4 +1,4 @@
-// The bulk import page (/imports): the sidebar link, the history of
+// The bulk import page (/imports): the header menu's link, the history of
 // imports, its menu opening the same dialogs as the admin page and the
 // studio, an import's details, and who sees what.
 import { uid, email } from "../support/commands";
@@ -8,10 +8,10 @@ const IMPORTS = "[data-imports-table]";
 const table = () => cy.get(IMPORTS);
 const csvFile = (text, name) => ({ contents: Cypress.Buffer.from(text), fileName: name, mimeType: "text/csv" });
 
-// openImports opens the page from the sidebar and waits for its rows.
+// openImports opens the page from the header's menu and waits for its rows.
 function openImports() {
   cy.visit("/calendar");
-  cy.get("aside[data-sidebar]").contains("a", "Bulk imports").click();
+  cy.headerMenu().contains("a", "Bulk imports").click();
   cy.location("pathname").should("eq", "/imports");
   cy.contains("h1", "Bulk imports");
   table().find(".dt-foot [role=status]").should("contain", "row");

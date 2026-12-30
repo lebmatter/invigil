@@ -385,3 +385,11 @@ Decided 2026-12-30: every record in the admin and studio lists can be archived (
 - [x] Admin page: exams, schedules, submissions (and a user's), partners, teams and certificate templates get the Archived button and row menu; every record's "..." menu has Archive/Unarchive and Delete, and an archived record says so above its tabs with Unarchive. The delete dialog (`static/js/archive.js`, shared with the studio) lists what goes, offers Archive instead, says why when it cannot delete, and wants the name typed when attempts go. The old confirm-and-delete of exams, partners, teams and templates is gone; specs updated (13, 14, 52, 54, 58)
 - [x] Studio: categories and quizzes get an "Archived N" button by their search (`studio.get_archived_categories`); categories and saved questions a "..." menu with Archive/Unarchive and Delete, and an Archived badge; the quiz menu Archive, Unarchive (back as a draft) and Delete. The question editor's Remove and the quiz Archive use the shared dialog; `archive.js` loads for partners too
 - [x] e2e: `65-archive.cy.js` (archiving an exam from its row with its schedules and submissions, the Archived views and badges, the record banner and Unarchive, deleting a schedule with attempts by typing its name or archiving instead, a paid exam kept, a studio category and question); 31 and 35 updated
+
+## Header in place of the sidebar
+
+Decided 2026-12-30: no sidebar. The app's header is the public pages' header, as wide as the page (76rem), and every page of the app keeps to that width too.
+
+- [x] Header sections by role: Studio for everyone but a candidate; Live monitor and Analyse for admins, managers and partners; Proctor (`/proctor`) for proctors and Evaluate (`/evaluate`) for evaluators; then a menu (Admin for an admin, with the admin sections and their counters; More for a manager or partner) with Audit log and Bulk imports. Candidates have none. Calendar moved to the account menu. The public layout uses the same header. On a phone the sections are a scrolling row under the logo
+- [x] Record pages: three cards a row at most in a tab
+- [x] Web tests (header by role) and the e2e specs that used the sidebar

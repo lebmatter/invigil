@@ -317,7 +317,7 @@ describe("admin certificates: issuing", () => {
         cy.mail(s.b.email).should("have.length", 0);
 
         // The issued list: found by candidate, by exam and by id.
-        // The sidebar leaves the schedule's page.
+        // The Admin menu leaves the schedule's page.
         cy.section("admin", "certificates");
         board().should("not.be.visible");
         cy.location("pathname").should("eq", "/admin/certificates");

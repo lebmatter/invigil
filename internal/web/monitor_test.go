@@ -9,7 +9,7 @@ import (
 
 func (b *browser) mn(fn string, body any) resp { return b.post("/api/monitor/"+fn, body) }
 
-// The live monitor: who may open it, what each sees, and the sidebar link.
+// The live monitor: who may open it, what each sees, and the header link.
 func TestMonitor(t *testing.T) {
 	s := newSitting(t)
 	acmeSched := s.mkSchedule("Acme, live", s.mkExam("Acme Quiz", "Networking", "Acme"), 1)
@@ -29,11 +29,11 @@ func TestMonitor(t *testing.T) {
 			t.Errorf("%s calls monitor.get_schedule: %d", name, r.code)
 		}
 	}
-	// The sidebar links it for those who may open it.
-	wantPage(t, "admin sidebar", s.adm().get("/studio"), `href="/monitor"`)
-	wantPage(t, "manager sidebar", s.mgr.get("/studio"), `href="/monitor"`)
-	wantPage(t, "partner sidebar", s.acme.get("/studio"), `href="/monitor"`)
-	wantNot(t, "proctor sidebar", s.proctor.get("/studio"), `href="/monitor"`)
+	// The header links it for those who may open it.
+	wantPage(t, "admin header", s.adm().get("/studio"), `href="/monitor"`)
+	wantPage(t, "manager header", s.mgr.get("/studio"), `href="/monitor"`)
+	wantPage(t, "partner header", s.acme.get("/studio"), `href="/monitor"`)
+	wantNot(t, "proctor header", s.proctor.get("/studio"), `href="/monitor"`)
 
 	// Nothing runs yet.
 	wantPage(t, "before", s.mgr.get("/monitor"), "No exams are running right now", "/static/img/moon-watch.svg")

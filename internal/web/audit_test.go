@@ -11,10 +11,10 @@ func TestAuditPage(t *testing.T) {
 	s := newStudioEnv(t)
 	adm := s.adm()
 
-	// The page and its sidebar link are for admins, managers and partners.
+	// The page and its header link are for admins, managers and partners.
 	for name, b := range map[string]*browser{"admin": adm, "manager": s.mgr, "partner": s.acme} {
 		wantPage(t, name+" audit page", b.get("/audit"), `x-data="auditApp(`, `/static/js/audit.js`)
-		wantPage(t, name+" sidebar", b.get("/calendar"), `href="/audit"`)
+		wantPage(t, name+" header", b.get("/calendar"), `href="/audit"`)
 	}
 	// An admin has it once, in the Admin list.
 	side := adm.get("/calendar").body

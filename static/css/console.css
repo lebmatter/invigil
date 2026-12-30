@@ -32,12 +32,9 @@ img.logo { max-width: 12rem; object-fit: contain; object-position: left center; 
 /* A site with a logo for each theme shows the one for the page's theme. */
 .logo-dark, :root[data-theme="dark"] .logo-light { display: none; }
 :root[data-theme="dark"] .logo-dark { display: block; }
-[data-topnav] { padding-inline: max(var(--space-4), env(safe-area-inset-left)) max(var(--space-4), env(safe-area-inset-right)); }
-[data-topnav] .site-logo { display: block; }
-/* The same height with the account button or, for a guest, the log-in link */
-[data-topnav] { min-height: var(--space-14); }
-/* Header text and controls use the sidebar's type size and spacing. */
-[data-topnav] { font-size: var(--text-6); }
+/* The header: its content as wide as the page below it (.site-header-in). */
+[data-topnav] { min-height: 4rem; padding-inline: 0; font-size: var(--text-6); }
+[data-topnav] .site-logo { display: block; flex: none; }
 [data-topnav] .button.small {
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
@@ -54,26 +51,31 @@ figure[data-variant=avatar] { color: color-mix(in srgb, var(--primary) 85%, var(
 #user-menu button[role=menuitem] { height: auto; background: none; border: 0; border-radius: 0; box-shadow: none; font-weight: inherit; line-height: inherit; }
 #user-menu button[role=menuitem]:is(:hover, :focus) { background: var(--accent); }
 
-aside[data-sidebar] nav h6 {
-  margin: var(--space-4) var(--space-3) var(--space-2);
-  font-size: var(--text-8);
-  font-weight: var(--font-medium);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
+/* The sections in the header, after the logo; the current one underlined
+   in the brand colour, as the studio's tabs are. */
+.site-nav { display: flex; align-items: center; gap: var(--space-1); margin-inline-start: var(--space-6); min-width: 0; }
+.site-nav > a, .site-nav .site-more > button {
+  display: inline-flex; align-items: center; gap: var(--space-1); height: auto; white-space: nowrap;
+  padding: var(--space-2) var(--space-3); border-radius: var(--radius-medium);
+  color: var(--muted-foreground); font-size: var(--text-7); font-weight: var(--font-medium); text-decoration: none;
 }
-aside[data-sidebar] nav h6:first-child { margin-top: var(--space-1); }
-aside[data-sidebar] nav { font-size: var(--text-6); }
-aside[data-sidebar] nav a { align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
+.site-nav > a:hover, .site-nav .site-more > button:hover { color: var(--foreground); background: var(--accent); }
+.site-nav [aria-current=page] { color: color-mix(in srgb, var(--primary) 85%, var(--foreground)); background: var(--brand-tint); }
+.site-more > button .icon { width: 0.9rem; height: 0.9rem; }
+.site-more > button .nav-count { margin-inline-start: var(--space-1); }
+#site-more { min-width: 15rem; padding: var(--space-1) 0; }
+#site-more [role=menuitem] { align-items: center; gap: var(--space-3); color: var(--foreground); font-size: var(--text-7); text-decoration: none; }
+#site-more [role=menuitem] .icon { width: 1rem; height: 1rem; color: var(--muted-foreground); }
+#site-more [role=menuitem][aria-current=page] { color: color-mix(in srgb, var(--primary) 85%, var(--foreground)); font-weight: var(--font-medium); }
+#site-more [role=menuitem][aria-current=page] .icon { color: inherit; }
+#site-more hr { margin: var(--space-1) 0; }
 /* The drawing only: Oat has a button.icon too, with a size of its own. */
 svg.icon { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
 :is(button, .button).icon.small { flex-shrink: 0; width: 1.75rem; height: 1.75rem; font-size: 1rem; }
 :is(button, .button) > .icon { width: 1rem; height: 1rem; }
-aside[data-sidebar] nav a .icon { color: var(--muted-foreground); }
-aside[data-sidebar] nav a[aria-current] .icon { color: inherit; }
-aside[data-sidebar] nav a[aria-current] { color: color-mix(in srgb, var(--primary) 85%, var(--foreground)); font-weight: var(--font-medium); }
 
-main.page { padding: var(--space-8); padding-bottom: calc(var(--space-8) + env(safe-area-inset-bottom)); }
+/* The app's pages are as wide as the header's content, like the public pages. */
+main.page { width: 100%; max-width: 76rem; margin-inline: auto; padding: var(--space-8) max(var(--space-6), env(safe-area-inset-right)) calc(var(--space-8) + env(safe-area-inset-bottom)) max(var(--space-6), env(safe-area-inset-left)); }
 .view { display: flex; flex-direction: column; gap: var(--space-6); }
 
 .page-head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; justify-content: space-between; }
@@ -152,9 +154,9 @@ dialog.rec-delete [data-field] { margin-top: var(--space-3); }
 /* Two panels side by side, one under the other on a narrow screen. */
 .record-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-4); align-items: start; }
 .record-split > .panel { margin: 0; }
-/* A tab's settings as cards, side by side as the width allows; a .wide
-   card takes the whole row. */
-.record-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); align-items: start; }
+/* A tab's settings as cards, side by side as the width allows and three
+   at most; a .wide card takes the whole row. */
+.record-cards { --gap: var(--space-4); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(22rem, (100% - 2 * var(--gap)) / 3)), 1fr)); gap: var(--gap); align-items: start; }
 .record-cards > .panel { margin: 0; }
 .record-cards > .wide { grid-column: 1 / -1; }
 .record-split.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -680,14 +682,16 @@ dialog.cert-viewer { width: min(100% - 2rem, 90rem); }
   .exam-columns { align-items: start; }
   .cols-2 { grid-template-columns: minmax(0, 1fr); }
   .panel-body { max-height: 26rem; }
-  main.page { padding: var(--space-6); }
+  main.page { padding-block: var(--space-6); }
 }
 @media (max-width: 768px) {
   main.page { padding: var(--space-4); }
+  /* The sections go to a row of their own under the logo, and scroll. */
+  .site-header-in { flex-wrap: wrap; row-gap: 0; }
+  .site-nav { order: 1; flex-basis: 100%; margin: 0 calc(-1 * var(--space-2)); padding-bottom: var(--space-2); overflow-x: auto; scrollbar-width: none; }
+  .site-nav > a, .site-nav .site-more > button { padding-block: var(--space-3); }
   .cols-3 { grid-template-columns: minmax(0, 1fr); }
   .user-email { display: none; }
-  [data-sidebar-layout][data-sidebar-open] > main::after { content: ""; position: fixed; inset: 0; background: rgb(14 13 31 / 0.35); z-index: 1; }
-  aside[data-sidebar] nav a { padding-block: var(--space-3); }
   dialog .dlg-body, dialog .dlg-foot, dialog .dlg-tabs { padding-inline: var(--space-4); }
   .dlg-head { padding-inline-start: var(--space-4); }
   .cert-editor, .q-options { grid-template-columns: 1fr; }
@@ -698,7 +702,6 @@ dialog.cert-viewer { width: min(100% - 2rem, 90rem); }
   .menu-wrap > button, .dlg-head button { min-width: 2.5rem; }
   .dlg-foot { gap: var(--space-2); }
   :is(.dlg-foot, .panel-foot) .field-link { flex-basis: 100%; }
-  [data-sidebar-toggle] { min-width: 2.5rem; min-height: 2.5rem; padding: 0; font-size: 1.25rem; }
   .image-row { flex-wrap: wrap; }
   .image-row .item-main { flex-basis: calc(100% - 5rem); }
   .facts { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); overflow-wrap: anywhere; }
@@ -707,9 +710,8 @@ dialog.cert-viewer { width: min(100% - 2rem, 90rem); }
 /* A toast with a title only */
 .toast .toast-title:has(+ .toast-message:empty) { margin: 0; }
 
-/* ---- Public pages (public.html): the console's header within the page's width, a footer ---- */
+/* ---- Public pages (public.html): the console's header, the page, a footer ---- */
 body.public { display: flex; flex-direction: column; min-height: 100dvh; }
-body.public > [data-topnav] { min-height: 4rem; padding-inline: 0; }
 .site-header-in { display: flex; align-items: center; gap: var(--space-2); width: 100%; max-width: 76rem; margin-inline: auto; padding-inline: max(var(--space-6), env(safe-area-inset-left)) max(var(--space-6), env(safe-area-inset-right)); }
 .site-header-in .logo { height: 2.25rem; }
 .site-main { flex: 1; width: 100%; max-width: 76rem; margin-inline: auto; padding: var(--space-12) var(--space-6) var(--space-16); }
@@ -928,10 +930,9 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: var(--line-hover); 
 @media (max-width: 1100px) { .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .feature-grid { grid-template-columns: 1fr; } .feature-card { padding: 20px; } }
 
-/* Counters beside the sidebar's admin links; "due" is work waiting. */
+/* Counters in the header's Admin menu; "due" is work waiting. */
 .nav-count { margin-left: auto; min-width: 1.5rem; padding: 1px 7px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 12px; font-weight: 600; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; }
 .nav-count.due { background: var(--sun); color: var(--sun-text); }
-aside[data-sidebar] nav a[aria-current] .nav-count { background: var(--card); color: var(--primary); }
 
 /* ---------- Chat between a candidate and the proctor ---------- */
 

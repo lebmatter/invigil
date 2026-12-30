@@ -66,7 +66,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/save_email_template", a.adSaveEmailTemplate)
 }
 
-// adminSections are the page's sections, as listed in the sidebar
+// adminSections are the page's sections, as listed in the header's Admin menu
 // (templates/console.html).
 var adminSections = map[string]bool{
 	"exams": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
