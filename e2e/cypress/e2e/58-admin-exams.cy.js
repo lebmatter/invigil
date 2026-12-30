@@ -151,20 +151,24 @@ describe("admin exams: one exam", () => {
       modal().find('input[aria-label="Number of questions"]').should("have.value", "2");
       modal().contains("p", "2 questions · 2 marks");
 
-      tab("Proctoring");
+      // Proctoring, results, certificate, payment and partner are cards of
+      // the Details tab, not tabs of their own.
+      tab("Details");
+      ["Proctoring", "Results", "Certificate", "Payment", "Partner"].forEach((t) => {
+        modal().contains(".studio-tabs a", t).should("not.exist");
+        modal().contains(".record-cards .panel h2", t).should("be.visible");
+      });
       modal().contains("label", "Video proctoring").find("input").check();
       cy.get("#ax-warnings").clear().type("7");
-      tab("Results");
       cy.get("#ax-show-result").select("Do not show the score");
       cy.get("#ax-leaderboard").select("Per schedule");
       cy.get("#ax-leaderboard-rows").clear().type("25");
-      tab("Payment");
 
       modal().recordSave();
       cy.toast("Exam saved");
       // The page stays, its heading now the new title.
       modal().contains("h1", title);
-      cy.location("pathname").should("eq", `/admin/exams/${s.exam.name}/payment`);
+      cy.location("pathname").should("eq", `/admin/exams/${s.exam.name}`);
 
       // The list shows the change; the exam keeps its id and its questions.
       backToList();

@@ -30,7 +30,7 @@ func (a *App) auditRoutes(g *echo.Group) {
 
 // auditViews are the tabs of one entry's page, /audit/<id>[/<tab>]: the
 // first is the bare address's.
-var auditViews = []string{"details", "changes", "history"}
+var auditViews = []string{"details", "history"}
 
 // pageAudit renders the log; /audit/<id> opens one entry on it. The page
 // reads the entry itself, so one the caller may not see says so there.

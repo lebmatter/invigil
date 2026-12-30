@@ -223,7 +223,6 @@ describe("admin: email templates", () => {
   const templateRow = (id) =>
     cy.contains('[data-table="email"] tbody td:first-of-type', new RegExp(`^${Cypress._.escapeRegExp(id)}$`)).closest("tr");
   const page = () => cy.get("#email-page");
-  const tab = (name) => page().contains(".studio-tabs a", name);
   const save = () => page().recordSave();
 
   beforeEach(() => {
@@ -258,10 +257,12 @@ describe("admin: email templates", () => {
       page().contains('[role="status"]', "Loading").should("not.be.visible");
       cy.get("#email-subject").should("have.value", invite.subject).clear().type(`${marker} for you`);
       cy.get("#email-body").should("have.value", invite.body);
-      // The preview is of the wording as it stands, before it is saved.
-      tab("Preview").click();
-      cy.location("pathname").should("eq", `/admin/email/${encodeURIComponent(invite.id)}/preview`);
+      // The preview, beside the wording, is of the wording as it stands,
+      // before it is saved, and is drawn again as it is typed. No tabs.
+      page().find(".studio-tabs").should("not.exist");
       page().find("iframe.preview").should("be.visible").and("have.attr", "sandbox", "");
+      cy.get("#email-body").type("<p>Typed just now</p>", { parseSpecialCharSequences: false });
+      page().find("iframe.preview").should("have.attr", "srcdoc").and("contain", "Typed just now");
       // It shows the body in the layout every email is sent in.
       page().find("iframe.preview").should("have.attr", "srcdoc").and("contain", "Sent by").and("contain", "Content-Security-Policy");
       page().contains(".panel-pad p", `${marker} for you`);

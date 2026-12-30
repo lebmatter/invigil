@@ -24,11 +24,9 @@
         </div>
       </div>
 
+      <!-- One view, no tabs: the wording, and beside it the email as it
+           will be sent, drawn again as it is typed. -->
       <div class="record-bar">
-      <nav class="studio-tabs" aria-label="Email template">
-        <a :href="viewURL('wording')" :aria-current="recordTab === 'wording' && 'page'" @click="follow($event, true)">{{ template "icon" "edit" }} Wording</a>
-        <a :href="viewURL('preview')" :aria-current="recordTab === 'preview' && 'page'" @click="follow($event, true)">{{ template "icon" "eye" }} Preview</a>
-      </nav>
       <div class="record-actions">
           <button class="small" data-record-save @click="saveEmail()" :disabled="busy">Save</button>
           {{ template "record-menu" }}
@@ -37,23 +35,29 @@
       </div>
       </div>
 
-      <section class="panel" aria-labelledby="email-title">
-        <div class="panel-pad" x-show="recordTab === 'wording'">
-          <div data-field>
-            <label for="email-subject">Subject</label>
-            <input id="email-subject" type="text" x-model="emailForm.subject" maxlength="300">
+      <div class="record-split even">
+        <section class="panel" aria-labelledby="email-wording-title">
+          <div class="panel-head"><h2 id="email-wording-title">Wording</h2></div>
+          <div class="panel-pad">
+            <div data-field>
+              <label for="email-subject">Subject</label>
+              <input id="email-subject" type="text" x-model="emailForm.subject" maxlength="300">
+            </div>
+            <div data-field>
+              <label for="email-body">Body (HTML)</label>
+              <textarea id="email-body" class="code" rows="22" x-model="emailForm.body" @input.debounce.300ms="previewEmail()"></textarea>
+              <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .ContactEmail }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
+            </div>
           </div>
-          <div data-field>
-            <label for="email-body">Body (HTML)</label>
-            <textarea id="email-body" class="code" rows="18" x-model="emailForm.body"></textarea>
-            <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .ContactEmail }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
+        </section>
+        <section class="panel" aria-labelledby="email-preview-title">
+          <div class="panel-head"><h2 id="email-preview-title">Preview</h2></div>
+          <div class="panel-pad">
+            <p class="muted small-text">The email as written, saved or not, in the layout every email is sent in, values left as they are. External content is blocked. Subject: <strong x-text="emailForm.subject"></strong></p>
+            <iframe class="preview" title="Email preview" sandbox="" inert :srcdoc="emailPreview"></iframe>
           </div>
-        </div>
-        <div class="panel-pad" x-show="recordTab === 'preview'">
-          <p class="muted small-text">The email as written on the Wording tab, saved or not, in the layout every email is sent in, values left as they are. External content is blocked. Subject: <strong x-text="emailForm.subject"></strong></p>
-          <iframe class="preview" title="Email preview" sandbox="" inert :srcdoc="emailPreview"></iframe>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
   </template>
 </section>

@@ -36,7 +36,7 @@
 
   // VIEWS are the tabs of an entry's page; the server knows the same
   // (auditViews).
-  var VIEWS = ["details", "changes", "history"];
+  var VIEWS = ["details", "history"];
 
   // PAGES are the admin pages of the records an entry can be about, by the
   // entity's name: what "Open" on an entry leads to.

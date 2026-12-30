@@ -99,7 +99,8 @@ func TestAdminAccess(t *testing.T) {
 	wantPage(t, "a certificate's tab", e.admin.get("/admin/certificates/CERT-ABC/verifications"), `item: "CERT-ABC"`, `view: "verifications"`, `id="certificate-page"`)
 	wantPage(t, "a payment's page", e.admin.get("/admin/payments/7"), `item: "7"`, `id="payment-page"`)
 	wantPage(t, "a certificate template's exams", e.admin.get("/admin/certificate-templates/Default%20Certificate/exams"), `item: "Default Certificate"`, `view: "exams"`, `id="cert-template-page"`)
-	wantPage(t, "an email's preview", e.admin.get("/admin/email/invite/preview"), `item: "invite"`, `view: "preview"`, `id="email-page"`)
+	wantPage(t, "an email's page", e.admin.get("/admin/email/invite"), `item: "invite"`, `id="email-page"`)
+	wantPage(t, "a team's access", e.admin.get("/admin/teams/Ops%20team/access"), `item: "Ops team"`, `view: "access"`)
 	for _, path := range []string{"/admin/nope", "/admin/audit/7", "/admin/settings/app/x"} {
 		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != "/admin" {
 			t.Errorf("%s: %d", path, r.code)
@@ -117,6 +118,13 @@ func TestAdminAccess(t *testing.T) {
 		"/admin/schedules/Batch%20A/nope":   "/admin/schedules/Batch%20A",
 		"/admin/schedules/a%2Fb/recordings": "/admin/schedules/a%2Fb",
 		"/admin/payments/7/refunds":         "/admin/payments/7",
+		// Tabs folded into Details (or, for an email, its one view).
+		"/admin/exams/E1/payment":     "/admin/exams/E1",
+		"/admin/exams/E1/proctoring":  "/admin/exams/E1",
+		"/admin/users/7/roles":        "/admin/users/7",
+		"/admin/teams/Ops/sharing":    "/admin/teams/Ops",
+		"/admin/teams/Ops/mcp":        "/admin/teams/Ops",
+		"/admin/email/invite/preview": "/admin/email/invite",
 	} {
 		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != to {
 			t.Errorf("%s: %d %q, want %q", path, r.code, r.hdr.Get("Location"), to)

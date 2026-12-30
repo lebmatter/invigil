@@ -84,13 +84,13 @@ var adminSections = map[string]bool{
 var adminRecords = map[string][]string{
 	"schedules":             {"candidates", "actions"},
 	"submissions":           {"overview", "messages", "gaze", "recordings"},
-	"exams":                 {"details", "questions", "proctoring", "results", "certificate", "payment", "partner"},
-	"teams":                 {"details", "sharing", "managers", "mcp", "api", "tokens"},
-	"users":                 {"details", "roles", "submissions"},
+	"exams":                 {"details", "questions"},
+	"teams":                 {"details", "managers", "access", "tokens"},
+	"users":                 {"details", "submissions"},
 	"partners":              {"details", "members"},
 	"certificates":          {"certificate", "verifications"},
 	"payments":              {"details", "orders"},
-	"email":                 {"wording", "preview"},
+	"email":                 {"wording"},
 	"certificate-templates": {"template", "exams"},
 }
 

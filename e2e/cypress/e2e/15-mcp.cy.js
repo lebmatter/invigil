@@ -36,7 +36,7 @@ describe("MCP access", () => {
     cy.get('[data-table="teams"] input[type=search]').type(team);
     cy.get('[data-table="teams"]').contains("tbody tr", team).click();
     const mcp = () => modal().find('[data-grant="mcp"]');
-    teamTab("MCP access");
+    teamTab("Access");
     mcp().contains("label", "MCP access for this team").find("input").check();
     mcp().contains("label", "questions:read").find("input").check();
     mcp().contains("label", "exams:read").find("input").check();

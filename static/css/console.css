@@ -137,7 +137,14 @@ main.page { padding: var(--space-8); padding-bottom: calc(var(--space-8) + env(s
 /* Two panels side by side, one under the other on a narrow screen. */
 .record-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-4); align-items: start; }
 .record-split > .panel { margin: 0; }
-@media (max-width: 900px) { .record-split { grid-template-columns: minmax(0, 1fr); } }
+/* A tab's settings as cards, side by side as the width allows; a .wide
+   card takes the whole row. */
+.record-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); align-items: start; }
+.record-cards > .panel { margin: 0; }
+.record-cards > .wide { grid-column: 1 / -1; }
+.record-split.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.record-actions:only-child { margin-left: auto; }
+@media (max-width: 900px) { .record-split, .record-split.even { grid-template-columns: minmax(0, 1fr); } }
 .cert-drawing { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius-medium); background: #fff; }
 a.row-open { color: inherit; text-decoration: none; }
 .grow { flex: 1; min-width: 0; }

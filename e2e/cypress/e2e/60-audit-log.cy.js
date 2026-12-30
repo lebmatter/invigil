@@ -77,8 +77,8 @@ describe("audit log", () => {
     entry().contains(".facts dt", "Address").should("be.visible");
     // A category has no page of its own to open.
     entry().contains("a", "Open the record").should("not.be.visible");
-    tab("Changes").click();
-    cy.location("pathname").should("match", /^\/audit\/\d+\/changes$/);
+    // What it changed is a card of the same Details tab.
+    entry().contains(".panel h2", "What changed").should("be.visible");
     entry()
       .contains("td", /^id$/)
       .parent("tr")

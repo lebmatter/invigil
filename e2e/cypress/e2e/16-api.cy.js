@@ -35,7 +35,7 @@ describe("REST API", () => {
     cy.get('[data-table="teams"] input[type=search]').type(team);
     cy.get('[data-table="teams"]').contains("tbody tr", team).click();
     const grant = () => teamModal().find('[data-grant="api"]');
-    teamTab("API access");
+    teamTab("Access");
     grant().contains("label", "exams:write").should("not.be.visible");
     grant().contains("label", "API access for this team").find("input").check();
     ["exams:write", "schedules:write", "users:write", "candidates:create", "results:read", "pii:read"].forEach((p) =>

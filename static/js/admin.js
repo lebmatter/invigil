@@ -252,13 +252,13 @@ function adminApp() {
   var RECORDS = {
     schedules: ["candidates", "actions"],
     submissions: ["overview", "messages", "gaze", "recordings"],
-    exams: ["details", "questions", "proctoring", "results", "certificate", "payment", "partner"],
-    teams: ["details", "sharing", "managers", "mcp", "api", "tokens"],
-    users: ["details", "roles", "submissions"],
+    exams: ["details", "questions"],
+    teams: ["details", "managers", "access", "tokens"],
+    users: ["details", "submissions"],
     partners: ["details", "members"],
     certificates: ["certificate", "verifications"],
     payments: ["details", "orders"],
-    email: ["wording", "preview"],
+    email: ["wording"],
     "certificate-templates": ["template", "exams"],
   };
 
@@ -685,6 +685,9 @@ function adminApp() {
     ],
     channels: null,
     grants: {},
+    // grantsWas is each grant as last read or saved, as JSON: the Access
+    // tab's Save sends only the ones changed since.
+    grantsWas: {},
     // tokenGrant is the open team's API grant as saved, null while it is off;
     // teamToken is the team token being made; tokenMade is the token just
     // made, shown once.
@@ -1111,8 +1114,9 @@ function adminApp() {
       if (self.shownCertTpl && self.record.view === "exams") {
         self.$nextTick(function () { self.tables.certTplExams.clear(); });
       }
-      // The preview is drawn from the form as it stands, saved or not.
-      if (self.shownEmail && self.record.view === "preview") self.previewEmail();
+      // The preview, beside the wording, is drawn from the form as it
+      // stands, saved or not.
+      if (self.shownEmail) self.previewEmail();
       if (self.shownPayment && self.record.view === "orders") {
         self.$nextTick(function () { self.tables.payOrders.clear(); });
       }
@@ -1900,6 +1904,7 @@ function adminApp() {
           g[x.channel] = { enabled: x.enabled, permissions: (x.permissions || []).slice(), max_ttl_days: x.max_ttl_days };
         });
         self.grants = g;
+        self.grantsWas = { mcp: JSON.stringify(g.mcp), api: JSON.stringify(g.api) };
         self.keepTokenGrant(r[2]);
       });
     },
@@ -1915,11 +1920,39 @@ function adminApp() {
       var self = this;
       var name = ch === "api" ? "API access" : "MCP access";
       var args = Object.assign({ team: self.team.name, channel: ch }, self.grants[ch]);
-      self.run(call("set_team_grant", args)).then(function (g) {
+      return self.run(call("set_team_grant", args)).then(function (g) {
         self.grants[ch] = { enabled: g.enabled, permissions: (g.permissions || []).slice(), max_ttl_days: g.max_ttl_days };
+        self.grantsWas[ch] = JSON.stringify(self.grants[ch]);
         if (ch === "api") self.keepTokenGrant(g);
         alertOK(g.enabled ? name + " saved" : name + " turned off");
       });
+    },
+
+    // grantsChanged lists the channels whose grant differs from the saved one.
+    grantsChanged: function () {
+      var self = this;
+      return self.grantChannels.map(function (c) { return c.id; }).filter(function (ch) {
+        return self.grants[ch] && JSON.stringify(self.grants[ch]) !== self.grantsWas[ch];
+      });
+    },
+
+    // grantsInvalid says a changed grant is on with nothing it may do.
+    grantsInvalid: function () {
+      var self = this;
+      return self.grantsChanged().some(function (ch) { return self.grants[ch].enabled && self.grants[ch].permissions.length === 0; });
+    },
+
+    // saveGrants saves the Access tab: each changed grant, one after the other.
+    saveGrants: function () {
+      var self = this;
+      var todo = self.grantsChanged();
+      if (todo.length === 0) {
+        alertOK("No changes to save");
+        return;
+      }
+      todo.reduce(function (p, ch) {
+        return p.then(function () { return self.saveGrant(ch); });
+      }, Promise.resolve()).catch(function () { /* said in a dialog by run */ });
     },
 
     // openTeamToken starts a token of the open team, with everything its API

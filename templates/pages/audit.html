@@ -39,8 +39,6 @@
         <div class="record-bar">
         <nav class="studio-tabs" aria-label="Audit entry">
           <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "info-circle" }} Details</a>
-          <a :href="viewURL('changes')" :aria-current="recordTab === 'changes' && 'page'" @click="follow($event, true)">{{ template "icon" "edit" }} Changes
-            <span class="count" x-show="diff(entry).length > 0" x-text="diff(entry).length"></span></a>
           <a :href="viewURL('history')" :aria-current="recordTab === 'history' && 'page'" @click="follow($event, true)">{{ template "icon" "history" }} Record's history</a>
         </nav>
         <div class="record-actions">
@@ -52,10 +50,13 @@
         </div>
         </div>
 
-        <section class="panel" x-show="recordTab === 'details'" aria-labelledby="audit-entry-title">
+        <!-- Details: the entry's facts, what else it recorded, and the
+             fields it changed, as cards. -->
+        <div class="record-cards" x-show="recordTab === 'details'">
+        <section class="panel" aria-labelledby="audit-entry-title">
           <div class="panel-pad">{{ template "facts" "facts" }}</div>
         </section>
-        <section class="panel" x-show="recordTab === 'details' && details(entry).length > 0" aria-labelledby="audit-meta-title">
+        <section class="panel" x-show="details(entry).length > 0" aria-labelledby="audit-meta-title">
           <div class="panel-head"><h2 id="audit-meta-title">What else it recorded</h2></div>
           <div class="panel-pad">
             <dl class="facts">
@@ -66,10 +67,9 @@
           </div>
         </section>
 
-        <section class="panel" x-show="recordTab === 'changes'" aria-labelledby="audit-changes-title">
+        <section class="panel wide" x-show="diff(entry).length > 0" aria-labelledby="audit-changes-title">
           <div class="panel-head"><h2 id="audit-changes-title">What changed</h2></div>
           <div class="panel-pad">
-            <p class="muted small-text" x-show="diff(entry).length === 0">This entry changed no fields: see its details.</p>
             <template x-if="diff(entry).length > 0">
               <div class="table" tabindex="0" role="region" aria-label="What changed">
                 <table>
@@ -89,6 +89,7 @@
             </template>
           </div>
         </section>
+        </div>
       </div>
     </template>
 

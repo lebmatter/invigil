@@ -78,7 +78,7 @@ describe("admin: users", () => {
     page().contains("h1", "Ivy Invited");
     page().contains(".page-head p", who);
     page().contains('[role="status"]', "Loading").should("not.be.visible");
-    tab("Roles").find(".count").should("have.text", "2");
+    page().contains(".panel h2", "Roles").find(".count").should("have.text", "2");
 
     backToList();
     searchFor(who);
@@ -153,9 +153,8 @@ describe("admin: users", () => {
       cy.get("#user-email").should("be.disabled").and("have.value", who);
       cy.get("#user-last").clear().type("After");
     });
-    // Roles are their own tab, saved with the details.
-    tab("Roles").click();
-    cy.location("pathname").should("match", /^\/admin\/users\/\d+\/roles$/);
+    // Roles are a card beside the details, saved with them; no tab of their own.
+    page().contains(".studio-tabs a", "Roles").should("not.exist");
     page().within(() => {
       cy.get('input[type=checkbox][value="proctor"]').check();
       cy.get('input[type=checkbox][value="manager"]').check();
@@ -221,7 +220,6 @@ describe("admin: users", () => {
     searchFor(me);
     row(me).click();
     page().contains("label", "Account enabled").find("input").should("be.disabled");
-    tab("Roles").click();
     page().within(() => {
       cy.get('input[type=checkbox][value="admin"]').uncheck();
       cy.get("[data-record-save]:visible").click();

@@ -53,7 +53,7 @@ describe("admin: teams", () => {
     page().contains(".page-head p", "Made by a test");
     page().contains('[role="status"]', "Loading").should("not.be.visible");
     cy.get("#team-desc").should("have.value", "Made by a test");
-    page().find(".studio-tabs a").should("have.length", 6);
+    page().find(".studio-tabs a").should("have.length", 4);
     backToList();
 
     teamRow(name).should("contain", "Made by a test");
@@ -117,7 +117,7 @@ describe("admin: teams", () => {
     const b = uid("Team");
     cy.api("admin.save_team", { team_name: a });
     cy.api("admin.save_team", { team_name: b });
-    cy.visit(pageOf(a, "sharing"));
+    cy.visit(pageOf(a)); // Sharing is a card of the Details tab.
 
     cy.get("#team-vis-questions").select("All teams");
     saveTeam();

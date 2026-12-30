@@ -10,8 +10,8 @@
   {{ template "datatable" "teams" }}
 </section>
 
-<!-- A team's page, /admin/teams/<name>[/<tab>]: its details, sharing,
-     managers, what tokens may do in it, and its tokens -->
+<!-- A team's page, /admin/teams/<name>[/<tab>]: its details and sharing,
+     managers, what tokens may do in it (Access), and its tokens -->
 <section class="view record" id="team-page" x-show="tab === 'teams' && record" x-cloak aria-labelledby="team-title">
   {{ template "record-back" "Teams" }}
   {{ template "record-state" "team" }}
@@ -27,18 +27,13 @@
       <div class="record-bar">
       <nav class="studio-tabs" aria-label="Team">
         <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "file-text" }} Details</a>
-        <a :href="viewURL('sharing')" :aria-current="recordTab === 'sharing' && 'page'" @click="follow($event, true)">{{ template "icon" "share" }} Sharing</a>
         <a :href="viewURL('managers')" :aria-current="recordTab === 'managers' && 'page'" @click="follow($event, true)">{{ template "icon" "users" }} Managers <span class="count" x-show="teamManagers.length > 0" x-text="teamManagers.length"></span></a>
-        <a :href="viewURL('mcp')" :aria-current="recordTab === 'mcp' && 'page'" @click="follow($event, true)">{{ template "icon" "route" }} MCP access</a>
-        <a :href="viewURL('api')" :aria-current="recordTab === 'api' && 'page'" @click="follow($event, true)">{{ template "icon" "world" }} API access</a>
+        <a :href="viewURL('access')" :aria-current="recordTab === 'access' && 'page'" @click="follow($event, true)">{{ template "icon" "route" }} Access</a>
         <a :href="viewURL('tokens')" :aria-current="recordTab === 'tokens' && 'page'" @click="follow($event, true)">{{ template "icon" "key" }} Tokens</a>
       </nav>
       <div class="record-actions">
-          <button class="small" data-record-save x-show="recordTab === 'details' || recordTab === 'sharing'" @click="saveTeam()" :disabled="busy">Save</button>
-          <template x-for="ch in grantChannels" :key="ch.id">
-            <button class="small" data-record-save x-show="recordTab === ch.id" @click="saveGrant(ch.id)"
-                    :disabled="busy || !grants[ch.id] || (grants[ch.id].enabled && grants[ch.id].permissions.length === 0)">Save</button>
-          </template>
+          <button class="small" data-record-save x-show="recordTab === 'details'" @click="saveTeam()" :disabled="busy">Save</button>
+          <button class="small" data-record-save x-show="recordTab === 'access'" @click="saveGrants()" :disabled="busy || grantsInvalid()">Save</button>
           {{ template "record-menu" }}
             <a role="menuitem" data-history :href="historyURL('team', team.name)">History</a>
             <hr>
@@ -47,18 +42,20 @@
       </div>
       </div>
 
-      <section class="panel" aria-labelledby="team-title">
-      <div class="panel-pad">
-        <!-- Details -->
-        <div x-show="recordTab === 'details'">
+      <!-- Details: about the team, and what it shares, as cards; saved together -->
+      <div class="record-cards" x-show="recordTab === 'details'">
+        <section class="panel" aria-labelledby="team-about-title">
+          <div class="panel-head"><h2 id="team-about-title">About</h2></div>
+          <div class="panel-pad">
           <div data-field>
             <label for="team-desc">Description</label>
             <textarea id="team-desc" rows="3" x-model="teamForm.description"></textarea>
           </div>
-        </div>
-
-        <!-- Sharing -->
-        <div x-show="recordTab === 'sharing'">
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="team-sharing-title">
+          <div class="panel-head"><h2 id="team-sharing-title">Sharing</h2></div>
+          <div class="panel-pad">
           <p class="muted small-text">Who, besides this team's managers, can see its content. Other teams can read what is shared and use shared questions in their own exams; they cannot change it. Admins see everything.</p>
           <template x-for="kind in teamKinds" :key="kind.key">
             <div data-field>
@@ -77,8 +74,12 @@
               </div>
             </div>
           </template>
-        </div>
+          </div>
+        </section>
+      </div>
 
+      <section class="panel" x-show="recordTab === 'managers' || recordTab === 'tokens'" aria-labelledby="team-title">
+      <div class="panel-pad">
         <!-- Managers -->
         <div x-show="recordTab === 'managers'">
           <p class="muted small-text">Managers get the manager role. One person can manage several teams.</p>
@@ -99,9 +100,27 @@
           </template>
         </div>
 
-        <!-- MCP access, API access. The permissions show once it is on. -->
+        <!-- Tokens -->
+        <div x-show="recordTab === 'tokens'">
+          <p class="muted small-text"><strong>Team</strong> tokens let integrations such as an ERP or an LMS use the REST API; they belong to the team and are made here. <strong>Personal</strong> tokens let AI agents work through MCP; this team's managers make them on their profile page. Revoking stops a token at once.</p>
+          <p class="muted small-text" x-show="channels && !channels.api.enabled"><strong>The REST API is turned off on this site</strong> (<code>[api] enabled</code> in the configuration), so no team token can be made.</p>
+          <p class="muted small-text" x-show="channels && channels.api.enabled && !tokenGrant">To make a team token, first turn on and save API access under <a :href="viewURL('access')" @click="follow($event, true)">Access</a>.</p>
+          <div class="line mb-2">
+            <button type="button" class="small" @click="openTeamToken()" :disabled="busy || !tokenGrant || !channels || !channels.api.enabled">+ New team token</button>
+            <a class="small-text" :href="'/audit?entity=token&team=' + encodeURIComponent(team.name)">Audit log</a>
+          </div>
+          {{ template "datatable" "tokens" }}
+        </div>
+      </div>
+      </section>
+
+      <!-- Access: MCP and API, a card each. The permissions show once one
+           is on. One Save sends the ones changed. -->
+      <div class="record-cards" x-show="recordTab === 'access'">
         <template x-for="ch in grantChannels" :key="ch.id">
-          <div x-show="recordTab === ch.id" :data-grant="ch.id">
+          <section class="panel" :data-grant="ch.id" :aria-labelledby="'team-grant-' + ch.id">
+            <div class="panel-head"><h2 :id="'team-grant-' + ch.id" x-text="ch.title"></h2></div>
+            <div class="panel-pad">
             <p class="muted small-text" x-text="ch.about"></p>
             <p class="muted small-text" x-show="channels && channels[ch.id] && !channels[ch.id].enabled"><strong x-text="ch.name + ' is turned off on this site'"></strong> (<code x-text="'[' + ch.id + '] enabled'"></code> in the configuration); what is set here takes effect when it is turned on.</p>
             <template x-if="grants[ch.id] && channels">
@@ -126,22 +145,10 @@
                 </div>
               </div>
             </template>
-          </div>
+            </div>
+          </section>
         </template>
-
-        <!-- Tokens -->
-        <div x-show="recordTab === 'tokens'">
-          <p class="muted small-text"><strong>Team</strong> tokens let integrations such as an ERP or an LMS use the REST API; they belong to the team and are made here. <strong>Personal</strong> tokens let AI agents work through MCP; this team's managers make them on their profile page. Revoking stops a token at once.</p>
-          <p class="muted small-text" x-show="channels && !channels.api.enabled"><strong>The REST API is turned off on this site</strong> (<code>[api] enabled</code> in the configuration), so no team token can be made.</p>
-          <p class="muted small-text" x-show="channels && channels.api.enabled && !tokenGrant">To make a team token, first turn on and save <a :href="viewURL('api')" @click="follow($event, true)">API access</a>.</p>
-          <div class="line mb-2">
-            <button type="button" class="small" @click="openTeamToken()" :disabled="busy || !tokenGrant || !channels || !channels.api.enabled">+ New team token</button>
-            <a class="small-text" :href="'/audit?entity=token&team=' + encodeURIComponent(team.name)">Audit log</a>
-          </div>
-          {{ template "datatable" "tokens" }}
-        </div>
       </div>
-      </section>
     </div>
   </template>
 </section>

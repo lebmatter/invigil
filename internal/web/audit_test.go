@@ -26,8 +26,9 @@ func TestAuditPage(t *testing.T) {
 	wantPage(t, "studio history links", s.mgr.get("/studio/exams"), `/audit?entity=exam&id=`, `/audit?entity=schedule&id=`)
 	// One entry has an address of its own, on a tab; anything else is the
 	// log, or the entry's first tab.
-	wantPage(t, "an entry's changes", s.mgr.get("/audit/12/changes"), `"item":"12"`, `"view":"changes"`, `id="audit-entry-page"`)
-	for path, to := range map[string]string{"/audit/x": "/audit", "/audit/-3": "/audit", "/audit/12/nope": "/audit/12"} {
+	wantPage(t, "an entry's history", s.mgr.get("/audit/12/history"), `"item":"12"`, `"view":"history"`, `id="audit-entry-page"`)
+	// Its changes are a card of the Details tab, no longer a tab.
+	for path, to := range map[string]string{"/audit/x": "/audit", "/audit/-3": "/audit", "/audit/12/nope": "/audit/12", "/audit/12/changes": "/audit/12"} {
 		if r := s.mgr.get(path); r.code != http.StatusFound || r.hdr.Get("Location") != to {
 			t.Errorf("%s: %d %q, want %q", path, r.code, r.hdr.Get("Location"), to)
 		}
