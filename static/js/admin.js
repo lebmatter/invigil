@@ -1515,8 +1515,8 @@ function adminApp() {
       this.playerIndex = "0/0";
     },
 
-    // Gaze charts are drawn when their tab is first shown: the canvas needs
-    // its final width, which it only has once it is on screen.
+    // Gaze charts are drawn when the Gaze view is first shown: the canvas
+    // takes the width it is laid out at, which it only has once on screen.
     showGaze: function () {
       var self = this;
       var id = self.detail.submission.name;
@@ -1530,12 +1530,9 @@ function adminApp() {
         }
         self.detailGaze = "shown";
         self.$nextTick(function () {
-          var canvas = self.$refs.gazeTimeline;
-          canvas.width = Math.max(400, canvas.parentElement.clientWidth - 4);
-          canvas.height = 420;
           self.gaze = GazeCharts.renderAll({
             retinaLog: g.retina_location_log,
-            timelineCanvas: canvas,
+            timelineCanvas: self.$refs.gazeTimeline,
             pieCanvas: self.$refs.gazePie,
             faceCountChanges: g.face_count_changes || 0,
             examStartedTime: g.exam_started_time,

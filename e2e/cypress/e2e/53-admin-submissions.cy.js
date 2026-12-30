@@ -1,6 +1,6 @@
 // Admin > Submissions: the list of every attempt with its search and
 // filters, and the page of one attempt with its tabs (extra time,
-// examiners, termination, messages, gaze metrics, recordings).
+// examiners, termination, messages, recordings and gaze metrics).
 import { person, people, choiceExam, sitExam, startExam, submissionOf, warn } from "../support/ops";
 
 // attempts seeds a running schedule with two examiners and three
@@ -51,6 +51,8 @@ const rows = () => panel().find("tbody tr");
 const dialog = () => cy.get("#submission-page");
 const fact = (label) => dialog().contains(".badge.outline", new RegExp(`^${label}: `)).find("strong");
 const tab = (label) => dialog().contains(".studio-tabs a", label);
+// view is one of the two views of the Recordings tab.
+const view = (label) => dialog().contains(".seg a", label);
 
 // open opens an attempt's page from its address, on one of its tabs.
 function open(id, view) {
@@ -174,26 +176,34 @@ describe("admin submissions: one attempt", () => {
 
   it("copes without gaze data and without a recordings bucket", () => {
     attempts().then((s) => {
-      // Gaze and recordings load when their tab is first opened.
+      // Recordings and gaze load when their view is first opened.
       cy.intercept("POST", "/api/proctor/get_submission_gaze_data").as("gaze");
       cy.intercept("POST", "/api/submission/exam_video_list").as("videos");
       open(s.a.submission);
       dialog().contains("h1", s.a.name);
-      tab("Gaze").click();
-      cy.wait("@gaze");
-      dialog().contains("p", "No gaze data was recorded.").should("be.visible");
-      dialog().find("#admin-gaze-timeline").should("not.be.visible");
+      dialog().contains(".studio-tabs a", "Gaze").should("not.exist");
 
       // No bucket is configured: a note, not an error dialog, and no player.
       tab("Recordings").click();
       cy.wait("@videos");
+      view("Video and screenshots").should("have.attr", "aria-current", "page");
       dialog().contains("p", "No recordings or screenshots.").should("be.visible");
       dialog().find("video").should("not.be.visible");
       cy.get("dialog[open]").should("not.exist");
 
-      // The tab's address opens the page on it.
+      // Gaze is the tab's other view.
+      view("Gaze").click();
+      cy.wait("@gaze");
+      cy.location("pathname").should("match", /\/gaze$/);
+      tab("Recordings").should("have.attr", "aria-current", "page");
+      dialog().contains("p", "No gaze data was recorded.").should("be.visible");
+      dialog().contains("p", "No recordings or screenshots.").should("not.be.visible");
+      dialog().find("#admin-gaze-timeline").should("not.be.visible");
+
+      // The view's address opens the page on it.
       open(s.a.submission, "gaze");
-      tab("Gaze").should("have.attr", "aria-current", "page");
+      tab("Recordings").should("have.attr", "aria-current", "page");
+      view("Gaze").should("have.attr", "aria-current", "page");
       dialog().contains("p", "No gaze data was recorded.").should("be.visible");
     });
   });

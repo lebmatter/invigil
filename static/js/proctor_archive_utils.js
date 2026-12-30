@@ -387,18 +387,11 @@ function proctorArchiveApp() {
       this.gazeEmpty = false;
       await this.$nextTick();
 
-      var canvas = this.$refs.gazeTimeline;
-      if (canvas) {
-        var pane = this.$refs.gazePane;
-        var w = pane ? pane.clientWidth : 600;
-        canvas.width = Math.max(400, w - 30);
-        canvas.height = 420;
-      }
 
       if (typeof GazeCharts !== 'undefined') {
         this.gaze = GazeCharts.renderAll({
           retinaLog: gazeData.retina_location_log,
-          timelineCanvas: canvas,
+          timelineCanvas: this.$refs.gazeTimeline,
           pieCanvas: this.$refs.gazePie,
           faceCountChanges: gazeData.face_count_changes || 0,
           examStartedTime: gazeData.exam_started_time,

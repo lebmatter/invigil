@@ -618,20 +618,40 @@ dialog.cert-viewer { width: min(100% - 2rem, 90rem); }
 .results { max-height: 15rem; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-medium); }
 .results .item { padding: var(--space-2) var(--space-3); }
 
-/* Admin submission: gaze metrics */
-.gaze-canvas { display: block; max-width: 100%; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-medium); }
-.gaze-legend-dot { display: inline-block; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-small); vertical-align: middle; }
-.gaze-pie { flex: 0 0 auto; background: #fff; border-radius: var(--radius-medium); }
-.gaze-detail { flex: 1 1 13.75rem; min-width: 0; }
-.gaze-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
-.gaze-score-value { font-size: var(--text-2); font-weight: var(--font-semibold); line-height: 1; font-variant-numeric: tabular-nums; }
-.gaze-score-label { font-size: var(--text-7); font-weight: var(--font-medium); }
-.gaze-score-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-2); }
-.gaze-breakdown { line-height: var(--leading-normal); }
-.gaze-breakdown-title { font-weight: var(--font-semibold); margin-bottom: var(--space-2); }
-.gaze-row { display: flex; align-items: center; gap: var(--space-2); }
-.gaze-row-label { flex: 0 0 8rem; }
-.gaze-row-duration { flex: 0 0 5rem; font-variant-numeric: tabular-nums; }
+/* Gaze metrics (templates/partials/gaze.html): admin submission and the
+   proctor modals. The charts are drawn by gaze_charts.js in the theme's
+   own ink, on the card. */
+.gaze { display: grid; gap: var(--space-3); }
+.gaze-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-3); }
+.gaze-card { min-width: 0; padding: var(--space-4); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-large); }
+.gaze-kicker { color: var(--muted-foreground); font-size: var(--text-8); font-weight: var(--font-semibold); }
+.gaze-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
+.gaze-score-value { font-size: var(--text-1); font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.gaze-score-of { color: var(--muted-foreground); font-size: var(--text-7); }
+.gaze-score-label { margin-inline-start: auto; font-size: var(--text-7); font-weight: var(--font-semibold); }
+.gaze-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: var(--space-2); margin: 0; }
+.gaze-facts > div { display: flex; flex-direction: column-reverse; gap: 2px; padding: var(--space-2) var(--space-3); background: var(--muted); border-radius: var(--radius-medium); min-width: 0; }
+.gaze-facts dt { color: var(--muted-foreground); font-size: var(--text-8); line-height: 1.3; }
+.gaze-facts dd { margin: 0; font-size: var(--text-6); font-weight: 700; letter-spacing: -0.02em; }
+.gaze-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.gaze-pie { flex: none; width: 168px; height: 168px; }
+.gaze-breakdown { flex: 1 1 12rem; min-width: 0; font-size: var(--text-7); }
+.gaze-breakdown .gaze-kicker { margin-bottom: var(--space-1); }
+.gaze-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; border-bottom: 1px solid var(--border); }
+.gaze-row:last-child { border-bottom: 0; }
+.gaze-row-label { flex: 1; min-width: 0; }
+.gaze-row-duration { color: var(--muted-foreground); }
+.gaze-row-pct { flex: 0 0 3.25rem; text-align: end; font-weight: var(--font-semibold); }
+.gaze-legend-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; }
+.gaze-timeline-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-3); }
+.gaze-caption { color: var(--muted-foreground); font-size: var(--text-8); }
+.gaze-canvas { display: block; width: 100%; height: auto; }
+
+/* A record's two-way switch in its panel head, as links */
+.seg a { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3); font-size: var(--text-8); font-weight: var(--font-medium); color: var(--muted-foreground); text-decoration: none; border-radius: calc(var(--radius-medium) - 2px); }
+.seg a:hover { color: var(--foreground); }
+.seg a[aria-current] { background: var(--card); color: var(--foreground); box-shadow: var(--shadow-small); }
+.seg a .icon { width: 0.875rem; height: 0.875rem; }
 
 .image-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border); }
 .image-row:last-child { border-bottom: 0; }

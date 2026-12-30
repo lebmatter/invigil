@@ -76,52 +76,7 @@
 </div>
 
 <div role="tabpanel" aria-label="Gaze metrics" x-show="modalTab === 'gaze'" x-cloak id="{{ . }}-tab-gaze" x-ref="gazePane">
-  <div class="media-gaze" x-show="!gazeEmpty">
-    <canvas class="gaze-canvas" id="{{ . }}-gaze-timeline" x-ref="gazeTimeline" width="600" height="420"></canvas>
-    <div class="media-legend small-text">
-      <span><i class="gaze-legend-dot gaze-screen"></i> Screen Gaze</span>
-      <span><i class="gaze-legend-dot gaze-distracted"></i> Distracted Gaze</span>
-      <span><i class="gaze-legend-dot gaze-away"></i> Away Gaze</span>
-      <span><i class="gaze-legend-dot gaze-noface"></i> No Face</span>
-    </div>
-    <div id="{{ . }}-gaze-caption" class="muted small-text" x-text="gaze ? gaze.caption : ''"></div>
-    <div class="media-gaze-sum">
-      <canvas class="gaze-pie" id="{{ . }}-gaze-pie" x-ref="gazePie" width="240" height="240"></canvas>
-      <div class="gaze-detail">
-        <div id="{{ . }}-gaze-score">
-          <template x-if="gaze && gaze.attention">
-            <div>
-              <div class="gaze-score">
-                <span class="gaze-score-value" :style="{ color: gaze.attention.color }" x-text="gaze.attention.score"></span>
-                <span class="gaze-score-label" :style="{ color: gaze.attention.color }" x-text="gaze.attention.label"></span>
-                <span class="muted small-text">Attention Score</span>
-              </div>
-              <div class="gaze-score-meta muted small-text">
-                <span x-text="'Away: ' + gaze.attention.awayPct + '%'"></span>
-                <span x-text="'Distracted: ' + gaze.attention.distractedPct + '%'"></span>
-                <span x-text="'Face changes/hr: ' + gaze.attention.changesPerHr"></span>
-              </div>
-            </div>
-          </template>
-        </div>
-        <div id="{{ . }}-gaze-breakdown" class="gaze-breakdown small-text">
-          <template x-if="gaze && gaze.rows.length > 0">
-            <div>
-              <div class="gaze-breakdown-title" x-text="'Time by state (total ' + gaze.total + ')'"></div>
-              <template x-for="row in gaze.rows" :key="row.key">
-                <div class="gaze-row">
-                  <span class="gaze-legend-dot" :style="{ background: row.color }"></span>
-                  <span class="gaze-row-label" x-text="row.label"></span>
-                  <span class="gaze-row-duration" x-text="row.duration"></span>
-                  <span class="muted" x-text="row.percent + '%'"></span>
-                </div>
-              </template>
-            </div>
-          </template>
-        </div>
-      </div>
-    </div>
-  </div>
+  <div x-show="!gazeEmpty">{{ template "gaze-metrics" . }}</div>
   <div id="{{ . }}-gaze-empty" class="empty" x-show="gazeEmpty">{{ template "icon" "activity" }} No gaze data available</div>
 </div>
 {{ end }}

@@ -49,14 +49,6 @@ dialog.proctor-dialog { width: min(100% - 2rem, 76rem); }
 .media-thumbs img { display: block; height: 5rem; }
 .media-shot { display: block; max-width: 100%; margin-inline: auto; border: 1px solid var(--border); border-radius: var(--radius-medium); }
 .media-caption { margin-top: var(--space-1); text-align: center; }
-.media-gaze { display: grid; gap: var(--space-3); }
-.media-legend { display: flex; flex-wrap: wrap; gap: var(--space-4); }
-/* The colours gaze_charts.js and the recording's own legend use */
-.gaze-screen { background: #27ae60; }
-.gaze-distracted { background: #f1c40f; }
-.gaze-away { background: #e74c3c; }
-.gaze-noface { background: #000; }
-.media-gaze-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
 
 .proctor-chat { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
 .proctor-chat h4 { margin: 0; }

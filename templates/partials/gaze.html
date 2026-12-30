@@ -1,0 +1,53 @@
+{{/* The gaze metrics of one attempt: the attention score, the time in each
+     state (a ring and a table), and the states over the exam on a timeline.
+     The holder's Alpine component keeps GazeCharts.renderAll()'s result in
+     `gaze` and the canvases in the refs gazeTimeline and gazePie. Pass the
+     prefix of the element ids: "admin", "modal" (live) or "archive". */}}
+{{ define "gaze-metrics" }}
+<div class="gaze">
+  <div class="gaze-summary">
+    <div class="gaze-card" id="{{ . }}-gaze-score">
+      <template x-if="gaze && gaze.attention">
+        <div>
+          <div class="gaze-kicker">Attention score</div>
+          <div class="gaze-score">
+            <span class="gaze-score-value" :style="{ color: gaze.attention.color }" x-text="gaze.attention.score"></span>
+            <span class="gaze-score-of">/ 100</span>
+            <span class="gaze-score-label" :style="{ color: gaze.attention.color }" x-text="gaze.attention.label"></span>
+          </div>
+          <dl class="gaze-facts">
+            <div><dt>Away</dt><dd class="num" x-text="gaze.attention.awayPct + '%'"></dd></div>
+            <div><dt>Distracted</dt><dd class="num" x-text="gaze.attention.distractedPct + '%'"></dd></div>
+            <div><dt>Face changes / hr</dt><dd class="num" x-text="gaze.attention.changesPerHr"></dd></div>
+          </dl>
+        </div>
+      </template>
+    </div>
+    <div class="gaze-card gaze-share">
+      <canvas class="gaze-pie" id="{{ . }}-gaze-pie" x-ref="gazePie" width="168" height="168" role="img" aria-label="Share of the exam in each gaze state"></canvas>
+      <div class="gaze-breakdown" id="{{ . }}-gaze-breakdown">
+        <template x-if="gaze && gaze.rows.length > 0">
+          <div>
+            <div class="gaze-kicker">Time by state</div>
+            <template x-for="row in gaze.rows" :key="row.key">
+              <div class="gaze-row">
+                <span class="gaze-legend-dot" :style="{ background: row.color }"></span>
+                <span class="gaze-row-label" x-text="row.label"></span>
+                <span class="gaze-row-duration num" x-text="row.duration"></span>
+                <span class="gaze-row-pct num" x-text="row.percent + '%'"></span>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+  <div class="gaze-card">
+    <div class="gaze-timeline-head">
+      <span class="gaze-kicker">Timeline</span>
+      <span class="gaze-caption" id="{{ . }}-gaze-caption" x-text="gaze ? gaze.caption : ''"></span>
+    </div>
+    <canvas class="gaze-canvas" id="{{ . }}-gaze-timeline" x-ref="gazeTimeline" width="600" height="220" role="img" aria-label="Gaze state over the exam"></canvas>
+  </div>
+</div>
+{{ end }}

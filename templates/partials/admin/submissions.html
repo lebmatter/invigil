@@ -34,8 +34,7 @@
       <nav class="studio-tabs" aria-label="Submission">
         <a :href="viewURL('overview')" :aria-current="recordTab === 'overview' && 'page'" @click="follow($event, true)">{{ template "icon" "layout-dashboard" }} Overview</a>
         <a :href="viewURL('messages')" :aria-current="recordTab === 'messages' && 'page'" @click="follow($event, true)">{{ template "icon" "message" }} Messages <span class="count" x-show="detailMessages.length > 0" x-text="detailMessages.length"></span></a>
-        <a :href="viewURL('gaze')" :aria-current="recordTab === 'gaze' && 'page'" @click="follow($event, true)">{{ template "icon" "eye" }} Gaze</a>
-        <a :href="viewURL('recordings')" :aria-current="recordTab === 'recordings' && 'page'" @click="follow($event, true)">{{ template "icon" "video" }} Recordings</a>
+        <a :href="viewURL('recordings')" :aria-current="(recordTab === 'recordings' || recordTab === 'gaze') && 'page'" @click="follow($event, true)">{{ template "icon" "video" }} Recordings</a>
       </nav>
       <div class="record-actions">
           {{ template "record-menu" }}
@@ -118,69 +117,17 @@
         </div>
       </section>
 
-      <!-- Gaze -->
-      <section class="panel" x-show="recordTab === 'gaze'" aria-labelledby="submission-gaze-title">
-        <div class="panel-head"><h2 id="submission-gaze-title">Gaze metrics</h2></div>
-        <div class="panel-pad">
-          <p class="muted" role="status" x-show="detailGaze === 'loading'">Loading…</p>
-          <p class="muted" x-show="detailGaze === 'none'">No gaze data was recorded.</p>
-          <div x-show="detailGaze === 'failed'">
-            <p class="muted">The gaze data could not be loaded.</p>
-            <button class="outline small" @click="showGaze()">Try again</button>
-          </div>
-          <div x-show="detailGaze === 'shown'">
-            <!-- The charts paint their own light background. -->
-            <canvas id="admin-gaze-timeline" class="gaze-canvas" x-ref="gazeTimeline" width="600" height="420"></canvas>
-            <div class="actions small-text mt-2">
-              <template x-for="l in GazeCharts.LANES" :key="l.key">
-                <span><span class="gaze-legend-dot" :style="'background-color:' + l.color"></span> <span x-text="l.label"></span></span>
-              </template>
-            </div>
-            <div id="admin-gaze-caption" class="muted small-text mt-2" x-text="gaze ? gaze.caption : ''"></div>
-            <div class="actions gap-wide mt-4">
-              <canvas id="admin-gaze-pie" class="gaze-pie" x-ref="gazePie" width="240" height="240"></canvas>
-              <div class="gaze-detail">
-                <div id="admin-gaze-score">
-                  <template x-if="gaze && gaze.attention">
-                    <div>
-                      <div class="gaze-score">
-                        <span class="gaze-score-value" :style="{ color: gaze.attention.color }" x-text="gaze.attention.score"></span>
-                        <span class="gaze-score-label" :style="{ color: gaze.attention.color }" x-text="gaze.attention.label"></span>
-                        <span class="muted small-text">Attention Score</span>
-                      </div>
-                      <div class="gaze-score-meta muted small-text">
-                        <span x-text="'Away: ' + gaze.attention.awayPct + '%'"></span>
-                        <span x-text="'Distracted: ' + gaze.attention.distractedPct + '%'"></span>
-                        <span x-text="'Face changes/hr: ' + gaze.attention.changesPerHr"></span>
-                      </div>
-                    </div>
-                  </template>
-                </div>
-                <div id="admin-gaze-breakdown" class="gaze-breakdown">
-                  <template x-if="gaze && gaze.rows.length > 0">
-                    <div>
-                      <div class="gaze-breakdown-title" x-text="'Time by state (total ' + gaze.total + ')'"></div>
-                      <template x-for="row in gaze.rows" :key="row.key">
-                        <div class="gaze-row">
-                          <span class="gaze-legend-dot" :style="{ background: row.color }"></span>
-                          <span class="gaze-row-label" x-text="row.label"></span>
-                          <span class="gaze-row-duration" x-text="row.duration"></span>
-                          <span class="muted num" x-text="row.percent + '%'"></span>
-                        </div>
-                      </template>
-                    </div>
-                  </template>
-                </div>
-              </div>
-            </div>
-          </div>
+      <!-- Recordings: the video and screenshots, or the gaze metrics, each
+           at its own address (/recordings, /gaze) -->
+      <section class="panel" x-show="recordTab === 'recordings' || recordTab === 'gaze'" aria-labelledby="submission-recordings-title">
+        <div class="panel-head">
+          <h2 id="submission-recordings-title">Recordings</h2>
+          <nav class="seg" aria-label="Recordings">
+            <a :href="viewURL('recordings')" :aria-current="recordTab === 'recordings' && 'page'" @click="follow($event, true)">{{ template "icon" "video" }} Video and screenshots</a>
+            <a :href="viewURL('gaze')" :aria-current="recordTab === 'gaze' && 'page'" @click="follow($event, true)">{{ template "icon" "eye" }} Gaze</a>
+          </nav>
         </div>
-      </section>
-
-      <!-- Recordings -->
-      <section class="panel" x-show="recordTab === 'recordings'" aria-labelledby="submission-recordings-title">
-        <div class="panel-head"><h2 id="submission-recordings-title">Recordings</h2></div>
-        <div class="panel-pad">
+        <div class="panel-pad" x-show="recordTab === 'recordings'">
           <p class="muted" role="status" x-show="detailMediaLoaded && !detailMediaNote && detailVideos.length === 0 && detailScreenshots.length === 0">Loading…</p>
           <p class="muted" x-show="detailMediaNote" x-text="detailMediaNote"></p>
           <div class="recording-player" x-show="detailVideos.length > 0">
@@ -201,6 +148,15 @@
               </a>
             </template>
           </div>
+        </div>
+        <div class="panel-pad" x-show="recordTab === 'gaze'">
+          <p class="muted" role="status" x-show="detailGaze === 'loading'">Loading…</p>
+          <p class="muted" x-show="detailGaze === 'none'">No gaze data was recorded.</p>
+          <div x-show="detailGaze === 'failed'">
+            <p class="muted">The gaze data could not be loaded.</p>
+            <button class="outline small" @click="showGaze()">Try again</button>
+          </div>
+          <div x-show="detailGaze === 'shown'">{{ template "gaze-metrics" "admin" }}</div>
         </div>
       </section>
     </div>

@@ -4,7 +4,10 @@
  * Used by the live proctor modal, the proctor archive modal and the admin
  * submission detail.
  *
- * The two charts are drawn on <canvas> elements. Everything around them (the
+ * The two charts are drawn on <canvas> elements, in the page's own font and
+ * ink (read from its CSS custom properties, so light or dark as the page
+ * is), sized to the width the canvas is laid out at and sharp on dense
+ * screens. The lanes keep their own colours. Everything around them (the
  * exam-window caption, the time-by-state breakdown, the attention score) is
  * returned by renderAll() / summarize() as plain data for the page's Alpine
  * component to hold and its template to render:
@@ -69,9 +72,95 @@ var GazeCharts = (function () {
     return m + 'm ' + String(s).padStart(2, '0') + 's';
   }
 
+  // ---- drawing --------------------------------------------------------
+
+  // theme reads the page's own ink for a canvas: CSS custom properties
+  // resolved to colours (light or dark, as the page is) and its font.
+  function theme(canvasEl) {
+    var probe = document.createElement('span');
+    probe.style.display = 'none';
+    (canvasEl.parentNode || document.body).appendChild(probe);
+    var color = function (name, fallback) {
+      probe.style.color = '';
+      probe.style.color = 'var(' + name + ', ' + fallback + ')';
+      return getComputedStyle(probe).color || fallback;
+    };
+    var t = {
+      fg: color('--foreground', '#1B1A3A'),
+      muted: color('--muted-foreground', '#5D5C7A'),
+      faint: color('--faint-foreground', '#9A99B5'),
+      track: color('--muted', '#F1F1F8'),
+      line: color('--border', '#E3E2F0'),
+      family: getComputedStyle(canvasEl).fontFamily || 'Inter, system-ui, sans-serif',
+    };
+    probe.remove();
+    t.font = function (px, weight) { return (weight || 400) + ' ' + px + 'px ' + t.family; };
+    return t;
+  }
+
+  // prepare sizes a canvas's backing store for the screen's pixel density
+  // and returns its context, drawing in CSS pixels.
+  function prepare(canvasEl, w, h) {
+    var dpr = window.devicePixelRatio || 1;
+    canvasEl.width = Math.round(w * dpr);
+    canvasEl.height = Math.round(h * dpr);
+    var ctx = canvasEl.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    return ctx;
+  }
+
+  // cssWidth is the width the canvas is laid out at, or its parent's when
+  // it is not on screen yet.
+  function cssWidth(canvasEl, fallback) {
+    return canvasEl.clientWidth || (canvasEl.parentNode && canvasEl.parentNode.clientWidth) || fallback;
+  }
+
+  // follow redraws a timeline when the width it is laid out at changes: it
+  // may be drawn before its pane is on screen, and the window may be resized.
+  function follow(canvasEl, points, opts) {
+    canvasEl._gazeData = { points: points, opts: opts };
+    if (canvasEl._gazeObserver || typeof ResizeObserver === 'undefined') return;
+    canvasEl._gazeObserver = new ResizeObserver(function () {
+      var w = canvasEl.clientWidth;
+      if (!w || w === canvasEl._gazeW || !canvasEl._gazeData) return;
+      drawTimeline(canvasEl, canvasEl._gazeData.points, canvasEl._gazeData.opts);
+    });
+    canvasEl._gazeObserver.observe(canvasEl);
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
+    ctx.rect(x, y, w, h);
+  }
+
   function clear(canvasEl) {
     if (!canvasEl) return;
-    canvasEl.getContext('2d').clearRect(0, 0, canvasEl.width, canvasEl.height);
+    canvasEl._gazeData = null;
+    var ctx = canvasEl.getContext('2d');
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    ctx.restore();
+  }
+
+  // runs joins consecutive points in one state: [{state, t0, t1}].
+  function runs(points) {
+    var out = [];
+    for (var i = 0; i < points.length - 1; i++) {
+      var p = points[i], last = out[out.length - 1];
+      if (last && last.state === p.state && last.t1 === p.t) last.t1 = points[i + 1].t;
+      else out.push({ state: p.state, t0: p.t, t1: points[i + 1].t });
+    }
+    return out;
+  }
+
+  // clock is a tick's time of day: with seconds when the span is short.
+  function clock(t, withSeconds) {
+    var d = new Date(t);
+    var s = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    return withSeconds ? s + ':' + String(d.getSeconds()).padStart(2, '0') : s;
   }
 
   // "Exam window: start → end", or '' when there is nothing on the timeline.
@@ -135,106 +224,105 @@ var GazeCharts = (function () {
     };
   }
 
+  // drawTimeline draws one lane per state, each a rounded track with the
+  // stretches spent in that state filled in its colour, the share of the
+  // exam at its end and the time of day beneath.
   function drawTimeline(canvasEl, points, opts) {
-    opts = opts || {};
     if (!canvasEl) return;
+    follow(canvasEl, points, opts);
+    var t = theme(canvasEl);
 
-    var ctx = canvasEl.getContext('2d');
-    var W = canvasEl.width, H = canvasEl.height;
-
-    var laneIndex = {};
-    LANES.forEach(function (l, i) { laneIndex[l.key] = i; });
-
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, W, H);
+    var laneH = 34, barH = 14, axisH = 24, padTop = 2;
+    var W = cssWidth(canvasEl, 600);
+    canvasEl._gazeW = canvasEl.clientWidth;
+    var H = padTop + LANES.length * laneH + axisH;
+    var ctx = prepare(canvasEl, W, H);
 
     if (points.length === 0) {
-      ctx.fillStyle = '#999';
-      ctx.font = '13px Arial';
+      ctx.fillStyle = t.muted;
+      ctx.font = t.font(13);
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       ctx.fillText('No time-series proctoring data recorded.', W / 2, H / 2);
       return;
     }
 
-    var padLeft = 110, padRight = 20, padTop = 16, padBottom = 34;
-    var plotW = W - padLeft - padRight;
-    var plotH = H - padTop - padBottom;
-    var laneH = plotH / LANES.length;
+    // Labels on the left, as wide as the longest; shares on the right.
+    ctx.font = t.font(12, 500);
+    var labelW = LANES.reduce(function (m, l) { return Math.max(m, ctx.measureText(l.label).width); }, 0);
+    var padLeft = Math.ceil(labelW) + 26, padRight = 52;
+    var plotW = Math.max(40, W - padLeft - padRight);
 
     var t0 = points[0].t;
     var t1 = points.length > 1 ? points[points.length - 1].t : t0 + 1;
     var span = Math.max(1, t1 - t0);
-    var X = function (t) { return padLeft + ((t - t0) / span) * plotW; };
-    var laneCenterY = function (i) { return padTop + i * laneH + laneH / 2; };
+    var X = function (v) { return padLeft + ((v - t0) / span) * plotW; };
+    var plotTop = padTop, plotBottom = padTop + LANES.length * laneH;
 
-    LANES.forEach(function (l, i) {
-      var yTop = padTop + i * laneH;
-      ctx.fillStyle = (i % 2 === 0) ? '#fafafa' : '#f2f2f2';
-      ctx.fillRect(padLeft, yTop, plotW, laneH);
-      ctx.fillStyle = '#333';
-      ctx.font = '12px Arial';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(l.label, padLeft - 10, yTop + laneH / 2);
-      ctx.fillStyle = l.color;
-      ctx.fillRect(padLeft - 6, yTop + laneH / 2 - 1, 4, 2);
-    });
-
-    var ticks = 6;
-    ctx.textAlign = 'center';
+    // Ticks: about one per 96px, the outer ones held inside the plot.
+    var ticks = Math.max(2, Math.min(8, Math.floor(plotW / 96)));
+    ctx.font = t.font(11);
     ctx.textBaseline = 'top';
     for (var k = 0; k <= ticks; k++) {
       var tt = t0 + (span * k) / ticks;
-      var x = X(tt);
-      ctx.strokeStyle = '#eee';
+      var x = Math.round(X(tt)) + 0.5;
+      ctx.strokeStyle = t.line;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
       ctx.beginPath();
-      ctx.moveTo(x, padTop);
-      ctx.lineTo(x, padTop + plotH);
+      ctx.moveTo(x, plotTop);
+      ctx.lineTo(x, plotBottom);
       ctx.stroke();
-      var d = new Date(tt);
-      var hh = String(d.getHours()).padStart(2, '0');
-      var mm = String(d.getMinutes()).padStart(2, '0');
-      var ss = String(d.getSeconds()).padStart(2, '0');
-      ctx.fillStyle = '#666';
-      ctx.font = '10px Arial';
-      ctx.fillText(hh + ':' + mm + ':' + ss, x, padTop + plotH + 5);
+      ctx.setLineDash([]);
+      ctx.fillStyle = t.muted;
+      ctx.textAlign = k === 0 ? 'left' : k === ticks ? 'right' : 'center';
+      ctx.fillText(clock(tt, span < 10 * 60 * 1000), k === 0 ? padLeft : k === ticks ? padLeft + plotW : x, plotBottom + 8);
     }
 
-    for (var i = 0; i < points.length; i++) {
-      var li = laneIndex[points[i].state];
-      if (li === undefined) continue;
-      var yC = laneCenterY(li);
-      var x1 = X(points[i].t);
-      var x2 = (i < points.length - 1) ? X(points[i + 1].t) : padLeft + plotW;
+    var totals = computeTotals(points);
+    var laneRuns = {};
+    LANES.forEach(function (l) { laneRuns[l.key] = []; });
+    runs(points).forEach(function (r) { if (laneRuns[r.state]) laneRuns[r.state].push(r); });
 
-      ctx.strokeStyle = LANES[li].color;
-      ctx.lineWidth = 3;
-      ctx.lineCap = 'butt';
-      ctx.beginPath();
-      ctx.moveTo(x1, yC);
-      ctx.lineTo(Math.max(x1 + 1, x2), yC);
-      ctx.stroke();
+    LANES.forEach(function (l, i) {
+      var yC = padTop + i * laneH + laneH / 2;
+      var yTop = yC - barH / 2;
 
-      if (i < points.length - 1) {
-        var lj = laneIndex[points[i + 1].state];
-        if (lj !== undefined && lj !== li) {
-          ctx.strokeStyle = '#bbb';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(x2, yC);
-          ctx.lineTo(x2, laneCenterY(lj));
-          ctx.stroke();
-        }
-      }
-    }
+      // The lane's name, after a swatch of its colour.
+      ctx.fillStyle = l.color;
+      roundRect(ctx, 0, yC - 5, 10, 10, 3);
+      ctx.fill();
+      ctx.fillStyle = t.fg;
+      ctx.font = t.font(12, 500);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(l.label, 16, yC);
 
-    ctx.strokeStyle = '#ddd';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(padLeft, padTop, plotW, plotH);
+      // The track, then the stretches in this state, clipped to it.
+      ctx.fillStyle = t.track;
+      roundRect(ctx, padLeft, yTop, plotW, barH, 4);
+      ctx.fill();
+      ctx.save();
+      roundRect(ctx, padLeft, yTop, plotW, barH, 4);
+      ctx.clip();
+      ctx.fillStyle = l.color;
+      laneRuns[l.key].forEach(function (r) {
+        var x1 = X(r.t0), x2 = X(r.t1);
+        ctx.fillRect(x1, yTop, Math.max(1, x2 - x1), barH);
+      });
+      ctx.restore();
 
+      // The lane's share of the exam.
+      var pct = totals.grandMs > 0 ? (totals.totals[l.key] / totals.grandMs) * 100 : 0;
+      ctx.fillStyle = pct > 0 ? t.fg : t.faint;
+      ctx.font = t.font(12, 600);
+      ctx.textAlign = 'right';
+      ctx.fillText(pct.toFixed(1) + '%', W, yC);
+    });
   }
 
+  // drawPie draws the time in each state round a ring, the exam's length in
+  // the middle.
   function drawPie(canvasEl, points) {
     if (!canvasEl) return {};
 
@@ -242,41 +330,45 @@ var GazeCharts = (function () {
     var totals = result.totals;
     var grandMs = result.grandMs;
 
-    var ctx = canvasEl.getContext('2d');
-    var W = canvasEl.width, H = canvasEl.height;
-    ctx.clearRect(0, 0, W, H);
+    var t = theme(canvasEl);
+    var S = canvasEl.clientWidth || 168;
+    var ctx = prepare(canvasEl, S, S);
+    var cx = S / 2, cy = S / 2, sw = Math.max(12, Math.round(S * 0.11)), r = S / 2 - sw / 2 - 1;
 
-    var cx = W / 2, cy = H / 2, r = Math.min(W, H) / 2 - 6;
+    ctx.lineWidth = sw;
+    ctx.strokeStyle = t.track;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+    ctx.stroke();
 
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     if (grandMs === 0) {
-      ctx.fillStyle = '#eee';
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.fillStyle = '#999';
-      ctx.font = '12px Arial';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.fillStyle = t.muted;
+      ctx.font = t.font(12);
       ctx.fillText('No duration data', cx, cy);
       return { totals: totals, grandMs: grandMs };
     }
 
+    // A hairline gap between parts, when there is more than one.
+    var parts = LANES.filter(function (l) { return totals[l.key] > 0; });
+    var gap = parts.length > 1 ? 0.02 : 0;
     var start = -Math.PI / 2;
-    LANES.forEach(function (l) {
-      var frac = totals[l.key] / grandMs;
-      if (frac <= 0) return;
-      var end = start + frac * 2 * Math.PI;
+    parts.forEach(function (l) {
+      var sweep = (totals[l.key] / grandMs) * 2 * Math.PI;
+      ctx.strokeStyle = l.color;
       ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, r, start, end);
-      ctx.closePath();
-      ctx.fillStyle = l.color;
-      ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2;
+      ctx.arc(cx, cy, r, start + gap / 2, start + Math.max(gap / 2 + 0.004, sweep - gap / 2));
       ctx.stroke();
-      start = end;
+      start += sweep;
     });
+
+    ctx.fillStyle = t.fg;
+    ctx.font = t.font(Math.round(S * 0.105), 700);
+    ctx.fillText(fmtMins(grandMs), cx, cy - 6);
+    ctx.fillStyle = t.muted;
+    ctx.font = t.font(11);
+    ctx.fillText('in total', cx, cy + 13);
 
     return { totals: totals, grandMs: grandMs };
   }
