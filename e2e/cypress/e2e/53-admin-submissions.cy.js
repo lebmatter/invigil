@@ -200,8 +200,9 @@ describe("admin submissions: one attempt", () => {
 
   it("plays the recordings' chunks in one player, oldest first", () => {
     attempts().then((s) => {
-      // Keyed by start time; given out of order, as a map may be.
-      const videos = { 1700000020000: "/chunks/c.webm", 1700000000000: "/chunks/a.webm", 1700000010000: "/chunks/b.webm" };
+      // Keyed "<unix ms>-<suffix>" as the server names them, out of order;
+      // the shorter first key would sort last as text.
+      const videos = { "1700000020000-c3": "/chunks/c.webm", "999990000000-z9": "/chunks/a.webm", "1700000010000-b2": "/chunks/b.webm" };
       cy.intercept("POST", "/api/submission/exam_video_list", { body: { message: { videos } } }).as("videos");
       cy.intercept("GET", "/chunks/*", { statusCode: 404 });
       open(s.a.submission, "recordings");

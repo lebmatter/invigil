@@ -1372,8 +1372,8 @@ function adminApp() {
       Promise.all([self.submissionCall("exam_video_list", id), self.submissionCall("get_screenshot_list", id)]).then(function (res) {
         if (!self.current("submissions", id)) return;
         var vids = res[0].videos || {};
-        // Keyed by the chunk's start time: play them oldest first.
-        self.detailVideos = Object.keys(vids).sort(function (a, b) { return Number(a) - Number(b); }).map(function (name) {
+        // Keyed "<unix ms>-<suffix>": play them oldest first.
+        self.detailVideos = Object.keys(vids).sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); }).map(function (name) {
           return { name: name, url: vids[name] };
         });
         self.startPlayer(self.detailVideos.map(function (v) { return v.url; }));
