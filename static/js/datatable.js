@@ -63,6 +63,11 @@
 (function (window, document) {
   "use strict";
 
+  // NOFILL keeps browsers and password managers (Chrome, Bitwarden,
+  // 1Password, LastPass) out of the list's own inputs: a page with a
+  // password field elsewhere (the admin's settings) has them take the search
+  // box for a username and fill in an email.
+  const NOFILL = 'autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true"';
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   const low = (s) => String(s ?? "").toLowerCase();
   const nil = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
@@ -306,7 +311,7 @@
 
     el.classList.add("dt", "vstack");
     const tools = search || filterable.length || viewable || toggle;
-    el.innerHTML = `<div class="dt-tools hstack gap-2"${tools ? "" : " hidden"}><input class="find" type="search" id="${id}-q" placeholder="${esc(searchLabel)}" aria-label="${esc(searchLabel)}"${search ? "" : " hidden"}>
+    el.innerHTML = `<div class="dt-tools hstack gap-2"${tools ? "" : " hidden"}><input class="find" type="search" id="${id}-q" name="${id}-q" ${NOFILL} placeholder="${esc(searchLabel)}" aria-label="${esc(searchLabel)}"${search ? "" : " hidden"}>
       ${filterable.length ? `<button type="button" class="outline" data-a="add" data-k="add">${ic("filter")}Add filter</button>` : ""}${viewable ? `<button type="button" class="outline" data-a="view" data-k="view">${ic("cols")}View</button>` : ""}${toggle ? `<button type="button" class="outline dt-archived" data-a="archived" aria-pressed="false"></button>` : ""}</div>
       <div class="dt-bar hstack gap-2"></div><div class="table" data-spinner="overlay"><table><thead></thead><tbody></tbody></table></div><div class="dt-foot hstack"></div><ot-dropdown><div class="dt-pop" popover></div></ot-dropdown>`;
     const $ = (s) => el.querySelector(s);
@@ -586,7 +591,7 @@
       cur = f;
       const c = col(f.column), k = kind(c, f), t = c.type === "text" ? "text" : c.type;
       const field = (i, v, l, after) => {
-        const x = `<input id="${id}-v${i}" data-v="${i}" type="${k === "days" ? "number" : t}"${k === "days" ? ' min="1"' : t === "number" ? ' step="any"' : ""} value="${esc(v)}"${l ? "" : ' aria-label="Value"'}>`;
+        const x = `<input id="${id}-v${i}" name="${id}-v${i}" ${NOFILL} data-v="${i}" type="${k === "days" ? "number" : t}"${k === "days" ? ' min="1"' : t === "number" ? ' step="any"' : ""} value="${esc(v)}"${l ? "" : ' aria-label="Value"'}>`;
         const b = l ? `<label for="${id}-v${i}">${l}</label>` : "";
         return l ? `<fieldset class="group">${after ? x + b : b + x}</fieldset>` : x;
       };
@@ -594,7 +599,7 @@
       const opSelect = c.ops.length > 1
         ? `<label>${esc(c.label)}<select id="${id}-op" data-a="op">${c.ops.map((o) => `<option value="${o}"${o === f.op ? " selected" : ""}>${esc(OPS[c.type][o][0])}</option>`).join("")}</select></label>`
         : `<strong>${esc(c.label)} <span class="text-light">${esc(OPS[c.type][f.op][0])}</span></strong>`;
-      pop.innerHTML = `<div class="vstack gap-2">${opSelect}${k === "one" ? field(0, f.value) : k === "days" ? field(0, f.value, "days", 1) : k === "two" ? field(0, f.value[0], "From") + field(1, f.value[1], "To") : ""}${(k === "set" || k === "pick") && choice.length > 7 ? `<input id="${id}-o" type="search" placeholder="Find" aria-label="Find a choice">` : ""}</div>`
+      pop.innerHTML = `<div class="vstack gap-2">${opSelect}${k === "one" ? field(0, f.value) : k === "days" ? field(0, f.value, "days", 1) : k === "two" ? field(0, f.value[0], "From") + field(1, f.value[1], "To") : ""}${(k === "set" || k === "pick") && choice.length > 7 ? `<input id="${id}-o" name="${id}-o" ${NOFILL} type="search" placeholder="Find" aria-label="Find a choice">` : ""}</div>`
         + (k === "set" ? choice.map((o) => `<label class="item"><input type="checkbox" data-o="${esc(o.value)}"${f.value.includes(o.value) ? " checked" : ""}>${esc(o.label)}<small data-n="${esc(o.value)}"></small></label>`).join("") : "")
         + (k === "pick" ? choice.map((o) => `<label class="item"><input type="radio" name="${id}-pick" data-o="${esc(o.value)}"${f.value === o.value ? " checked" : ""}>${esc(o.label)}<small data-n="${esc(o.value)}"></small></label>`).join("") : "")
         + `<hr><button type="button" class="ghost w-100" data-variant="danger" data-a="del" data-id="${f.id}">Remove filter</button>`;

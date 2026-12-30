@@ -36,6 +36,31 @@ describe("admin: settings", () => {
     cy.get("#set-text-model").should("have.value", "e2e-text");
   });
 
+  // The admin page holds the settings' secrets (hidden) beside every list:
+  // left loose, password managers took a list's search box for the
+  // username and filled in an email.
+  it("keeps password managers off the lists and the settings' secrets", () => {
+    cy.visit("/admin/exams");
+    cy.get('[data-table="exams"] input.find').should("have.value", "").and("have.attr", "autocomplete", "off");
+    cy.get('[data-table="exams"] input.find').should("have.attr", "data-bwignore");
+    cy.get('input[type="password"]').should("have.length.greaterThan", 0).each(($p) => {
+      expect($p.closest("form"), $p.attr("id") + " is in a form").to.have.length(1);
+      expect($p.attr("autocomplete")).to.eq("new-password");
+      expect($p.is("[data-bwignore]")).to.eq(true);
+    });
+    // Nothing outside the settings form is paired with them.
+    cy.get('input[type="password"]').first().closest("form").find('[data-table]').should("not.exist");
+
+    // Enter in a field submits nothing and saves nothing.
+    cy.intercept("POST", "/api/admin/save_settings").as("save");
+    cy.visit("/admin/settings");
+    cy.get('[data-setting="ai"]').click();
+    cy.get("#set-text-model").type("{enter}");
+    cy.location("pathname").should("eq", "/admin/settings");
+    cy.wait(300);
+    cy.get("@save.all").should("have.length", 0);
+  });
+
   it("limits new accounts to the allowed email domains", () => {
     cy.visit("/admin/settings");
     cy.get('[data-setting="registration"]').click();

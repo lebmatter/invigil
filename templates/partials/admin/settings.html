@@ -23,7 +23,10 @@
 
     <article class="panel">
       <div class="panel-head"><h2 x-text="settingsTitle()"></h2></div>
-      <div class="panel-pad">
+      <!-- A form of their own, so password managers pair the secrets below
+           with nothing outside it (the lists' search boxes on this page).
+           It never submits: it has no submit button, and Enter does nothing. -->
+      <form class="panel-pad" autocomplete="off" @submit.prevent>
         <div class="setting-part" x-show="settingsSection === 'app'">
           <div class="setting-part-head">
             <h3>Site name</h3>
@@ -34,7 +37,7 @@
           </div>
           <div data-field>
             <label for="set-site-name">Site name</label>
-            <input id="set-site-name" type="text" maxlength="100" x-model="settingsForm.site.name" :placeholder="siteDefaults.name">
+            <input id="set-site-name" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" maxlength="100" x-model="settingsForm.site.name" :placeholder="siteDefaults.name">
             <small data-hint>Shown in page titles, the footer, emails and certificates. Leave empty for the name in the config file.</small>
           </div>
         </div>
@@ -89,7 +92,7 @@
           </div>
           <div data-field>
             <label for="set-site-contact">Contact email</label>
-            <input id="set-site-contact" type="email" x-model="settingsForm.site.contact_email" placeholder="support@example.com">
+            <input id="set-site-contact" type="email" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.site.contact_email" placeholder="support@example.com">
             <small data-hint>Where candidates can ask for help: shown in the footer and on error pages, and in email templates as {{ "{{ .ContactEmail }}" }}.</small>
           </div>
         </div>
@@ -104,7 +107,7 @@
           </div>
           <div data-field>
             <label for="set-site-tz">Default time zone</label>
-            <input id="set-site-tz" type="text" list="set-site-tz-list" autocomplete="off" x-model="settingsForm.site.timezone"
+            <input id="set-site-tz" type="text" list="set-site-tz-list" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.site.timezone"
                    :placeholder="siteDefaults.timezone || 'The server\'s time zone'">
             <datalist id="set-site-tz-list">
               <template x-for="tz in timezones" :key="tz"><option :value="tz"></option></template>
@@ -155,7 +158,7 @@
           </div>
           <div data-field>
             <label for="set-domains">Allowed email domains</label>
-            <input id="set-domains" type="text" x-model="settingsForm.allowed_email_domains" placeholder="example.com, example.org">
+            <input id="set-domains" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.allowed_email_domains" placeholder="example.com, example.org">
             <small data-hint>New accounts must use one of these. Leave empty to allow any domain.</small>
           </div>
         </div>
@@ -183,23 +186,23 @@
           <label class="mb-4"><input type="checkbox" x-model="settingsForm.oidc.enabled"> Enable single sign-on</label>
           <div data-field>
             <label for="set-oidc-url">Provider URL</label>
-            <input id="set-oidc-url" type="url" x-model="settingsForm.oidc.provider_url" placeholder="https://idp.example.com">
+            <input id="set-oidc-url" type="url" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.oidc.provider_url" placeholder="https://idp.example.com">
           </div>
           <div class="row">
             <div class="col-6" data-field>
               <label for="set-oidc-id">Client ID</label>
-              <input id="set-oidc-id" type="text" autocomplete="off" x-model="settingsForm.oidc.client_id">
+              <input id="set-oidc-id" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.oidc.client_id">
             </div>
             <div class="col-6" data-field>
               <label for="set-oidc-secret">Client secret</label>
-              <input id="set-oidc-secret" type="password" autocomplete="off" x-model="settingsForm.oidc.client_secret" aria-describedby="set-oidc-secret-hint">
+              <input id="set-oidc-secret" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.oidc.client_secret" aria-describedby="set-oidc-secret-hint">
               <small id="set-oidc-secret-hint" data-hint x-show="secrets.oidc.client_secret">Saved. Leave blank to keep the current value.</small>
             </div>
           </div>
           <div class="row">
             <div class="col-6" data-field>
               <label for="set-oidc-name">Login button label</label>
-              <input id="set-oidc-name" type="text" x-model="settingsForm.oidc.provider_name" placeholder="SSO">
+              <input id="set-oidc-name" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.oidc.provider_name" placeholder="SSO">
             </div>
           </div>
           <label><input type="checkbox" x-model="settingsForm.oidc.auto_create"> Create candidate accounts on first sign-in</label>
@@ -254,12 +257,12 @@
           <p class="muted small-text mt-2" x-text="aiProviderHint()"></p>
           <div data-field>
             <label for="set-ai-key">API key</label>
-            <input id="set-ai-key" type="password" autocomplete="off" x-model="settingsForm.ai.api_key" aria-describedby="set-ai-key-hint">
+            <input id="set-ai-key" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.ai.api_key" aria-describedby="set-ai-key-hint">
             <small id="set-ai-key-hint" data-hint x-show="secrets.ai.api_key">Saved. Leave blank to keep the current value.</small>
           </div>
           <div data-field x-show="settingsForm.ai.provider === 'custom'">
             <label for="set-ai-url">Base URL</label>
-            <input id="set-ai-url" type="url" x-model="settingsForm.ai.base_url" placeholder="https://api.example.com/v1">
+            <input id="set-ai-url" type="url" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.ai.base_url" placeholder="https://api.example.com/v1">
           </div>
         </div>
 
@@ -273,7 +276,7 @@
           </div>
           <div data-field>
             <label for="set-text-model">AI text model</label>
-            <input id="set-text-model" type="text" x-model="settingsForm.default_text_model" placeholder="openai/gpt-4o-mini">
+            <input id="set-text-model" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.default_text_model" placeholder="openai/gpt-4o-mini">
           </div>
         </div>
 
@@ -287,7 +290,7 @@
           </div>
           <div data-field>
             <label for="set-image-model">AI image model</label>
-            <input id="set-image-model" type="text" x-model="settingsForm.default_image_model" placeholder="openai/gpt-image-1">
+            <input id="set-image-model" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.default_image_model" placeholder="openai/gpt-image-1">
           </div>
         </div>
 
@@ -313,28 +316,28 @@
             <div class="row">
               <div class="col-8" data-field>
                 <label for="set-smtp-host">SMTP host</label>
-                <input id="set-smtp-host" type="text" x-model="settingsForm.email.smtp.host" placeholder="smtp.example.com">
+                <input id="set-smtp-host" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.smtp.host" placeholder="smtp.example.com">
               </div>
               <div class="col-4" data-field>
                 <label for="set-smtp-port">Port</label>
-                <input id="set-smtp-port" type="number" min="1" max="65535" x-model.number="settingsForm.email.smtp.port">
+                <input id="set-smtp-port" type="number" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" min="1" max="65535" x-model.number="settingsForm.email.smtp.port">
               </div>
             </div>
             <div class="row">
               <div class="col-6" data-field>
                 <label for="set-smtp-user">Username</label>
-                <input id="set-smtp-user" type="text" autocomplete="off" x-model="settingsForm.email.smtp.username">
+                <input id="set-smtp-user" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.smtp.username">
               </div>
               <div class="col-6" data-field>
                 <label for="set-smtp-pass">Password</label>
-                <input id="set-smtp-pass" type="password" autocomplete="off" x-model="settingsForm.email.smtp.password" aria-describedby="set-smtp-pass-hint">
+                <input id="set-smtp-pass" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.smtp.password" aria-describedby="set-smtp-pass-hint">
                 <small id="set-smtp-pass-hint" data-hint x-show="secrets.smtp.password">Saved. Leave blank to keep the current value.</small>
               </div>
             </div>
             <div class="row">
               <div class="col-8" data-field>
                 <label for="set-smtp-from">From address</label>
-                <input id="set-smtp-from" type="text" x-model="settingsForm.email.smtp.from" placeholder="Invigil <noreply@example.com>">
+                <input id="set-smtp-from" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.smtp.from" placeholder="Invigil <noreply@example.com>">
               </div>
               <div class="col-4" data-field>
                 <label for="set-smtp-tls">TLS</label>
@@ -352,22 +355,22 @@
             <div class="row">
               <div class="col-6" data-field>
                 <label for="set-gmail-id">Client ID</label>
-                <input id="set-gmail-id" type="text" autocomplete="off" x-model="settingsForm.email.gmail.client_id">
+                <input id="set-gmail-id" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.gmail.client_id">
               </div>
               <div class="col-6" data-field>
                 <label for="set-gmail-from">From address</label>
-                <input id="set-gmail-from" type="email" x-model="settingsForm.email.gmail.from" placeholder="you@example.com">
+                <input id="set-gmail-from" type="email" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.gmail.from" placeholder="you@example.com">
               </div>
             </div>
             <div class="row">
               <div class="col-6" data-field>
                 <label for="set-gmail-secret">Client secret</label>
-                <input id="set-gmail-secret" type="password" autocomplete="off" x-model="settingsForm.email.gmail.client_secret" aria-describedby="set-gmail-secret-hint">
+                <input id="set-gmail-secret" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.gmail.client_secret" aria-describedby="set-gmail-secret-hint">
                 <small id="set-gmail-secret-hint" data-hint x-show="secrets.gmail.client_secret">Saved. Leave blank to keep the current value.</small>
               </div>
               <div class="col-6" data-field>
                 <label for="set-gmail-refresh">Refresh token</label>
-                <input id="set-gmail-refresh" type="password" autocomplete="off" x-model="settingsForm.email.gmail.refresh_token" aria-describedby="set-gmail-refresh-hint">
+                <input id="set-gmail-refresh" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.gmail.refresh_token" aria-describedby="set-gmail-refresh-hint">
                 <small id="set-gmail-refresh-hint" data-hint x-show="secrets.gmail.refresh_token">Saved. Leave blank to keep the current value.</small>
               </div>
             </div>
@@ -378,22 +381,22 @@
             <div class="row">
               <div class="col-6" data-field>
                 <label for="set-ms-tenant">Tenant ID</label>
-                <input id="set-ms-tenant" type="text" autocomplete="off" x-model="settingsForm.email.microsoft.tenant_id">
+                <input id="set-ms-tenant" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.microsoft.tenant_id">
               </div>
               <div class="col-6" data-field>
                 <label for="set-ms-id">Client ID</label>
-                <input id="set-ms-id" type="text" autocomplete="off" x-model="settingsForm.email.microsoft.client_id">
+                <input id="set-ms-id" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.microsoft.client_id">
               </div>
             </div>
             <div class="row">
               <div class="col-6" data-field>
                 <label for="set-ms-secret">Client secret</label>
-                <input id="set-ms-secret" type="password" autocomplete="off" x-model="settingsForm.email.microsoft.client_secret" aria-describedby="set-ms-secret-hint">
+                <input id="set-ms-secret" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.microsoft.client_secret" aria-describedby="set-ms-secret-hint">
                 <small id="set-ms-secret-hint" data-hint x-show="secrets.microsoft.client_secret">Saved. Leave blank to keep the current value.</small>
               </div>
               <div class="col-6" data-field>
                 <label for="set-ms-from">From address</label>
-                <input id="set-ms-from" type="email" x-model="settingsForm.email.microsoft.from" placeholder="you@example.com">
+                <input id="set-ms-from" type="email" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.email.microsoft.from" placeholder="you@example.com">
               </div>
             </div>
             <small data-hint>Grant the Microsoft Graph application the Mail.Send permission for this Outlook or Microsoft 365 mailbox.</small>
@@ -421,7 +424,7 @@
           <div x-show="settingsForm.storage.provider === 'filesystem'">
             <div data-field>
               <label for="set-st-path">Directory</label>
-              <input id="set-st-path" type="text" :value="storagePath" readonly aria-describedby="set-st-path-hint">
+              <input id="set-st-path" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" :value="storagePath" readonly aria-describedby="set-st-path-hint">
               <small id="set-st-path-hint" data-hint>Set in the config file (<code>storage.path</code>), not here. Put it on its own volume and back it up. With several servers, they must all share this directory.</small>
             </div>
           </div>
@@ -430,11 +433,11 @@
             <div class="row">
               <div class="col-6" data-field>
                 <label for="set-st-bucket">Bucket</label>
-                <input id="set-st-bucket" type="text" x-model="settingsForm.storage.bucket">
+                <input id="set-st-bucket" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.storage.bucket">
               </div>
               <div class="col-6" data-field>
                 <label for="set-st-region">Region</label>
-                <input id="set-st-region" type="text" x-model="settingsForm.storage.region" :placeholder="storageRegionHint()">
+                <input id="set-st-region" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.storage.region" :placeholder="storageRegionHint()">
                 <small data-hint x-show="settingsForm.storage.provider === 'garage'">Garage's <code>s3_region</code>.</small>
                 <small data-hint x-show="settingsForm.storage.provider === 's3'">The bucket's region, such as <code>ap-south-1</code>.</small>
                 <small data-hint x-show="settingsForm.storage.provider === 'r2'">R2 uses <code>auto</code>.</small>
@@ -442,7 +445,7 @@
             </div>
             <div data-field>
               <label for="set-st-endpoint">S3 API</label>
-              <input id="set-st-endpoint" type="url" x-model="settingsForm.storage.endpoint" :placeholder="storageEndpointHint()">
+              <input id="set-st-endpoint" type="url" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.storage.endpoint" :placeholder="storageEndpointHint()">
               <small data-hint x-show="settingsForm.storage.provider === 'garage'">Garage on the private network. Plain http only to this machine or a private address.</small>
               <small data-hint x-show="settingsForm.storage.provider === 's3'">Leave empty for Amazon S3. Another S3 server: its URL, https unless it is on the private network.</small>
               <small data-hint x-show="settingsForm.storage.provider === 'r2'">From the bucket's settings in Cloudflare: <code>https://&lt;account id&gt;.r2.cloudflarestorage.com</code>.</small>
@@ -450,12 +453,12 @@
             <div class="row">
               <div class="col-6" data-field>
                 <label for="set-st-access">Access key</label>
-                <input id="set-st-access" type="password" autocomplete="off" x-model="settingsForm.storage.access_key" aria-describedby="set-st-access-hint">
+                <input id="set-st-access" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.storage.access_key" aria-describedby="set-st-access-hint">
                 <small id="set-st-access-hint" data-hint x-show="secrets.storage.access_key">Saved. Leave blank to keep the current value.</small>
               </div>
               <div class="col-6" data-field>
                 <label for="set-st-secret">Secret key</label>
-                <input id="set-st-secret" type="password" autocomplete="off" x-model="settingsForm.storage.secret_key" aria-describedby="set-st-secret-hint">
+                <input id="set-st-secret" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.storage.secret_key" aria-describedby="set-st-secret-hint">
                 <small id="set-st-secret-hint" data-hint x-show="secrets.storage.secret_key">Saved. Leave blank to keep the current value.</small>
               </div>
             </div>
@@ -466,12 +469,12 @@
           <div class="row" x-show="settingsForm.storage.provider === 'garage'">
             <div class="col-6" data-field>
               <label for="set-st-admin">Admin API</label>
-              <input id="set-st-admin" type="url" x-model="settingsForm.storage.admin_endpoint" placeholder="http://garage:3903">
+              <input id="set-st-admin" type="url" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.storage.admin_endpoint" placeholder="http://garage:3903">
               <small data-hint>For disk usage and health below. Keep it off the internet.</small>
             </div>
             <div class="col-6" data-field>
               <label for="set-st-token">Admin token (read-only)</label>
-              <input id="set-st-token" type="password" autocomplete="off" x-model="settingsForm.storage.admin_token" aria-describedby="set-st-token-hint">
+              <input id="set-st-token" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.storage.admin_token" aria-describedby="set-st-token-hint">
               <small id="set-st-token-hint" data-hint x-show="secrets.storage.admin_token">Saved. Leave blank to keep the current value.</small>
               <small data-hint x-show="!secrets.storage.admin_token">Scoped to GetClusterStatus, GetClusterHealth and GetBucketInfo. Never the full admin token.</small>
             </div>
@@ -479,7 +482,7 @@
 
           <div data-field x-show="settingsForm.storage.provider !== 'none' && settingsForm.storage.provider !== 'garage'">
             <label for="set-st-max">Size limit</label>
-            <input id="set-st-max" type="text" x-model="settingsForm.storage.max_size" placeholder="No limit" aria-describedby="set-st-max-hint">
+            <input id="set-st-max" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.storage.max_size" placeholder="No limit" aria-describedby="set-st-max-hint">
             <small id="set-st-max-hint" data-hint>Such as <code>500GiB</code>. Past it, new recordings wait in the candidates' browsers until there is room.<span x-show="settingsForm.storage.provider === 'filesystem'"> The disk always keeps 5% (at least 1 GiB) free.</span></small>
           </div>
           <p class="muted small-text" x-show="settingsForm.storage.provider === 'none'">Recordings are off: exams with video proctoring or screen recording cannot upload.</p>
@@ -498,7 +501,7 @@
           </div>
           <div data-field>
             <label for="set-retention">Keep recordings for (days)</label>
-            <input id="set-retention" type="number" min="1" max="3650" step="1" x-model.number="settingsForm.recording_retention_days" aria-describedby="set-retention-hint">
+            <input id="set-retention" type="number" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" min="1" max="3650" step="1" x-model.number="settingsForm.recording_retention_days" aria-describedby="set-retention-hint">
             <small id="set-retention-hint" data-hint>An attempt's webcam video and screenshots are deleted this many days after it ended, for good. 365 is a year.</small>
           </div>
         </div>
@@ -559,11 +562,11 @@
           <div class="row">
             <div class="col-6" data-field>
               <label for="set-pay-id">Razorpay key ID</label>
-              <input id="set-pay-id" type="text" autocomplete="off" x-model="settingsForm.payments.key_id" placeholder="rzp_live_...">
+              <input id="set-pay-id" type="text" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.payments.key_id" placeholder="rzp_live_...">
             </div>
             <div class="col-6" data-field>
               <label for="set-pay-secret">Razorpay key secret</label>
-              <input id="set-pay-secret" type="password" autocomplete="off" x-model="settingsForm.payments.key_secret" aria-describedby="set-pay-secret-hint">
+              <input id="set-pay-secret" type="password" autocomplete="new-password" data-bwignore data-1p-ignore data-lpignore="true" x-model="settingsForm.payments.key_secret" aria-describedby="set-pay-secret-hint">
               <small id="set-pay-secret-hint" data-hint x-show="secrets.payments.key_secret">Saved. Leave blank to keep the current value.</small>
             </div>
           </div>
@@ -584,7 +587,7 @@
                   <span x-show="d.imported && d.exam_title !== d.title" x-text="'Imported as ' + d.exam_title"></span>
                 </div>
               </div>
-              <button class="small" x-show="!d.imported" @click="importDemoExam(d)" :disabled="busy">Import</button>
+              <button type="button" class="small" x-show="!d.imported" @click="importDemoExam(d)" :disabled="busy">Import</button>
               <span class="setting-state is-set" x-show="d.imported">
                 {{ template "icon" "check" }}
                 <span>Imported</span>
@@ -611,7 +614,7 @@
                   <span x-show="d.imported && d.quiz_title !== d.title" x-text="'Imported as ' + d.quiz_title"></span>
                 </div>
               </div>
-              <button class="small" x-show="!d.imported" @click="importDemoQuiz(d)" :disabled="busy">Import</button>
+              <button type="button" class="small" x-show="!d.imported" @click="importDemoQuiz(d)" :disabled="busy">Import</button>
               <span class="setting-state is-set" x-show="d.imported">
                 {{ template "icon" "check" }}
                 <span>Imported</span>
@@ -624,9 +627,9 @@
         </div>
 
         <div class="actions mt-4" x-show="settingsSection !== 'demo'">
-          <button @click="saveSettings()" :disabled="busy">Save settings</button>
+          <button type="button" @click="saveSettings()" :disabled="busy">Save settings</button>
         </div>
-      </div>
+      </form>
     </article>
   </div>
 </section>
