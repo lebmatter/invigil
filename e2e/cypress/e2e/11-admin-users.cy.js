@@ -1,8 +1,14 @@
-// Admin > Users: accounts, roles, invites, enabling and the CSV import.
+// Admin > Users: accounts, roles, invites, enabling and the CSV import; a
+// user's own page with its tabs.
 import { email, uid, PASSWORD } from "../support/commands";
+import { choiceExam } from "../support/ops";
 
 const row = (who) => cy.contains("section.view:visible tbody tr", who);
 const USERS = '[data-table="users"]';
+// A user's page, and its parts.
+const page = () => cy.get("#user-page");
+const tab = (name) => page().contains(".studio-tabs a", name);
+const backToList = () => page().contains(".record-back a", "Users").click();
 
 function searchFor(text) {
   cy.get(`${USERS} input[type=search]`).clear().type(text);
@@ -54,18 +60,27 @@ describe("admin: users", () => {
     cy.get("#adminUserModal").should("have.attr", "open");
     cy.get("#adminUserModal").within(() => {
       cy.contains("h3", "New user");
-      cy.get("#user-email").type(who);
-      cy.get("#user-first").type("Ivy");
-      cy.get("#user-last").type("Invited");
+      cy.contains("button", "Create user").should("be.disabled");
+      cy.get("#new-user-email").type(who);
+      cy.get("#new-user-first").type("Ivy");
+      cy.get("#new-user-last").type("Invited");
       // A new user is a candidate unless told otherwise.
       cy.get('input[type=checkbox][value="candidate"]').should("be.checked");
       cy.get('input[type=checkbox][value="evaluator"]').check();
       cy.contains("label", "Email a link to set a password").find("input").should("be.checked");
-      cy.contains("button", "Save").click();
+      cy.contains("button", "Create user").click();
     });
-    cy.toast("User saved");
+    cy.toast("User created");
     cy.get("#adminUserModal").should("not.have.attr", "open");
 
+    // The new user's page opens, at their id: no email in the address.
+    cy.location("pathname").should("match", /^\/admin\/users\/\d+$/);
+    page().contains("h1", "Ivy Invited");
+    page().contains(".page-head p", who);
+    page().contains('[role="status"]', "Loading").should("not.be.visible");
+    tab("Roles").find(".count").should("have.text", "2");
+
+    backToList();
     searchFor(who);
     row(who).within(() => {
       cy.contains("td", "Ivy Invited");
@@ -100,44 +115,56 @@ describe("admin: users", () => {
     const who = email("quiet");
     cy.contains("button", "+ New user").click();
     cy.get("#adminUserModal").within(() => {
-      cy.get("#user-email").type(who);
-      cy.get("#user-first").type("Quinn");
+      cy.get("#new-user-email").type(who);
+      cy.get("#new-user-first").type("Quinn");
       cy.contains("label", "Email a link to set a password").find("input").uncheck();
-      cy.contains("button", "Save").click();
+      cy.contains("button", "Create user").click();
     });
-    cy.toast("User saved");
+    cy.toast("User created");
+    page().contains("h1", "Quinn");
     cy.mail(who).should("have.length", 0);
     cy.sql("SELECT password_hash FROM users WHERE email = $1", [who]).its("0.password_hash").should("eq", "");
   });
 
   it("refuses a duplicate or malformed email and keeps the dialog open", () => {
     cy.contains("button", "+ New user").click();
-    cy.get("#user-email").type(Cypress.expose("adminEmail"));
-    cy.get("#user-first").type("Again");
-    cy.get("#adminUserModal").contains("button", "Save").click();
+    cy.get("#new-user-email").type(Cypress.expose("adminEmail"));
+    cy.get("#new-user-first").type("Again");
+    cy.get("#adminUserModal").contains("button", "Create user").click();
     cy.uiDialog().should("contain", "already exists").find('button[aria-label="Close"]').click();
     cy.get("#adminUserModal").should("have.attr", "open");
 
-    cy.get("#user-email").clear().type("not-an-email");
-    cy.get("#adminUserModal").contains("button", "Save").click();
-    cy.uiDialog().should("contain", "Invalid email address");
+    // The browser's own check stops a malformed address; the server's
+    // stops what gets past it.
+    cy.get("#new-user-email").clear().type("not-an-email@");
+    cy.get("#adminUserModal").contains("button", "Create user").click();
+    cy.get("#new-user-email").then(($i) => expect($i[0].validity.valid).to.eq(false));
+    cy.api("admin.create_user", { email: "not-an-email" }, { raw: true }).its("body.message").should("contain", "Invalid email address");
   });
 
-  it("edits a user's name and roles", () => {
+  it("edits a user's name and roles on their page, a tab for each", () => {
     const who = email("edit");
     cy.ensureUser({ email: who, first_name: "Eddy", last_name: "Before" });
     searchFor(who);
     row(who).click();
-    cy.get("#adminUserModal").within(() => {
-      cy.contains("h3", "Edit user");
+    cy.location("pathname").should("match", /^\/admin\/users\/\d+$/);
+    page().within(() => {
+      cy.contains("h1", "Eddy Before");
       cy.get("#user-email").should("be.disabled").and("have.value", who);
       cy.get("#user-last").clear().type("After");
+    });
+    // Roles are their own tab, saved with the details.
+    tab("Roles").click();
+    cy.location("pathname").should("match", /^\/admin\/users\/\d+\/roles$/);
+    page().within(() => {
       cy.get('input[type=checkbox][value="proctor"]').check();
       cy.get('input[type=checkbox][value="manager"]').check();
       cy.get('input[type=checkbox][value="candidate"]').uncheck();
-      cy.contains("button", "Save").click();
+      cy.contains(".panel-foot button", "Save").click();
     });
     cy.toast("User saved");
+    page().contains("h1", "Eddy After");
+    backToList();
     row(who).within(() => {
       cy.contains("td", "Eddy After");
       cy.contains(".badge", "proctor");
@@ -163,16 +190,18 @@ describe("admin: users", () => {
     const setEnabled = (on) => {
       searchFor(who);
       row(who).click();
-      cy.get("#adminUserModal").within(() => {
+      page().within(() => {
         const box = cy.contains("label", "Account enabled").find("input");
         if (on) box.check();
         else box.uncheck();
-        cy.contains("button", "Save").click();
+        cy.contains(".panel-foot button", "Save").click();
       });
       cy.toast("User saved");
     };
 
     setEnabled(false);
+    page().contains("h1 .badge", "Disabled");
+    backToList();
     row(who).contains(".badge", "Disabled");
     cy.logout();
     cy.api("auth.login", { email: who, password: PASSWORD }, { raw: true }).its("status").should("be.gte", 400);
@@ -180,6 +209,8 @@ describe("admin: users", () => {
     cy.loginAdmin();
     cy.visit("/admin/users");
     setEnabled(true);
+    page().find("h1 .badge").should("not.be.visible");
+    backToList();
     row(who).contains(".badge", "Active");
     cy.logout();
     cy.api("auth.login", { email: who, password: PASSWORD }, { raw: true }).its("status").should("eq", 200);
@@ -189,10 +220,11 @@ describe("admin: users", () => {
     const me = Cypress.expose("adminEmail");
     searchFor(me);
     row(me).click();
-    cy.get("#adminUserModal").within(() => {
-      cy.contains("label", "Account enabled").find("input").should("be.disabled");
+    page().contains("label", "Account enabled").find("input").should("be.disabled");
+    tab("Roles").click();
+    page().within(() => {
       cy.get('input[type=checkbox][value="admin"]').uncheck();
-      cy.contains("button", "Save").click();
+      cy.contains(".panel-foot button", "Save").click();
     });
     cy.uiDialog().should("contain", "You cannot remove your own admin role");
     cy.api("admin.get_users", { search: me }).its("users.0.roles").should("include", "admin");
@@ -210,9 +242,41 @@ describe("admin: users", () => {
     cy.ensureUser({ email: who });
     searchFor(who);
     row(who).click();
-    cy.get("#adminUserModal").contains("button", "Send password link").click();
+    page().contains("button", "Send password link").click();
     cy.toast("Password link sent");
     cy.mailLink(who, /set-password\?token=/).should("contain", "/set-password?token=");
+  });
+
+  it("lists a user's own attempts on their Submissions tab", () => {
+    const s = {};
+    cy.ensureUser({ email: email("subs"), first_name: "Sam" }).then((u) => (s.user = u));
+    choiceExam(1).then((made) => cy.seedSchedule(made.exam.name)).then((x) => {
+      s.schedule = x.name;
+      cy.addCandidates(s.schedule, [s.user.email]);
+    });
+    // Someone whose email holds this one is not this user.
+    cy.then(() => {
+      const lookalike = "x" + s.user.email;
+      cy.ensureUser({ email: lookalike });
+      cy.addCandidates(s.schedule, [lookalike]);
+      cy.api("admin.get_users", { search: s.user.email }).then((r) => {
+        const id = r.users.find((u) => u.email === s.user.email).id;
+        cy.visit(`/admin/users/${id}/submissions`);
+      });
+    });
+    tab("Submissions").should("have.attr", "aria-current", "page");
+    cy.then(() => {
+      cy.get('[data-table="userSubs"] tbody tr.dt-row').should("have.length", 1).and("contain", s.schedule).and("contain", "Registered");
+    });
+    // A row opens the attempt's page.
+    cy.get('[data-table="userSubs"] tbody tr.dt-row').first().click();
+    cy.location("pathname").should("match", /^\/admin\/submissions\/.+/);
+    cy.get("#submission-page").contains("h1", "Sam");
+  });
+
+  it("says so when the user does not exist", () => {
+    cy.visit("/admin/users/999999999");
+    page().find('[role="alert"]').should("be.visible").and("contain", "This user cannot be shown");
   });
 
   it("imports users from a CSV file and reports each row that failed", () => {

@@ -55,8 +55,12 @@ func (a *App) adSubmissions(c echo.Context) error {
 	if err != nil {
 		return err
 	}
+	candidate, err := in.int("candidate", 0)
+	if err != nil || candidate < 0 {
+		return core.Invalid("Unknown candidate")
+	}
 	list, total, err := a.co(c).QuerySubmissions(auth.User(c), core.SubmissionFilter{
-		Search: in.str("search"), Status: in.str("status"), Schedule: in.str("schedule"),
+		Search: in.str("search"), Status: in.str("status"), Schedule: in.str("schedule"), Candidate: int64(candidate),
 		Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
 	})
 	if err != nil {

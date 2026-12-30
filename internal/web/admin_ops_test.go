@@ -60,6 +60,21 @@ func TestAdminSubmissions(t *testing.T) {
 	if len(rows) != 1 || rows[0].(map[string]any)["name"] != s.sub {
 		t.Fatalf("filtered: %v", list)
 	}
+	// One candidate's attempts, by user id.
+	var cand int64
+	if err := tdb.Get(&cand, `SELECT candidate_id FROM submissions WHERE id = $1`, s.sub); err != nil {
+		t.Fatal(err)
+	}
+	list = obj(t, must(t, s.adm().ad("get_submissions", map[string]any{"candidate": cand})))
+	if rows := arr(t, list["submissions"]); len(rows) != 1 || rows[0].(map[string]any)["name"] != s.sub {
+		t.Fatalf("one candidate's: %v", list)
+	}
+	if list := obj(t, must(t, s.adm().ad("get_submissions", map[string]any{"candidate": 999999}))); list["total"] != float64(0) {
+		t.Fatalf("no one's: %v", list)
+	}
+	if r := s.adm().ad("get_submissions", map[string]any{"candidate": -1}); r.code != 400 {
+		t.Fatalf("a negative candidate: %d", r.code)
+	}
 	if r := s.adm().ad("get_submissions", map[string]any{"status": "Sideways"}); r.code != 400 {
 		t.Fatalf("unknown status: %d", r.code)
 	}

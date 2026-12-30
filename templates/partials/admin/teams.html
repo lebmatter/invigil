@@ -80,7 +80,7 @@
           <template x-for="m in teamManagers" :key="m.id">
             <div class="item static flush">
               <div class="item-main">
-                <div class="item-title" x-text="m.full_name || m.name"></div>
+                <div class="item-title"><a :href="recordURL('users', m.id)" @click="follow($event)" x-text="m.full_name || m.name"></a></div>
                 <div class="item-sub" x-text="m.name"></div>
               </div>
               <button class="outline small" @click="removeTeamManager(m)" :disabled="busy">Remove</button>

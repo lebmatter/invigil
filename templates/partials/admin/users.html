@@ -1,5 +1,5 @@
 <!-- Users -->
-<section class="view" x-show="tab === 'users'" x-cloak @import-done.window="if ($event.detail.kind === 'users') tables.users.load(1)">
+<section class="view" x-show="tab === 'users' && !record" x-cloak @import-done.window="if ($event.detail.kind === 'users') tables.users.load(1)">
   <div class="page-head">
     <div>
       <h1>Users <span class="count" x-text="tables.users.total" x-show="tables.users.total > 0"></span></h1>
@@ -7,55 +7,126 @@
     </div>
     <div class="actions">
       <button class="outline" @click="openImport('users')">Import CSV</button>
-      <button @click="openUserModal()">+ New user</button>
+      <button @click="openNewUser()">+ New user</button>
     </div>
   </div>
 
   {{ template "datatable" "users" }}
 </section>
 
-<!-- Create / edit user -->
+<!-- A user's page, /admin/users/<id>[/<tab>]: their details, roles and
+     attempts. The address is the id, so no email goes into it. -->
+<section class="view record" id="user-page" x-show="tab === 'users' && record" x-cloak aria-labelledby="user-title">
+  {{ template "record-back" "Users" }}
+  {{ template "record-state" "user" }}
+  <template x-if="shownUser">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="user-title"><span x-text="userWas.full_name || userWas.email"></span>
+            <span class="badge" data-variant="danger" x-show="!userWas.enabled">Disabled</span></h1>
+          <p>
+            <span x-text="userWas.email"></span>
+            <span x-show="userWas.partner"> · Partner: <a :href="recordURL('partners', userWas.partner)" @click="follow($event)" x-text="userWas.partner"></a></span>
+            <span x-show="(userWas.teams || []).length"> · Manages <span x-text="(userWas.teams || []).join(', ')"></span></span>
+            · Last sign-in: <span x-text="userWas.last_login ? invigil.datetime.str_to_user(userWas.last_login) : 'never'"></span>
+          </p>
+        </div>
+        <div class="actions">
+          <button class="outline small" @click="sendPasswordLink()" :disabled="busy">{{ template "icon" "send" }} Send password link</button>
+          <a class="button outline small" data-history :href="historyURL('user', userForm.id)">{{ template "icon" "history" }} History</a>
+        </div>
+      </div>
+
+      <nav class="studio-tabs" aria-label="User">
+        <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "user" }} Details</a>
+        <a :href="viewURL('roles')" :aria-current="recordTab === 'roles' && 'page'" @click="follow($event, true)">{{ template "icon" "shield" }} Roles <span class="count" x-text="userForm.roles.length"></span></a>
+        <a :href="viewURL('submissions')" :aria-current="recordTab === 'submissions' && 'page'" @click="follow($event, true)">{{ template "icon" "inbox" }} Submissions</a>
+      </nav>
+
+      <!-- Details and roles: one form, saved together -->
+      <section class="panel" x-show="recordTab === 'details' || recordTab === 'roles'" aria-labelledby="user-title">
+        <div class="panel-pad">
+          <div x-show="recordTab === 'details'">
+            <div data-field>
+              <label for="user-email">Email</label>
+              <input id="user-email" type="email" :value="userForm.email" disabled>
+            </div>
+            <div class="row">
+              <div class="col-6" data-field>
+                <label for="user-first" class="req">First name</label>
+                <input id="user-first" type="text" x-model="userForm.first_name">
+              </div>
+              <div class="col-6" data-field>
+                <label for="user-last">Last name</label>
+                <input id="user-last" type="text" x-model="userForm.last_name">
+              </div>
+            </div>
+            <label><input type="checkbox" role="switch" x-model="userForm.enabled" :disabled="userForm.id === me"> Account enabled</label>
+            <small data-hint x-show="userForm.id === me">You cannot disable your own account.</small>
+          </div>
+          <fieldset x-show="recordTab === 'roles'">
+            <legend>Roles</legend>
+            <div class="checks">
+              <template x-for="r in roles" :key="r">
+                <label><input type="checkbox" :value="r" x-model="userForm.roles"> <span x-text="r"></span></label>
+              </template>
+            </div>
+          </fieldset>
+        </div>
+        <div class="panel-foot">
+          <button class="push" @click="saveUser()" :disabled="busy">Save</button>
+        </div>
+      </section>
+
+      <!-- Submissions -->
+      <section class="panel" x-show="recordTab === 'submissions'" aria-labelledby="user-subs-title">
+        <div class="panel-head"><h2 id="user-subs-title">Submissions</h2></div>
+        <div class="panel-pad">
+          {{ template "datatable" "userSubs" }}
+        </div>
+      </section>
+    </div>
+  </template>
+</section>
+
+<!-- A new user. Their page opens once they are made. -->
 <dialog aria-labelledby="adminUserModal-title" id="adminUserModal" x-ref="adminUserModal">
-  <div class="dlg-head">
-    <h3 id="adminUserModal-title" x-text="userForm.id ? 'Edit user' : 'New user'"></h3>
-    <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
-  </div>
-  <div class="dlg-body">
-    <div data-field>
-      <label for="user-email" class="req">Email</label>
-      <input id="user-email" type="email" x-model="userForm.email" :disabled="!!userForm.id">
+  <form @submit.prevent="createUser()">
+    <div class="dlg-head">
+      <h3 id="adminUserModal-title">New user</h3>
+      {{ template "dlg-close" }}
     </div>
-    <div class="row">
-      <div class="col-6" data-field>
-        <label for="user-first">First name</label>
-        <input id="user-first" type="text" x-model="userForm.first_name">
+    <div class="dlg-body">
+      <div data-field>
+        <label for="new-user-email" class="req">Email</label>
+        <input id="new-user-email" type="email" x-model="newUser.email" required>
       </div>
-      <div class="col-6" data-field>
-        <label for="user-last">Last name</label>
-        <input id="user-last" type="text" x-model="userForm.last_name">
+      <div class="row">
+        <div class="col-6" data-field>
+          <label for="new-user-first">First name</label>
+          <input id="new-user-first" type="text" x-model="newUser.first_name">
+        </div>
+        <div class="col-6" data-field>
+          <label for="new-user-last">Last name</label>
+          <input id="new-user-last" type="text" x-model="newUser.last_name">
+        </div>
       </div>
+      <fieldset>
+        <legend>Roles</legend>
+        <div class="checks">
+          <template x-for="r in roles" :key="r">
+            <label><input type="checkbox" :value="r" x-model="newUser.roles"> <span x-text="r"></span></label>
+          </template>
+        </div>
+      </fieldset>
+      <label><input type="checkbox" x-model="newUser.send_invite"> Email a link to set a password</label>
     </div>
-    <fieldset>
-      <legend>Roles</legend>
-      <div class="checks">
-        <template x-for="r in roles" :key="r">
-          <label><input type="checkbox" :value="r" x-model="userForm.roles"> <span x-text="r"></span></label>
-        </template>
-      </div>
-    </fieldset>
-    <div x-show="!userForm.id">
-      <label><input type="checkbox" x-model="userForm.send_invite"> Email a link to set a password</label>
+    <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
+      <button type="submit" :disabled="busy || !newUser.email.trim()">Create user</button>
     </div>
-    <div x-show="userForm.id">
-      <label><input type="checkbox" role="switch" x-model="userForm.enabled" :disabled="userForm.id === me"> Account enabled</label>
-    </div>
-  </div>
-  <div class="dlg-foot">
-    <button class="outline" x-show="userForm.id" @click="sendPasswordLink()" :disabled="busy">Send password link</button>
-    <a class="button outline" data-history x-show="userForm.id" :href="historyURL('user', userForm.id)">History</a>
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-    <button @click="saveUser()" :disabled="busy">Save</button>
-  </div>
+  </form>
 </dialog>
 
 <!-- Import users from CSV -->

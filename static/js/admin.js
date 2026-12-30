@@ -192,6 +192,7 @@ function adminApp() {
           url: def.url !== false,
           searchLabel: def.hint,
           empty: def.empty,
+          nothing: def.nothing,
           onRow: def.open,
           rowHref: def.href,
         });
@@ -236,13 +237,16 @@ function adminApp() {
   // one the bare address shows, the others are /admin/<section>/<id>/<tab>.
   // The server (adminRecords in handlers_admin.go) knows the same tabs.
   // /admin/exams/new is a new exam's page (the server makes exam ids, so
-  // none is "new"); a new team is made in a dialog, as a team's name is
-  // its address.
+  // none is "new"); a new team, partner or user is made in a dialog, as a
+  // team's or partner's name is its address. A user's address is their id,
+  // not their email.
   var RECORDS = {
     schedules: ["candidates", "actions"],
     submissions: ["overview", "messages", "gaze", "recordings"],
     exams: ["details", "questions", "proctoring", "results", "certificate", "payment", "partner"],
     teams: ["details", "sharing", "managers", "mcp", "api", "tokens"],
+    users: ["details", "roles", "submissions"],
+    partners: ["details", "members"],
   };
 
   // decode is one part of a path, decoded; a broken escape stays as it is.
@@ -483,7 +487,8 @@ function adminApp() {
       partners: dataTable({
         name: "partners", hint: "Search partners", empty: "No partners match.",
         list: function () { return call("get_partners"); },
-        open: function (r) { app.openPartner(r); },
+        open: function (r) { app.openPartner(r.name); },
+        href: function (r) { return app.recordURL("partners", r.name); },
         columns: [
           { key: "name", label: "Partner", type: "text" },
           { key: "description", label: "Description", type: "text" },
@@ -534,7 +539,8 @@ function adminApp() {
 
       users: dataTable({
         name: "users", hint: "Search by name or email", empty: "No users match.", method: "get_users", rows: "users",
-        open: function (r) { app.openUserModal(r); },
+        open: function (r) { app.openUser(r.id); },
+        href: function (r) { return app.recordURL("users", r.id); },
         columns: [
           { key: "name", label: "Name", type: "text", value: function (r) { return r.full_name; } },
           { key: "email", label: "Email", type: "text" },
@@ -543,6 +549,26 @@ function adminApp() {
           { key: "last_login", label: "Last login", type: "date", time: true, empty: "Never" },
           { key: "enabled", label: "Status", type: "enum", quick: true, arg: "status", value: function (r) { return r.enabled ? "active" : "disabled"; },
             options: [{ value: "active", label: "Active", variant: "success" }, { value: "disabled", label: "Disabled", variant: "danger" }] },
+        ],
+      }),
+
+      // The open user's attempts (the Submissions tab of their page). Its
+      // view is not kept in the address.
+      userSubs: dataTable({
+        name: "userSubs", hint: "Exam, schedule or submission id", empty: "No submissions match.", nothing: "No submissions yet.",
+        method: "get_submissions", rows: "submissions", url: false,
+        args: function () { return { candidate: app.userForm.id }; },
+        open: function (r) { app.openSubmission(r.name); },
+        href: function (r) { return app.recordURL("submissions", r.name); },
+        columns: [
+          { key: "exam", label: "Exam", type: "text", value: function (r) { return r.exam_title; } },
+          { key: "schedule", label: "Schedule", type: "text", value: function (r) { return r.exam_schedule; } },
+          { key: "status", label: "Status", type: "enum", quick: true, arg: "status",
+            options: badges(["Registered", "Started", "Submitted", "Terminated", "Not Attempted", "Registration Cancelled"]) },
+          { key: "marks", label: "Marks", type: "number", value: function (r) { return r.total_marks; },
+            text: function (r) { return r.total_marks + " / " + r.exam_total_marks; } },
+          { key: "result", label: "Result", type: "text", value: function (r) { return r.result_status; } },
+          { key: "started", label: "Started", type: "date", time: true, value: function (r) { return r.exam_started_time; } },
         ],
       }),
 
@@ -572,6 +598,8 @@ function adminApp() {
 
     // partners
     partner: null,
+    // The new partner dialog: a partner is made with its name, then opens.
+    newPartner: { partner_name: "", description: "" },
     partnerForm: { partner_name: "", description: "", logo: "", is_active: true },
     members: [],
     memberEmail: "",
@@ -609,7 +637,12 @@ function adminApp() {
     ],
 
     // users
-    userForm: { id: 0, email: "", first_name: "", last_name: "", roles: [], enabled: true, send_invite: true },
+    // The user open as a page (userFor is the id it was read for), and the
+    // new user dialog.
+    userForm: { id: 0, email: "", first_name: "", last_name: "", roles: [], enabled: true },
+    userFor: "",
+    userWas: null,
+    newUser: { email: "", first_name: "", last_name: "", roles: ["candidate"], send_invite: true },
 
     // settings
     settingsSection: "app",
@@ -887,6 +920,8 @@ function adminApp() {
       else if (section === "submissions") this.loadSubmission(id);
       else if (section === "exams") this.loadExam(id);
       else if (section === "teams") this.loadTeam(id);
+      else if (section === "users") this.loadUser(id);
+      else if (section === "partners") this.loadPartner(id);
     },
 
     // closeRecord leaves the open record. What its page showed (board,
@@ -915,6 +950,14 @@ function adminApp() {
       return this.tab === "exams" && !!this.record && this.examFor === this.record.id;
     },
 
+    get shownUser() {
+      return this.tab === "users" && !!this.record && this.userFor === this.record.id;
+    },
+
+    get shownPartner() {
+      return this.tab === "partners" && !!this.record && !!this.partner && this.partner.name === this.record.id;
+    },
+
     get shownTeam() {
       return this.tab === "teams" && !!this.record && !!this.team && this.team.name === this.record.id;
     },
@@ -928,7 +971,7 @@ function adminApp() {
 
     // recordShown says the open record's page has what it shows.
     get recordShown() {
-      return this.shownBoard || this.shownDetail || this.shownExam || this.shownTeam;
+      return this.shownBoard || this.shownDetail || this.shownExam || this.shownTeam || this.shownUser || this.shownPartner;
     },
 
     // goTab shows another tab of the open record.
@@ -955,6 +998,10 @@ function adminApp() {
       // A team's tokens start from the list's own view, not another team's.
       if (self.shownTeam && self.record.view === "tokens") {
         self.$nextTick(function () { self.tables.tokens.clear(); });
+      }
+      // A user's attempts, read for the user now open.
+      if (self.shownUser && self.record.view === "submissions") {
+        self.$nextTick(function () { self.tables.userSubs.clear(); });
       }
       if (!self.shownDetail) return;
       var view = self.record.view;
@@ -1387,33 +1434,64 @@ function adminApp() {
 
     // ---- partners ----------------------------------------------------------
 
-    // openPartner shows a partner's form and members, or an empty form for
-    // a new partner.
-    openPartner: function (p) {
-      this.selectPartner(p || { name: "" });
-      this.$refs.adminPartnerModal.showModal();
+    // openPartner opens a partner's page.
+    openPartner: function (name) {
+      this.navigate(this.recordURL("partners", name));
+    },
+
+    // loadPartner reads a partner for its page: from the list of partners,
+    // which the server sends whole.
+    loadPartner: function (name) {
+      var self = this;
+      call("get_partners").then(function (list) {
+        if (!self.current("partners", name)) return;
+        var p = (list || []).find(function (x) { return x.name === name; });
+        if (!p) throw new Error("There is no partner called " + name + ".");
+        self.selectPartner(p);
+      }).catch(self.recordFailed("partners", name));
     },
 
     selectPartner: function (p) {
+      this.partner = p;
+      this.partnerForm = { partner_name: p.name, description: p.description || "", logo: p.logo || "", is_active: !!p.is_active };
+      this.members = [];
+      this.memberEmail = "";
+      this.loadMembers();
+    },
+
+    loadMembers: function () {
       var self = this;
-      self.partner = p;
-      self.partnerForm = { partner_name: p.name, description: p.description || "", logo: p.logo || "", is_active: p.name ? !!p.is_active : true };
-      self.members = [];
-      self.memberEmail = "";
-      if (!p.name) return;
-      self.run(call("get_partner_users", { partner: p.name })).then(function (list) {
-        self.members = list;
+      var name = self.partner.name;
+      return self.run(call("get_partner_users", { partner: name })).then(function (list) {
+        if (self.partner && self.partner.name === name) self.members = list;
       });
     },
 
-    // A saved partner stays open: a new one can be given its members.
+    // A new partner is made in a dialog, with its name, and then opens.
+    openNewPartner: function () {
+      this.newPartner = { partner_name: "", description: "" };
+      this.$refs.adminNewPartnerModal.showModal();
+    },
+
+    createPartner: function () {
+      var self = this;
+      var args = Object.assign({ name: "", logo: "", is_active: true }, self.newPartner);
+      self.run(call("save_partner", args)).then(function (p) {
+        self.$refs.adminNewPartnerModal.close();
+        alertOK("Partner created");
+        if (self.loaded.partners) self.tables.partners.reload();
+        self.openPartner(p.name);
+      });
+    },
+
+    // Saving keeps the members as they are.
     savePartner: function () {
       var self = this;
       var args = Object.assign({ name: self.partner.name }, self.partnerForm);
       self.run(call("save_partner", args)).then(function (p) {
         alertOK("Partner saved");
-        self.selectPartner(p);
-        self.tables.partners.reload();
+        self.partner = p;
+        if (self.loaded.partners) self.tables.partners.reload();
       });
     },
 
@@ -1432,8 +1510,8 @@ function adminApp() {
       var self = this;
       invigil.confirm("<strong>" + invigil.utils.escape_html(self.partner.name) + "</strong><br>Delete this partner? Its exams and questions must be removed first.", function () {
         self.run(call("delete_partner", { partner: self.partner.name })).then(function () {
-          self.$refs.adminPartnerModal.close();
-          self.tables.partners.reload();
+          alertOK("Partner deleted");
+          self.leaveDeleted("partners");
         });
       });
     },
@@ -1441,16 +1519,17 @@ function adminApp() {
     addMember: function () {
       var self = this;
       self.run(call("add_partner_user", { partner: self.partner.name, email: self.memberEmail.trim() })).then(function () {
-        self.selectPartner(self.partner);
-        self.tables.partners.reload();
+        self.memberEmail = "";
+        self.loadMembers();
+        if (self.loaded.partners) self.tables.partners.reload();
       });
     },
 
     removeMember: function (m) {
       var self = this;
       self.run(call("remove_partner_user", { partner: self.partner.name, user: m.id })).then(function () {
-        self.selectPartner(self.partner);
-        self.tables.partners.reload();
+        self.loadMembers();
+        if (self.loaded.partners) self.tables.partners.reload();
       });
     },
 
@@ -1708,36 +1787,64 @@ function adminApp() {
 
     // ---- users -------------------------------------------------------------
 
-    openUserModal: function (u) {
-      this.userForm = u
-        ? { id: u.id, email: u.email, first_name: u.first_name, last_name: u.last_name, roles: (u.roles || []).slice(), enabled: u.enabled, was: u }
-        : { id: 0, email: "", first_name: "", last_name: "", roles: ["candidate"], enabled: true, send_invite: true };
+    // openUser opens a user's page, by their id.
+    openUser: function (id) {
+      this.navigate(this.recordURL("users", id));
+    },
+
+    // loadUser reads a user for their page.
+    loadUser: function (id) {
+      var self = this;
+      call("get_user", { user: Number(id) || 0 }).then(function (u) {
+        if (!self.current("users", id)) return;
+        self.setUser(u);
+        self.userFor = id;
+        self.recordView();
+      }, self.recordFailed("users", id));
+    },
+
+    setUser: function (u) {
+      this.userWas = u;
+      this.userForm = { id: u.id, email: u.email, first_name: u.first_name, last_name: u.last_name, roles: (u.roles || []).slice(), enabled: u.enabled };
+    },
+
+    // A new user is made in a dialog, and then opens.
+    openNewUser: function () {
+      this.newUser = { email: "", first_name: "", last_name: "", roles: ["candidate"], send_invite: true };
       this.$refs.adminUserModal.showModal();
     },
 
+    createUser: function () {
+      var self = this;
+      var f = self.newUser;
+      self.run(call("create_user", {
+        email: f.email, first_name: f.first_name, last_name: f.last_name, roles: f.roles, send_invite: f.send_invite ? 1 : 0,
+      })).then(function (u) {
+        self.$refs.adminUserModal.close();
+        alertOK("User created");
+        if (self.loaded.users) self.tables.users.reload();
+        self.openUser(u.id);
+      });
+    },
+
+    // saveUser saves the names, the roles and whether the account is
+    // enabled, each as its own guarded call; the page stays.
     saveUser: function () {
       var self = this;
       var f = self.userForm;
-      var work;
-      if (!f.id) {
-        work = call("create_user", {
-          email: f.email, first_name: f.first_name, last_name: f.last_name, roles: f.roles, send_invite: f.send_invite ? 1 : 0,
+      var was = self.userWas;
+      var work = call("update_user", { user: f.id, first_name: f.first_name, last_name: f.last_name }).then(function () {
+        return call("set_user_roles", { user: f.id, roles: f.roles });
+      });
+      if (f.enabled !== was.enabled) {
+        work = work.then(function () {
+          return call("set_user_enabled", { user: f.id, enabled: f.enabled ? 1 : 0 });
         });
-      } else {
-        // Only what changed is sent, each as its own guarded call.
-        work = call("update_user", { user: f.id, first_name: f.first_name, last_name: f.last_name }).then(function () {
-          return call("set_user_roles", { user: f.id, roles: f.roles });
-        });
-        if (f.enabled !== f.was.enabled) {
-          work = work.then(function () {
-            return call("set_user_enabled", { user: f.id, enabled: f.enabled ? 1 : 0 });
-          });
-        }
       }
-      self.run(work).then(function () {
-        self.$refs.adminUserModal.close();
+      self.run(work.then(function () { return call("get_user", { user: f.id }); })).then(function (u) {
         alertOK("User saved");
-        self.tables.users.reload();
+        if (self.userForm.id === u.id) self.setUser(u);
+        if (self.loaded.users) self.tables.users.reload();
       });
     },
 

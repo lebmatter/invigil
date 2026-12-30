@@ -26,7 +26,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 }
 
 // Calls of the admin API; all of them are for admins only.
-var adminCalls = []string{"get_exams", "get_exam_options", "get_users", "create_user", "update_user", "set_user_enabled", "set_user_roles",
+var adminCalls = []string{"get_exams", "get_exam_options", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
 	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "get_storage_report", "save_settings", "get_email_templates", "save_email_template",
 	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
@@ -94,7 +94,9 @@ func TestAdminAccess(t *testing.T) {
 	}
 	wantPage(t, "an exam's tab", e.admin.get("/admin/exams/new/questions"), `item: "new"`, `view: "questions"`)
 	wantPage(t, "a team's tab", e.admin.get("/admin/teams/Ops%20team/tokens"), `item: "Ops team"`, `view: "tokens"`)
-	for _, path := range []string{"/admin/nope", "/admin/users/7", "/admin/users/7/roles"} {
+	wantPage(t, "a user's tab", e.admin.get("/admin/users/7/submissions"), `item: "7"`, `view: "submissions"`)
+	wantPage(t, "a partner's tab", e.admin.get("/admin/partners/Acme/members"), `item: "Acme"`, `view: "members"`)
+	for _, path := range []string{"/admin/nope", "/admin/payments/7", "/admin/settings/app/x"} {
 		if r := e.admin.get(path); r.code != 302 || r.hdr.Get("Location") != "/admin" {
 			t.Errorf("%s: %d", path, r.code)
 		}
@@ -159,6 +161,18 @@ func TestAdminUsers(t *testing.T) {
 		if r := e.admin.ad("create_user", body); r.code != 400 && r.code != 409 {
 			t.Errorf("create with %s: %d %s", name, r.code, r.body)
 		}
+	}
+
+	// One user, for their page: roles included, no password.
+	one := e.admin.ad("get_user", map[string]any{"user": id})
+	if u1 := obj(t, must(t, one)); u1["email"] != "new.proctor@example.com" || len(arr(t, u1["roles"])) != 2 {
+		t.Fatalf("get_user: %v", u1)
+	}
+	if strings.Contains(one.body, "password") {
+		t.Fatal("get_user carries password fields")
+	}
+	if r := e.admin.ad("get_user", map[string]any{"user": 999999}); r.code != 404 {
+		t.Fatalf("get_user of no one: %d", r.code)
 	}
 
 	// Edit names and roles.

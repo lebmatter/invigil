@@ -46,9 +46,11 @@ type SubmissionFilter struct {
 	Search   string
 	Status   string
 	Schedule string
-	Sort     Sort
-	Offset   int
-	Limit    int
+	// Candidate is one candidate's user id; 0 is anyone.
+	Candidate int64
+	Sort      Sort
+	Offset    int
+	Limit     int
 }
 
 var submissionStatuses = []string{
@@ -76,7 +78,7 @@ func (c *Core) QuerySubmissions(u *models.User, f SubmissionFilter) ([]Submissio
 	f.Offset = max(f.Offset, 0)
 	out := []SubmissionRow{}
 	by, dir := f.Sort.args("candidate", "exam", "schedule", "status", "result", "marks", "started")
-	err := c.q.QueryAdminSubmissions.Select(&out, strings.TrimSpace(f.Search), f.Status, strings.TrimSpace(f.Schedule), f.Offset, f.Limit, by, dir)
+	err := c.q.QueryAdminSubmissions.Select(&out, strings.TrimSpace(f.Search), f.Status, strings.TrimSpace(f.Schedule), f.Offset, f.Limit, by, dir, f.Candidate)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -73,8 +73,11 @@ describe("data table", () => {
     pop().contains("[role=menuitem]", "Hide column").click();
     table().find("thead").should("not.contain", "Description");
 
+    // Enter on a row opens its page; its first cell links there as well.
+    rows().first().find("a.dt-open").should("have.attr", "href", `/admin/partners/${encodeURIComponent(name("C"))}`);
     rows().first().focus().type("{enter}");
-    cy.get("#adminPartnerModal[open]").should("contain", name("C"));
+    cy.location("pathname").should("eq", `/admin/partners/${encodeURIComponent(name("C"))}`);
+    cy.get("#partner-page").contains("h1", name("C"));
   });
 
   it("lays rows out as cards on a phone", () => {

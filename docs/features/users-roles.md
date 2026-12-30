@@ -24,6 +24,11 @@ covered in [Teams & Partners](/features/teams-partners).
 **+ New user** takes an email, a name and roles. Tick **Email a link to set a
 password** and the user gets a link valid for 7 days.
 
+Each user has a page of their own, `/admin/users/<id>` (their number, never
+their email), with a tab each for their **Details** (names, whether the
+account is enabled, a new password link), **Roles** and **Submissions** (every
+attempt of theirs, each linking to its own page).
+
 ### Importing a CSV
 
 **Import CSV** takes a file whose first row names the columns (the dialog

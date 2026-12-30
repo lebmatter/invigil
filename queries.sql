@@ -1032,7 +1032,8 @@ WHERE id = $1 AND status = 'Submitted';
 -- name: query-admin-submissions
 -- $1 search (candidate email or name, or a submission id), $2 status
 -- ('' = any), $3 schedule ('' = any), $4 offset, $5 limit,
--- $6 sort column ('' = newest first), $7 'asc' or 'desc'.
+-- $6 sort column ('' = newest first), $7 'asc' or 'desc', $8 candidate's
+-- user id (0 = any).
 SELECT sub.id, sub.status, sub.result_status, sub.evaluation_status, sub.total_marks, sub.warning_count,
        sub.attention_score, sub.additional_time_given, sub.exam_started_time, sub.exam_submitted_time,
        u.email AS candidate, u.full_name AS candidate_name,
@@ -1046,6 +1047,7 @@ JOIN exams e ON e.id = sub.exam_id
 WHERE ($1 = '' OR sub.id = $1 OR u.email ILIKE '%' || $1 || '%' OR u.full_name ILIKE '%' || $1 || '%')
   AND ($2 = '' OR sub.status = $2)
   AND ($3 = '' OR sub.schedule_id = $3)
+  AND ($8::bigint = 0 OR sub.candidate_id = $8)
 ORDER BY
   CASE WHEN $7 = 'asc' THEN CASE $6 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'schedule' THEN LOWER(sub.schedule_id) WHEN 'status' THEN sub.status WHEN 'result' THEN sub.result_status END END ASC,
   CASE WHEN $7 = 'desc' THEN CASE $6 WHEN 'candidate' THEN LOWER(u.full_name) WHEN 'exam' THEN LOWER(e.title) WHEN 'schedule' THEN LOWER(sub.schedule_id) WHEN 'status' THEN sub.status WHEN 'result' THEN sub.result_status END END DESC,

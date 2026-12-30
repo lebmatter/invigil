@@ -1,48 +1,67 @@
 <!-- Partners -->
-<section class="view" x-show="tab === 'partners'" x-cloak>
+<section class="view" x-show="tab === 'partners' && !record" x-cloak>
   <div class="page-head">
     <div>
       <h1>Partners <span class="count" x-text="tables.partners.total" x-show="tables.partners.total > 0"></span></h1>
       <p>A partner runs its own exams, questions and batches.</p>
     </div>
-    <button @click="openPartner()">+ New partner</button>
+    <button @click="openNewPartner()">+ New partner</button>
   </div>
   {{ template "datatable" "partners" }}
 </section>
 
-<!-- Create or edit a partner, and its members -->
-<dialog aria-labelledby="adminPartnerModal-title" id="adminPartnerModal" x-ref="adminPartnerModal" class="mid">
-  <div class="dlg-head">
-    <h3 id="adminPartnerModal-title" x-text="partner && partner.name ? partner.name : 'New partner'"></h3>
-    {{ template "dlg-close" }}
-  </div>
-  <template x-if="partner">
-    <div>
-      <div class="dlg-body">
-        <div data-field x-show="!partner.name">
-          <label for="partner-name" class="req">Name</label>
-          <input id="partner-name" type="text" x-model="partnerForm.partner_name" maxlength="140">
+<!-- A partner's page, /admin/partners/<name>[/members]: its details and
+     its members -->
+<section class="view record" id="partner-page" x-show="tab === 'partners' && record" x-cloak aria-labelledby="partner-title">
+  {{ template "record-back" "Partners" }}
+  {{ template "record-state" "partner" }}
+  <template x-if="shownPartner">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="partner-title"><span x-text="partner.name"></span>
+            <span class="badge" data-variant="secondary" x-show="!partner.is_active">Inactive</span></h1>
+          <p x-show="partner.description" x-text="partner.description"></p>
         </div>
-        <div data-field>
-          <label for="partner-desc">Description</label>
-          <textarea id="partner-desc" rows="2" x-model="partnerForm.description"></textarea>
+        <div class="actions">
+          <a class="button outline small" data-history :href="historyURL('partner', partner.name)">{{ template "icon" "history" }} History</a>
         </div>
-        <div data-field>
-          <label for="partner-logo">Logo</label>
-          <div class="line">
-            <img class="thumb" x-show="partnerForm.logo" :src="partnerForm.logo" alt="Partner logo">
-            <input id="partner-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
-                   @change="uploadPartnerLogo($event)" :disabled="busy">
-            <button class="outline small" x-show="partnerForm.logo" @click="partnerForm.logo = ''">Remove</button>
+      </div>
+
+      <nav class="studio-tabs" aria-label="Partner">
+        <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "building" }} Details</a>
+        <a :href="viewURL('members')" :aria-current="recordTab === 'members' && 'page'" @click="follow($event, true)">{{ template "icon" "users" }} Members <span class="count" x-show="members.length > 0" x-text="members.length"></span></a>
+      </nav>
+
+      <!-- Details -->
+      <section class="panel" x-show="recordTab === 'details'" aria-labelledby="partner-title">
+        <div class="panel-pad">
+          <div data-field>
+            <label for="partner-desc">Description</label>
+            <textarea id="partner-desc" rows="2" x-model="partnerForm.description"></textarea>
           </div>
-          <small data-hint>Shown on this partner's certificates.</small>
-        </div>
-        <div data-field>
+          <div data-field>
+            <label for="partner-logo">Logo</label>
+            <div class="line">
+              <img class="thumb" x-show="partnerForm.logo" :src="partnerForm.logo" alt="Partner logo">
+              <input id="partner-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+                     @change="uploadPartnerLogo($event)" :disabled="busy">
+              <button class="outline small" x-show="partnerForm.logo" @click="partnerForm.logo = ''">Remove</button>
+            </div>
+            <small data-hint>Shown on this partner's certificates.</small>
+          </div>
           <label><input type="checkbox" role="switch" x-model="partnerForm.is_active"> Active</label>
         </div>
+        <div class="panel-foot">
+          <button class="outline small" data-variant="danger" @click="deletePartner()" :disabled="busy">Delete</button>
+          <button class="push" @click="savePartner()" :disabled="busy">Save</button>
+        </div>
+      </section>
 
-        <div x-show="partner.name">
-          <h4 class="mt-6">Members</h4>
+      <!-- Members -->
+      <section class="panel" x-show="recordTab === 'members'" aria-labelledby="partner-members-title">
+        <div class="panel-head"><h2 id="partner-members-title">Members</h2></div>
+        <div class="panel-pad">
           <p class="muted small-text">Members get the partner role and manage only this partner's content.</p>
           <div class="line mb-2">
             <input type="email" placeholder="user@example.com" aria-label="Member email"
@@ -53,19 +72,39 @@
           <template x-for="m in members" :key="m.id">
             <div class="item static flush">
               <div class="item-main">
-                <div class="item-title" x-text="m.full_name || m.name"></div>
+                <div class="item-title"><a :href="recordURL('users', m.id)" @click="follow($event)" x-text="m.full_name || m.name"></a></div>
                 <div class="item-sub" x-text="m.name"></div>
               </div>
               <button class="outline small" @click="removeMember(m)" :disabled="busy">Remove</button>
             </div>
           </template>
         </div>
-      </div>
-      <div class="dlg-foot">
-        <button class="outline" data-variant="danger" x-show="partner.name" @click="deletePartner()" :disabled="busy">Delete</button>
-        <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-        <button @click="savePartner()" :disabled="busy">Save</button>
-      </div>
+      </section>
     </div>
   </template>
+</section>
+
+<!-- A new partner: its name and description. It then opens as a page. -->
+<dialog aria-labelledby="adminNewPartnerModal-title" id="adminNewPartnerModal" x-ref="adminNewPartnerModal" class="mid">
+  <form @submit.prevent="createPartner()">
+    <div class="dlg-head">
+      <h3 id="adminNewPartnerModal-title">New partner</h3>
+      {{ template "dlg-close" }}
+    </div>
+    <div class="dlg-body">
+      <div data-field>
+        <label for="partner-name" class="req">Name</label>
+        <input id="partner-name" type="text" x-model="newPartner.partner_name" maxlength="140" required>
+      </div>
+      <div data-field>
+        <label for="new-partner-desc">Description</label>
+        <textarea id="new-partner-desc" rows="2" x-model="newPartner.description"></textarea>
+      </div>
+      <p class="muted small-text">The partner's page opens next, for its logo and members.</p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
+      <button type="submit" :disabled="busy || !newPartner.partner_name.trim()">Create partner</button>
+    </div>
+  </form>
 </dialog>

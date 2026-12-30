@@ -45,11 +45,12 @@ categories cannot be deleted.
 ## Partners
 
 A partner is an outside organisation with its own exams, questions and
-batches. Make one in **Admin > Partners**:
+batches. Make one in **Admin > Partners** with its name; its page,
+`/admin/partners/<name>`, then has two tabs:
 
-- **Name, description, logo**. The logo shows on the partner's certificates.
+- **Details**: description, logo and **Active**, which turns the partner on or
+  off. The logo shows on the partner's certificates.
 - **Members** get the partner role and manage only this partner's content.
-- **Active** turns the partner on or off.
 
 To hand an exam to a partner, choose it on the exam's **Partner** tab. Tick
 **Partner manages the questions** to let the partner pick the exam's questions

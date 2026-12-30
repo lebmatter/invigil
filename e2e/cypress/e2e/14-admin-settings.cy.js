@@ -55,9 +55,9 @@ describe("admin: settings", () => {
     // The same rule in the Users dialog.
     cy.visit("/admin/users");
     cy.contains("button", "+ New user").click();
-    cy.get("#user-email").type(`${uid("out")}@elsewhere.test`);
-    cy.get("#user-first").type("Out");
-    cy.get("#adminUserModal").contains("button", "Save").click();
+    cy.get("#new-user-email").type(`${uid("out")}@elsewhere.test`);
+    cy.get("#new-user-first").type("Out");
+    cy.get("#adminUserModal").contains("button", "Create user").click();
     cy.uiDialog().should("contain", "Accounts with the email domain elsewhere.test are not allowed");
   });
 
@@ -286,11 +286,13 @@ describe("admin: email templates", () => {
 });
 
 describe("admin: partners", () => {
-  // The list of partners, the row of one (searched for: the list is paged)
-  // and the dialog a row opens.
+  // The list of partners, the row of one (searched for: the list is paged),
+  // the page a row opens and the dialog that makes a new one.
   const table = () => cy.get('[data-table="partners"]');
-  const modal = () => cy.get("#adminPartnerModal[open]");
-  const closeModal = () => modal().find(".dlg-foot").contains("button", "Close").click();
+  const page = () => cy.get("#partner-page");
+  const newPartner = () => cy.get("#adminNewPartnerModal[open]");
+  const tab = (name) => page().contains(".studio-tabs a", name);
+  const backToList = () => page().contains(".record-back a", "Partners").click();
   const partnerRow = (name) => {
     cy.get('[data-table="partners"] input[type=search]').then(($in) => {
       if ($in.val() !== name) cy.wrap($in).clear({ force: true }).type(name, { force: true });
@@ -302,7 +304,7 @@ describe("admin: partners", () => {
       .contains("th", "Members")
       .then(($th) => $th.parent().children("th").index($th))
       .then((i) => partnerRow(name).find("td").eq(i));
-  const save = () => modal().find(".dlg-foot").contains("button", "Save").click();
+  const save = () => page().find(".panel-foot").contains("button", "Save").click();
 
   beforeEach(() => {
     cy.loginAdmin();
@@ -310,16 +312,22 @@ describe("admin: partners", () => {
     cy.contains("h1", "Partners");
   });
 
-  it("creates a partner with a logo", () => {
+  it("creates a partner in a dialog, then gives it a logo on its page", () => {
     const name = uid("Partner");
     cy.contains("button", "+ New partner").click();
-    modal().contains("h3", "New partner");
-    save();
-    cy.uiDialog().should("contain", "Partner name is required");
-    closeDialog();
-
+    newPartner().contains("h3", "New partner");
+    newPartner().contains("button", "Create partner").should("be.disabled");
     cy.get("#partner-name").type(name);
-    cy.get("#partner-desc").type("A training company");
+    cy.get("#new-partner-desc").type("A training company");
+    newPartner().contains("button", "Create partner").click();
+    cy.toast("Partner created");
+
+    // The new partner's page.
+    cy.location("pathname").should("eq", `/admin/partners/${encodeURIComponent(name)}`);
+    page().contains("h1", name);
+    page().contains(".page-head p", "A training company");
+    page().contains('[role="status"]', "Loading").should("not.be.visible");
+    cy.get("#partner-desc").should("have.value", "A training company");
 
     // Only images are taken. The page shows the refusal in a dialog and
     // then leaves its promise rejected; that is not what this test is about.
@@ -333,9 +341,7 @@ describe("admin: partners", () => {
     cy.get('img[alt="Partner logo"]').should("be.visible").and("have.attr", "src").and("match", /^\/uploads\/.+\.png$/);
     save();
     cy.toast("Partner saved");
-    // The saved partner stays open, to be given its members.
-    modal().contains("h3", name);
-    closeModal();
+    backToList();
     partnerRow(name).should("contain", "A training company").contains(".badge", "Active");
     members(name).should("have.text", "0");
 
@@ -351,7 +357,7 @@ describe("admin: partners", () => {
 
     cy.contains("button", "+ New partner").click();
     cy.get("#partner-name").type(name);
-    save();
+    newPartner().contains("button", "Create partner").click();
     cy.uiDialog().should("contain", `A partner named ${name} already exists`);
   });
 
@@ -368,11 +374,15 @@ describe("admin: partners", () => {
       cy.sql("SELECT role FROM user_roles r JOIN users u ON u.id = r.user_id WHERE u.email = $1", [who]).then((rows) => rows.map((r) => r.role));
 
     partnerRow(name).click();
-    modal().contains("No members.").should("be.visible");
+    tab("Members").click();
+    cy.location("pathname").should("eq", `/admin/partners/${encodeURIComponent(name)}/members`);
+    page().contains("No members.").should("be.visible");
     cy.get('input[aria-label="Member email"]').type(who + "{enter}");
-    modal().contains(".item.static", "Mel Member").should("contain", who);
-    members(name).should("have.text", "1");
+    page().contains(".item.static", "Mel Member").should("contain", who);
+    tab("Members").find(".count").should("have.text", "1");
     roles().should("include", "partner");
+    backToList();
+    members(name).should("have.text", "1");
 
     // The member now works in the studio, inside this partner.
     cy.login(who);
@@ -381,16 +391,20 @@ describe("admin: partners", () => {
 
     // One partner per person.
     cy.loginAdmin();
-    cy.visit("/admin/partners");
-    partnerRow(other).click();
+    cy.visit(`/admin/partners/${encodeURIComponent(other)}/members`);
     cy.get('input[aria-label="Member email"]').type(who + "{enter}");
     cy.uiDialog().should("contain", "This user already belongs to a partner");
     closeDialog();
-    closeModal();
 
-    partnerRow(name).click();
-    modal().contains(".item.static", who).contains("button", "Remove").click();
-    modal().contains("No members.").should("be.visible");
+    // A member's name leads to their page.
+    cy.visit(`/admin/partners/${encodeURIComponent(name)}/members`);
+    page().contains(".item.static a", "Mel Member").click();
+    cy.location("pathname").should("match", /^\/admin\/users\/\d+$/);
+    cy.get("#user-page").contains(".page-head p a", name);
+    cy.go("back");
+
+    page().contains(".item.static", who).contains("button", "Remove").click();
+    page().contains("No members.").should("be.visible");
     roles().should("not.include", "partner");
     cy.login(who);
     cy.request({ url: "/studio/exams", followRedirect: false }).its("headers.location").should("eq", "/dashboard");
@@ -411,10 +425,11 @@ describe("admin: partners", () => {
 
     cy.visit("/admin/partners");
     partnerRow(name).click();
-    modal().contains("label", "Active").find("input").uncheck();
+    page().contains("label", "Active").find("input").uncheck();
     save();
     cy.toast("Partner saved");
-    closeModal();
+    page().contains("h1 .badge", "Inactive");
+    backToList();
     partnerRow(name).contains(".badge", "Inactive").should("be.visible");
     // The status filter keeps it, or leaves it out.
     cy.dtFilter('[data-table="partners"]', "status", "Active");
@@ -434,16 +449,22 @@ describe("admin: partners", () => {
     cy.reload();
 
     partnerRow(name).click();
-    modal().find(".dlg-foot").contains("button", "Delete").click();
+    page().find(".panel-foot").contains("button", "Delete").click();
     cy.confirmDialog("No");
-    modal().contains("h3", name);
+    page().contains("h1", name);
 
-    modal().find(".dlg-foot").contains("button", "Delete").click();
+    page().find(".panel-foot").contains("button", "Delete").click();
     cy.confirmDialog("Yes");
-    // The dialog closes with the partner gone from the list.
-    cy.get("#adminPartnerModal").should("not.have.attr", "open");
+    // Back on the list, with the partner gone.
+    cy.toast("Partner deleted");
+    cy.location("pathname").should("eq", "/admin/partners");
     table().contains("td.none", "No partners match.");
     // Its member is an ordinary user again.
     cy.sql("SELECT 1 FROM user_roles r JOIN users u ON u.id = r.user_id WHERE u.email = $1 AND r.role = 'partner'", [who]).should("have.length", 0);
+  });
+
+  it("says so when the partner does not exist", () => {
+    cy.visit(`/admin/partners/${uid("Nobody")}`);
+    page().find('[role="alert"]').should("be.visible").and("contain", "There is no partner called");
   });
 });

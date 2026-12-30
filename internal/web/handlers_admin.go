@@ -45,6 +45,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_exams", a.adExams)
 	o.POST("/get_exam_options", a.adExamOptions)
 	o.POST("/get_users", a.adUsers)
+	o.POST("/get_user", a.adUser)
 	o.POST("/create_user", a.adCreateUser)
 	o.POST("/update_user", a.adUpdateUser)
 	o.POST("/set_user_enabled", a.adSetUserEnabled)
@@ -77,12 +78,15 @@ var adminSections = map[string]bool{
 // the bare address shows, the others are /admin/<section>/<item>/<tab>.
 // static/js/admin.js (RECORDS) lists the same tabs.
 // An exam's page at /admin/exams/new is a new exam (exam ids are made by
-// the server, so none is "new"); a new team is made in a dialog.
+// the server, so none is "new"); a new team, partner or user is made in a
+// dialog. A user's address is their id, not their email.
 var adminRecords = map[string][]string{
 	"schedules":   {"candidates", "actions"},
 	"submissions": {"overview", "messages", "gaze", "recordings"},
 	"exams":       {"details", "questions", "proctoring", "results", "certificate", "payment", "partner"},
 	"teams":       {"details", "sharing", "managers", "mcp", "api", "tokens"},
+	"users":       {"details", "roles", "submissions"},
+	"partners":    {"details", "members"},
 }
 
 type adminPage struct {
@@ -322,6 +326,20 @@ func (a *App) adUsers(c echo.Context) error {
 		return err
 	}
 	return p.reply(c, "users", users, total)
+}
+
+// adUser is one user, for the user's page: roles, partner and the teams
+// they manage included.
+func (a *App) adUser(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	u, err := a.targetUser(in)
+	if err != nil {
+		return err
+	}
+	return ok(c, u)
 }
 
 // targetUser loads the user a call names in its "user" argument (an id).
