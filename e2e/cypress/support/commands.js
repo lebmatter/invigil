@@ -254,6 +254,17 @@ Cypress.Commands.add("confirmDialog", (answer) => {
   return cy.uiDialog().contains("button", answer || "Yes").click();
 });
 
+// deleteDialog yields the open delete dialog (static/js/archive.js), and
+// answerDelete leaves it by one of its buttons: "Cancel", "Archive
+// instead" or "Delete".
+Cypress.Commands.add("deleteDialog", () => {
+  return cy.get("dialog.rec-delete[open]", { timeout: 10000 });
+});
+Cypress.Commands.add("answerDelete", (label) => {
+  cy.deleteDialog().contains(".dlg-foot button", label).click();
+  return cy.get("dialog.rec-delete").should("not.exist");
+});
+
 // section opens a section of the admin page (from the sidebar) or of the
 // studio (from its tabs).
 Cypress.Commands.add("section", (app, name) => {

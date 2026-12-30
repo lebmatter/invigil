@@ -251,14 +251,14 @@ describe("admin exams: one exam", () => {
       search(s.exam.title);
       rows().should("have.length", 1).click();
       modal().recordAction("Delete");
-      cy.uiDialog().should("contain", "Delete this exam?");
-      cy.confirmDialog("No");
+      cy.deleteDialog().should("contain", "Delete this exam: " + s.exam.title).and("contain", "cannot be undone");
+      cy.answerDelete("Cancel");
       modal().contains("h1", s.exam.title);
       cy.sql("SELECT id FROM exams WHERE id = $1", [s.exam.name]).should("have.length", 1);
 
       modal().recordAction("Delete");
-      cy.confirmDialog("Yes");
-      cy.toast("Exam deleted");
+      cy.answerDelete("Delete");
+      cy.toast("Deleted exam");
       // Back on the list as it was left (searched), the exam gone.
       cy.location("pathname").should("eq", "/admin/exams");
       modal().should("not.be.visible");

@@ -108,6 +108,11 @@ function adminApp() {
   // `arg` names the call's argument; `toArg` turns the choice into it).
   // One with `list` loads all of its rows once; every filter works on it.
   //
+  // A table with `kind` lists records that archive and delete (see
+  // invigil.records): archived rows are behind its "Archived N" button and
+  // each row has a "..." menu with Archive (or Unarchive) and Delete. With
+  // `withArchived` the archived rows are listed with the others, badged.
+  //
   // What the page reads: total (for the heading's count) and, for a `list`
   // table, all (every row, as loaded).
   function dataTable(def) {
@@ -126,9 +131,11 @@ function adminApp() {
       return !!dt;
     }
 
+    var archive = def.kind ? { is: function (r) { return !!r.archived; }, label: invigil.records.label, toggle: !def.withArchived } : null;
+
     function source(self) {
       if (def.list) {
-        var local = DataTable.client(function () { return rows; }, def.columns);
+        var local = DataTable.client(function () { return rows; }, def.columns, archive);
         var src = function (q) {
           var ready = fetched ? Promise.resolve() : def.list().then(function (list) {
             rows = list || [];
@@ -147,12 +154,13 @@ function adminApp() {
           search: q.search, page: q.page, page_size: q.size,
           sort: q.sort ? q.sort.column : "", dir: q.sort ? q.sort.dir : "asc",
         }, def.args ? def.args() : {});
+        if (def.kind) args.archived = def.withArchived ? "all" : q.archived ? "archived" : "";
         q.filters.forEach(function (f) {
           var c = cols[f.column];
           if (c && c.arg) args[c.arg] = c.toArg ? c.toArg(f.value) : f.value;
         });
         return call(def.method, args).then(function (r) {
-          return { rows: r[def.rows] || [], total: r.total || 0 };
+          return { rows: r[def.rows] || [], total: r.total || 0, archived: r.archived_total };
         });
       };
       server.single = true;
@@ -204,6 +212,8 @@ function adminApp() {
           nothing: def.nothing,
           onRow: def.open,
           rowHref: def.href,
+          archive: archive,
+          rowMenu: def.kind ? function (r) { return app.recordActions(def.kind, def.id ? def.id(r) : r.name, r); } : null,
         });
       },
 
@@ -249,6 +259,13 @@ function adminApp() {
   // none is "new"); a new team, partner or user is made in a dialog, as a
   // team's or partner's name is its address. A user's address is their id,
   // not their email.
+  // RECORD_KIND is the kind (for archive and delete) of each section's
+  // records.
+  var RECORD_KIND = {
+    exams: "exam", schedules: "schedule", submissions: "submission", partners: "partner", teams: "team",
+    "certificate-templates": "certificate_template",
+  };
+
   var RECORDS = {
     schedules: ["candidates", "actions"],
     submissions: ["overview", "messages", "gaze", "recordings"],
@@ -370,7 +387,7 @@ function adminApp() {
     // columns are the sort names its call knows.
     tables: {
       exams: dataTable({
-        name: "exams", hint: "Search by title", empty: "No exams match.", method: "get_exams", rows: "exams",
+        name: "exams", hint: "Search by title", empty: "No exams match.", method: "get_exams", rows: "exams", kind: "exam",
         open: function (r) { app.openExam(r.name); },
         href: function (r) { return app.recordURL("exams", r.name); },
         columns: [
@@ -395,7 +412,7 @@ function adminApp() {
       }),
 
       schedules: dataTable({
-        name: "schedules", hint: "Search schedules", empty: "No schedules match.",
+        name: "schedules", hint: "Search schedules", empty: "No schedules match.", kind: "schedule",
         list: function () {
           return call("get_schedules").then(function (list) {
             // Running exams first, then what is coming, then the past.
@@ -421,7 +438,7 @@ function adminApp() {
       }),
 
       submissions: dataTable({
-        name: "submissions", hint: "Candidate name, email or submission id", empty: "No submissions match.", method: "get_submissions", rows: "submissions",
+        name: "submissions", hint: "Candidate name, email or submission id", empty: "No submissions match.", method: "get_submissions", rows: "submissions", kind: "submission",
         open: function (r) { app.openSubmission(r.name); },
         href: function (r) { return app.recordURL("submissions", r.name); },
         columns: [
@@ -453,7 +470,7 @@ function adminApp() {
       }),
 
       certTemplates: dataTable({
-        name: "certTemplates", hint: "Search by name", empty: "No templates match.",
+        name: "certTemplates", hint: "Search by name", empty: "No templates match.", kind: "certificate_template",
         list: function () { return call("get_certificate_templates"); },
         open: function (r) { app.openCertTemplate(r.name); },
         href: function (r) { return app.recordURL("certificate-templates", r.name); },
@@ -536,7 +553,7 @@ function adminApp() {
       }),
 
       partners: dataTable({
-        name: "partners", hint: "Search partners", empty: "No partners match.",
+        name: "partners", hint: "Search partners", empty: "No partners match.", kind: "partner",
         list: function () { return call("get_partners"); },
         open: function (r) { app.openPartner(r.name); },
         href: function (r) { return app.recordURL("partners", r.name); },
@@ -572,7 +589,7 @@ function adminApp() {
       }),
 
       teams: dataTable({
-        name: "teams", hint: "Search teams", empty: "No teams match.",
+        name: "teams", hint: "Search teams", empty: "No teams match.", kind: "team",
         list: function () { return call("get_teams"); },
         open: function (r) { app.openTeam(r.name); },
         href: function (r) { return app.recordURL("teams", r.name); },
@@ -607,7 +624,7 @@ function adminApp() {
       // view is not kept in the address.
       userSubs: dataTable({
         name: "userSubs", hint: "Exam, schedule or submission id", empty: "No submissions match.", nothing: "No submissions yet.",
-        method: "get_submissions", rows: "submissions", url: false,
+        method: "get_submissions", rows: "submissions", url: false, kind: "submission",
         args: function () { return { candidate: app.userForm.id }; },
         open: function (r) { app.openSubmission(r.name); },
         href: function (r) { return app.recordURL("submissions", r.name); },
@@ -627,7 +644,7 @@ function adminApp() {
       // Used by tab of its page).
       certTplExams: dataTable({
         name: "certTplExams", hint: "Search by title", empty: "No exams match.", nothing: "No exam uses this template.",
-        method: "get_exams", rows: "exams", url: false,
+        method: "get_exams", rows: "exams", url: false, kind: "exam", withArchived: true,
         args: function () { return { certificate_template: app.certTplFor }; },
         open: function (r) { app.openExam(r.name); },
         href: function (r) { return app.recordURL("exams", r.name); },
@@ -659,6 +676,9 @@ function adminApp() {
     // The exam open as a page: its form, the record it was read for ("new"
     // for a new exam) and its title as saved, for the heading.
     examForm: newExamForm(),
+    // Whether the open exam, and the open certificate template, are archived.
+    examArchive: {},
+    certArchive: {},
     examFor: "",
     examTitle: "",
     // What the exam form chooses from, by name.
@@ -1072,6 +1092,87 @@ function adminApp() {
       this.navigate(this.listHref(), true);
     },
 
+    // ---- archive and delete ------------------------------------------------
+
+    // recordActions are the archive and delete actions of a record, for a
+    // row's "..." menu. One archived through its parent comes back with it.
+    recordActions: function (kind, name, r) {
+      var self = this;
+      var out = [];
+      if (!r.archived) out.push({ label: "Archive", run: function () { self.archiveRecord(kind, name, true); } });
+      else if (!r.archived_via) out.push({ label: "Unarchive", run: function () { self.archiveRecord(kind, name, false); } });
+      out.push({ label: "Delete", danger: true, run: function () { self.deleteRecord(kind, name); } });
+      return out;
+    },
+
+    archiveRecord: function (kind, name, archived) {
+      var self = this;
+      self.run(invigil.records.archive("admin", kind, name, archived)).then(function () { self.afterArchive(); });
+    },
+
+    deleteRecord: function (kind, name) {
+      var self = this;
+      self.run(invigil.records.remove("admin", kind, name)).then(function (done) {
+        if (!done) return;
+        var open = self.record && RECORD_KIND[self.tab] === kind && self.record.id === name;
+        if (done === "deleted" && open) {
+          self.reloadTables();
+          return self.navigate(self.listHref(), true);
+        }
+        self.afterArchive();
+      });
+    },
+
+    // afterArchive brings the lists, and the open record's page, up to date.
+    afterArchive: function () {
+      this.reloadTables();
+      if (this.record) {
+        var id = this.record.id;
+        this.closeRecord();
+        this.route();
+        if (this.record && this.record.id !== id) return;
+      }
+    },
+
+    // archivedText says when a record was archived, and through what.
+    archivedText: function (a) {
+      if (!a || !a.archived) return "";
+      var when = a.archived_on ? " on " + DataTable.date(a.archived_on) : "";
+      if (a.archived_via) return "Archived with its " + a.archived_via + when + ". Unarchive the " + a.archived_via + " to bring it back.";
+      return "Archived" + when + ". It is out of the lists and takes no new activity.";
+    },
+
+    reloadTables: function () {
+      var t = this.tables;
+      Object.keys(t).forEach(function (k) { t[k].reload(); });
+    },
+
+    // recordKind is what the open record is, for archive and delete.
+    get recordKind() {
+      return this.record ? RECORD_KIND[this.tab] || "" : "";
+    },
+
+    // recordArchive is whether the open record is archived, and how.
+    get recordArchive() {
+      var r = null;
+      if (this.shownExam) r = this.examArchive;
+      else if (this.shownBoard) r = this.board.schedule;
+      else if (this.shownDetail) r = this.detail.submission;
+      else if (this.shownPartner) r = this.partner;
+      else if (this.shownTeam) r = this.team;
+      else if (this.shownCertTpl) r = this.certArchive;
+      return r || {};
+    },
+
+    // archiveRecordOpen archives the open record, or brings it back.
+    archiveOpen: function (archived) {
+      if (this.record) this.archiveRecord(this.recordKind, this.record.id, archived);
+    },
+
+    deleteOpen: function () {
+      if (this.record) this.deleteRecord(this.recordKind, this.record.id);
+    },
+
     // recordShown says the open record's page has what it shows.
     get recordShown() {
       return this.shownBoard || this.shownDetail || this.shownExam || this.shownTeam || this.shownUser || this.shownPartner ||
@@ -1174,9 +1275,14 @@ function adminApp() {
         self.examFor = id;
         self.syncExamEditors();
       };
-      if (id === "new") return done(newExamForm());
+      if (id === "new") {
+        self.examArchive = {};
+        return done(newExamForm());
+      }
       apiCall({ method: "studio.get_exam_detail", args: { name: id } }).then(function (r) {
-        if (self.current("exams", id)) done(examFormFrom(r.message));
+        if (!self.current("exams", id)) return;
+        self.examArchive = { archived: r.message.archived, archived_via: r.message.archived_via, archived_on: r.message.archived_on };
+        done(examFormFrom(r.message));
       }, self.recordFailed("exams", id));
     },
 
@@ -1213,16 +1319,6 @@ function adminApp() {
         // A new exam moves to its own address, on the tab it was saved from.
         if (!f.name) return self.navigate(self.recordURL("exams", r.message.name, self.recordTab), true);
         self.examTitle = f.title;
-      });
-    },
-
-    deleteExam: function () {
-      var self = this;
-      invigil.confirm("<strong>" + invigil.utils.escape_html(self.examForm.name) + "</strong><br>Delete this exam? Its schedules, submissions and certificates are deleted with it.", function () {
-        self.run(apiCall({ method: "studio.delete_exam", args: { name: self.examForm.name } })).then(function () {
-          alertOK("Exam deleted");
-          self.leaveDeleted("exams");
-        });
       });
     },
 
@@ -1576,6 +1672,7 @@ function adminApp() {
         var t = (list || []).find(function (x) { return x.name === name; });
         if (!t) throw new Error("There is no certificate template called " + name + ".");
         self.certOpen(t);
+        self.certArchive = { archived: t.archived, archived_on: t.archived_on };
         self.certTplFor = name;
         self.recordView();
       }).catch(self.recordFailed("certificate-templates", name));
@@ -1734,16 +1831,6 @@ function adminApp() {
       });
     },
 
-    deletePartner: function () {
-      var self = this;
-      invigil.confirm("<strong>" + invigil.utils.escape_html(self.partner.name) + "</strong><br>Delete this partner? Its exams and questions must be removed first.", function () {
-        self.run(call("delete_partner", { partner: self.partner.name })).then(function () {
-          alertOK("Partner deleted");
-          self.leaveDeleted("partners");
-        });
-      });
-    },
-
     addMember: function () {
       var self = this;
       self.run(call("add_partner_user", { partner: self.partner.name, email: self.memberEmail.trim() })).then(function () {
@@ -1849,16 +1936,6 @@ function adminApp() {
         self.team = t;
         self.fillTeamForm(t);
         if (self.loaded.teams) self.tables.teams.reload();
-      });
-    },
-
-    deleteTeam: function () {
-      var self = this;
-      invigil.confirm("<strong>" + invigil.utils.escape_html(self.team.name) + "</strong><br>Delete this team? Its exams and question categories must be moved or deleted first.", function () {
-        self.run(call("delete_team", { team: self.team.name })).then(function () {
-          alertOK("Team deleted");
-          self.leaveDeleted("teams");
-        });
       });
     },
 

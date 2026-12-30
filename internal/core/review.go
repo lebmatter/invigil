@@ -308,7 +308,7 @@ func (c *Core) ExportResults(u *models.User, schedule string) (out [][]string, e
 		"Warnings", "Attention score", "Extra minutes", "Started", "Submitted", "Proctor", "Evaluator"}}
 	const page = 200
 	for offset := 0; ; offset += page {
-		list, total, err := c.QuerySubmissions(u, SubmissionFilter{Schedule: s.ID, Offset: offset, Limit: page})
+		list, total, err := c.QuerySubmissions(u, SubmissionFilter{Schedule: s.ID, Archived: WithArchived, Offset: offset, Limit: page})
 		if err != nil {
 			return nil, err
 		}
@@ -426,7 +426,7 @@ func (c *Core) ScheduleBoard(u *models.User, schedule string) (*ScheduleBoard, e
 	// Attempts whose time ran out show as closed, not as still running.
 	c.sweepBeforeShowing()
 	const limit = 200
-	list, total, err := c.QuerySubmissions(u, SubmissionFilter{Schedule: s.ID, Limit: limit})
+	list, total, err := c.QuerySubmissions(u, SubmissionFilter{Schedule: s.ID, Archived: WithArchived, Limit: limit})
 	if err != nil {
 		return nil, err
 	}

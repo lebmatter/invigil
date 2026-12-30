@@ -74,11 +74,11 @@ describe("admin schedules: list", () => {
       item(s.ongoing).within(() => {
         cy.contains(".badge", "Ongoing");
         cy.contains("td", s.exam.title);
-        cy.get("td").last().should("have.text", "1");
+        cy.get('td[data-l="Candidates"]').should("have.text", "1");
       });
       item(s.upcoming).contains(".badge", "Upcoming");
       item(s.completed).contains(".badge", "Completed");
-      item(s.completed).find("td").last().should("have.text", "0");
+      item(s.completed).find('td[data-l="Candidates"]').should("have.text", "0");
       // What runs now comes first, then what is coming, then the past.
       rows().eq(0).should("contain", s.ongoing);
       rows().eq(1).should("contain", s.upcoming);

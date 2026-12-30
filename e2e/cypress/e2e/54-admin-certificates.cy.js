@@ -116,11 +116,13 @@ describe("admin certificates: templates", () => {
     previewImage().should("be.visible").invoke("attr", "src").should("match", /^data:image\/svg\+xml;base64,/);
     diagnostics().should("not.be.visible");
 
-    // A stock template cannot be deleted, only copied.
+    // A stock template cannot be deleted, only copied or archived.
     editor().find(".record-more").click();
     editor().contains(".menu [role=menuitem]", "Make a copy").should("be.visible");
-    editor().contains(".menu [role=menuitem]", "Delete").should("not.be.visible");
     editor().find(".record-more").click();
+    editor().recordAction("Delete");
+    cy.deleteDialog().should("contain", "come with Invigil").find(".dlg-foot").should("not.contain", "Delete");
+    cy.answerDelete("Cancel");
 
     // Live preview compiles a moment after typing stops.
     cy.intercept("POST", "/api/admin/preview_certificate_template").as("preview");
@@ -223,11 +225,11 @@ describe("admin certificates: templates", () => {
 
     // Delete it, after a confirmation.
     editor().recordAction("Delete");
-    cy.uiDialog().should("contain", "Delete this certificate template?");
-    cy.confirmDialog("No");
+    cy.deleteDialog().should("contain", "Delete this certificate template");
+    cy.answerDelete("Cancel");
     editor().contains("h1", name);
     editor().recordAction("Delete");
-    cy.confirmDialog("Yes");
+    cy.answerDelete("Delete");
     // Back on the list, with the template gone.
     cy.location("pathname").should("eq", "/admin/certificate-templates");
     templates().contains("td.none", "No templates match.");
@@ -241,9 +243,8 @@ describe("admin certificates: templates", () => {
       cy.visit("/admin/certificate-templates");
       templateRow(name).should("contain", "1 exam").click();
       editor().recordAction("Delete");
-      cy.confirmDialog("Yes");
-      cy.uiDialog().should("contain", "An exam still uses this template");
-      cy.uiDialog().find("button").first().click();
+      cy.deleteDialog().should("contain", "1 exam uses this template").find(".dlg-foot").should("not.contain", "Delete");
+      cy.answerDelete("Cancel");
       cy.sql("SELECT id FROM certificate_templates WHERE id = $1", [name]).should("have.length", 1);
 
       // Its Used by tab lists that exam, which a click opens.

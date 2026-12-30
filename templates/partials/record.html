@@ -37,6 +37,26 @@
 </div>
 {{ end }}
 
+{{/* record-archive-items are the record menu's Archive (or Unarchive) and,
+     after a line, Delete (recordArchive, archiveOpen, deleteOpen in
+     static/js/admin.js). A record archived through its parent comes back
+     with it, so it has no Unarchive. */}}
+{{ define "record-archive-items" }}
+<button type="button" role="menuitem" x-show="!recordArchive.archived" @click="archiveOpen(true)" :disabled="busy">Archive</button>
+<button type="button" role="menuitem" x-show="recordArchive.archived && !recordArchive.archived_via" @click="archiveOpen(false)" :disabled="busy">Unarchive</button>
+<hr>
+<button type="button" role="menuitem" class="danger" @click="deleteOpen()" :disabled="busy">Delete</button>
+{{ end }}
+
+{{/* record-archived says the open record is archived, above its tabs. */}}
+{{ define "record-archived" }}
+<div role="status" class="record-archived" data-variant="warning" x-show="recordArchive.archived" x-cloak>
+  {{ template "icon" "archive" }}
+  <span x-text="archivedText(recordArchive)"></span>
+  <button type="button" class="outline small" x-show="!recordArchive.archived_via" @click="archiveOpen(false)" :disabled="busy">Unarchive</button>
+</div>
+{{ end }}
+
 {{/* record-state takes what the record is called ("schedule"). */}}
 {{ define "record-state" }}
 <div role="alert" data-variant="danger" x-show="record && record.error">

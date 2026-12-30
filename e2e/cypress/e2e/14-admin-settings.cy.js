@@ -465,13 +465,13 @@ describe("admin: partners", () => {
 
     partnerRow(name).click();
     page().recordAction("Delete");
-    cy.confirmDialog("No");
+    cy.answerDelete("Cancel");
     page().contains("h1", name);
 
     page().recordAction("Delete");
-    cy.confirmDialog("Yes");
+    cy.answerDelete("Delete");
     // Back on the list, with the partner gone.
-    cy.toast("Partner deleted");
+    cy.toast("Deleted partner");
     cy.location("pathname").should("eq", "/admin/partners");
     table().contains("td.none", "No partners match.");
     // Its member is an ordinary user again.

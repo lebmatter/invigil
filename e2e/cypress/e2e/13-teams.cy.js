@@ -166,20 +166,23 @@ describe("admin: teams", () => {
     cell(full, "Question categories").should("have.text", "1");
     teamRow(full).click();
     page().recordAction("Delete");
-    cy.confirmDialog("Yes");
-    cy.uiDialog().should("contain", "still owns exams or question categories").find('button[aria-label="Close"]').click();
+    // A team that owns content cannot go: the dialog says why and offers
+    // only to archive it.
+    cy.deleteDialog().should("contain", "still owns exams or question categories")
+      .find(".dlg-foot").should("contain", "Archive instead").and("not.contain", "Delete");
+    cy.answerDelete("Cancel");
     page().contains("h1", full);
     backToList();
     teamRow(full).should("exist");
 
     teamRow(empty).click();
     page().recordAction("Delete");
-    cy.confirmDialog("No");
+    cy.answerDelete("Cancel");
     page().contains("h1", empty);
     page().recordAction("Delete");
-    cy.confirmDialog("Yes");
+    cy.answerDelete("Delete");
     // Back on the list, with the team gone; Back does not return to it.
-    cy.toast("Team deleted");
+    cy.toast("Deleted team");
     cy.location("pathname").should("eq", "/admin/teams");
     page().should("not.be.visible");
     table().contains("td.none", "No teams match.");

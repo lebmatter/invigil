@@ -27,6 +27,7 @@
         </div>
       </div>
 
+      {{ template "record-archived" }}
       <div class="record-bar">
       <nav class="studio-tabs" aria-label="Certificate template">
         <a :href="viewURL('template')" :aria-current="recordTab === 'template' && 'page'" @click="follow($event, true)">{{ template "icon" "certificate" }} Template</a>
@@ -38,8 +39,7 @@
             <button type="button" role="menuitem" @click="goTab('template'); previewCertTemplate()" :disabled="certChecking">Preview</button>
             <button type="button" role="menuitem" @click="copyOpenCertTemplate()">Make a copy</button>
             <a role="menuitem" data-history :href="historyURL('certificate_template', certForm.name)">History</a>
-            <hr x-show="!certForm.stock">
-            <button type="button" role="menuitem" class="danger" x-show="!certForm.stock" @click="deleteCertTemplate()" :disabled="certBusy">Delete</button>
+            {{ template "record-archive-items" }}
           {{ template "end-record-menu" }}
       </div>
       </div>

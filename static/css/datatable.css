@@ -34,6 +34,12 @@
 .dt .dt-row:is(:hover, :focus-visible) > td { background: var(--accent); }
 .dt .dt-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .dt a.dt-open { color: inherit; text-decoration: none; }
+.dt .dt-archived .dt-count { font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.dt .dt-archived.on { background: var(--accent); border-color: var(--foreground); }
+.dt .dt-archived.on .dt-count { color: inherit; }
+.dt td .dt-arch { margin-inline-start: var(--space-2); vertical-align: middle; }
+.dt .dt-act { width: 1%; padding-inline: var(--space-1); text-align: end; }
+.dt .dt-act button { padding-inline: var(--space-2); line-height: 1; }
 .dt-foot { flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-7); }
 .dt-foot label { margin: 0; font-size: inherit; color: var(--muted-foreground); }
 .dt-foot select { width: auto; margin: 0; padding-inline-end: var(--space-8); }
@@ -62,6 +68,7 @@
   .dt td[data-l]::before { content: attr(data-l); flex: 0 0 6.5rem; color: var(--muted-foreground); }
   .dt td .sub { display: inline; margin-inline-start: var(--space-2); }
   .dt td.none { display: block; text-align: center !important; }
+  .dt td.dt-act { position: absolute; top: var(--space-2); right: var(--space-2); width: auto; }
 }
 @media (pointer: coarse) {
   .dt button, .dt input:not([type=checkbox]):not([type=radio]), .dt select, .dt-pop .item { min-height: 44px; }

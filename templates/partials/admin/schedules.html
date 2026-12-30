@@ -29,6 +29,7 @@
         </div>
       </div>
 
+      {{ template "record-archived" }}
       <div class="record-bar">
       <nav class="studio-tabs" aria-label="Schedule">
         <a :href="viewURL('candidates')" :aria-current="recordTab === 'candidates' && 'page'" @click="follow($event, true)">{{ template "icon" "users" }} Candidates <span class="count" x-text="boardTotal()"></span></a>
@@ -39,6 +40,7 @@
             <button type="button" role="menuitem" @click="reloadBoard()" :disabled="busy">Refresh</button>
             <a role="menuitem" x-show="board.schedule.status !== 'Upcoming'" :href="'/monitor/' + encodeURIComponent(board.schedule.name)">Live monitor</a>
             <a role="menuitem" data-history :href="historyURL('schedule', board.schedule.name)">History</a>
+            {{ template "record-archive-items" }}
           {{ template "end-record-menu" }}
       </div>
       </div>

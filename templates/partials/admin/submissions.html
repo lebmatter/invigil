@@ -29,6 +29,7 @@
         </div>
       </div>
 
+      {{ template "record-archived" }}
       <div class="record-bar">
       <nav class="studio-tabs" aria-label="Submission">
         <a :href="viewURL('overview')" :aria-current="recordTab === 'overview' && 'page'" @click="follow($event, true)">{{ template "icon" "layout-dashboard" }} Overview</a>
@@ -42,6 +43,7 @@
             <a role="menuitem" data-history :href="historyURL('submission', detail.submission.name)">History</a>
             <hr x-show="detailOpen">
             <button type="button" role="menuitem" class="danger" x-show="detailOpen" @click="terminateSubmission()" :disabled="busy">Terminate exam</button>
+            {{ template "record-archive-items" }}
           {{ template "end-record-menu" }}
       </div>
       </div>

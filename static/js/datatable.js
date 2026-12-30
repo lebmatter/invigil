@@ -45,6 +45,16 @@
 //   so a click with Ctrl or Cmd, a middle click or "Copy link" work as on
 //   any link, while a plain click still goes through onRow. A row it
 //   gives no address ("") has no link and opens only through onRow.
+// archive: { is(row), label(row) } gives the table archived rows: they
+//   are left out until its "Archived N" button (beside View) is pressed,
+//   which shows them alone, each with a badge (label(row), "Archived" by
+//   default). The query then carries archived: true. A source says how
+//   many rows are archived in its answer's archived; a client source
+//   given the same archive works it out. With toggle: false the rows only
+//   carry the badge: the list holds archived and live rows together.
+// rowMenu(row) => [{ label, danger, run(row) }] puts a "..." button at the
+//   end of each row, opening a menu of those actions; danger ones last,
+//   after a line. A row given none has no button.
 // url: true (or a prefix for its parameter names) keeps the search,
 //   filters, sort and page in the address while the table is on screen,
 //   so a view can be shared and Back returns to the one before.
@@ -198,9 +208,15 @@
 
   // client is a source over rows already in the browser: rows, or a
   // function that returns them.
-  function client(rows, columns) {
+  // With archive, the rows are those archived or those not, as q.archived
+  // says.
+  function client(rows, columns, archive) {
     const cols = columns.map(norm), by = Object.fromEntries(cols.map((c) => [c.key, c]));
-    const all = () => (typeof rows === "function" ? rows() : rows) || [];
+    const every = () => (typeof rows === "function" ? rows() : rows) || [];
+    const isArch = (r) => !!(archive && archive.is(r));
+    const split = archive && archive.toggle !== false;
+    let wantArch = false;
+    const all = () => (split ? every().filter((r) => isArch(r) === wantArch) : every());
     const text = (c, r) => [c.text ? c.text(r) : list(c.get(r)).map((x) => fmt(c, x)).join(" "), c.sub ? c.sub(r) : ""].join(" ");
     const run = (q, skip) => {
       const s = low(q.search.trim());
@@ -213,6 +229,7 @@
         (!tests.length || (q.match === "any" ? tests.some((t) => t(r)) : tests.every((t) => t(r)))));
     };
     const src = async (q) => {
+      wantArch = !!q.archived;
       const out = run(q);
       if (q.sort && by[q.sort.column]) {
         const c = by[q.sort.column], m = q.sort.dir === "desc" ? -1 : 1, num = c.type === "number";
@@ -228,10 +245,12 @@
           return m * (num ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" }));
         });
       }
-      return { rows: out.slice((q.page - 1) * q.size, q.page * q.size), total: out.length };
+      const res = { rows: out.slice((q.page - 1) * q.size, q.page * q.size), total: out.length };
+      if (split) res.archived = every().filter(isArch).length;
+      return res;
     };
     // How many rows have each choice, given the other filters.
-    src.facets = async (key, q) => run(q, key).reduce((a, r) => {
+    src.facets = async (key, q) => (wantArch = !!q.archived, run(q, key)).reduce((a, r) => {
       list(by[key].get(r)).forEach((x) => { a[x] = (a[x] || 0) + 1; });
       return a;
     }, {});
@@ -242,6 +261,7 @@
     plus: "M5 12h14M12 5v14", x: "M18 6 6 18M6 6l12 12", filter: "M3 6h18M7 12h10M10 18h4",
     up: "m5 12 7-7 7 7M12 19V5", down: "M12 5v14M19 12l-7 7-7-7", both: "m7 15 5 5 5-5M7 9l5-5 5 5",
     cols: "M4 4h16v16H4zM10 4v16M15 4v16", prev: "m15 18-6-6 6-6", next: "m9 18 6-6-6-6",
+    archive: "M3 4h18v4H3zM5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4",
     hide: "M3 3l18 18M10.6 5.1A10 10 0 0 1 22 12a13 13 0 0 1-2 2.9M6.6 6.6A13 13 0 0 0 2 12a10 10 0 0 0 15.4 5.4",
     certificate: "M12 15a3 3 0 1 0 6 0a3 3 0 1 0-6 0M13 17.5V22l2-1.5 2 1.5v-4.5M10 19H5a2 2 0 0 1-2-2V7c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-1 1.73M6 9h12M6 12h3M6 15h2",
   };
@@ -270,20 +290,24 @@
     }
   };
 
-  function create(el, { columns, source, state, onChange, onRow, rowHref, url, sizes = [20, 50, 100], search = true, view: viewable = true, searchLabel = "Search", empty = "No rows match these filters.", nothing = "Nothing to show yet." }) {
+  function create(el, { columns, source, state, onChange, onRow, rowHref, url, archive = null, rowMenu = null, sizes = [20, 50, 100], search = true, view: viewable = true, searchLabel = "Search", empty = "No rows match these filters.", nothing = "Nothing to show yet." }) {
     const id = "dt" + ++uid, cols = columns.map(norm), col = (k) => cols.find((c) => c.key === k);
+    const toggle = !!archive && archive.toggle !== false;
     const filterable = cols.filter((c) => c.ops.length);
     const pre = typeof url === "string" ? url : "";
-    const base = { search: "", match: "all", filters: [], sort: null, page: 1, size: sizes[0], hidden: cols.filter((c) => c.hidden).map((c) => c.key) };
+    const base = { search: "", match: "all", filters: [], sort: null, page: 1, size: sizes[0], archived: false, hidden: cols.filter((c) => c.hidden).map((c) => c.key) };
     const S = { ...base, ...state };
     const initial = { ...base, ...state };
     S.filters = (S.filters || []).map((f, i) => ({ ...f, id: f.id || i + 1 }));
     let rows = [], total = 0, next = "", seq = 0, wait, busy, trig = "", shut = ["", 0], cur, failed = false, gone = false;
+    // How many rows are archived, as the source last said; the open row
+    // menu's row and actions.
+    let archivedCount = 0, menuRow = null, menuItems = [];
 
     el.classList.add("dt", "vstack");
-    const tools = search || filterable.length || viewable;
+    const tools = search || filterable.length || viewable || toggle;
     el.innerHTML = `<div class="dt-tools hstack gap-2"${tools ? "" : " hidden"}><input class="find" type="search" id="${id}-q" placeholder="${esc(searchLabel)}" aria-label="${esc(searchLabel)}"${search ? "" : " hidden"}>
-      ${filterable.length ? `<button type="button" class="outline" data-a="add" data-k="add">${ic("filter")}Add filter</button>` : ""}${viewable ? `<button type="button" class="outline" data-a="view" data-k="view">${ic("cols")}View</button>` : ""}</div>
+      ${filterable.length ? `<button type="button" class="outline" data-a="add" data-k="add">${ic("filter")}Add filter</button>` : ""}${viewable ? `<button type="button" class="outline" data-a="view" data-k="view">${ic("cols")}View</button>` : ""}${toggle ? `<button type="button" class="outline dt-archived" data-a="archived" aria-pressed="false"></button>` : ""}</div>
       <div class="dt-bar hstack gap-2"></div><div class="table" data-spinner="overlay"><table><thead></thead><tbody></tbody></table></div><div class="dt-foot hstack"></div><ot-dropdown><div class="dt-pop" popover></div></ot-dropdown>`;
     const $ = (s) => el.querySelector(s);
     const pop = $(".dt-pop");
@@ -292,7 +316,7 @@
     const query = () => ({
       search: S.search, match: S.match,
       filters: live().map(({ column, op, value }) => ({ column, op, value })),
-      sort: S.sort, page: S.page, size: S.size,
+      sort: S.sort, page: S.page, size: S.size, archived: !!(toggle && S.archived),
     });
     const anyAllowed = source.any !== false;
 
@@ -311,17 +335,19 @@
       if (S.sort) out.push([key("sort"), part(S.sort.column) + "." + S.sort.dir]);
       if (S.page > 1) out.push([key("page"), String(S.page)]);
       if (S.size !== sizes[0]) out.push([key("size"), String(S.size)]);
+      if (toggle && S.archived) out.push([key("archived"), "1"]);
       return out;
     }
-    const ours = (k) => ["q", "f", "any", "sort", "page", "size"].some((x) => key(x) === k);
+    const ours = (k) => ["q", "f", "any", "sort", "page", "size", "archived"].some((x) => key(x) === k);
     function readState(search) {
-      const st = { search: "", match: "all", filters: [], sort: initial.sort, page: 1, size: sizes[0] };
+      const st = { search: "", match: "all", filters: [], sort: initial.sort, page: 1, size: sizes[0], archived: false };
       let mine = false;
       parseQuery(search).forEach(([k, v]) => {
         if (!ours(k)) return;
         mine = true;
         if (k === key("q")) st.search = dec(v).slice(0, 200);
         if (k === key("any")) st.match = "any";
+        if (k === key("archived")) st.archived = toggle && v === "1";
         if (k === key("page")) st.page = Math.max(1, parseInt(v, 10) || 1);
         if (k === key("size")) {
           const n = parseInt(v, 10);
@@ -363,6 +389,17 @@
     $(`#${id}-q`).value = S.search;
 
     // ---- drawing ------------------------------------------------------
+    // archivedButton shows how many rows are archived, and whether they are
+    // what the table shows.
+    function archivedButton() {
+      const b = toggle && $(".dt-archived");
+      if (!b) return;
+      b.setAttribute("aria-pressed", S.archived ? "true" : "false");
+      b.classList.toggle("on", !!S.archived);
+      b.disabled = !S.archived && !archivedCount;
+      b.innerHTML = `${ic("archive")}Archived <span class="dt-count">${archivedCount.toLocaleString("en-IN")}</span>`;
+      b.title = S.archived ? "Back to the rows in use" : "Show the archived rows";
+    }
     function bar() {
       const fs = live(), q = filterable.filter((c) => c.quick && !fs.some((f) => f.column === c.key));
       $(".dt-bar").innerHTML = fs.map((f) => {
@@ -374,7 +411,7 @@
         + (fs.length > 1 && anyAllowed ? `<label><input type="checkbox" role="switch" data-a="match" id="${id}-any"${S.match === "any" ? " checked" : ""}>Match any</label>` : "")
         + (fs.length || S.search ? `<button type="button" class="ghost" data-a="reset">Reset</button>` : "");
     }
-    function cell(c, r, open) {
+    function cell(c, r, open, first) {
       const v = c.get(r);
       let html;
       if (c.links) {
@@ -396,28 +433,32 @@
       // The row's own link; the row, not the link, takes keyboard focus.
       const o = !h && open ? safeHref(open) : "";
       if (o) html = `<a class="dt-open" href="${esc(o)}" tabindex="-1">${html}</a>`;
+      if (first && archive && archive.is(r)) {
+        html += ` <span class="badge outline dt-arch" data-variant="warning">${esc((archive.label && archive.label(r)) || "Archived")}</span>`;
+      }
       const sub = c.sub ? c.sub(r) : "";
       if (!nil(sub)) html = `<span class="dt-main">${html}</span><span class="sub">${esc(sub)}</span>`;
       return html;
     }
     function grid() {
-      const cs = shown(), fs = live(), span = cs.length;
+      const cs = shown(), fs = live(), span = cs.length + (rowMenu ? 1 : 0);
       $("thead").innerHTML = `<tr>${cs.map((c) => {
         const s = S.sort?.column === c.key ? S.sort.dir : "";
         const on = s || fs.some((f) => f.column === c.key);
         const cls = [c.type === "number" ? "num" : "", c.cls || "", on ? "on" : ""].filter(Boolean).join(" ");
         const menu = c.sortable || c.ops.length || (viewable && cs.length > 1);
         return `<th${cls ? ` class="${esc(cls)}"` : ""}${s ? ` aria-sort="${s}ending"` : ""}>${menu ? `<button type="button" class="ghost" data-a="head" data-col="${esc(c.key)}" data-k="h${esc(c.key)}">${esc(c.label)}${c.sortable ? ic(s === "asc" ? "up" : s === "desc" ? "down" : "both") : ""}</button>` : esc(c.label)}</th>`;
-      }).join("")}</tr>`;
+      }).join("")}${rowMenu ? `<th class="dt-act"><span class="visually-hidden">Actions</span></th>` : ""}</tr>`;
       const none = (msg, btn) => `<tr><td class="none" colspan="${span}"><p class="text-light">${esc(msg)}</p>${btn}</td></tr>`;
       $("tbody").innerHTML = failed
         ? none("Could not load the data.", `<button type="button" class="outline" data-a="retry">Try again</button>`)
         : rows.map((r, i) => `<tr data-i="${i}"${onRow ? ` class="dt-row" tabindex="0"` : ""}>${cs.map((c, j) => {
           const cls = [c.type === "number" ? "num" : "", c.cls || ""].filter(Boolean).join(" ");
-          return `<td data-l="${esc(c.label)}"${cls ? ` class="${esc(cls)}"` : ""}>${cell(c, r, j === 0 && rowHref ? rowHref(r) : "")}</td>`;
-        }).join("")}</tr>`).join("")
-          || none(live().length || S.search ? empty : nothing, live().length || S.search ? `<button type="button" class="outline" data-a="reset">Reset filters</button>` : "");
+          return `<td data-l="${esc(c.label)}"${cls ? ` class="${esc(cls)}"` : ""}>${cell(c, r, j === 0 && rowHref ? rowHref(r) : "", j === 0)}</td>`;
+        }).join("")}${rowMenu ? `<td class="dt-act">${(rowMenu(r) || []).length ? `<button type="button" class="ghost small icon" data-a="rowmenu" data-i="${i}" data-k="r${i}" aria-haspopup="menu" aria-label="Actions" title="Actions">&hellip;</button>` : ""}</td>` : ""}</tr>`).join("")
+          || none(live().length || S.search ? empty : S.archived ? "Nothing is archived." : nothing, live().length || S.search ? `<button type="button" class="outline" data-a="reset">Reset filters</button>` : "");
       foot();
+      archivedButton();
     }
     function foot() {
       const sz = `<label class="hstack gap-2 push">Rows per page<select id="${id}-size" data-a="size">${sizes.map((x) => `<option${x === S.size ? " selected" : ""}>${x}</option>`).join("")}</select></label>`;
@@ -447,6 +488,7 @@
         const r = await source(q);
         if (n !== seq || gone) return;
         failed = false;
+        if (typeof r.archived === "number") archivedCount = r.archived;
         if (r.total === undefined) {
           mode = "more";
           rows = more ? rows.concat(r.rows || []) : r.rows || [];
@@ -618,6 +660,22 @@
       view() {
         open("view", view());
       },
+      archived() {
+        S.archived = !S.archived;
+        load(false, "push");
+      },
+      rowmenu(b) {
+        menuRow = rows[+b.dataset.i];
+        menuItems = (rowMenu(menuRow) || []).slice().sort((x, y) => !!x.danger - !!y.danger);
+        const safe = menuItems.filter((m) => !m.danger), danger = menuItems.filter((m) => m.danger);
+        const it = (m) => `<button type="button" class="ghost" role="menuitem" data-a="rowact" data-j="${menuItems.indexOf(m)}"${m.danger ? ' data-variant="danger"' : ""}>${esc(m.label)}</button>`;
+        open(b.dataset.k, safe.map(it).join("") + (safe.length && danger.length ? "<hr>" : "") + danger.map(it).join(""), "menu");
+      },
+      rowact(b) {
+        const m = menuItems[+b.dataset.j], r = menuRow;
+        pop.hidePopover();
+        if (m && r) m.run(r);
+      },
       reset() {
         S.filters = [];
         S.search = "";
@@ -749,7 +807,7 @@
       reload: () => load(true, null),
       // setState replaces the view (search, filters, sort, page) and loads it.
       setState(st) {
-        Object.assign(S, { search: "", match: "all", filters: [], page: 1 }, st);
+        Object.assign(S, { search: "", match: "all", filters: [], page: 1, archived: false }, st);
         S.filters = S.filters.map((f, i) => ({ ...f, id: f.id || i + 1 }));
         $(`#${id}-q`).value = S.search;
         load(true, "replace");
