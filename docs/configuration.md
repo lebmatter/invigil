@@ -105,7 +105,9 @@ A change to the App settings shows at once on the server it was saved on, and
 within 30 seconds on the others.
 
 Secrets saved here are stored securely and never shown again. The wording of
-the emails the site sends is under **Admin > Email templates**.
+the emails the site sends is under **Admin > Email templates**: each email has
+a page, `/admin/email/<id>`, with its **Wording** and a **Preview** of the
+wording as it stands, before it is saved.
 
 ## Email
 

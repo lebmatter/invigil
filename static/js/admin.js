@@ -255,6 +255,7 @@ function adminApp() {
     partners: ["details", "members"],
     certificates: ["certificate", "verifications"],
     payments: ["details", "orders"],
+    email: ["wording", "preview"],
   };
 
   // decode is one part of a path, decoded; a broken escape stays as it is.
@@ -620,7 +621,8 @@ function adminApp() {
       email: dataTable({
         name: "email", hint: "Search by email or subject", empty: "No email templates match.",
         list: function () { return call("get_email_templates"); },
-        open: function (r) { app.openEmail(r); },
+        open: function (r) { app.openEmail(r.id); },
+        href: function (r) { return app.recordURL("email", r.id); },
         columns: [
           { key: "id", label: "Email", type: "text" },
           { key: "subject", label: "Subject", type: "text" },
@@ -778,7 +780,9 @@ function adminApp() {
 
     // email templates
     emailPreview: "",
+    // The email template open as a page (emailWas is it as saved).
     emailForm: { id: "", subject: "", body: "" },
+    emailWas: null,
 
     // certificates
     certView: "issued",
@@ -972,6 +976,7 @@ function adminApp() {
       else if (section === "partners") this.loadPartner(id);
       else if (section === "certificates") this.loadCertificate(id);
       else if (section === "payments") this.loadPayment(id);
+      else if (section === "email") this.loadEmail(id);
     },
 
     // closeRecord leaves the open record. What its page showed (board,
@@ -1008,6 +1013,10 @@ function adminApp() {
       return this.tab === "partners" && !!this.record && !!this.partner && this.partner.name === this.record.id;
     },
 
+    get shownEmail() {
+      return this.tab === "email" && !!this.record && !!this.emailWas && this.emailWas.id === this.record.id;
+    },
+
     get shownCert() {
       return this.tab === "certificates" && !!this.record && !!this.cert && this.cert.name === this.record.id;
     },
@@ -1030,7 +1039,7 @@ function adminApp() {
     // recordShown says the open record's page has what it shows.
     get recordShown() {
       return this.shownBoard || this.shownDetail || this.shownExam || this.shownTeam || this.shownUser || this.shownPartner ||
-        this.shownCert || this.shownPayment;
+        this.shownCert || this.shownPayment || this.shownEmail;
     },
 
     // goTab shows another tab of the open record.
@@ -1065,6 +1074,8 @@ function adminApp() {
       if (self.shownCert && self.record.view === "verifications") {
         self.$nextTick(function () { self.tables.certChecks.clear(); });
       }
+      // The preview is drawn from the form as it stands, saved or not.
+      if (self.shownEmail && self.record.view === "preview") self.previewEmail();
       if (self.shownPayment && self.record.view === "orders") {
         self.$nextTick(function () { self.tables.payOrders.clear(); });
       }
@@ -2134,10 +2145,27 @@ function adminApp() {
 
     // ---- email templates ---------------------------------------------------
 
-    openEmail: function (t) {
-      this.emailPreview = "";
+    // openEmail opens an email template's page.
+    openEmail: function (id) {
+      this.navigate(this.recordURL("email", id));
+    },
+
+    // loadEmail reads a template for its page, from the list of them.
+    loadEmail: function (id) {
+      var self = this;
+      call("get_email_templates").then(function (list) {
+        if (!self.current("email", id)) return;
+        var t = (list || []).find(function (x) { return x.id === id; });
+        if (!t) throw new Error("There is no email called " + id + ".");
+        self.setEmail(t);
+      }).catch(self.recordFailed("email", id));
+    },
+
+    setEmail: function (t) {
       this.emailForm = { id: t.id, subject: t.subject, body: t.body };
-      this.$refs.adminEmailModal.showModal();
+      this.emailPreview = "";
+      this.emailWas = t;
+      this.recordView();
     },
 
     previewEmail: function () {
@@ -2153,10 +2181,11 @@ function adminApp() {
 
     saveEmail: function () {
       var self = this;
-      self.run(call("save_email_template", self.emailForm)).then(function () {
-        self.$refs.adminEmailModal.close();
+      var saved = Object.assign({}, self.emailForm);
+      self.run(call("save_email_template", saved)).then(function () {
         alertOK("Template saved");
-        self.tables.email.reload();
+        if (self.emailForm.id === saved.id) self.emailWas = saved;
+        if (self.loaded.email) self.tables.email.reload();
       });
     },
   }, certEditor(call));

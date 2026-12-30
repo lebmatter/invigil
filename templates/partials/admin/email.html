@@ -1,5 +1,5 @@
 <!-- Email templates -->
-<section class="view" x-show="tab === 'email'" x-cloak>
+<section class="view" x-show="tab === 'email' && !record" x-cloak>
   <div class="page-head">
     <div>
       <h1>Email templates</h1>
@@ -9,32 +9,48 @@
   {{ template "datatable" "email" }}
 </section>
 
-<!-- Edit an email -->
-<dialog aria-labelledby="adminEmailModal-title" id="adminEmailModal" x-ref="adminEmailModal" class="wide">
-  <div class="dlg-head">
-    <h3 id="adminEmailModal-title" x-text="emailForm.id"></h3>
-    {{ template "dlg-close" }}
-  </div>
-  <div class="dlg-body template-editor" :class="{ 'with-preview': emailPreview }">
-    <div>
-      <div data-field>
-        <label for="email-subject">Subject</label>
-        <input id="email-subject" type="text" x-model="emailForm.subject" maxlength="300">
+<!-- An email template's page, /admin/email/<id>[/preview]: its wording, and
+     a preview of it as it stands, saved or not. -->
+<section class="view record" id="email-page" x-show="tab === 'email' && record" x-cloak aria-labelledby="email-title">
+  {{ template "record-back" "Email templates" }}
+  {{ template "record-state" "email template" }}
+  <template x-if="shownEmail">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="email-title" x-text="emailWas.id"></h1>
+          <p x-text="emailWas.subject"></p>
+        </div>
+        <div class="actions">
+          <a class="button outline small" data-history :href="historyURL('email_template', emailWas.id)">{{ template "icon" "history" }} History</a>
+        </div>
       </div>
-      <div data-field>
-        <label for="email-body">Body (HTML)</label>
-        <textarea id="email-body" class="code" rows="14" x-model="emailForm.body" @input="emailPreview = ''"></textarea>
-        <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .ContactEmail }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
-      </div>
+
+      <nav class="studio-tabs" aria-label="Email template">
+        <a :href="viewURL('wording')" :aria-current="recordTab === 'wording' && 'page'" @click="follow($event, true)">{{ template "icon" "edit" }} Wording</a>
+        <a :href="viewURL('preview')" :aria-current="recordTab === 'preview' && 'page'" @click="follow($event, true)">{{ template "icon" "eye" }} Preview</a>
+      </nav>
+
+      <section class="panel" aria-labelledby="email-title">
+        <div class="panel-pad" x-show="recordTab === 'wording'">
+          <div data-field>
+            <label for="email-subject">Subject</label>
+            <input id="email-subject" type="text" x-model="emailForm.subject" maxlength="300">
+          </div>
+          <div data-field>
+            <label for="email-body">Body (HTML)</label>
+            <textarea id="email-body" class="code" rows="18" x-model="emailForm.body"></textarea>
+            <small data-hint>Values are written as {{ "{{ .Name }}" }}, {{ "{{ .SiteName }}" }}, {{ "{{ .ContactEmail }}" }}, {{ "{{ .Link }}" }}; keep the ones already in the template.</small>
+          </div>
+        </div>
+        <div class="panel-pad" x-show="recordTab === 'preview'">
+          <p class="muted small-text">The body as written above, values left as they are. External content is blocked. Subject: <strong x-text="emailForm.subject"></strong></p>
+          <iframe class="preview" title="Email preview" sandbox="" inert :srcdoc="emailPreview"></iframe>
+        </div>
+        <div class="panel-foot">
+          <button class="push" @click="saveEmail()" :disabled="busy">Save template</button>
+        </div>
+      </section>
     </div>
-    <div x-show="emailPreview">
-      <p class="muted small-text">Layout preview with template variables. External content is blocked.</p>
-      <iframe class="preview" title="Email preview" sandbox="" inert :srcdoc="emailPreview"></iframe>
-    </div>
-  </div>
-  <div class="dlg-foot">
-    <button type="button" class="outline" @click="previewEmail()">Preview</button>
-    <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
-    <button @click="saveEmail()" :disabled="busy">Save template</button>
-  </div>
-</dialog>
+  </template>
+</section>

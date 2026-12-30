@@ -303,7 +303,8 @@ Decided 2026-12-30: a row of an admin list opens as a page of its own with tabs 
 - [x] Partner page: Details, Members; a new partner is made in a dialog and then opens; members and team managers link to their user page
 - [x] Certificate page (`/admin/certificates/<id>`): the drawing and its facts, linked to their records; Verifications (`get_certificate_verifications` takes `certificate`); `get_certificate`. A check of a real certificate in the log opens its page
 - [x] Payment page (`/admin/payments/<id>`): Details; Their orders (`get_payments` takes `schedule` and `candidate`); `get_payment`. Record pages write dates as the tables do (`DataTable.date`); facts are one shared block (`facts` in record.html)
-- [ ] Templates, email; audit entries and imports (`/audit/<id>`, `/imports/<id>`)
+- [x] Email template page (`/admin/email/<id>`): Wording; Preview, of the wording as it stands, saved or not; History
+- [ ] Certificate templates; audit entries and imports (`/audit/<id>`, `/imports/<id>`)
 
 ## Team dialog in tabs
 

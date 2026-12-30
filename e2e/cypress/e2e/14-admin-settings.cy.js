@@ -219,10 +219,12 @@ describe("admin: settings", () => {
 describe("admin: email templates", () => {
   let original;
   // A template's row in the list, by its exact id.
-  // The row of one email in the list, and the dialog it opens.
+  // The row of one email in the list, and the page it opens.
   const templateRow = (id) =>
     cy.contains('[data-table="email"] tbody td:first-of-type', new RegExp(`^${Cypress._.escapeRegExp(id)}$`)).closest("tr");
-  const modal = () => cy.get("#adminEmailModal[open]");
+  const page = () => cy.get("#email-page");
+  const tab = (name) => page().contains(".studio-tabs a", name);
+  const save = () => page().contains(".panel-foot button", "Save template").click();
 
   beforeEach(() => {
     cy.loginAdmin();
@@ -251,14 +253,20 @@ describe("admin: email templates", () => {
       cy.contains("h1", "Email templates");
       cy.get('[data-table="email"] tbody tr.dt-row').should("have.length", original.length);
       templateRow(invite.id).click();
-      modal().contains("h3", invite.id);
+      cy.location("pathname").should("eq", `/admin/email/${encodeURIComponent(invite.id)}`);
+      page().contains("h1", invite.id);
+      page().contains('[role="status"]', "Loading").should("not.be.visible");
       cy.get("#email-subject").should("have.value", invite.subject).clear().type(`${marker} for you`);
       cy.get("#email-body").should("have.value", invite.body);
-      modal().contains("button", "Preview").click();
-      modal().find("iframe.preview").should("be.visible").and("have.attr", "sandbox", "");
-      modal().contains("button", "Save template").click();
+      // The preview is of the wording as it stands, before it is saved.
+      tab("Preview").click();
+      cy.location("pathname").should("eq", `/admin/email/${encodeURIComponent(invite.id)}/preview`);
+      page().find("iframe.preview").should("be.visible").and("have.attr", "sandbox", "");
+      page().contains(".panel-pad p", `${marker} for you`);
+      save();
       cy.toast("Template saved");
-      cy.get("#adminEmailModal").should("not.have.attr", "open");
+      page().contains(".page-head p", `${marker} for you`);
+      page().contains(".record-back a", "Email templates").click();
       templateRow(invite.id).should("contain", `${marker} for you`);
       // The list is searched by subject as well as by name.
       cy.get('[data-table="email"] input[type=search]').type(marker);
@@ -273,13 +281,17 @@ describe("admin: email templates", () => {
     cy.visit("/admin/email");
     cy.get('[data-table="email"] tbody tr.dt-row').first().click();
     cy.get("#email-body").clear().type("<p>Hello {{ .Name </p>", { parseSpecialCharSequences: false });
-    modal().contains("button", "Save template").click();
+    save();
     cy.uiDialog().should("contain", "Body template error");
     closeDialog();
 
     cy.get("#email-subject").clear();
-    modal().contains("button", "Save template").click();
+    save();
     cy.uiDialog().should("contain", "subject and body are required");
+
+    // An email that is not there says so.
+    cy.visit("/admin/email/no-such-template");
+    page().find('[role="alert"]').should("be.visible").and("contain", "There is no email called no-such-template.");
 
     cy.api("admin.save_email_template", { id: "no-such-template", subject: "x", body: "y" }, { raw: true }).its("status").should("eq", 404);
   });

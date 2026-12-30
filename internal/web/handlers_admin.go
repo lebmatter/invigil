@@ -90,6 +90,7 @@ var adminRecords = map[string][]string{
 	"partners":     {"details", "members"},
 	"certificates": {"certificate", "verifications"},
 	"payments":     {"details", "orders"},
+	"email":        {"wording", "preview"},
 }
 
 type adminPage struct {
