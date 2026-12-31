@@ -46,6 +46,23 @@ var Migrations = []Migration{
 	{ID: 5, Name: "exams choose which proctoring warnings end the exam", Up: proctorRules},
 	{ID: 6, Name: "email_outbox becomes outbox, with a type for each channel", Up: outboxTypes},
 	{ID: 7, Name: "outbox messages have a priority", Up: outboxPriority},
+	{ID: 8, Name: "a paper never holds a question twice", Up: uniqueAnswerQuestions},
+}
+
+// uniqueAnswerQuestions makes a question appear at most once in a paper.
+// A paper that already holds one twice is not changed: the upgrade stops
+// and names it, for someone to look at.
+func uniqueAnswerQuestions(tx *sqlx.Tx) error {
+	var subs []string
+	if err := tx.Select(&subs, `SELECT DISTINCT submission_id FROM answers
+		GROUP BY submission_id, question_id HAVING COUNT(*) > 1 ORDER BY submission_id LIMIT 20`); err != nil {
+		return err
+	}
+	if len(subs) > 0 {
+		return fmt.Errorf("these submissions hold a question more than once; fix them before upgrading: %s", strings.Join(subs, ", "))
+	}
+	_, err := tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_answers_submission_question ON answers (submission_id, question_id)`)
+	return err
 }
 
 // outboxPriority adds the outbox's priority, normal for every message so

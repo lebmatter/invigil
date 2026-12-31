@@ -261,6 +261,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_exams_demo_key ON exams (demo_key) WHERE d
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS team_id TEXT REFERENCES exam_teams(id) ON DELETE RESTRICT ON UPDATE CASCADE;
 CREATE INDEX IF NOT EXISTS idx_exams_team ON exams (team_id);
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS require_seb BOOLEAN NOT NULL DEFAULT FALSE;
+-- With randomize_questions on, each candidate gets this many of the exam's
+-- questions, the same number from each category (0 = all of them). Then
+-- total_questions and total_marks are those of one candidate's paper.
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS question_subset INT NOT NULL DEFAULT 0 CHECK (question_subset >= 0);
 
 -- "select_questions": how many questions of which mark to draw from a category.
 CREATE TABLE IF NOT EXISTS exam_category_settings (
@@ -416,6 +420,8 @@ CREATE TABLE IF NOT EXISTS answers (
     updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (submission_id, seq_no)
 );
+-- A paper never holds a question twice (migration 8).
+CREATE UNIQUE INDEX IF NOT EXISTS idx_answers_submission_question ON answers (submission_id, question_id);
 
 CREATE TABLE IF NOT EXISTS messages (
     id              BIGSERIAL PRIMARY KEY,

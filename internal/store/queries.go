@@ -130,7 +130,8 @@ type Queries struct {
 	DeleteExamQuestion         *sqlx.Stmt      `query:"delete-exam-question"`
 	AddExamQuestion            *sqlx.Stmt      `query:"add-exam-question"`
 	QueryExamQuestionOptions   *sqlx.Stmt      `query:"query-exam-question-candidates"`
-	RefreshExamTotals          *sqlx.Stmt      `query:"refresh-exam-totals"`
+	SetExamTotals              *sqlx.Stmt      `query:"set-exam-totals"`
+	CountExamQuestions         *sqlx.Stmt      `query:"count-exam-questions"`
 	ExamHasOpenPapers          *sqlx.Stmt      `query:"exam-has-open-papers"`
 
 	// Schedules.

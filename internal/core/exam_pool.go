@@ -122,11 +122,16 @@ func (c *Core) changePool(e *models.Exam, stmt *sqlx.Stmt, question string, miss
 	if n, _ := res.RowsAffected(); n == 0 {
 		return 0, missed
 	}
-	var total int
-	if err := tx.Stmtx(c.q.RefreshExamTotals).Get(&total, e.ID, c.now()); err != nil {
+	// A question of another mark cannot join an exam that gives each
+	// candidate only some of its questions.
+	subset := e.QuestionSubset
+	if err := c.settleTotals(tx, e, false); err != nil {
 		return 0, err
 	}
-	return total, tx.Commit()
+	if subset > 0 && e.QuestionSubset == 0 && e.AddedQuestions > subset {
+		return 0, Invalid("Each candidate gets %d of this exam's questions, so every question must carry the same mark", subset)
+	}
+	return e.AddedQuestions, tx.Commit()
 }
 
 // AddExamQuestion adds a question to an exam's set and returns the size of

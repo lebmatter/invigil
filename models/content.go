@@ -190,24 +190,28 @@ var DefaultProctorRules = ProctorRules{
 
 // Exam is an exam definition.
 type Exam struct {
-	ID                    string    `db:"id" json:"name"`
-	Title                 string    `db:"title" json:"title"`
-	ShortUUID             string    `db:"short_uuid" json:"short_uuid"`
-	ExamMode              string    `db:"exam_mode" json:"exam_mode"`
-	Image                 string    `db:"image" json:"image"`
-	Description           string    `db:"description" json:"description"`
-	Instructions          string    `db:"instructions" json:"instructions"`
-	EnableCertification   bool      `db:"enable_certification" json:"enable_certification"`
-	Expiry                int       `db:"expiry" json:"expiry"`
-	IsPublic              bool      `db:"is_public" json:"is_public"`
-	EnablePayment         bool      `db:"enable_payment" json:"enable_payment"`
-	Price                 float64   `db:"price" json:"price"`
-	EvaluationRequired    bool      `db:"evaluation_required" json:"evaluation_required"`
-	EvaluationEndsInDays  int       `db:"evaluation_ends_in_days" json:"evaluation_ends_in_days"`
-	QuestionType          string    `db:"question_type" json:"question_type"`
-	TotalQuestions        int       `db:"total_questions" json:"total_questions"`
-	TotalMarks            int       `db:"total_marks" json:"total_marks"`
-	RandomizeQuestions    bool      `db:"randomize_questions" json:"randomize_questions"`
+	ID                   string  `db:"id" json:"name"`
+	Title                string  `db:"title" json:"title"`
+	ShortUUID            string  `db:"short_uuid" json:"short_uuid"`
+	ExamMode             string  `db:"exam_mode" json:"exam_mode"`
+	Image                string  `db:"image" json:"image"`
+	Description          string  `db:"description" json:"description"`
+	Instructions         string  `db:"instructions" json:"instructions"`
+	EnableCertification  bool    `db:"enable_certification" json:"enable_certification"`
+	Expiry               int     `db:"expiry" json:"expiry"`
+	IsPublic             bool    `db:"is_public" json:"is_public"`
+	EnablePayment        bool    `db:"enable_payment" json:"enable_payment"`
+	Price                float64 `db:"price" json:"price"`
+	EvaluationRequired   bool    `db:"evaluation_required" json:"evaluation_required"`
+	EvaluationEndsInDays int     `db:"evaluation_ends_in_days" json:"evaluation_ends_in_days"`
+	QuestionType         string  `db:"question_type" json:"question_type"`
+	TotalQuestions       int     `db:"total_questions" json:"total_questions"`
+	TotalMarks           int     `db:"total_marks" json:"total_marks"`
+	RandomizeQuestions   bool    `db:"randomize_questions" json:"randomize_questions"`
+	// QuestionSubset is how many of the exam's questions each candidate
+	// gets when they are randomized (0 = all). TotalQuestions and
+	// TotalMarks are then those of one candidate's paper.
+	QuestionSubset        int       `db:"question_subset" json:"question_subset"`
 	PassPercentage        float64   `db:"pass_percentage" json:"pass_percentage"`
 	ShowResult            string    `db:"show_result" json:"show_result"`
 	ShowResultAfterDate   *DateTime `db:"show_result_after_date" json:"show_result_after_date"`
@@ -236,6 +240,9 @@ type Exam struct {
 	Archive
 
 	SelectQuestions []CategorySetting `db:"-" json:"select_questions"`
+	// AddedQuestions is how many questions the exam holds, of which each
+	// candidate gets TotalQuestions.
+	AddedQuestions int `db:"-" json:"added_questions"`
 	// Access is what the caller may do with the exam: manage it, or only
 	// view its results. Set when it is loaded for a caller.
 	Access string `db:"-" json:"access,omitempty"`

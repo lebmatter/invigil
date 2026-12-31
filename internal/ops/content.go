@@ -170,6 +170,7 @@ type examFields struct {
 	Duration           *int            `json:"duration" desc:"Minutes" min:"1" max:"1440"`
 	PassPercentage     *float64        `json:"pass_percentage" min:"0" max:"100"`
 	RandomizeQuestions *bool           `json:"randomize_questions"`
+	QuestionSubset     *int            `json:"question_subset" desc:"With randomize_questions, how many questions each candidate gets, the same number from each category; 0 = all. Every question must carry the same mark" min:"0" max:"10000"`
 	ShowResult         *string         `json:"show_result" enum:"After Schedule Completion|After Exam Submission|Do Not Show Score"`
 	MaxWarningCount    *int            `json:"max_warning_count" desc:"Warnings before the attempt is ended" min:"1" max:"100"`
 	SelectQuestions    []selectionArgs `json:"select_questions" desc:"Where the paper's questions are drawn from; replaces the whole table" max:"50"`
@@ -196,6 +197,10 @@ func (f examFields) input() core.ExamInput {
 	if f.RandomizeQuestions != nil {
 		v := core.FlexBool(*f.RandomizeQuestions)
 		in.RandomizeQuestions = &v
+	}
+	if f.QuestionSubset != nil {
+		v := core.FlexInt(*f.QuestionSubset)
+		in.QuestionSubset = &v
 	}
 	if f.MaxWarningCount != nil {
 		v := core.FlexInt(*f.MaxWarningCount)

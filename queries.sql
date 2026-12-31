@@ -559,7 +559,7 @@ INSERT INTO exams (
     id, title, short_uuid, exam_mode, image, description, instructions,
     enable_certification, expiry, is_public, enable_payment, price,
     evaluation_required, evaluation_ends_in_days, question_type,
-    total_questions, total_marks, randomize_questions, pass_percentage,
+    total_questions, total_marks, randomize_questions, question_subset, pass_percentage,
     show_result, show_result_after_date, duration,
     enable_calculator, disable_copy_paste, enable_video_proctoring, enable_screen_recording, require_seb,
     max_warning_count, certificate_template_id, partner_id, partner_manages_questions,
@@ -570,7 +570,7 @@ INSERT INTO exams (
     :id, :title, :short_uuid, :exam_mode, :image, :description, :instructions,
     :enable_certification, :expiry, :is_public, :enable_payment, :price,
     :evaluation_required, :evaluation_ends_in_days, :question_type,
-    :total_questions, :total_marks, :randomize_questions, :pass_percentage,
+    :total_questions, :total_marks, :randomize_questions, :question_subset, :pass_percentage,
     :show_result, :show_result_after_date, :duration,
     :enable_calculator, :disable_copy_paste, :enable_video_proctoring, :enable_screen_recording, :require_seb,
     :max_warning_count, :certificate_template_id, :partner_id, :partner_manages_questions,
@@ -586,7 +586,7 @@ UPDATE exams SET
     is_public = :is_public, enable_payment = :enable_payment, price = :price,
     evaluation_required = :evaluation_required, evaluation_ends_in_days = :evaluation_ends_in_days,
     question_type = :question_type, total_questions = :total_questions, total_marks = :total_marks,
-    randomize_questions = :randomize_questions, pass_percentage = :pass_percentage,
+    randomize_questions = :randomize_questions, question_subset = :question_subset, pass_percentage = :pass_percentage,
     show_result = :show_result, show_result_after_date = :show_result_after_date, duration = :duration,
     enable_calculator = :enable_calculator, disable_copy_paste = :disable_copy_paste,
     enable_video_proctoring = :enable_video_proctoring, enable_screen_recording = :enable_screen_recording, require_seb = :require_seb,
@@ -694,15 +694,12 @@ WHERE q.category_id = $2 AND ($3 = '' OR q.type = $3) AND q.archived_at IS NULL
 ORDER BY q.updated_at DESC, q.id
 LIMIT 500;
 
--- name: refresh-exam-totals
--- Recounts an exam's questions and marks from its question set.
-UPDATE exams
-SET total_questions = t.n, total_marks = t.marks, updated_at = $2
-FROM (SELECT COUNT(*) AS n, COALESCE(SUM(q.mark), 0) AS marks
-      FROM exam_questions eq JOIN questions q ON q.id = eq.question_id
-      WHERE eq.exam_id = $1) t
-WHERE id = $1
-RETURNING total_questions;
+-- name: set-exam-totals
+-- What one candidate's paper holds (see Core.paperTotals).
+UPDATE exams SET total_questions = $2, total_marks = $3, question_subset = $4, updated_at = $5 WHERE id = $1;
+
+-- name: count-exam-questions
+SELECT COUNT(*) FROM exam_questions WHERE exam_id = $1;
 
 -- name: exam-has-open-papers
 SELECT EXISTS (SELECT 1 FROM submissions WHERE exam_id = $1 AND status = 'Started');

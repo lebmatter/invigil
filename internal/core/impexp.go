@@ -102,7 +102,7 @@ func examToInput(src *models.Exam) ExamInput {
 		Instructions: &src.Instructions, EnableCertification: b(src.EnableCertification), Expiry: n(src.Expiry),
 		IsPublic: b(src.IsPublic), EnablePayment: b(src.EnablePayment), Price: f(src.Price),
 		EvaluationEndsInDays: n(src.EvaluationEndsInDays), QuestionType: &src.QuestionType,
-		RandomizeQuestions: b(src.RandomizeQuestions), PassPercentage: f(src.PassPercentage),
+		RandomizeQuestions: b(src.RandomizeQuestions), QuestionSubset: n(src.QuestionSubset), PassPercentage: f(src.PassPercentage),
 		ShowResult: &src.ShowResult, Duration: n(src.Duration), EnableCalculator: b(src.EnableCalculator),
 		DisableCopyPaste: b(src.DisableCopyPaste), EnableVideoProctoring: b(src.EnableVideoProctoring),
 		EnableScreenRecording: b(src.EnableScreenRecording), RequireSEB: b(src.RequireSEB), MaxWarningCount: n(src.MaxWarningCount),
@@ -113,6 +113,7 @@ func examToInput(src *models.Exam) ExamInput {
 		FullscreenExitTerminate: b(src.FullscreenExitTerminate), MaxFullscreenExits: n(src.MaxFullscreenExits),
 		NoWebcamTerminate: b(src.NoWebcamTerminate), NoWebcamSeconds: n(src.NoWebcamSeconds),
 		NoFaceTerminate: b(src.NoFaceTerminate), NoFaceSeconds: n(src.NoFaceSeconds),
+		copied: true,
 	}
 	if src.ShowResultAfterDate != nil {
 		s := src.ShowResultAfterDate.Format(time.RFC3339)
@@ -422,7 +423,7 @@ func (c *Core) importExam(sc Scope, doc []byte, demoKey string) (*models.Exam, e
 			return nil, err
 		}
 	}
-	if err := c.writeExam(tx, e, isNew, settings, oldSettings, oldType); err != nil {
+	if err := c.writeExam(tx, e, isNew, settings, oldSettings, oldType, false); err != nil {
 		if demoKey != "" && isUniqueViolation(err) {
 			return nil, Conflict("This demo exam has already been imported")
 		}

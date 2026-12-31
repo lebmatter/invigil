@@ -32,6 +32,7 @@ type ExamInput struct {
 	EvaluationEndsInDays  *FlexInt   `json:"evaluation_ends_in_days"`
 	QuestionType          *string    `json:"question_type"`
 	RandomizeQuestions    *FlexBool  `json:"randomize_questions"`
+	QuestionSubset        *FlexInt   `json:"question_subset"`
 	PassPercentage        *FlexFloat `json:"pass_percentage"`
 	ShowResult            *string    `json:"show_result"`
 	ShowResultAfterDate   *string    `json:"show_result_after_date"`
@@ -60,6 +61,10 @@ type ExamInput struct {
 	Leaderboard             *string                 `json:"leaderboard"`
 	LeaderboardRows         *FlexInt                `json:"leaderboard_rows"`
 	SelectQuestions         *[]CategorySettingInput `json:"select_questions"`
+
+	// copied marks an exam copied from another: its subset falls back to
+	// all the questions where it does not fit the copy.
+	copied bool
 }
 
 // CategorySettingInput is one row of the exam's question selection table.
@@ -132,6 +137,7 @@ func (in *ExamInput) apply(e *models.Exam, loc *time.Location) error {
 	setInt(&e.EvaluationEndsInDays, in.EvaluationEndsInDays)
 	setStr(&e.QuestionType, in.QuestionType)
 	setBool(&e.RandomizeQuestions, in.RandomizeQuestions)
+	setInt(&e.QuestionSubset, in.QuestionSubset)
 	if in.PassPercentage != nil {
 		e.PassPercentage = float64(*in.PassPercentage)
 	}
@@ -207,6 +213,9 @@ func validateExam(e *models.Exam) error {
 	}
 	if e.Duration > 24*60 {
 		return Invalid("Duration cannot be more than 24 hours")
+	}
+	if e.QuestionSubset < 0 {
+		return Invalid("The number of questions each candidate gets cannot be negative")
 	}
 	if e.PassPercentage < 0 || e.PassPercentage > 100 {
 		return Invalid("Pass percentage should be between 0 and 100")
@@ -381,7 +390,9 @@ func (c *Core) SaveExam(sc Scope, id string, in ExamInput) (*models.Exam, error)
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := c.writeExam(tx, e, isNew, settings, oldSettings, oldType); err != nil {
+	// A subset asked for must fit the exam; a copy's falls back to all.
+	strict := in.QuestionSubset != nil && !in.copied
+	if err := c.writeExam(tx, e, isNew, settings, oldSettings, oldType, strict); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -449,7 +460,7 @@ func (c *Core) prepareExam(sc Scope, id string, in ExamInput) (e *models.Exam, i
 
 // writeExam stores a validated exam inside tx, drawing its questions when
 // it is new or its selection changed.
-func (c *Core) writeExam(tx *sqlx.Tx, e *models.Exam, isNew bool, settings, oldSettings []models.CategorySetting, oldType string) error {
+func (c *Core) writeExam(tx *sqlx.Tx, e *models.Exam, isNew bool, settings, oldSettings []models.CategorySetting, oldType string, strict bool) error {
 	var err error
 	if isNew {
 		if e.ID, err = c.uniqueExamID(tx, e.Title); err != nil {
@@ -480,9 +491,16 @@ func (c *Core) writeExam(tx *sqlx.Tx, e *models.Exam, isNew bool, settings, oldS
 				return err
 			}
 		}
-		if e.TotalQuestions, e.TotalMarks, err = c.repickQuestions(tx, e, settings); err != nil {
+		if _, _, err = c.repickQuestions(tx, e, settings); err != nil {
 			return err
 		}
+		existing = nil
+		if err := tx.Stmtx(c.q.GetExamQuestions).Select(&existing, e.ID); err != nil {
+			return err
+		}
+	}
+	if err := paperTotals(e, existing, strict); err != nil {
+		return err
 	}
 
 	if _, err := tx.NamedStmt(c.q.UpdateExam).Exec(e); err != nil {
@@ -540,6 +558,9 @@ func (c *Core) getExam(id string) (*models.Exam, error) {
 	}
 	e.SelectQuestions = []models.CategorySetting{}
 	if err := c.q.GetExamCategorySettings.Select(&e.SelectQuestions, id); err != nil {
+		return nil, err
+	}
+	if err := c.q.CountExamQuestions.Get(&e.AddedQuestions, id); err != nil {
 		return nil, err
 	}
 	return &e, nil

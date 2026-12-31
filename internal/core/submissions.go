@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 	"strings"
 	"time"
@@ -296,9 +295,10 @@ func (c *Core) sweepBeforeShowing() {
 	_, _ = c.Sweep(1000)
 }
 
-// prepareAnswers lays out the candidate's paper: one answer row per exam
-// question, shuffled if the exam says so. Safe to call more than once and
-// from concurrent requests; the first layout wins.
+// prepareAnswers lays out the candidate's paper: one answer row per
+// question drawn for them (drawPaper). Safe to call more than once and from
+// concurrent requests: the submission's row is held while the paper is laid
+// out, so the first layout is the only one.
 func (c *Core) prepareAnswers(sub *models.Submission) error {
 	var n int
 	if err := c.q.CountAnswers.Get(&n, sub.ID); err != nil || n > 0 {
@@ -315,15 +315,22 @@ func (c *Core) prepareAnswers(sub *models.Submission) error {
 	if len(qs) == 0 {
 		return Invalid("This exam has no questions yet")
 	}
-	ids := make([]string, len(qs))
-	for i, q := range qs {
-		ids[i] = q.QuestionID
+	tx, err := c.db.Beginx()
+	if err != nil {
+		return err
 	}
-	if exam.RandomizeQuestions {
-		rand.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
+	defer tx.Rollback()
+	var status string
+	if err := tx.Stmtx(c.q.LockSubmission).Get(&status, sub.ID); err != nil {
+		return err
 	}
-	_, err = c.q.InsertAnswers.Exec(sub.ID, pq.Array(ids))
-	return err
+	if err := tx.Stmtx(c.q.CountAnswers).Get(&n, sub.ID); err != nil || n > 0 {
+		return err
+	}
+	if _, err := tx.Stmtx(c.q.InsertAnswers).Exec(sub.ID, pq.Array(drawPaper(exam, qs))); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // StartExam starts the candidate's clock and returns when their time ends.
