@@ -102,6 +102,8 @@
           </button>
         </template>
       </div>
+      <p class="quiz-answer-status" role="status" x-show="answerPending">Connection lost. Sending your answer again…</p>
+      <p class="quiz-answer-status" role="alert" x-show="answerFailed">Your answer could not be sent. Check your connection and tap it again.</p>
     </div>
   </template>
 

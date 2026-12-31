@@ -1,3 +1,7 @@
+// How many times a participant's page sends one answer that cannot reach
+// the server before it gives up (see sendAnswer).
+const ANSWER_ATTEMPTS = 8;
+
 function quizApp() {
   return {
     // Config from page
@@ -18,6 +22,12 @@ function quizApp() {
     // Answer state
     answered: false,
     selectedOption: null,
+    // Set while a chosen answer could not reach the server and is being
+    // sent again; answerSeq tells a retry its question is gone.
+    answerPending: false,
+    answerSeq: 0,
+    // Set when the retries gave up: the question is open again to tap.
+    answerFailed: false,
     correctOption: null,
     lastAnswerCorrect: false,
     lastPointsEarned: 0,
@@ -248,6 +258,9 @@ function quizApp() {
 
     startQuestion() {
       this.screen = 'question';
+      this.answerSeq++;
+      this.answerPending = false;
+      this.answerFailed = false;
       this.answered = false;
       this.selectedOption = null;
       this.correctOption = null;
@@ -307,29 +320,65 @@ function quizApp() {
     selectOption(optionNum) {
       if (this.answered) return;
       this.answered = true;
+      this.answerFailed = false;
       this.selectedOption = optionNum;
       this.clearTimer();
 
       const timeTaken = Date.now() - (this.questionStartTime || Date.now());
+      this.sendAnswer({
+        submission_id: this.submissionId,
+        // With shuffled questions the place in the list is not the
+        // question's own number.
+        question_idx: this.currentQuestion.index !== undefined ? this.currentQuestion.index : this.currentQuestionIdx,
+        selected_option: optionNum,
+        time_taken_ms: timeTaken,
+      }, this.answerSeq, 0);
+    },
 
+    // sendAnswer sends a chosen answer. When the request does not reach the
+    // server (no response at all) it is sent again, after 1s, 2s, 4s and then
+    // every 5s, at most ANSWER_ATTEMPTS times in all (about 30s), and only
+    // while the page is still on that question: the server keeps the first
+    // answer it records, so a repeat counts once. A retry starts only after
+    // the request before it failed, so they never pile up. Any answer from
+    // the server, error or not, ends the retries; running out of them opens
+    // the question again for the participant to tap.
+    sendAnswer(args, seq, attempt) {
       invigil.call({
         method: 'quiz.submit_answer',
-        args: {
-          submission_id: this.submissionId,
-          // With shuffled questions the place in the list is not the
-          // question's own number.
-          question_idx: this.currentQuestion.index !== undefined ? this.currentQuestion.index : this.currentQuestionIdx,
-          selected_option: optionNum,
-          time_taken_ms: timeTaken,
-        },
+        args: args,
         silent: true,
-        error: () => {
+        error: (err) => {
+          if (seq !== this.answerSeq || this.screen !== 'question') return;
+          if (err && err.status === 0 && attempt + 1 < ANSWER_ATTEMPTS) {
+            this.answerPending = true;
+            const wait = Math.min(1000 * Math.pow(2, attempt), 5000);
+            setTimeout(() => {
+              if (seq === this.answerSeq && this.screen === 'question') this.sendAnswer(args, seq, attempt + 1);
+            }, wait);
+            return;
+          }
+          this.answerPending = false;
+          if (err && err.status === 0) {
+            // Out of retries: nothing reached the server. Open the question
+            // again (past a timed question's time, the server scores a tap as no answer).
+            this.answered = false;
+            this.selectedOption = null;
+            this.answerFailed = true;
+            return;
+          }
           // Nothing was recorded (the question closed, say). Played alone,
           // move on; in a hosted quiz the host moves everyone on.
           if (this.quizInfo.quiz_mode === 'Simple') this.advanceQuestion();
         },
         callback: (r) => {
           const data = r.message;
+          // Recorded while the page moved on: it counts, nothing to show.
+          if (seq !== this.answerSeq) {
+            this.totalScore += data.points_earned || 0;
+            return;
+          }
+          this.answerPending = false;
           this.lastAnswerCorrect = data.is_correct || false;
           this.lastPointsEarned = data.points_earned || 0;
           this.correctOption = data.correct_option || null;

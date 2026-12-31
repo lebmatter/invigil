@@ -343,6 +343,81 @@ describe("hosted quiz", () => {
         submissionRows(quiz.name).its("0.status").should("eq", "In Progress");
       });
     });
+    // A dropped connection: the page sends the answer again while the
+    // question is open, and stops after a fixed number of tries.
+    function dropAnswers() {
+      const net = { down: true, sent: 0 };
+      cy.intercept("POST", "/api/quiz/submit_answer", (req) => {
+        net.sent++;
+        if (net.down) req.destroy();
+      }).as("answer");
+      return cy.wrap(net, { log: false });
+    }
+
+    it("sends an answer again when the connection drops, counting it once", () => {
+      asGuestWithHost().then((quiz) => {
+        dropAnswers().then((net) => {
+          enter(quiz, "Wobbly Wanda");
+          cy.get(".quiz-waiting-card");
+          host(other, "host_start_quiz", quiz);
+          cy.contains(".quiz-progress", "Question 1 of 2", LIVE);
+          cy.contains(".quiz-option-card", "First question - A").click();
+          cy.contains(".quiz-answer-status", "Sending your answer again").should("be.visible");
+          cy.get(".quiz-option-card").first().should("be.disabled");
+          // Two tries fail (the first send and the retry after 1s); the one
+          // after 2s more gets through.
+          cy.wait("@answer");
+          cy.wait("@answer").then(() => (net.down = false));
+          cy.wait("@answer").its("response.body.message").should("include", { points_earned: 10, is_correct: true });
+          cy.contains(".quiz-feedback-screen h3", "Correct!");
+          cy.wait(2500).then(() => expect(net.sent).to.eq(3));
+          submissionRows(quiz.name).then((rows) => {
+            expect(rows.map((r) => [r.score, r.correct_count])).to.deep.equal([[10, 1]]);
+          });
+        });
+      });
+    });
+
+    it("gives up after eight tries and opens the question to tap again", () => {
+      asGuestWithHost().then((quiz) => {
+        dropAnswers().then((net) => {
+          enter(quiz, "Offline Omar");
+          cy.get(".quiz-waiting-card");
+          host(other, "host_start_quiz", quiz);
+          cy.contains(".quiz-progress", "Question 1 of 2", LIVE);
+          // Count the page's own sends (the browser may repeat a request
+          // on a dropped connection by itself).
+          cy.window().then((win) => cy.spy(win.invigil, "call").withArgs(Cypress.sinon.match({ method: "quiz.submit_answer" })).as("send"));
+          cy.clock();
+          cy.contains(".quiz-option-card", "First question - A").click();
+          // The waits between tries: 1s, 2s, 4s, then 5s.
+          [1000, 2000, 4000, 5000, 5000, 5000, 5000].forEach((ms, i) => {
+            cy.get("@send").should("have.callCount", i + 1);
+            cy.wait(300);
+            cy.tick(ms);
+          });
+          cy.get("@send").should("have.callCount", 8);
+          // Nothing more is sent on its own, however long it waits.
+          cy.wait(300);
+          cy.tick(60000);
+          cy.wait(300);
+          cy.get("@send").should("have.callCount", 8);
+          // The page draws on timers: let the clock run again to look at it.
+          cy.clock().then((clock) => clock.restore());
+          cy.contains(".quiz-answer-status", "could not be sent").should("be.visible");
+          cy.contains(".quiz-answer-status", "Sending your answer again").should("not.be.visible");
+          cy.get(".quiz-option-card").first().should("be.enabled");
+          cy.wait(1000);
+          cy.get("@send").should("have.callCount", 8);
+
+          // Back online, a tap goes through.
+          cy.then(() => (net.down = false));
+          cy.contains(".quiz-option-card", "First question - A").click();
+          cy.contains(".quiz-feedback-screen h3", "Correct!");
+          submissionRows(quiz.name).its("0.score").should("eq", 10);
+        });
+      });
+    });
   });
 
   describe("who may host", () => {
