@@ -50,6 +50,7 @@ func (a *App) examRoutes(g *echo.Group) {
 	g.GET("/dashboard", a.pageDashboard, login)
 	g.GET("/exam", a.pageExam, login)
 	g.GET("/exam/:submission", a.pageExamResult, login)
+	g.GET("/exam/:submission/review", a.pageAnswerReview, login)
 	g.GET("/leaderboard/:submission", a.pageLeaderboard, login)
 	g.GET("/exam/invite/:code", a.pageInvite, login)
 	g.GET("/exams/register/:code", a.pageRegister, login)
@@ -413,4 +414,21 @@ func (a *App) pageExamResult(c echo.Context) error {
 		}
 	}
 	return a.render(c, http.StatusOK, "exam_result", p)
+}
+
+// pageAnswerReview shows a candidate their paper, each question with their
+// answer and the correct one, when the exam lets them and their score is
+// shown. Otherwise it sends them back to the result page, which says why.
+func (a *App) pageAnswerReview(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	v, err := a.co(c).AnswerReview(auth.User(c), c.Param("submission"))
+	if core.ErrCode(err) == http.StatusForbidden {
+		if _, rerr := a.co(c).Result(auth.User(c), c.Param("submission")); rerr == nil {
+			return c.Redirect(http.StatusFound, "/exam/"+url.PathEscape(c.Param("submission")))
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return a.render(c, http.StatusOK, "exam_review", v)
 }

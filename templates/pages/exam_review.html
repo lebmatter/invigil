@@ -1,0 +1,126 @@
+{{ define "layout" }}public{{ end }}
+{{ define "title" }}Review answers - {{ .SiteName }}{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="{{ asset "/static/css/exam-review.css" }}" />
+{{ end }}
+
+{{- /* A candidate's paper once their score is shown: the questions at the
+       left, the one picked at the right with every option, the candidate's
+       answer and the correct one. Questions, options and explanations are
+       HTML the server sanitised when they were saved; what a candidate or
+       evaluator wrote is text. */ -}}
+{{ define "content" }}
+{{ $r := .Data }}
+<div class="view answer-review" x-data="answerReview({{ len $r.Questions }})" @keydown.window="key($event)">
+  <div class="page-head">
+    <div>
+      <a class="back-link" href="/exam/{{ $r.SubmissionID }}">{{ template "icon" "arrow-left" }} Score card</a>
+      <h1>Review answers</h1>
+      <p>{{ $r.ExamTitle }}{{ with $r.CompletedAt }} · Completed {{ fmtDate "02 Jan 2006, 03:04 PM" . }}{{ end }}</p>
+    </div>
+    <dl class="rv-stats" aria-label="Your result">
+      <div class="rv-stat-score">
+        <dt><span class="rv-pass {{ if eq $r.ResultStatus "Passed" }}ok{{ else }}bad{{ end }}">{{ $r.ResultStatus }}</span></dt>
+        <dd>{{ num $r.Score }}<small>/{{ $r.ExamTotalMarks }}</small></dd>
+      </div>
+      <div class="ok"><dt>Correct</dt><dd>{{ $r.Right }}</dd></div>
+      {{ if $r.Partial }}<div class="part"><dt>Part marks</dt><dd>{{ $r.Partial }}</dd></div>{{ end }}
+      <div class="bad"><dt>Wrong</dt><dd>{{ $r.Wrong }}</dd></div>
+      <div class="skip"><dt>Not answered</dt><dd>{{ $r.Skipped }}</dd></div>
+    </dl>
+  </div>
+
+  {{ if not $r.Questions }}
+  <p class="empty">This paper has no questions to review.</p>
+  {{ else }}
+  <div class="review-layout">
+    <section class="panel rv-list" aria-labelledby="rv-list-title">
+      <div class="panel-head">
+        <h2 id="rv-list-title">Questions</h2>
+        <select class="rv-filter" x-model="filter" @change="keepVisible()" aria-label="Show">
+          <option value="all">All ({{ len $r.Questions }})</option>
+          <option value="right">Correct ({{ $r.Right }})</option>
+          {{ if $r.Partial }}<option value="partial">Part marks ({{ $r.Partial }})</option>{{ end }}
+          <option value="wrong">Wrong ({{ $r.Wrong }})</option>
+          <option value="skip">Not answered ({{ $r.Skipped }})</option>
+        </select>
+      </div>
+      <div class="panel-body" x-ref="list">
+        {{ range $i, $q := $r.Questions }}
+        <button type="button" class="item rv-item rv-{{ $q.State }}" data-state="{{ $q.State }}"
+                :class="sel === {{ $i }} && 'active'" :aria-current="sel === {{ $i }}"
+                x-show="shown({{ $i }})" @click="pick({{ $i }})">
+          <span class="rv-num">{{ $q.SeqNo }}</span>
+          <span class="item-main"><span class="item-title">{{ or $q.Summary (printf "Question %d" $q.SeqNo) }}</span></span>
+        </button>
+        {{ end }}
+        <p class="empty" x-show="!any()" x-cloak>No questions here.</p>
+      </div>
+    </section>
+
+    <div class="rv-main">
+      {{ range $i, $q := $r.Questions }}
+      <section class="panel rv-card" x-show="sel === {{ $i }}"{{ if $i }} x-cloak{{ end }} aria-labelledby="rv-q-{{ $i }}">
+        <div class="panel-head">
+          <h2 id="rv-q-{{ $i }}">Question {{ $q.SeqNo }}</h2>
+          <span class="badges">
+            {{ if eq $q.State "right" }}<span class="badge" data-variant="success">Correct</span>
+            {{ else if eq $q.State "partial" }}<span class="badge" data-variant="warning">Part marks</span>
+            {{ else if eq $q.State "wrong" }}<span class="badge" data-variant="danger">Wrong</span>
+            {{ else }}<span class="badge" data-variant="secondary">Not answered</span>{{ end }}
+            <span class="rv-score">{{ num $q.Mark }} <span class="muted">/ {{ $q.MaxMark }}</span></span>
+          </span>
+        </div>
+        <div class="panel-pad rv-card-body">
+          <div class="rv-question">{{ $q.Question }}</div>
+          {{ with $q.Image }}<img class="rv-image" src="{{ . }}" alt="" loading="lazy">{{ end }}
+
+          {{ if $q.Options }}
+          <div>
+            <div class="rv-label">{{ if $q.Multiple }}Options · more than one is correct{{ else }}Options{{ end }}</div>
+            <ul class="rv-opts">
+              {{ range $q.Options }}
+              <li class="rv-opt{{ if .Correct }} is-correct{{ else if .Picked }} is-wrong{{ end }}">
+                <span class="let">{{ if .Correct }}{{ template "icon" "check" }}{{ else if .Picked }}{{ template "icon" "x" }}{{ else }}{{ .Letter }}{{ end }}</span>
+                <span class="rv-opt-text">{{ .Text }}{{ with .Image }}<img src="{{ . }}" alt="" loading="lazy">{{ end }}</span>
+                <span class="badges">
+                  {{ if .Picked }}<span class="badge" data-variant="{{ if .Correct }}success{{ else }}danger{{ end }}">Your answer</span>
+                  {{ else if .Correct }}<span class="badge" data-variant="success">Correct answer</span>{{ end }}
+                </span>
+                {{ if and .Explanation (or .Correct .Picked) }}<div class="why">{{ .Explanation }}</div>{{ end }}
+              </li>
+              {{ end }}
+            </ul>
+          </div>
+          {{ else }}
+          <div>
+            <div class="rv-label">Your answer</div>
+            {{ if $q.Answer }}<div class="rv-block">{{ $q.Answer }}</div>{{ else }}<div class="rv-block muted"><em>No answer given</em></div>{{ end }}
+          </div>
+          {{ with $q.Feedback }}
+          <div>
+            <div class="rv-label">Evaluator's feedback</div>
+            <div class="rv-block remark">{{ . }}</div>
+          </div>
+          {{ end }}
+          {{ end }}
+
+          {{ if eq $q.State "skip" }}<div role="alert">{{ template "icon" "info-circle" }} You did not answer this question.</div>{{ end }}
+        </div>
+        <div class="panel-foot rv-nav">
+          <button type="button" class="outline small" :disabled="prev() < 0" @click="pick(prev())">{{ template "icon" "chevron-left" }} Previous</button>
+          <span>{{ add $i 1 }} of {{ len $r.Questions }}</span>
+          <button type="button" class="outline small" :disabled="next() < 0" @click="pick(next())">Next {{ template "icon" "chevron-right" }}</button>
+        </div>
+      </section>
+      {{ end }}
+    </div>
+  </div>
+  {{ end }}
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script src="{{ asset "/static/js/exam-review.js" }}"></script>
+{{ end }}
