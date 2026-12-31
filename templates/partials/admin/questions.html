@@ -7,6 +7,8 @@
     </div>
     <div class="actions">
       <button class="outline" @click="openQuestionImport()">Import CSV</button>
+      <button class="outline" @click="exportQuestions('questions')" :disabled="busy || !tables.questions.total"
+              title="The questions the list shows, as a CSV that can be imported again">Export CSV</button>
       <button @click="openNewQuestion()">+ New question</button>
     </div>
   </div>

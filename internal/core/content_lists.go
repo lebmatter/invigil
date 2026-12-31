@@ -2,8 +2,11 @@ package core
 
 import (
 	"html"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/lebmatter/invigil/models"
 )
@@ -128,4 +131,87 @@ func archiveArg(af ArchiveFilter) string {
 		return string(Live)
 	}
 	return string(af)
+}
+
+// MaxExportQuestions is the most questions one CSV export holds.
+const MaxExportQuestions = 10000
+
+// ExportQuestionsCSV is the admin page's question list as a CSV download,
+// header first: every question the filter matches (Offset and Limit aside),
+// in the list's order, in the columns of the import template, so a file can
+// be imported again. The category comes last; an import ignores it, as the
+// questions go into the category chosen there. Text stays as it is stored
+// (HTML), which an import reads back the same. Images and help quizzes are
+// not in it. It is for admins only.
+func (c *Core) ExportQuestionsCSV(sc Scope, f QuestionFilter) ([][]string, error) {
+	f.Offset, f.Limit = 0, 200
+	var ids []string
+	for {
+		page, total, err := c.ListQuestions(sc, f)
+		if err != nil {
+			return nil, err
+		}
+		if total > MaxExportQuestions {
+			return nil, Invalid("These are %d questions; export at most %d at a time. Narrow the list with a filter", total, MaxExportQuestions)
+		}
+		for _, r := range page {
+			ids = append(ids, r.ID)
+		}
+		if len(page) < f.Limit || len(ids) >= total {
+			break
+		}
+		f.Offset += f.Limit
+	}
+	var qs []models.Question
+	if err := c.q.GetQuestionsByIDs.Select(&qs, pq.Array(ids)); err != nil {
+		return nil, err
+	}
+	byID := make(map[string]*models.Question, len(qs))
+	for i := range qs {
+		byID[qs[i].ID] = &qs[i]
+	}
+	out := [][]string{append(append([]string{}, questionCSVColumns...), "category")}
+	for _, id := range ids {
+		q := byID[id]
+		if q == nil {
+			continue // deleted while being read
+		}
+		out = append(out, questionCSVRecord(q))
+	}
+	what, id := "question", "all"
+	if f.Category != "" {
+		what, id = "category", f.Category
+	}
+	c.access(what, "export_questions", id, map[string]any{"questions": len(out) - 1})
+	return out, nil
+}
+
+// questionCSVRecord is a question as a row of the import template's
+// columns, then its category.
+func questionCSVRecord(q *models.Question) []string {
+	v := map[string]string{
+		"question": q.Question, "type": q.Type, "mark": strconv.Itoa(q.Mark), "difficulty": q.Difficulty,
+		"help_show": q.HelpShow, "help_type": q.HelpType, "help_text": q.HelpText, "help_link": q.HelpLink,
+	}
+	if q.Type == models.TypeChoices {
+		opts, correct, expl := q.Options(), q.Correct(), q.Explanations()
+		var right []string
+		for i := range opts {
+			n := strconv.Itoa(i + 1)
+			v["option_"+n], v["explanation_"+n] = opts[i], expl[i]
+			if correct[i] {
+				right = append(right, n)
+			}
+		}
+		v["correct"] = strings.Join(right, ",")
+	} else {
+		for i, p := range q.Possibilities() {
+			v["answer_"+strconv.Itoa(i+1)] = p
+		}
+	}
+	row := make([]string, 0, len(questionCSVColumns)+1)
+	for _, col := range questionCSVColumns {
+		row = append(row, csvCell(v[col]))
+	}
+	return append(row, csvCell(q.CategoryID))
 }

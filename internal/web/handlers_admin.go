@@ -52,6 +52,8 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_question", a.adQuestion)
 	o.POST("/move_question", a.adMoveQuestion)
 	o.POST("/create_question", a.adCreateQuestion)
+	// A download, so a GET; under /api so that a refusal is a message.
+	o.GET("/export_questions", a.adExportQuestions)
 	o.POST("/get_users", a.adUsers)
 	o.POST("/get_user", a.adUser)
 	o.POST("/create_user", a.adCreateUser)
@@ -372,6 +374,30 @@ func (a *App) adCreateQuestion(c echo.Context) error {
 		return err
 	}
 	return ok(c, map[string]string{"name": q.ID})
+}
+
+// adExportQuestions downloads the questions the list's search and filters
+// match (its query string: search, category, type, difficulty, team,
+// partner, archived, sort, dir) as a CSV in the import template's columns.
+func (a *App) adExportQuestions(c echo.Context) error {
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	q := c.QueryParam
+	rows, err := a.co(c).ExportQuestionsCSV(sc, core.QuestionFilter{
+		Search: q("search"), Category: q("category"), Type: q("type"), Difficulty: q("difficulty"),
+		Team: q("team"), Partner: q("partner"), Archived: core.ArchiveFilterOf(q("archived")),
+		Sort: core.Sort{By: q("sort"), Desc: q("dir") == "desc"},
+	})
+	if err != nil {
+		return err
+	}
+	name := "questions"
+	if cat := q("category"); cat != "" {
+		name = "questions-" + cat
+	}
+	return sendCSV(c, name, rows)
 }
 
 // adMoveQuestion files a question under another category.

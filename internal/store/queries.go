@@ -98,6 +98,7 @@ type Queries struct {
 	QueryAdminQuestions    *sqlx.Stmt      `query:"query-admin-questions"`
 	DeleteQuestion         *sqlx.Stmt      `query:"delete-question"`
 	MoveQuestion           *sqlx.Stmt      `query:"move-question"`
+	GetQuestionsByIDs      *sqlx.Stmt      `query:"get-questions-by-ids"`
 	GetHelpQuiz            *sqlx.Stmt      `query:"get-help-quiz"`
 	DeleteHelpQuiz         *sqlx.Stmt      `query:"delete-help-quiz"`
 	InsertHelpQuiz         *sqlx.Stmt      `query:"insert-help-quiz"`

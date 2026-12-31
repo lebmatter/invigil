@@ -208,6 +208,25 @@ describe("admin question bank", () => {
     cy.get(CAT_QS).find("tbody tr.dt-row").should("have.length", 3);
     cy.get("#category-page h1").should("not.contain", "Loading");
     cy.get("#category-page .studio-tabs .count").should("have.text", "3");
+
+    // Export: the category's questions, in the template's columns, and the
+    // list as narrowed by its search.
+    const downloads = Cypress.config("downloadsFolder");
+    cy.get("#category-page").contains("button", "Export CSV").click();
+    cy.readFile(`${downloads}/questions-${cat}.csv`).then((text) => {
+      const lines = text.trim().split("\n");
+      expect(lines[0]).to.match(/^question,type,mark,difficulty,option_1,.*,help_link,category$/);
+      expect(lines).to.have.length(4);
+      expect(text).to.contain(`${cat} one`).and.contain(`${cat} typed,User Input`);
+    });
+    cy.visit("/admin/questions");
+    search(QS, `${cat} t`);
+    cy.get(QS).find("tbody tr.dt-row").should("have.length", 2);
+    cy.contains("button", "Export CSV").click();
+    cy.readFile(`${downloads}/questions.csv`).then((text) => {
+      expect(text.trim().split("\n")).to.have.length(3);
+      expect(text).to.contain(`${cat} two`).and.contain(`${cat} typed`).and.not.contain(`${cat} one`);
+    });
   });
 
   it("filters questions by category and type", () => {

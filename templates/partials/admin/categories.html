@@ -75,6 +75,8 @@
           <h2 id="category-questions-title">Questions</h2>
           <div class="actions">
             <button class="outline small" @click="openQuestionImport(category.name)">Import CSV</button>
+            <button class="outline small" @click="exportQuestions('catQuestions')" :disabled="busy || !tables.catQuestions.total"
+                    title="The category's questions, as a CSV that can be imported again">Export CSV</button>
             <button class="small" @click="openNewQuestion(category.name)">+ New question</button>
           </div>
         </div>

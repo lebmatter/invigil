@@ -61,12 +61,23 @@ func pick(s string, allowed ...string) (string, bool) {
 	return "", false
 }
 
+// uncell undoes csvCell: an export quotes a cell a spreadsheet would read
+// as a formula with a leading ', which an import takes off again.
+func uncell(s string) string {
+	if len(s) > 1 && s[0] == '\'' && strings.ContainsRune("=+-@", rune(s[1])) {
+		return s[1:]
+	}
+	return s
+}
+
 // parseQuestionCSV reads a question list. The first row names the columns.
 func parseQuestionCSV(text, category string) ([]questionRow, error) {
 	rd := csv.NewReader(strings.NewReader(strings.TrimPrefix(text, "\ufeff")))
 	rd.FieldsPerRecord = -1
 	rd.TrimLeadingSpace = true
-	known := map[string]bool{}
+	// An export's last column, the category, is ignored: every row goes
+	// into the category the import is for.
+	known := map[string]bool{"category": true}
 	for _, c := range questionCSVColumns {
 		known[c] = true
 	}
@@ -106,7 +117,7 @@ func parseQuestionCSV(text, category string) ([]questionRow, error) {
 		}
 		cell := func(name string) string {
 			if i, ok := col[name]; ok && i < len(rec) {
-				return strings.TrimSpace(rec[i])
+				return uncell(strings.TrimSpace(rec[i]))
 			}
 			return ""
 		}

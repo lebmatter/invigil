@@ -769,3 +769,28 @@ func TestAdminCreateQuestion(t *testing.T) {
 		t.Fatalf("no text: %d", r.code)
 	}
 }
+
+// The question list downloads as a CSV of the import template's columns,
+// narrowed as the list is; only admins get it.
+func TestAdminExportQuestions(t *testing.T) {
+	e := newAdminEnv(t)
+	seed(t, e.mgr, "Exported", 2)
+	seed(t, e.mgr, "Left out", 1)
+	r := e.admin.get("/api/admin/export_questions?category=Exported")
+	if r.code != 200 || !strings.HasPrefix(r.hdr.Get("Content-Type"), "text/csv") ||
+		!strings.Contains(r.hdr.Get("Content-Disposition"), `filename="questions-Exported.csv"`) {
+		t.Fatalf("export: %d %v", r.code, r.hdr)
+	}
+	lines := strings.Split(strings.TrimSpace(r.body), "\n")
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "question,type,mark") || !strings.HasSuffix(lines[0], ",category") || strings.Contains(r.body, "Left out") {
+		t.Fatalf("export body: %q", r.body)
+	}
+	if r := e.admin.get("/api/admin/export_questions?type=Essay"); r.code != 400 {
+		t.Fatalf("unknown type: %d", r.code)
+	}
+	for name, b := range map[string]*browser{"manager": e.mgr, "partner": e.acme, "candidate": e.cand} {
+		if r := b.get("/api/admin/export_questions"); r.code == 200 {
+			t.Errorf("%s exports the questions", name)
+		}
+	}
+}

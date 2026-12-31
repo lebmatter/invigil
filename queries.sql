@@ -468,6 +468,9 @@ ORDER BY
   q.updated_at DESC, q.id
 OFFSET $7 LIMIT $8;
 
+-- name: get-questions-by-ids
+SELECT q.* FROM questions q WHERE q.id = ANY($1);
+
 -- name: delete-question
 DELETE FROM questions WHERE id = $1;
 

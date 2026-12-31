@@ -106,6 +106,30 @@ function adminApp() {
     return text.length > n ? text.slice(0, n - 1) + "\u2026" : text;
   }
 
+  // download fetches a file and saves it under the name the server gives;
+  // a refusal is thrown with the server's message, to be shown.
+  function download(url, fallback) {
+    return fetch(url, { credentials: "same-origin" }).then(function (r) {
+      if (!r.ok) {
+        return r.text().then(function (t) {
+          var msg = "";
+          try { msg = JSON.parse(t).message; } catch (_) {}
+          throw new Error(typeof msg === "string" && msg ? msg : "The file could not be made (" + r.status + ")");
+        });
+      }
+      var m = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "");
+      return r.blob().then(function (b) {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(b);
+        a.download = m ? m[1] : fallback;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      });
+    });
+  }
+
   // textOf is the text of some HTML, without its markup.
   function textOf(html) {
     var el = document.createElement("div");
@@ -211,6 +235,7 @@ function adminApp() {
           var c = cols[f.column];
           if (c && c.arg) args[c.arg] = c.toArg ? c.toArg(f.value) : f.value;
         });
+        self.args = args;
         return call(def.method, args).then(function (r) {
           return { rows: r[def.rows] || [], total: r.total || 0, archived: r.archived_total };
         });
@@ -229,6 +254,9 @@ function adminApp() {
     return {
       total: 0,
       all: [],
+      // args are what a server list last asked for: its search, filters
+      // and order (an export of what it shows reads them).
+      args: {},
 
       load: function () {
         var self = this;
@@ -1501,6 +1529,17 @@ function adminApp() {
         var choices = (app.examOptions.categories || []).map(function (n) { return { name: n, title: n }; });
         window.openImport("questions", { choices: choices });
       });
+    },
+
+    // exportQuestions downloads, as a CSV in the import template's columns,
+    // the questions a list shows: its search and filters, in its order.
+    exportQuestions: function (table) {
+      var a = this.tables[table].args || {};
+      var params = new URLSearchParams();
+      ["search", "category", "type", "difficulty", "team", "partner", "archived", "sort", "dir"].forEach(function (k) {
+        if (a[k]) params.set(k, a[k]);
+      });
+      this.run(download("/api/admin/export_questions?" + params.toString(), "questions.csv"));
     },
 
     // afterQuestionImport shows what an import added: the lists, and the
