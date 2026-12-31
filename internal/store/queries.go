@@ -87,6 +87,7 @@ type Queries struct {
 	QueryAdminCategories *sqlx.Stmt `query:"query-admin-categories"`
 	UpdateCategory       *sqlx.Stmt `query:"update-category"`
 	SetCategoryTeam      *sqlx.Stmt `query:"set-category-team"`
+	RenameCategory       *sqlx.Stmt `query:"rename-category"`
 	DeleteCategory       *sqlx.Stmt `query:"delete-category"`
 
 	// Questions.
@@ -96,6 +97,7 @@ type Queries struct {
 	QueryCategoryQuestions *sqlx.Stmt      `query:"query-category-questions"`
 	QueryAdminQuestions    *sqlx.Stmt      `query:"query-admin-questions"`
 	DeleteQuestion         *sqlx.Stmt      `query:"delete-question"`
+	MoveQuestion           *sqlx.Stmt      `query:"move-question"`
 	GetHelpQuiz            *sqlx.Stmt      `query:"get-help-quiz"`
 	DeleteHelpQuiz         *sqlx.Stmt      `query:"delete-help-quiz"`
 	InsertHelpQuiz         *sqlx.Stmt      `query:"insert-help-quiz"`

@@ -126,6 +126,35 @@ func (c *Core) QueryCategories(sc Scope, search string, limit int, af ArchiveFil
 	return out, nil
 }
 
+// RenameCategory gives a category another name. Its name is its id, so its
+// questions and the exams that draw from it follow.
+func (c *Core) RenameCategory(sc Scope, id, title string) (*models.Category, error) {
+	if _, err := c.GetCategory(sc, id); err != nil {
+		return nil, err
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return nil, Invalid("Category title is required")
+	}
+	if len(title) > 140 {
+		return nil, Invalid("Category title is too long")
+	}
+	if title == id {
+		return c.ViewCategory(sc, id)
+	}
+	t := c.track("category", "rename_category", id)
+	t.set("from", id)
+	if _, err := c.q.RenameCategory.Exec(id, title); err != nil {
+		if isUniqueViolation(err) {
+			return nil, Conflict("A category named %s already exists", title)
+		}
+		return nil, err
+	}
+	t.setID(title)
+	t.done(nil)
+	return c.ViewCategory(sc, title)
+}
+
 // SetCategoryReadingTime sets the minimum help-reading time in seconds.
 func (c *Core) SetCategoryReadingTime(sc Scope, id string, seconds int) error {
 	if _, err := c.GetCategory(sc, id); err != nil {
@@ -527,6 +556,32 @@ func (c *Core) UpdateQuestion(sc Scope, id string, in QuestionInput) (*models.Qu
 		return nil, err
 	}
 	t.done(nil)
+	return c.getQuestion(id)
+}
+
+// MoveQuestion files a question under another category; the caller must
+// be able to change both. An update never moves one (UpdateQuestion).
+func (c *Core) MoveQuestion(sc Scope, id, category string) (*models.Question, error) {
+	q, err := c.GetQuestion(sc, id)
+	if err != nil {
+		return nil, err
+	}
+	category = strings.TrimSpace(category)
+	if category == "" {
+		return nil, Invalid("Choose a category")
+	}
+	if category == q.CategoryID {
+		return q, nil
+	}
+	if _, err := c.GetCategory(sc, category); err != nil {
+		return nil, err
+	}
+	t := c.track("question", "move_question", id)
+	err = execOne(c.q.MoveQuestion, "Question", id, category)
+	t.done(err)
+	if err != nil {
+		return nil, err
+	}
 	return c.getQuestion(id)
 }
 

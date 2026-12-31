@@ -106,6 +106,33 @@ function adminApp() {
     return text.length > n ? text.slice(0, n - 1) + "\u2026" : text;
   }
 
+  // textOf is the text of some HTML, without its markup.
+  function textOf(html) {
+    var el = document.createElement("div");
+    el.innerHTML = html || "";
+    return (el.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  // questionFormOf is the form of a question's page: four options (or four
+  // accepted answers) whether used or not, and the help quiz as rows.
+  function questionFormOf(q) {
+    var options = (q.options || []).map(function (o) {
+      return { text: o.text || "", is_correct: !!o.is_correct, explanation: o.explanation || "", image: o.image || "" };
+    });
+    while (options.length < 4) options.push({ text: "", is_correct: false, explanation: "", image: "" });
+    var answers = (q.possible_answers || []).slice();
+    while (answers.length < 4) answers.push("");
+    return {
+      question: q.question || "", category: q.category, mark: q.mark, difficulty: q.difficulty || "",
+      options: options, possible_answers: answers,
+      help_show: q.help_show || "Do not show", help_type: q.help_type || "Text", help_link: q.help_link || "", help_text: q.help_text || "",
+      help_quiz: (q.help_quiz || []).map(function (r) {
+        return { quiz_question: r.quiz_question, choice_1: r.choice_1, choice_2: r.choice_2, choice_3: r.choice_3 || "", correct_choice: String(r.correct_choice) };
+      }),
+      description_image: q.description_image || "", helper_text_image: q.helper_text_image || "",
+    };
+  }
+
   // The columns of a list of questions, the whole site's or a category's.
   var DIFFICULTIES = [
     { value: "Simple", label: "Simple", variant: "secondary" },
@@ -296,7 +323,7 @@ function adminApp() {
     submissions: ["overview", "messages", "gaze", "recordings"],
     exams: ["details", "questions"],
     categories: ["details", "questions"],
-    questions: ["question"],
+    questions: ["question", "help", "images"],
     teams: ["details", "managers", "access", "tokens"],
     users: ["details", "submissions"],
     partners: ["details", "members"],
@@ -767,8 +794,10 @@ function adminApp() {
 
     // question categories and questions
     category: null,
-    categoryTeam: "",
+    categoryForm: { title: "", team: "", reading: 15 },
     question: null,
+    questionForm: null,
+    questionWas: "",
 
     // partners
     partner: null,
@@ -1382,20 +1411,47 @@ function adminApp() {
       call("get_category", { name: name }).then(function (cat) {
         if (!self.current("categories", name)) return;
         self.category = cat;
-        self.categoryTeam = cat.team || "";
+        self.categoryForm = self.categoryFormOf(cat);
         self.$nextTick(function () { self.recordView(); });
       }, self.recordFailed("categories", name));
     },
 
-    // saveCategory moves the open category, and so its questions, to the
-    // team chosen ("" for none).
+    categoryFormOf: function (cat) {
+      return { title: cat.name, team: cat.team || "", reading: cat.help_minimum_reading_time };
+    },
+
+    // categoryDirty says the form differs from the category as saved.
+    get categoryDirty() {
+      if (!this.category) return false;
+      var was = this.categoryFormOf(this.category);
+      var f = this.categoryForm;
+      return f.title.trim() !== was.title || f.team !== was.team || Number(f.reading) !== was.reading;
+    },
+
+    // categoryTeams are the teams a category can move to, its own among them.
+    get categoryTeams() {
+      var list = (this.examOptions.teams || []).slice();
+      var own = this.category && this.category.team;
+      if (own && list.indexOf(own) < 0) list.push(own);
+      return list;
+    },
+
+    // saveCategory renames the open category, moves it to the team chosen
+    // and sets its help reading time. A new name is a new address.
     saveCategory: function () {
       var self = this;
-      var cat = self.category;
-      self.run(apiCall({ method: "studio.set_category_team", args: { name: cat.name, team: self.categoryTeam } })).then(function () {
-        alertOK(self.categoryTeam ? "Category moved to " + self.categoryTeam : "Category taken out of its team");
+      var was = self.category.name;
+      var f = self.categoryForm;
+      var args = { name: was, title: f.title.trim(), team: f.team, help_minimum_reading_time: Number(f.reading) || 0 };
+      self.run(call("save_category", args)).then(function (cat) {
+        alertOK("Category saved");
         if (self.loaded.categories) self.tables.categories.reload();
-        if (self.current("categories", cat.name)) self.loadCategory(cat.name);
+        if (self.loaded.questions) self.tables.questions.reload();
+        self.loadExamOptions();
+        if (!self.current("categories", was)) return;
+        if (cat.name !== was) return self.navigate(self.recordURL("categories", cat.name, self.record.view), true);
+        self.category = cat;
+        self.categoryForm = self.categoryFormOf(cat);
       });
     },
 
@@ -1419,18 +1475,106 @@ function adminApp() {
 
     loadQuestion: function (name) {
       var self = this;
+      self.loadExamOptions();
       call("get_question", { name: name }).then(function (q) {
         if (!self.current("questions", name)) return;
         self.question = q;
+        self.questionForm = questionFormOf(q);
+        self.questionWas = JSON.stringify(self.questionForm);
+        // The two rich text boxes are filled once drawn, and then read as
+        // they are typed in.
+        self.$nextTick(function () {
+          var page = document.getElementById("question-page");
+          page.querySelector('[data-editor="question"]').innerHTML = self.questionForm.question;
+          page.querySelector('[data-editor="help"]').innerHTML = self.questionForm.help_text;
+        });
       }, self.recordFailed("questions", name));
+    },
+
+    get questionDirty() {
+      return !!this.questionForm && JSON.stringify(this.questionForm) !== this.questionWas;
+    },
+
+    // questionRequirement is what the question still needs before it can be
+    // saved, in words; "" when it can be.
+    get questionRequirement() {
+      var f = this.questionForm;
+      if (!f || !this.question) return "";
+      if (!textOf(f.question)) return "Enter the question";
+      if (!(f.mark >= 1)) return "Give it at least 1 mark";
+      if (this.question.type === "Choices") {
+        var filled = f.options.filter(function (o) { return o.text.trim(); });
+        if (!f.options[0].text.trim() || !f.options[1].text.trim()) return "Fill in options 1 and 2";
+        if (!filled.some(function (o) { return o.is_correct; })) return "Tick a correct option";
+        if (f.options.some(function (o) { return o.is_correct && !o.text.trim(); })) return "An empty option cannot be correct";
+      }
+      return "";
+    },
+
+    // questionCategories are the categories a question can move to, its
+    // own among them.
+    get questionCategories() {
+      var list = (this.examOptions.categories || []).slice();
+      var own = this.question && this.question.category;
+      if (own && list.indexOf(own) < 0) list.push(own);
+      return list;
+    },
+
+    // helpShowChoices are when help can be shown: after a wrong answer
+    // only for a choice question.
+    get helpShowChoices() {
+      var all = ["Do not show", "Before question", "After wrong answer", "After any answer"];
+      if (this.question && this.question.type === "Choices") return all;
+      return all.filter(function (v) { return v !== "After wrong answer"; });
+    },
+
+    // saveQuestion saves the form through the studio's update_question,
+    // then moves the question if its category was changed.
+    saveQuestion: function () {
+      var self = this;
+      var q = self.question;
+      var f = self.questionForm;
+      var data = {
+        question: f.question, mark: f.mark, difficulty: f.difficulty,
+        help_show: f.help_show, help_type: f.help_type, help_link: f.help_link.trim(), help_text: f.help_text,
+        help_quiz: f.help_quiz, description_image: f.description_image, helper_text_image: f.helper_text_image,
+      };
+      if (q.type === "Choices") {
+        data.options = f.options.filter(function (o) { return o.text.trim(); });
+      } else {
+        data.possible_answers = f.possible_answers.map(function (a) { return a.trim(); }).filter(Boolean);
+      }
+      var args = { name: q.name, data: JSON.stringify(data) };
+      // An update never moves a question: a new category is a move of its own.
+      var saved = apiCall({ method: "studio.update_question", args: args }).then(function () {
+        if (f.category !== q.category) return call("move_question", { name: q.name, category: f.category });
+      });
+      self.run(saved).then(function () {
+        alertOK("Question saved");
+        if (self.loaded.questions) self.tables.questions.reload();
+        if (self.loaded.categories) self.tables.categories.reload();
+        if (self.current("questions", q.name)) self.loadQuestion(q.name);
+      });
+    },
+
+    // uploadQuestionImage puts an uploaded image in the form: the
+    // question's or the help's (by field name) or an option's (by index).
+    uploadQuestionImage: function (event, field) {
+      var self = this;
+      var sent = upload(event);
+      if (!sent) return;
+      var f = self.questionForm;
+      self.run(sent).then(function (url) {
+        if (self.questionForm !== f) return;
+        if (typeof field === "number") f.options[field].image = url;
+        else f[field] = url;
+      });
     },
 
     // questionTitle is the start of the open question's text, as its name.
     get questionTitle() {
       if (!this.question) return "";
-      var el = document.createElement("div");
-      el.innerHTML = this.question.question || "";
-      return clip((el.textContent || "").replace(/\s+/g, " ").trim(), 80) || this.question.name;
+      return clip(textOf(this.question.question), 80) || this.question.name;
     },
 
     // questionFacts are what a question's page lists beside it.
@@ -1450,12 +1594,6 @@ function adminApp() {
       out.push({ label: "Created", value: dateText(q.created_at, true) });
       out.push({ label: "Updated", value: dateText(q.updated_at, true) });
       return out;
-    },
-
-    // webLink is an address to link to, when it is a web page's; "" for
-    // anything else (a javascript: address in a question's help link).
-    webLink: function (url) {
-      return /^https?:\/\//i.test(url || "") ? url : "";
     },
 
     plural: plural,

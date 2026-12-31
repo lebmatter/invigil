@@ -26,7 +26,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 }
 
 // Calls of the admin API; all of them are for admins only.
-var adminCalls = []string{"get_certificate", "get_exams", "get_exam_options", "get_categories", "get_category", "get_questions", "get_question", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
+var adminCalls = []string{"get_certificate", "get_exams", "get_exam_options", "get_categories", "get_category", "save_category", "get_questions", "get_question", "move_question", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
 	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "get_storage_report", "save_settings", "get_email_templates", "save_email_template",
 	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
@@ -699,4 +699,51 @@ func TestAdminQuestionBank(t *testing.T) {
 	wantPage(t, "questions section", adm.get("/admin/questions"), `tab: "questions"`, `data-table="questions"`, `id="question-page"`, `href="/admin/questions"`)
 	wantPage(t, "a category's page", adm.get("/admin/categories/Bank/questions"), `item: "Bank"`, `view: "questions"`)
 	wantPage(t, "a question's page", adm.get("/admin/questions/"+row["name"].(string)), `tab: "questions"`)
+}
+
+// An admin edits a category (name, team, help reading time) and a question
+// (its text, options and category) from their pages.
+func TestAdminEditQuestionBank(t *testing.T) {
+	s := newStudioEnv(t)
+	adm := s.adm()
+	seed(t, s.mgr, "Edit me", 2)
+	seed(t, s.mgr, "Elsewhere", 1)
+	must(t, adm.ad("save_team", map[string]any{"team_name": "Red"}))
+
+	cat := obj(t, must(t, adm.ad("save_category", map[string]any{
+		"name": "Edit me", "title": "Edited", "team": "Red", "help_minimum_reading_time": 40,
+	})))
+	if cat["name"] != "Edited" || cat["team"] != "Red" || cat["help_minimum_reading_time"] != float64(40) || cat["question_count"] != float64(2) {
+		t.Fatalf("saved category: %v", cat)
+	}
+	// Back out of the team; a name already taken changes nothing.
+	cat = obj(t, must(t, adm.ad("save_category", map[string]any{"name": "Edited", "team": ""})))
+	if cat["team"] != nil {
+		t.Fatalf("out of its team: %v", cat)
+	}
+	if r := adm.ad("save_category", map[string]any{"name": "Edited", "title": "Elsewhere", "help_minimum_reading_time": 5}); r.code != 409 {
+		t.Fatalf("a taken name: %d %s", r.code, r.body)
+	}
+	if got := obj(t, must(t, adm.ad("get_category", map[string]any{"name": "Edited"})))["help_minimum_reading_time"]; got != float64(40) {
+		t.Fatalf("a refused save kept the reading time: %v", got)
+	}
+	if r := adm.ad("save_category", map[string]any{"name": "Edited", "help_minimum_reading_time": 99999}); r.code != 400 {
+		t.Fatalf("reading time out of range: %d", r.code)
+	}
+
+	row := obj(t, arr(t, obj(t, must(t, adm.ad("get_questions", map[string]any{"category": "Edited"})))["questions"])[0])
+	data := map[string]any{
+		"question": "<p>Rewritten</p>", "category": "Elsewhere", "mark": 4, "difficulty": "Hard",
+		"options": []map[string]any{{"text": "one", "is_correct": false}, {"text": "two", "is_correct": true}, {"text": "three"}},
+	}
+	must(t, adm.st("update_question", map[string]any{"name": row["name"], "data": jsonStr(data)}))
+	must(t, adm.ad("move_question", map[string]any{"name": row["name"], "category": "Elsewhere"}))
+	q := obj(t, must(t, adm.ad("get_question", map[string]any{"name": row["name"]})))
+	opts := arr(t, q["options"])
+	if q["question"] != "<p>Rewritten</p>" || q["category"] != "Elsewhere" || q["mark"] != float64(4) || len(opts) != 3 || obj(t, opts[1])["is_correct"] != true {
+		t.Fatalf("saved question: %v", q)
+	}
+	if r := adm.st("update_question", map[string]any{"name": row["name"], "data": jsonStr(map[string]any{"options": []map[string]any{{"text": "only"}}})}); r.code != 400 {
+		t.Fatalf("one option: %d", r.code)
+	}
 }

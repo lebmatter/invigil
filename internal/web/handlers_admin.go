@@ -47,8 +47,10 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_exam_options", a.adExamOptions)
 	o.POST("/get_categories", a.adCategories)
 	o.POST("/get_category", a.adCategory)
+	o.POST("/save_category", a.adSaveCategory)
 	o.POST("/get_questions", a.adQuestions)
 	o.POST("/get_question", a.adQuestion)
+	o.POST("/move_question", a.adMoveQuestion)
 	o.POST("/get_users", a.adUsers)
 	o.POST("/get_user", a.adUser)
 	o.POST("/create_user", a.adCreateUser)
@@ -91,7 +93,7 @@ var adminRecords = map[string][]string{
 	"submissions":           {"overview", "messages", "gaze", "recordings"},
 	"exams":                 {"details", "questions"},
 	"categories":            {"details", "questions"},
-	"questions":             {"question"},
+	"questions":             {"question", "help", "images"},
 	"teams":                 {"details", "managers", "access", "tokens"},
 	"users":                 {"details", "submissions"},
 	"partners":              {"details", "members"},
@@ -277,6 +279,49 @@ func (a *App) adCategory(c echo.Context) error {
 	return reply(c)(a.co(c).ViewCategory(sc, in.str("name")))
 }
 
+// adSaveCategory changes a category: its name ("title"), its team ("" for
+// none) and its help reading time in seconds, each only when sent. The name
+// is changed first, so a name already taken changes nothing.
+func (a *App) adSaveCategory(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	co := a.co(c)
+	id := in.str("name")
+	cat, err := co.ViewCategory(sc, id)
+	if err != nil {
+		return err
+	}
+	if in.has("title") {
+		if cat, err = co.RenameCategory(sc, id, in.str("title")); err != nil {
+			return err
+		}
+		id = cat.ID
+	}
+	if in.has("team") && in.str("team") != deref(cat.TeamID) {
+		if _, err := co.SetCategoryTeam(sc, id, in.str("team")); err != nil {
+			return err
+		}
+	}
+	if in.has("help_minimum_reading_time") {
+		secs, err := in.int("help_minimum_reading_time", 0)
+		if err != nil {
+			return err
+		}
+		if secs != cat.HelpMinimumReadingTime {
+			if err := co.SetCategoryReadingTime(sc, id, secs); err != nil {
+				return err
+			}
+		}
+	}
+	return reply(c)(co.ViewCategory(sc, id))
+}
+
 // adQuestions lists every question of the site, its text without markup.
 func (a *App) adQuestions(c echo.Context) error {
 	in, err := readArgs(c)
@@ -304,6 +349,22 @@ func (a *App) adQuestions(c echo.Context) error {
 		return err
 	}
 	return p.replyArchived(c, "questions", list, total, archived)
+}
+
+// adMoveQuestion files a question under another category.
+func (a *App) adMoveQuestion(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	if _, err := a.co(c).MoveQuestion(sc, in.str("name"), in.str("category")); err != nil {
+		return err
+	}
+	return ok(c, map[string]bool{"ok": true})
 }
 
 // adQuestion is one question as the studio has it, with when it was made
@@ -899,4 +960,12 @@ func (a *App) adSaveEmailTemplate(c echo.Context) error {
 		return err
 	}
 	return ok(c, t)
+}
+
+// deref is the string a pointer holds, or "".
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

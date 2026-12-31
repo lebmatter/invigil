@@ -9,8 +9,28 @@
   {{ template "datatable" "questions" }}
 </section>
 
-<!-- A question's page, /admin/questions/<id>: the question as written, its
-     answers and help, and where it is from. It is changed in the Studio. -->
+{{/* qimage is one image of the question being edited, on its Images tab:
+     src is where the form keeps it, label what it is, field the upload's
+     target (uploadQuestionImage in static/js/admin.js). */}}
+{{ define "qimage" }}
+<div class="image-row">
+  <div class="image-thumb">
+    <template x-if="{{ .src }}">
+      <div>
+        <img x-bind="{ src: {{ .src }} }" alt="">
+        <button type="button" class="small" data-variant="secondary" @click="{{ .src }} = ''" :aria-label="'Remove the image of ' + {{ .label }}">&times;</button>
+      </div>
+    </template>
+    <template x-if="!{{ .src }}"><span>None</span></template>
+  </div>
+  <div class="item-main"><div class="item-title" x-text="{{ .label }}"></div></div>
+  <button type="button" class="outline small" @click="$el.nextElementSibling.click()" :disabled="busy">Upload</button>
+  <input type="file" accept="image/*" hidden @change="uploadQuestionImage($event, {{ .field }})">
+</div>
+{{ end }}
+
+<!-- A question's page, /admin/questions/<id>[/help|/images]: every part of
+     the question, edited, and saved through the studio's update_question. -->
 <section class="view record" id="question-page" x-show="tab === 'questions' && record" x-cloak aria-labelledby="question-title">
   {{ template "record-back" "Questions" }}
   {{ template "record-state" "question" }}
@@ -33,8 +53,12 @@
       <div class="record-bar">
       <nav class="studio-tabs" aria-label="Question">
         <a :href="viewURL('question')" :aria-current="recordTab === 'question' && 'page'" @click="follow($event, true)">{{ template "icon" "help-circle" }} Question</a>
+        <a :href="viewURL('help')" :aria-current="recordTab === 'help' && 'page'" @click="follow($event, true)">{{ template "icon" "info-circle" }} Help</a>
+        <a :href="viewURL('images')" :aria-current="recordTab === 'images' && 'page'" @click="follow($event, true)">{{ template "icon" "photo" }} Images</a>
       </nav>
       <div class="record-actions">
+        <button type="button" class="ghost small field-link" x-show="questionRequirement" @click="goTab('question')" x-text="questionRequirement"></button>
+        <button data-record-save @click="saveQuestion()" :disabled="busy || !questionDirty || !!questionRequirement">Save</button>
         {{ template "record-menu" }}
           <a role="menuitem" :href="'/studio/questions?category=' + encodeURIComponent(question.category)">Open in the Studio</a>
           <a role="menuitem" data-history :href="historyURL('question', question.name)">History</a>
@@ -43,52 +67,144 @@
       </div>
       </div>
 
-      <div class="record-split">
+      <!-- Question: its text, where it is filed, and its answers. -->
+      <div class="record-split" x-show="recordTab === 'question'">
         <section class="panel" aria-label="Facts">
           <div class="panel-pad">{{ template "facts" "questionFacts" }}</div>
         </section>
-        <section class="panel" aria-labelledby="question-body-title">
-          <div class="panel-head"><h2 id="question-body-title">As written</h2></div>
-          <div class="panel-pad question-view">
-            <div class="question-text" x-html="question.question"></div>
-            <img x-show="question.description_image" :src="question.description_image" alt="Image of the question">
+        <section class="panel" aria-labelledby="question-edit-title">
+          <div class="panel-head"><h2 id="question-edit-title">Question</h2></div>
+          <div class="panel-pad">
+            <div data-field>
+              <label id="aq-text-label">Question</label>
+              <div class="rich">
+                {{ template "richbar" }}
+                <div class="rich-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="aq-text-label" data-editor="question"
+                     @input="questionForm.question = $event.target.innerHTML"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-6" data-field>
+                <label for="aq-category">Category</label>
+                <select id="aq-category" x-model="questionForm.category">
+                  <template x-for="c in questionCategories" :key="'aqc-' + c"><option :value="c" x-text="c" :selected="c === questionForm.category"></option></template>
+                </select>
+              </div>
+              <div class="col-3" data-field>
+                <label for="aq-difficulty">Difficulty</label>
+                <select id="aq-difficulty" x-model="questionForm.difficulty">
+                  <option value="">Not set</option>
+                  <template x-for="d in ['Simple', 'Medium', 'Hard']" :key="'aqd-' + d"><option :value="d" x-text="d" :selected="questionForm.difficulty === d"></option></template>
+                </select>
+              </div>
+              <div class="col-3" data-field>
+                <label for="aq-mark">Marks</label>
+                <input id="aq-mark" type="number" min="1" x-model.number="questionForm.mark">
+              </div>
+            </div>
 
             <template x-if="question.type === 'Choices'">
-              <ol class="question-options">
-                <template x-for="(o, i) in question.options" :key="'qo-' + i">
-                  <li :class="{ correct: o.is_correct }">
-                    <span class="badge" data-variant="success" x-show="o.is_correct">Correct</span>
-                    <span x-html="o.text"></span>
-                    <img x-show="o.image" :src="o.image" :alt="'Image of option ' + (i + 1)">
-                    <div class="muted small-text" x-show="o.explanation" x-html="o.explanation"></div>
-                  </li>
+              <div data-field>
+                <label>Options <span class="muted">— tick the correct ones; at least two</span></label>
+                <template x-for="(o, i) in questionForm.options" :key="'aqo-' + i">
+                  <div class="option" :class="{ correct: o.is_correct }">
+                    <div class="line">
+                      <input type="checkbox" class="fixed" x-model="o.is_correct" :aria-label="'Option ' + (i + 1) + ' is correct'">
+                      <input type="text" x-model="o.text" :placeholder="'Option ' + (i + 1)" :aria-label="'Option ' + (i + 1)">
+                    </div>
+                    <input type="text" x-model="o.explanation" :placeholder="'Explanation for option ' + (i + 1)" :aria-label="'Explanation for option ' + (i + 1)">
+                  </div>
                 </template>
-              </ol>
-            </template>
-            <template x-if="question.type !== 'Choices'">
-              <div>
-                <h3>Accepted answers</h3>
-                <p class="muted" x-show="!(question.possible_answers || []).length">None given: an evaluator marks it.</p>
-                <ul><template x-for="(a, i) in question.possible_answers || []" :key="'qa-' + i"><li x-text="a"></li></template></ul>
               </div>
             </template>
-
-            <template x-if="question.help_show && question.help_show !== 'Do not show'">
-              <div>
-                <h3>Help <span class="muted small-text" x-text="'(' + question.help_show.toLowerCase() + ')'"></span></h3>
-                <div x-show="question.help_type === 'Text'" x-html="question.help_text"></div>
-                <p x-show="question.help_type !== 'Text' && question.help_link">
-                  <span x-text="question.help_type"></span>:
-                  <a x-show="webLink(question.help_link)" :href="webLink(question.help_link)" target="_blank" rel="noopener" x-text="question.help_link"></a>
-                  <span x-show="!webLink(question.help_link)" x-text="question.help_link"></span>
-                </p>
-                <img x-show="question.helper_text_image" :src="question.helper_text_image" alt="Image of the help">
-                <p class="muted small-text" x-show="(question.help_quiz || []).length" x-text="plural((question.help_quiz || []).length, 'quiz question', 'quiz questions') + ' after the help'"></p>
+            <template x-if="question.type !== 'Choices'">
+              <div data-field>
+                <label>Accepted answers</label>
+                <small data-hint>With none, an evaluator marks the answer.</small>
+                <template x-for="(a, i) in questionForm.possible_answers" :key="'aqa-' + i">
+                  <input type="text" class="mb-2" x-model="questionForm.possible_answers[i]" :placeholder="'Answer ' + (i + 1)" :aria-label="'Answer ' + (i + 1)">
+                </template>
               </div>
             </template>
           </div>
         </section>
       </div>
+
+      <!-- Help: what a candidate is shown with the question, and its quiz. -->
+      <section class="panel" x-show="recordTab === 'help'" aria-labelledby="question-help-title">
+        <div class="panel-head"><h2 id="question-help-title">Help</h2></div>
+        <div class="panel-pad">
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="aq-help-show">Show help</label>
+              <select id="aq-help-show" x-model="questionForm.help_show">
+                <template x-for="v in helpShowChoices" :key="'aqh-' + v"><option :value="v" x-text="v" :selected="questionForm.help_show === v"></option></template>
+              </select>
+            </div>
+            <div class="col-6" data-field x-show="questionForm.help_show !== 'Do not show'">
+              <label for="aq-help-type">Help type</label>
+              <select id="aq-help-type" x-model="questionForm.help_type">
+                <template x-for="t in ['Text', 'YouTube Video', 'Google Slides']" :key="'aqt-' + t"><option :value="t" x-text="t" :selected="questionForm.help_type === t"></option></template>
+              </select>
+            </div>
+          </div>
+          <div data-field x-show="questionForm.help_show !== 'Do not show' && questionForm.help_type !== 'Text'">
+            <label for="aq-help-link">Help URL</label>
+            <input id="aq-help-link" type="url" x-model="questionForm.help_link"
+                   :placeholder="questionForm.help_type === 'YouTube Video' ? 'https://www.youtube.com/watch?v=...' : 'https://docs.google.com/presentation/d/.../embed'">
+          </div>
+          <div data-field x-show="questionForm.help_show !== 'Do not show' && questionForm.help_type === 'Text'">
+            <label id="aq-help-text-label">Help text</label>
+            <div class="rich">
+              {{ template "richbar" }}
+              <div class="rich-editor lg" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="aq-help-text-label" data-editor="help"
+                   @input="questionForm.help_text = $event.target.innerHTML" data-placeholder="Learning content for this question"></div>
+            </div>
+          </div>
+          <div data-field x-show="questionForm.help_show !== 'Do not show'">
+            <div class="line">
+              <label class="grow">Quick quiz (optional, up to 3)</label>
+              <button type="button" class="outline small" @click="questionForm.help_quiz.push({ quiz_question: '', choice_1: '', choice_2: '', choice_3: '', correct_choice: '1' })"
+                      x-show="questionForm.help_quiz.length < 3">+ Add</button>
+            </div>
+            <p class="muted" x-show="questionForm.help_quiz.length === 0">No quiz questions.</p>
+            <template x-for="(hq, hi) in questionForm.help_quiz" :key="'aqq-' + hi">
+              <div class="box">
+                <div class="line">
+                  <input type="text" x-model="hq.quiz_question" :placeholder="'Quiz question ' + (hi + 1)" :aria-label="'Quiz question ' + (hi + 1)">
+                  <button type="button" class="ghost small icon" @click="questionForm.help_quiz.splice(hi, 1)" aria-label="Remove quiz question">&times;</button>
+                </div>
+                <div class="line mt-2">
+                  <input type="text" x-model="hq.choice_1" placeholder="Choice 1" aria-label="Choice 1">
+                  <input type="text" x-model="hq.choice_2" placeholder="Choice 2" aria-label="Choice 2">
+                  <input type="text" x-model="hq.choice_3" placeholder="Choice 3 (optional)" aria-label="Choice 3">
+                  <select class="fixed" x-model="hq.correct_choice" aria-label="Correct choice">
+                    <option value="1" :selected="hq.correct_choice == 1">1 is correct</option>
+                    <option value="2" :selected="hq.correct_choice == 2">2 is correct</option>
+                    <option value="3" :selected="hq.correct_choice == 3" x-show="hq.choice_3">3 is correct</option>
+                  </select>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </section>
+
+      <!-- Images: the question's, each option's and the help's. -->
+      <section class="panel" x-show="recordTab === 'images'" aria-labelledby="question-images-title">
+        <div class="panel-head"><h2 id="question-images-title">Images</h2></div>
+        <div class="panel-pad">
+          {{ template "qimage" dict "src" "questionForm.description_image" "label" "'The question'" "field" "'description_image'" }}
+          <template x-if="question.type === 'Choices'">
+            <div>
+              <template x-for="(o, i) in questionForm.options" :key="'aqi-' + i">
+                {{ template "qimage" dict "src" "o.image" "label" "'Option ' + (i + 1) + (o.text ? ': ' + o.text : '')" "field" "i" }}
+              </template>
+            </div>
+          </template>
+          {{ template "qimage" dict "src" "questionForm.helper_text_image" "label" "'The help'" "field" "'helper_text_image'" }}
+        </div>
+      </section>
     </div>
   </template>
 </section>

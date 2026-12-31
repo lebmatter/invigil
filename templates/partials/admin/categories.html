@@ -9,8 +9,8 @@
   {{ template "datatable" "categories" }}
 </section>
 
-<!-- A category's page, /admin/categories/<name>[/questions]: what it is,
-     its team, and its questions. -->
+<!-- A category's page, /admin/categories/<name>[/questions]: its name,
+     team and help reading time, edited, and its questions. -->
 <section class="view record" id="category-page" x-show="tab === 'categories' && record" x-cloak aria-labelledby="category-title">
   {{ template "record-back" "Question categories" }}
   {{ template "record-state" "category" }}
@@ -31,7 +31,7 @@
         <a :href="viewURL('questions')" :aria-current="recordTab === 'questions' && 'page'" @click="follow($event, true)">{{ template "icon" "help-circle" }} Questions <span class="count" x-show="category.question_count > 0" x-text="category.question_count"></span></a>
       </nav>
       <div class="record-actions">
-        <button data-record-save @click="saveCategory()" :disabled="busy || categoryTeam === (category.team || '')">Save</button>
+        <button data-record-save @click="saveCategory()" :disabled="busy || !categoryDirty || !categoryForm.title.trim()">Save</button>
         {{ template "record-menu" }}
           <a role="menuitem" :href="'/studio/questions?category=' + encodeURIComponent(category.name)">Open in the Studio</a>
           <a role="menuitem" data-history :href="historyURL('category', category.name)">History</a>
@@ -44,15 +44,27 @@
         <section class="panel" aria-label="Facts">
           <div class="panel-pad">{{ template "facts" "categoryFacts" }}</div>
         </section>
-        <section class="panel" aria-labelledby="category-team-title">
-          <div class="panel-head"><h2 id="category-team-title">Team</h2></div>
+        <section class="panel" aria-labelledby="category-edit-title">
+          <div class="panel-head"><h2 id="category-edit-title">Category</h2></div>
           <div class="panel-pad">
-            <p class="muted small-text">The team that owns the category, and so its questions. With no team, every manager can use it.</p>
-            <label for="ac-team">Team</label>
-            <select id="ac-team" x-model="categoryTeam">
-              <option value="">No team</option>
-              <template x-for="t in examOptions.teams" :key="'act-' + t"><option :value="t" x-text="t" :selected="t === categoryTeam"></option></template>
-            </select>
+            <div data-field>
+              <label for="ac-title">Name</label>
+              <input id="ac-title" type="text" maxlength="140" x-model="categoryForm.title" required>
+              <small data-hint>Exams that draw from it, and its questions, follow a new name.</small>
+            </div>
+            <div data-field>
+              <label for="ac-team">Team</label>
+              <select id="ac-team" x-model="categoryForm.team">
+                <option value="">No team</option>
+                <template x-for="t in categoryTeams" :key="'act-' + t"><option :value="t" x-text="t" :selected="t === categoryForm.team"></option></template>
+              </select>
+              <small data-hint>The team that owns the category, and so its questions. With no team, every manager can use it.</small>
+            </div>
+            <div data-field>
+              <label for="ac-reading">Help reading time (seconds)</label>
+              <input id="ac-reading" type="number" min="0" max="3600" x-model.number="categoryForm.reading">
+              <small data-hint>How long a candidate reads a question's help before going on.</small>
+            </div>
           </div>
         </section>
       </div>

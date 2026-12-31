@@ -365,6 +365,10 @@ OFFSET $5 LIMIT $6;
 -- name: update-category
 UPDATE question_categories SET help_minimum_reading_time = $2 WHERE id = $1;
 
+-- name: rename-category
+-- A category's name is its id: questions and exams follow it (ON UPDATE CASCADE).
+UPDATE question_categories SET id = $2 WHERE id = $1;
+
 -- name: set-category-team
 UPDATE question_categories SET team_id = $2 WHERE id = $1;
 
@@ -415,6 +419,9 @@ UPDATE questions SET
     help_text = :help_text, helper_text_image = :helper_text_image,
     updated_at = NOW()
 WHERE id = :id;
+
+-- name: move-question
+UPDATE questions SET category_id = $2, updated_at = NOW() WHERE id = $1;
 
 -- name: get-question
 SELECT q.*, (q.archived_at IS NOT NULL OR c.archived_at IS NOT NULL) AS archived,

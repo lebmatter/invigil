@@ -1,7 +1,7 @@
 // Admin > Question categories and Admin > Questions: every category and
-// question of the site, in the header's Admin menu; a category's page moves
-// it to another team and lists its questions; a question's page shows it as
-// written, and archives it.
+// question of the site, in the header's Admin menu; a category's page edits
+// its name, team and help reading time and lists its questions; a
+// question's page edits all of it, and archives it.
 import { uid, choice } from "../support/commands";
 import { choiceExam } from "../support/ops";
 
@@ -35,10 +35,14 @@ describe("admin question bank", () => {
       cy.location("pathname").should("eq", `/admin/categories/${encodeURIComponent(cat)}`);
       cy.get("#category-page h1").should("contain", cat);
       cy.get("#category-page .facts").should("contain", "No team").and("contain", "2");
+      cy.get("#category-page [data-record-save]").should("be.disabled");
       cy.get("#ac-team").select(team);
+      cy.get("#ac-reading").clear().type("45");
       cy.get("#category-page [data-record-save]").click();
-      cy.toast(`Category moved to ${team}`);
+      cy.toast("Category saved");
       cy.get("#category-page h1 .badge").should("have.text", team);
+      cy.get("#category-page .facts").should("contain", "45 seconds");
+      cy.get("#category-page [data-record-save]").should("be.disabled");
 
       // Its questions, each leading to its own page.
       cy.get("#category-page").contains(".studio-tabs a", "Questions").click();
@@ -47,7 +51,7 @@ describe("admin question bank", () => {
       rowOf(CAT_QS, first).click();
       cy.location("pathname").should("match", /^\/admin\/questions\//);
       cy.get("#question-page h1").should("contain", first);
-      cy.get("#question-page .question-options li.correct").should("have.length", 1).and("contain", `${first} - right`);
+      cy.get("#question-page .option.correct").should("have.length", 1).find("input[type=text]").first().should("have.value", `${first} - right`);
       cy.get("#question-page .facts").should("contain", cat).and("contain", team);
 
       // Archive it from its page: it leaves the list of questions.
@@ -61,11 +65,64 @@ describe("admin question bank", () => {
       rowOf(QS, second).should("contain", cat);
       cy.get(QS).find(".dt-archived").should("contain", "Archived");
 
+      // The question's page edits it: its text, marks, answers and help.
+      rowOf(QS, second).click();
+      cy.get("#question-page [data-record-save]").should("be.disabled");
+      cy.get('#question-page [data-editor="question"]').clear().type(`${second} rewritten`);
+      cy.get("#aq-mark").clear().type("3");
+      cy.get("#aq-difficulty").select("Hard");
+      cy.get("#question-page .option").eq(0).find("input[type=checkbox]").uncheck();
+      cy.get("#question-page [data-record-save]").should("be.disabled");
+      cy.get("#question-page .record-actions").should("contain", "Tick a correct option");
+      cy.get("#question-page .option").eq(3).find("input[type=text]").first().clear().type("A new fourth");
+      cy.get("#question-page .option").eq(3).find("input[type=checkbox]").check();
+      cy.get("#question-page").contains(".studio-tabs a", "Help").click();
+      cy.location("pathname").should("match", /\/help$/);
+      cy.get("#aq-help-show").select("Before question");
+      cy.get('#question-page [data-editor="help"]').type("Read this first.");
+      cy.get("#question-page [data-record-save]").click();
+      cy.toast("Question saved");
+      cy.get("#question-page h1").should("contain", `${second} rewritten`).and("contain", "Hard");
+      cy.reload();
+      cy.get('#question-page [data-editor="help"]').should("contain", "Read this first.");
+      cy.get("#question-page").contains(".studio-tabs a", "Question").click();
+      cy.get("#aq-mark").should("have.value", "3");
+      cy.get("#question-page .option.correct").should("have.length", 1).find("input[type=text]").first().should("have.value", "A new fourth");
+
       // The Studio opens on the category the admin page linked to.
       cy.visit(`/studio/questions?category=${encodeURIComponent(cat)}`);
       cy.location("search").should("eq", "");
       cy.contains(".item.active", cat);
     });
+  });
+
+  it("renames a category, and moves a question to another", () => {
+    const cat = uid("Cat");
+    const other = uid("Other");
+    const renamed = uid("Renamed");
+    cy.loginAdmin();
+    cy.seedCategory(cat);
+    cy.seedCategory(other);
+    cy.seedQuestions([choice(cat, `${cat} moving`, 1)]);
+
+    cy.visit(`/admin/categories/${encodeURIComponent(cat)}`);
+    cy.get("#ac-title").clear().type(renamed);
+    cy.get("#category-page [data-record-save]").click();
+    cy.toast("Category saved");
+    cy.location("pathname").should("eq", `/admin/categories/${encodeURIComponent(renamed)}`);
+    cy.get("#category-page h1").should("contain", renamed);
+    // A name already taken is refused, and nothing changes.
+    cy.get("#ac-title").clear().type(other);
+    cy.get("#category-page [data-record-save]").click();
+    cy.uiDialog().should("contain", "already exists").find('button[aria-label="Close"]').click();
+    cy.get("#category-page h1").should("contain", renamed);
+
+    cy.get("#category-page").contains(".studio-tabs a", "Questions").click();
+    rowOf(CAT_QS, `${cat} moving`).click();
+    cy.get("#aq-category").select(other);
+    cy.get("#question-page [data-record-save]").click();
+    cy.toast("Question saved");
+    cy.get("#question-page .page-head p a").should("have.text", other);
   });
 
   it("filters questions by category and type", () => {
