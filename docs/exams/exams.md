@@ -43,7 +43,8 @@ These apply to Exam mode only.
 | Chat with the proctor | A chat box on the exam page. |
 | Calculator | An on-screen calculator. |
 | Warnings before termination | How many tab changes end the exam. |
-| Disable copy and paste | Blocks both on the exam page. |
+
+Copying, selecting and right-clicking on the exam page are blocked on every exam. Paste, cut and dragging text into a written answer are always blocked in Exam mode; a Training exam has a **Block paste into written answers** switch, on by default.
 
 See [Proctoring](/exams/proctoring) for what the proctor sees.
 

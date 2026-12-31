@@ -786,6 +786,26 @@ func TestExamModesAndTypes(t *testing.T) {
 		t.Fatalf("training exam kept proctoring tools: %+v", e)
 	}
 
+	// Paste into written answers: a real exam always refuses it; Training
+	// may allow it, and refuses it unless told otherwise.
+	if !e.DisableCopyPaste {
+		t.Fatal("a training exam must block paste by default")
+	}
+	in = examIn("Open training", row("Mix", 2, 1))
+	in.ExamMode, in.DisableCopyPaste = sp("Training"), fb(false)
+	e, err = c.SaveExam(staff, "", in)
+	noErr(t, err)
+	if e.DisableCopyPaste {
+		t.Fatal("a training exam may allow paste")
+	}
+	in = examIn("No paste", row("Mix", 2, 1))
+	in.DisableCopyPaste = fb(false)
+	e, err = c.SaveExam(staff, "", in)
+	noErr(t, err)
+	if !e.DisableCopyPaste {
+		t.Fatal("a real exam allowed paste")
+	}
+
 	// Safe Exam Browser blocks screen capture: requiring it turns screen
 	// recording off and keeps the webcam.
 	in = examIn("Locked down", row("Mix", 2, 1))

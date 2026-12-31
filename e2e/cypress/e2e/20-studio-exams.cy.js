@@ -101,8 +101,8 @@ describe("studio exams, as an admin", () => {
     check("Chat with the proctor").check();
     check("Calculator").check();
     setNumber("#exam-warnings", 4);
-    check("Disable copy and paste").should("be.checked");
-    check("Disable copy and paste").uncheck();
+    // Paste is always blocked on a real exam: the switch is for Training only.
+    examDialog().contains("label", "Block paste into written answers").should("not.be.visible");
 
     // Results: the date and the row count show only when they apply.
     examTab("Results");
@@ -186,7 +186,7 @@ describe("studio exams, as an admin", () => {
       expect(e.enable_chat).to.eq(true);
       expect(e.enable_calculator).to.eq(true);
       expect(e.max_warning_count).to.eq(4);
-      expect(e.disable_copy_paste).to.eq(false);
+      expect(e.disable_copy_paste).to.eq(true);
       expect(e.show_result).to.eq("After Specific Date");
       expect(e.show_result_after_date).to.eq("2031-03-04 09:30:00");
       expect(e.leaderboard).to.eq("Schedule Level");
@@ -350,6 +350,9 @@ describe("studio exams, as an admin", () => {
     examTab("Proctoring");
     examDialog().contains("Proctoring settings apply to Exam mode only.").should("be.visible");
     check("Video proctoring").should("not.be.visible");
+    // Training alone may allow paste into written answers; blocked to start.
+    check("Block paste into written answers").should("be.visible").and("be.checked");
+    check("Block paste into written answers").uncheck();
 
     // A typed-answer exam is evaluated by hand, so the window shows.
     examTab("Results");
@@ -367,6 +370,7 @@ describe("studio exams, as an admin", () => {
       expect(e.evaluation_ends_in_days).to.eq(6);
       expect(e.enable_video_proctoring).to.eq(false);
       expect(e.enable_calculator).to.eq(false);
+      expect(e.disable_copy_paste).to.eq(false);
     });
   });
 

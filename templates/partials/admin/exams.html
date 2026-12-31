@@ -143,7 +143,7 @@
               <input id="ax-warnings" class="narrow" type="number" x-model.number="examForm.max_warning_count" min="1">
             </div>
           </div>
-          <label><input type="checkbox" x-model="examForm.disable_copy_paste"> Disable copy and paste during the exam</label>
+          <label x-show="examForm.exam_mode === 'Training'"><input type="checkbox" x-model="examForm.disable_copy_paste"> Block paste into written answers</label>
         </div>
       </section>
       <section class="panel" aria-labelledby="exam-results-title">

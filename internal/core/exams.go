@@ -217,6 +217,10 @@ func validateExam(e *models.Exam) error {
 		e.EnableVideoProctoring, e.EnableScreenRecording = false, false
 		e.EnableCalculator, e.EnableChat = false, false
 		e.RequireSEB = false
+	} else {
+		// Paste into a written answer is refused on every real exam; only
+		// Training may allow it.
+		e.DisableCopyPaste = true
 	}
 	// Safe Exam Browser blocks screen capture, and its kiosk mode already
 	// keeps other windows away.

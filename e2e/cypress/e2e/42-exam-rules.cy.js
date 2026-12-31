@@ -242,43 +242,49 @@ describe("chat with the proctor", () => {
 });
 
 describe("copy and paste", () => {
-  // paste dispatches a paste event on the answer box and yields whether the
-  // page let it through.
-  const pasteAllowed = () =>
+  // allowed dispatches `type` on the answer box and yields whether the page
+  // let it through.
+  const allowed = (type) =>
     cy.get("#examTextInput textarea").then(($t) => {
       const win = $t[0].ownerDocument.defaultView;
-      return $t[0].dispatchEvent(new win.Event("paste", { bubbles: true, cancelable: true }));
+      return $t[0].dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
     });
+  const sit = (training) => {
+    openExam();
+    startExam(training ? { fullscreen: false } : undefined);
+    onQuestion(1);
+  };
 
-  it("refuses paste and cut in the answer box when the exam disables them", () => {
-    seedSitting(["typed"], { disable_copy_paste: 1 }).then(() => {
-      openExam();
-      startExam();
-      onQuestion(1);
-      pasteAllowed().should("eq", false);
-      cy.get("#examTextInput textarea").then(($t) => {
-        const win = $t[0].ownerDocument.defaultView;
-        expect($t[0].dispatchEvent(new win.Event("cut", { bubbles: true, cancelable: true })), "cut allowed").to.eq(false);
-      });
+  it("refuses paste, cut and dropped text on a real exam, whatever the stored setting", () => {
+    // An Exam-mode row that still says 0 from before the rule.
+    seedSitting(["typed"]).then(({ exam }) => {
+      cy.sql("UPDATE exams SET disable_copy_paste = false WHERE id = $1", [exam.name]);
+      sit();
+      ["paste", "cut", "drop"].forEach((type) => allowed(type).should("eq", false));
       // Typing still works.
       cy.get("#examTextInput textarea").type("typed by hand").should("have.value", "typed by hand");
-    });
-  });
-
-  it("allows paste in the answer box otherwise, but never copying the paper", () => {
-    seedSitting(["typed"], { disable_copy_paste: 0 }).then(() => {
-      openExam();
-      startExam();
-      onQuestion(1);
-      pasteAllowed().should("eq", true);
       // Copying, selecting and the context menu are off on every exam.
       cy.get("#question-text").then(($q) => {
         const win = $q[0].ownerDocument.defaultView;
         ["copy", "selectstart", "contextmenu"].forEach((type) => {
-          const allowed = $q[0].dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
-          expect(allowed, type + " allowed").to.eq(false);
+          const ok = $q[0].dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
+          expect(ok, type + " allowed").to.eq(false);
         });
       });
+    });
+  });
+
+  it("refuses paste on a training exam that blocks it", () => {
+    seedSitting(["typed"], { exam_mode: "Training", disable_copy_paste: 1 }).then(() => {
+      sit(true);
+      ["paste", "cut", "drop"].forEach((type) => allowed(type).should("eq", false));
+    });
+  });
+
+  it("allows paste on a training exam that turns the block off", () => {
+    seedSitting(["typed"], { exam_mode: "Training", disable_copy_paste: 0 }).then(() => {
+      sit(true);
+      allowed("paste").should("eq", true);
     });
   });
 });

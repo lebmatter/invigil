@@ -39,7 +39,7 @@ func TestStudioDeskGapsClosed(t *testing.T) {
 		"instructions":     `<p>Stay <b>calm</b></p><script>alert(1)</script><img src=x onerror=alert(2)>`,
 		"select_questions": []map[string]any{{"question_category": "Networking", "no_of_questions": 2, "mark_per_question": 1}},
 		"image":            img, "show_result": "After Specific Date", "show_result_after_date": "2026-03-01T09:30",
-		"evaluation_ends_in_days": 5, "disable_copy_paste": false, "leaderboard": "Schedule Level", "leaderboard_rows": 25,
+		"evaluation_ends_in_days": 5, "exam_mode": "Training", "disable_copy_paste": false, "leaderboard": "Schedule Level", "leaderboard_rows": 25,
 	}
 	saved := obj(t, must(t, s.mgr.st("save_exam", map[string]any{"data": jsonStr(payload)})))
 	d := obj(t, must(t, s.mgr.st("get_exam_detail", map[string]any{"name": saved["name"]})))

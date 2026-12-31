@@ -556,9 +556,10 @@ function examCore() {
             }
         },
 
-        // Paste and cut are refused in the answer box when copy-paste is disabled.
+        // Paste, cut and dropped text are refused in the answer box on every
+        // exam; only a Training exam may allow them.
         onPasteCut(e) {
-            if (exam.disable_copy_paste) e.preventDefault();
+            if (exam.exam_mode !== "Training" || exam.disable_copy_paste) e.preventDefault();
         },
 
         onBeforeUnload() {
