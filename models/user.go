@@ -101,6 +101,10 @@ type Settings struct {
 	// webcam and screen recordings are deleted. 0 means the default, a
 	// year (DefaultRecordingRetentionDays).
 	RecordingRetentionDays int `json:"recording_retention_days"`
+	// OutboxRetentionDays is how many days after it was queued a message
+	// that was sent or given up on is deleted from the outbox. 0 means the
+	// default, 90 days (DefaultOutboxRetentionDays).
+	OutboxRetentionDays int `json:"outbox_retention_days"`
 
 	// Site is the name, look and defaults of this installation (Admin >
 	// Settings > App). Empty fields fall back to the config file.
@@ -119,6 +123,14 @@ func (s Settings) RetentionDays() int {
 		return DefaultRecordingRetentionDays
 	}
 	return s.RecordingRetentionDays
+}
+
+// OutboxRetention is the outbox retention in effect, in days.
+func (s Settings) OutboxRetention() int {
+	if s.OutboxRetentionDays <= 0 {
+		return DefaultOutboxRetentionDays
+	}
+	return s.OutboxRetentionDays
 }
 
 // Theme modes a site can open in before a visitor picks one.
@@ -213,6 +225,14 @@ const DefaultRecordingRetentionDays = 365
 
 // MaxRecordingRetentionDays bounds the retention setting at ten years.
 const MaxRecordingRetentionDays = 3650
+
+// DefaultOutboxRetentionDays is how long sent and failed messages are kept
+// in the outbox when no retention is saved. Each holds a whole email,
+// recipient and all, so it is not kept longer than it is useful.
+const DefaultOutboxRetentionDays = 90
+
+// MaxOutboxRetentionDays bounds the outbox retention at ten years.
+const MaxOutboxRetentionDays = 3650
 
 // StorageUsage is what recordings take and the room left: from Garage's
 // admin API, from the recordings directory's disk, or (S3, R2) from what

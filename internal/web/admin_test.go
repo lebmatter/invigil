@@ -399,6 +399,8 @@ func TestAdminSettingsAndEmail(t *testing.T) {
 		"retention zero":                    {"allowed_email_domains": "", "recording_retention_days": 0},
 		"retention too long":                {"allowed_email_domains": "", "recording_retention_days": 3651},
 		"retention not a number":            {"allowed_email_domains": "", "recording_retention_days": "a year"},
+		"outbox retention zero":             {"allowed_email_domains": "", "outbox_retention_days": 0},
+		"outbox retention too long":         {"allowed_email_domains": "", "outbox_retention_days": 3651},
 		"oidc fields":                       {"allowed_email_domains": "", "oidc": map[string]any{"enabled": true}},
 		"ai url":                            {"allowed_email_domains": "", "ai": map[string]any{"provider": "custom", "base_url": "http://insecure.example"}},
 		"payments":                          {"allowed_email_domains": "", "payments": map[string]any{"key_id": "only-one"}},

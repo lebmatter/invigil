@@ -21,6 +21,7 @@ Port of exampro to a single-binary Go app. A box is ticked only when the code is
   - [x] Outbox worker: mails are leased (`next_attempt_at`) and not locked while sending, sent 4 at a time, retried after 1 min, 5 min, 30 min and 2 h, and sent at once when queued (timed pass every 15 s as the fallback)
   - [x] `email_outbox` is `outbox` (migration 6), with a `type` per message: only `email` today, and the mailer claims only emails, so another channel (WhatsApp, SMS) adds its type and a worker of its own
   - [x] Admin > Outbox (`/admin/outbox`): every queued message, searched and filtered by type and status, with when it was queued and sent, attempts and the last error; a message's page draws it sandboxed with its password tokens hidden; failed messages are counted beside the menu link; a user's page links to theirs
+  - [x] Outbox retention: sent and failed messages are deleted by the hourly retention job, in batches, a set number of days after they were queued (Settings > Email, 90 by default, 1 to 3650); pending ones are kept; `created_at` and `sent_at` come from the app's clock
 - [x] HTTP: Echo server, `{message}` envelope, error handling, form + JSON binding
 - [x] Templates: `base.html`, FuncMap, renderer
 - [x] Vendored frontend assets (pinned), website CSS, Inter fonts

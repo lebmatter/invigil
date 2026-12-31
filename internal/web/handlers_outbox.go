@@ -14,7 +14,8 @@ func (a *App) adminOutboxRoutes(o *echo.Group) {
 	o.POST("/get_outbox_message", a.adOutboxMessage)
 }
 
-// adOutbox is the list, newest first, without the bodies.
+// adOutbox is the list, newest first, without the bodies, and how long
+// finished messages are kept.
 func (a *App) adOutbox(c echo.Context) error {
 	in, err := readArgs(c)
 	if err != nil {
@@ -30,7 +31,12 @@ func (a *App) adOutbox(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return p.reply(c, "outbox", list, total)
+	days, err := a.co(c).OutboxRetention()
+	if err != nil {
+		return err
+	}
+	// The retention is shown under the list.
+	return ok(c, map[string]any{"outbox": list, "total": total, "page": p.Page, "page_size": p.Size, "retention_days": days})
 }
 
 // adOutboxMessage is one message with its body, for its page.

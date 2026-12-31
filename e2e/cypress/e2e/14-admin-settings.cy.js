@@ -353,6 +353,26 @@ describe("admin: outbox", () => {
     });
   });
 
+  it("keeps sent messages for the days it is given, and says so on the outbox", () => {
+    cy.visit("/admin/settings");
+    cy.get('[data-setting="email"]').click();
+    cy.get("#set-outbox-retention").should("have.value", "90").clear().type("30");
+    cy.contains("button", "Save settings").click();
+    cy.api("admin.get_settings").its("settings.outbox_retention_days").should("eq", 30);
+    cy.visit("/admin/outbox");
+    cy.get("[data-outbox-retention]").should("be.visible").and("contain", "deleted 30 days after");
+    // Back to the default for the other specs.
+    cy.visit("/admin/settings");
+    cy.get('[data-setting="email"]').click();
+    cy.get("#set-outbox-retention").clear().type("0");
+    cy.contains("button", "Save settings").click();
+    cy.uiDialog().should("contain", "Keep sent messages for 1 to 3650 days");
+    closeDialog();
+    cy.get("#set-outbox-retention").clear().type("90");
+    cy.contains("button", "Save settings").click();
+    cy.api("admin.get_settings").its("settings.outbox_retention_days").should("eq", 90);
+  });
+
   it("says so when a message is not there", () => {
     cy.visit("/admin/outbox/999999999");
     cy.get("#outbox-page").find('[role="alert"]').should("be.visible");

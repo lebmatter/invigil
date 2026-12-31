@@ -31,6 +31,7 @@ function adminApp() {
         microsoft: { tenant_id: "", client_id: "", client_secret: "", from: "" },
       },
       recording_retention_days: 365,
+      outbox_retention_days: 90,
       storage: { provider: "filesystem", max_size: "", endpoint: "", region: "", bucket: "", access_key: "", secret_key: "", admin_endpoint: "", admin_token: "" },
       oidc: { enabled: false, provider_url: "", client_id: "", client_secret: "", provider_name: "SSO", auto_create: false },
       ai: { provider: "openrouter", api_key: "", base_url: "" },
@@ -48,6 +49,7 @@ function adminApp() {
     out.default_text_model = s.default_text_model || "";
     out.default_image_model = s.default_image_model || "";
     out.recording_retention_days = s.recording_retention_days || 365;
+    out.outbox_retention_days = s.outbox_retention_days || 90;
     if (s.site) out.site = Object.assign(out.site, s.site);
     if (s.email) {
       out.email.adapter = s.email.adapter || "smtp";
@@ -257,6 +259,8 @@ function adminApp() {
         });
         self.args = args;
         return call(def.method, args).then(function (r) {
+          // loaded sees the whole reply, for what comes with the rows.
+          if (def.loaded) def.loaded(r);
           return { rows: r[def.rows] || [], total: r.total || 0, archived: r.archived_total };
         });
       };
@@ -866,6 +870,8 @@ function adminApp() {
       outbox: dataTable({
         name: "outbox", hint: "Recipient or subject", empty: "No messages match.", nothing: "Nothing has been sent yet.",
         method: "get_outbox", rows: "outbox",
+        // How long finished messages are kept comes with the list.
+        loaded: function (r) { app.outboxRetention = r.retention_days || 0; },
         open: function (r) { app.openOutbox(r.id); },
         href: function (r) { return app.recordURL("outbox", r.id); },
         columns: [
@@ -1063,6 +1069,8 @@ function adminApp() {
     // The outbox message open as a page, and its body as the preview draws it.
     outboxMsg: null,
     outboxPreview: "",
+    // How many days sent and failed messages are kept (Settings > Email).
+    outboxRetention: 0,
 
     // The record open as a page, /admin/<tab>/<id>[/<view>]: { id, view,
     // error }; null on a section's list. listURL keeps, for each section,

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lebmatter/invigil/internal/core"
 	"github.com/lebmatter/invigil/models"
@@ -111,5 +112,85 @@ func TestHideOutboxTokens(t *testing.T) {
 		if got := core.HideOutboxTokens(in); got != want {
 			t.Errorf("HideOutboxTokens(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// The retention job deletes finished messages older than the setting,
+// oldest first and a batch at a time, and keeps pending ones however old.
+func TestPurgeOutbox(t *testing.T) {
+	c := setup(t)
+	queue := func(to string) {
+		t.Helper()
+		_, err := c.QueueEmail(to, "s", "b")
+		noErr(t, err)
+	}
+	queue("old.sent@example.com")
+	queue("old.failed@example.com")
+	_, _, err := c.ProcessOutbox(10, func(m models.OutboxMail) error {
+		if m.Recipient == "old.failed@example.com" {
+			return errors.New("550")
+		}
+		return nil
+	})
+	noErr(t, err)
+	// Give the failing one up.
+	for i := 0; i < 4; i++ {
+		clock.Advance(3 * time.Hour)
+		_, _, err := c.ProcessOutbox(10, func(models.OutboxMail) error { return errors.New("550") })
+		noErr(t, err)
+	}
+	// A pending message that never goes (no mailer to send it).
+	queue("old.pending@example.com")
+
+	// Within the 90 days of the default, nothing goes.
+	clock.Advance(89 * 24 * time.Hour)
+	queue("new.sent@example.com")
+	_, _, err = c.ProcessOutbox(10, func(m models.OutboxMail) error {
+		if m.Recipient == "old.pending@example.com" {
+			return errors.New("later")
+		}
+		return nil
+	})
+	noErr(t, err)
+	n, err := c.PurgeOutbox(100)
+	noErr(t, err)
+	if n != 0 {
+		t.Fatalf("purged %d within the retention", n)
+	}
+
+	clock.Advance(2 * 24 * time.Hour)
+	// One a call: the oldest goes first.
+	n, err = c.PurgeOutbox(1)
+	noErr(t, err)
+	left := func() []string {
+		t.Helper()
+		all, _, err := c.QueryOutbox(core.OutboxFilter{Sort: core.Sort{By: "recipient"}}, 0, 0)
+		noErr(t, err)
+		out := []string{}
+		for _, m := range all {
+			out = append(out, m.Recipient+":"+m.Status)
+		}
+		return out
+	}
+	if got := strings.Join(left(), " "); n != 1 || got != "new.sent@example.com:Sent old.failed@example.com:Failed old.pending@example.com:Pending" {
+		t.Fatalf("after one: %d, %s", n, got)
+	}
+	n, err = c.PurgeOutbox(100)
+	noErr(t, err)
+	if got := strings.Join(left(), " "); n != 1 || got != "new.sent@example.com:Sent old.pending@example.com:Pending" {
+		t.Fatalf("after all: %d, %s", n, got)
+	}
+
+	// A shorter retention takes the newer one too.
+	noErr(t, c.SaveSettings(models.Settings{OutboxRetentionDays: 1}))
+	n, err = c.PurgeOutbox(100)
+	noErr(t, err)
+	if got := strings.Join(left(), " "); n != 1 || got != "old.pending@example.com:Pending" {
+		t.Fatalf("with a day's retention: %d, %s", n, got)
+	}
+	days, err := c.OutboxRetention()
+	noErr(t, err)
+	if days != 1 {
+		t.Fatalf("retention = %d", days)
 	}
 }

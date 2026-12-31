@@ -244,6 +244,21 @@ type fakePurger struct {
 	backlog int
 	calls   int
 	fail    bool
+	// The outbox's, apart from the recordings'.
+	outbox, outboxCalls int
+	outboxFail          bool
+}
+
+func (f *fakePurger) PurgeOutbox(limit int) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.outboxCalls++
+	if f.outboxFail {
+		return 0, errors.New("database down")
+	}
+	n := min(limit, f.outbox)
+	f.outbox -= n
+	return n, nil
 }
 
 func (f *fakePurger) PurgeRecordings(_ context.Context, limit int) (int, error) {
@@ -276,4 +291,43 @@ func TestPurgeOnce(t *testing.T) {
 	if n := PurgeOnce(ctx, f, lo); n != 0 || f.calls != 0 {
 		t.Fatalf("cancelled: %d in %d calls", n, f.calls)
 	}
+}
+
+func TestPurgeOutboxOnce(t *testing.T) {
+	var buf bytes.Buffer
+	lo := log.New(&buf, "", 0)
+	f := &fakePurger{outbox: outboxBatch + 7}
+	if n := PurgeOutboxOnce(context.Background(), f, lo); n != outboxBatch+7 || f.outboxCalls != 2 {
+		t.Fatalf("purged %d in %d calls", n, f.outboxCalls)
+	}
+	f = &fakePurger{outboxFail: true}
+	if n := PurgeOutboxOnce(context.Background(), f, lo); n != 0 || f.outboxCalls != 1 || !strings.Contains(buf.String(), "database down") {
+		t.Fatalf("failure: %d in %d calls, log %q", n, f.outboxCalls, buf.String())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f = &fakePurger{outbox: 10}
+	if n := PurgeOutboxOnce(ctx, f, lo); n != 0 || f.outboxCalls != 0 {
+		t.Fatalf("cancelled: %d in %d calls", n, f.outboxCalls)
+	}
+}
+
+// One pass of the retention job clears both the recordings and the
+// outbox; a failing bucket does not keep the outbox from being purged.
+func TestRunRetention(t *testing.T) {
+	var buf syncBuffer
+	lo := log.New(&buf, "", 0)
+	f := &fakePurger{fail: true, outbox: 3}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { RunRetention(ctx, f, time.Hour, lo); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(buf.String(), "3 outbox message(s)") {
+		if time.Now().After(deadline) {
+			t.Fatalf("no outbox purge: %q", buf.String())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
 }

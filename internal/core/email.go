@@ -233,7 +233,7 @@ func (c *Core) ClaimOutbox(batch int) ([]models.OutboxMail, error) {
 // maxMailAttempts times.
 func (c *Core) FinishOutbox(m models.OutboxMail, sendErr error) error {
 	if sendErr == nil {
-		_, err := c.q.MarkOutboxSent.Exec(m.ID)
+		_, err := c.q.MarkOutboxSent.Exec(m.ID, c.now())
 		return err
 	}
 	msg := sendErr.Error()

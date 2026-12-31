@@ -116,3 +116,29 @@ var outboxToken = regexp.MustCompile(`([?&](?:amp;)?token=)[^"'&<>\s]+`)
 func HideOutboxTokens(body string) string {
 	return outboxToken.ReplaceAllString(body, "${1}hidden")
 }
+
+// PurgeOutbox deletes up to limit messages, oldest first, that were sent or
+// given up on and were queued longer ago than the outbox retention
+// setting, and returns how many it deleted. Pending messages are kept.
+func (c *Core) PurgeOutbox(limit int) (int, error) {
+	settings, err := c.GetSettings()
+	if err != nil {
+		return 0, err
+	}
+	cutoff := c.now().AddDate(0, 0, -settings.OutboxRetention())
+	res, err := c.q.PurgeOutbox.Exec(cutoff, limit)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+// OutboxRetention is how many days finished messages are kept.
+func (c *Core) OutboxRetention() (int, error) {
+	settings, err := c.GetSettings()
+	if err != nil {
+		return 0, err
+	}
+	return settings.OutboxRetention(), nil
+}

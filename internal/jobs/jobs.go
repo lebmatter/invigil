@@ -88,10 +88,11 @@ func RunImports(ctx context.Context, im Importer, wake <-chan struct{}, interval
 	}
 }
 
-// Purger deletes recordings older than the retention setting. core.Core
-// implements it.
+// Purger deletes recordings and outbox messages older than their retention
+// settings. core.Core implements it.
 type Purger interface {
 	PurgeRecordings(ctx context.Context, limit int) (int, error)
+	PurgeOutbox(limit int) (int, error)
 }
 
 // purgeBatch is how many attempts' recordings one call deletes at most.
@@ -115,14 +116,39 @@ func PurgeOnce(ctx context.Context, p Purger, lo *log.Logger) int {
 	return total
 }
 
-// RunRetention deletes expired recordings every interval until ctx is
-// cancelled.
+// outboxBatch is how many outbox messages one call deletes at most, so no
+// one statement holds the table long.
+const outboxBatch = 1000
+
+// PurgeOutboxOnce deletes every outbox message that is due and returns how
+// many it deleted.
+func PurgeOutboxOnce(ctx context.Context, p Purger, lo *log.Logger) int {
+	total := 0
+	for ctx.Err() == nil {
+		n, err := p.PurgeOutbox(outboxBatch)
+		total += n
+		if err != nil {
+			lo.Printf("jobs: deleting old outbox messages: %v", err)
+			return total
+		}
+		if n < outboxBatch {
+			break
+		}
+	}
+	return total
+}
+
+// RunRetention deletes expired recordings and outbox messages every
+// interval until ctx is cancelled.
 func RunRetention(ctx context.Context, p Purger, interval time.Duration, lo *log.Logger) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
 		if n := PurgeOnce(ctx, p, lo); n > 0 {
 			lo.Printf("jobs: deleted the recordings of %d attempt(s) past the retention period", n)
+		}
+		if n := PurgeOutboxOnce(ctx, p, lo); n > 0 {
+			lo.Printf("jobs: deleted %d outbox message(s) past the retention period", n)
 		}
 		select {
 		case <-ctx.Done():

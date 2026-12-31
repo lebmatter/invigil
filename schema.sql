@@ -630,6 +630,8 @@ ALTER TABLE outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL
 ALTER TABLE outbox ADD COLUMN IF NOT EXISTS certificate_id TEXT REFERENCES certificates(id) ON DELETE SET NULL;
 -- The failed messages counted beside the admin menu's Outbox link.
 CREATE INDEX IF NOT EXISTS idx_outbox_failed ON outbox (id) WHERE status = 'Failed';
+-- The retention job deletes the oldest finished messages first.
+CREATE INDEX IF NOT EXISTS idx_outbox_finished ON outbox (created_at) WHERE status <> 'Pending';
 
 -- Bulk imports: every file imported, whatever it held, for the history on
 -- /imports. User lists (kind users and batch_users) are stored here and a

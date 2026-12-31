@@ -8,7 +8,8 @@
     </div>
   </div>
   {{ template "datatable" "outbox" }}
-  <p class="muted small-text">A message that fails is tried again after 1 minute, 5 minutes, 30 minutes and 2 hours; after the fifth failure it is marked “Failed”.</p>
+  <p class="muted small-text">A message that fails is tried again after 1 minute, 5 minutes, 30 minutes and 2 hours; after the fifth failure it is marked “Failed”.
+    <span x-show="outboxRetention > 0" data-outbox-retention>Sent and failed messages are deleted <span x-text="outboxRetention"></span> days after they were queued (<a href="/admin/settings">Settings</a> › Email).</span></p>
 </section>
 
 <!-- A message's page, /admin/outbox/<id>: when it was queued and sent, and

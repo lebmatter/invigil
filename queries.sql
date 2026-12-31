@@ -126,9 +126,9 @@ INSERT INTO email_templates (id, subject, body) VALUES ($1, $2, $3) ON CONFLICT 
 UPDATE email_templates SET body = $2 WHERE id = $1 AND body = $3;
 
 -- name: insert-outbox
--- $4 is when the message is due, which is now; $5 the certificate the mail
--- is about, or NULL; $6 its type ('email').
-INSERT INTO outbox (recipient, subject, body, next_attempt_at, certificate_id, type) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id;
+-- $4 is now: when the message is queued, and due; $5 the certificate the
+-- mail is about, or NULL; $6 its type ('email').
+INSERT INTO outbox (recipient, subject, body, created_at, next_attempt_at, certificate_id, type) VALUES ($1, $2, $3, $4, $4, $5, $6) RETURNING id;
 
 -- name: claim-outbox
 -- Leases a batch of due messages of one type to the caller: $1 is now, $2
@@ -145,7 +145,8 @@ WHERE id IN (
 RETURNING id, recipient, subject, body, attempts, certificate_id;
 
 -- name: mark-outbox-sent
-UPDATE outbox SET status = 'Sent', sent_at = NOW(), attempts = attempts + 1, last_error = '' WHERE id = $1;
+-- $2 is now.
+UPDATE outbox SET status = 'Sent', sent_at = $2, attempts = attempts + 1, last_error = '' WHERE id = $1;
 
 -- name: mark-outbox-failed
 -- $3 is the maximum number of attempts before the mail is given up on, $4
@@ -183,6 +184,15 @@ OFFSET $3 LIMIT $4;
 
 -- name: get-outbox-body
 SELECT body FROM outbox WHERE id = $1;
+
+-- name: purge-outbox
+-- Deletes up to $2 messages queued before $1 that were sent or given up
+-- on, oldest first. A pending message is kept, however old: it is still to
+-- be delivered.
+DELETE FROM outbox WHERE id IN (
+    SELECT id FROM outbox WHERE status <> 'Pending' AND created_at < $1
+    ORDER BY created_at LIMIT $2
+);
 
 -- ---------------------------------------------------------------------------
 -- bulk imports

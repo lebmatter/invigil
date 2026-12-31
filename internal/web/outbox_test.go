@@ -34,7 +34,8 @@ func TestAdminOutbox(t *testing.T) {
 
 	list := obj(t, must(t, e.admin.ad("get_outbox", map[string]any{})))
 	rows := arr(t, list["outbox"])
-	if list["total"] != float64(2) || len(rows) != 2 {
+	// The list says how long finished messages are kept: 90 days unless changed.
+	if list["total"] != float64(2) || len(rows) != 2 || list["retention_days"] != float64(90) {
 		t.Fatalf("list: %v", list)
 	}
 	lost, link := rows[0].(map[string]any), rows[1].(map[string]any)
@@ -73,4 +74,31 @@ func TestAdminOutbox(t *testing.T) {
 	if r := e.mgr.get("/admin/outbox"); r.code != 302 {
 		t.Fatalf("a manager opened the outbox: %d", r.code)
 	}
+}
+
+// The outbox retention is a setting: shown as its default until saved, and
+// kept when the settings are saved without it.
+func TestAdminOutboxRetention(t *testing.T) {
+	e := newAdminEnv(t)
+	got := func() any {
+		t.Helper()
+		return obj(t, obj(t, must(t, e.admin.ad("get_settings", map[string]any{})))["settings"])["outbox_retention_days"]
+	}
+	if d := got(); d != float64(90) {
+		t.Fatalf("default retention: %v", d)
+	}
+	must(t, e.admin.ad("save_settings", map[string]any{"allowed_email_domains": "", "outbox_retention_days": 30}))
+	must(t, e.admin.ad("save_settings", map[string]any{"allowed_email_domains": ""}))
+	if d := got(); d != float64(30) {
+		t.Fatalf("saved retention: %v", d)
+	}
+	if d := obj(t, must(t, e.admin.ad("get_outbox", map[string]any{})))["retention_days"]; d != float64(30) {
+		t.Fatalf("list retention: %v", d)
+	}
+	r := e.admin.ad("save_settings", map[string]any{"allowed_email_domains": "", "outbox_retention_days": -1})
+	if r.code != 400 || !strings.Contains(r.body, "Keep sent messages for 1 to 3650 days") {
+		t.Fatalf("bad retention: %d %s", r.code, r.body)
+	}
+	wantPage(t, "settings", e.admin.get("/admin/settings"), `id="set-outbox-retention"`)
+	wantPage(t, "outbox", e.admin.get("/admin/outbox"), "data-outbox-retention")
 }

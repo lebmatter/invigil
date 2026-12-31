@@ -287,6 +287,7 @@ func (a *App) settingsResponse(s models.Settings) map[string]any {
 		DefaultImageModel:   s.DefaultImageModel,
 		// The form shows the retention in effect, a year unless changed.
 		RecordingRetentionDays: s.RetentionDays(),
+		OutboxRetentionDays:    s.OutboxRetention(),
 		// The saved values: an empty field shows its default as a hint.
 		Site: s.Site,
 	}
@@ -468,6 +469,13 @@ func (a *App) adSaveSettings(c echo.Context) error {
 			return core.Invalid("Keep recordings for 1 to %d days", models.MaxRecordingRetentionDays)
 		}
 		next.RecordingRetentionDays = days
+	}
+	if in.has("outbox_retention_days") {
+		days, err := in.int("outbox_retention_days", 0)
+		if err != nil || days < 1 || days > models.MaxOutboxRetentionDays {
+			return core.Invalid("Keep sent messages for 1 to %d days", models.MaxOutboxRetentionDays)
+		}
+		next.OutboxRetentionDays = days
 	}
 
 	if in.has("site") {

@@ -47,6 +47,7 @@ type Queries struct {
 	GetOutbox                   *sqlx.Stmt `query:"get-outbox"`
 	QueryOutbox                 *sqlx.Stmt `query:"query-outbox"`
 	GetOutboxBody               *sqlx.Stmt `query:"get-outbox-body"`
+	PurgeOutbox                 *sqlx.Stmt `query:"purge-outbox"`
 
 	InsertUserImport     *sqlx.Stmt `query:"insert-user-import"`
 	InsertFinishedImport *sqlx.Stmt `query:"insert-finished-import"`

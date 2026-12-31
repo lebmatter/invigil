@@ -403,6 +403,17 @@
           </div>
         </div>
 
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'email'">
+          <div class="setting-part-head">
+            <h3>Retention</h3>
+          </div>
+          <div data-field>
+            <label for="set-outbox-retention">Keep sent messages for (days)</label>
+            <input id="set-outbox-retention" type="number" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" min="1" max="3650" step="1" x-model.number="settingsForm.outbox_retention_days" aria-describedby="set-outbox-retention-hint">
+            <small id="set-outbox-retention-hint" data-hint>A message that was sent or could not be sent is deleted from the <a href="/admin/outbox">outbox</a> this many days after it was queued, for good. One still waiting to be sent is kept.</small>
+          </div>
+        </div>
+
         <div class="setting-part" x-show="settingsSection === 'storage'">
           <div class="setting-part-head">
             <h3>Recordings</h3>
