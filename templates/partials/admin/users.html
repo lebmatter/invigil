@@ -40,7 +40,7 @@
         <a :href="viewURL('submissions')" :aria-current="recordTab === 'submissions' && 'page'" @click="follow($event, true)">{{ template "icon" "inbox" }} Submissions</a>
       </nav>
       <div class="record-actions">
-          <button class="small" data-record-save x-show="recordTab === 'details'" @click="saveUser()" :disabled="busy">Save</button>
+          <button data-record-save x-show="recordTab === 'details'" @click="saveUser()" :disabled="busy">Save</button>
           {{ template "record-menu" }}
             <button type="button" role="menuitem" @click="sendPasswordLink()" :disabled="busy">Send password link</button>
             <a role="menuitem" data-history :href="historyURL('user', userForm.id)">History</a>

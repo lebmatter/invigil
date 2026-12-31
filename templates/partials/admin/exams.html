@@ -47,7 +47,7 @@
       <button type="button" class="ghost small field-link" x-show="examRequirement(examForm)"
               @click="goTab('details'); focusExamField(document.getElementById('exam-page'), examForm)"
               x-text="({ title: 'Enter a title', duration: 'Set a duration of at least 1 minute', description: 'Enter a description' })[examRequirement(examForm)]"></button>
-      <button class="small" data-record-save @click="saveExam()" :disabled="busy || !!examRequirement(examForm)"
+      <button data-record-save @click="saveExam()" :disabled="busy || !!examRequirement(examForm)"
               x-text="examForm.name ? 'Save' : 'Create exam'"></button>
       <template x-if="examForm.name">
         <div>

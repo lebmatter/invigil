@@ -28,7 +28,7 @@
            will be sent, drawn again as it is typed. -->
       <div class="record-bar">
       <div class="record-actions">
-          <button class="small" data-record-save @click="saveEmail()" :disabled="busy">Save</button>
+          <button data-record-save @click="saveEmail()" :disabled="busy">Save</button>
           {{ template "record-menu" }}
             <a role="menuitem" data-history :href="historyURL('email_template', emailWas.id)">History</a>
           {{ template "end-record-menu" }}

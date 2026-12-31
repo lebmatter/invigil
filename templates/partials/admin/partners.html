@@ -32,7 +32,7 @@
         <a :href="viewURL('members')" :aria-current="recordTab === 'members' && 'page'" @click="follow($event, true)">{{ template "icon" "users" }} Members <span class="count" x-show="members.length > 0" x-text="members.length"></span></a>
       </nav>
       <div class="record-actions">
-          <button class="small" data-record-save x-show="recordTab === 'details'" @click="savePartner()" :disabled="busy">Save</button>
+          <button data-record-save x-show="recordTab === 'details'" @click="savePartner()" :disabled="busy">Save</button>
           {{ template "record-menu" }}
             <a role="menuitem" data-history :href="historyURL('partner', partner.name)">History</a>
             {{ template "record-archive-items" }}

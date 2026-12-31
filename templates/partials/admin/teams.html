@@ -33,8 +33,8 @@
         <a :href="viewURL('tokens')" :aria-current="recordTab === 'tokens' && 'page'" @click="follow($event, true)">{{ template "icon" "key" }} Tokens</a>
       </nav>
       <div class="record-actions">
-          <button class="small" data-record-save x-show="recordTab === 'details'" @click="saveTeam()" :disabled="busy">Save</button>
-          <button class="small" data-record-save x-show="recordTab === 'access'" @click="saveGrants()" :disabled="busy || grantsInvalid()">Save</button>
+          <button data-record-save x-show="recordTab === 'details'" @click="saveTeam()" :disabled="busy">Save</button>
+          <button data-record-save x-show="recordTab === 'access'" @click="saveGrants()" :disabled="busy || grantsInvalid()">Save</button>
           {{ template "record-menu" }}
             <a role="menuitem" data-history :href="historyURL('team', team.name)">History</a>
             {{ template "record-archive-items" }}

@@ -34,7 +34,7 @@
         <a :href="viewURL('exams')" :aria-current="recordTab === 'exams' && 'page'" @click="follow($event, true)">{{ template "icon" "file-text" }} Used by</a>
       </nav>
       <div class="record-actions">
-          <button class="small" data-record-save x-show="recordTab === 'template'" @click="saveCertTemplate()" :disabled="certBusy">Save</button>
+          <button data-record-save x-show="recordTab === 'template'" @click="saveCertTemplate()" :disabled="certBusy">Save</button>
           {{ template "record-menu" }}
             <button type="button" role="menuitem" @click="goTab('template'); previewCertTemplate()" :disabled="certChecking">Preview</button>
             <button type="button" role="menuitem" @click="copyOpenCertTemplate()">Make a copy</button>
