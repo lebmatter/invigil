@@ -55,6 +55,12 @@
 // rowMenu(row) => [{ label, danger, run(row) }] puts a "..." button at the
 //   end of each row, opening a menu of those actions; danger ones last,
 //   after a line. A row given none has no button.
+// select: { key(row), actions(rows) } lets rows be ticked: a box at the
+//   start of each row and one in the head for every row of the page. While
+//   any is ticked a bar above the table says how many, with a button for
+//   each of actions(rows) => [{ label, danger, run(rows) }] and Clear. The
+//   ticks are of the page shown: a new page, search or filter drops them,
+//   as does reload.
 // url: true (or a prefix for its parameter names) keeps the search,
 //   filters, sort and page in the address while the table is on screen,
 //   so a view can be shared and Back returns to the one before.
@@ -295,7 +301,7 @@
     }
   };
 
-  function create(el, { columns, source, state, onChange, onRow, rowHref, url, archive = null, rowMenu = null, sizes = [20, 50, 100], search = true, view: viewable = true, searchLabel = "Search", empty = "No rows match these filters.", nothing = "Nothing to show yet." }) {
+  function create(el, { columns, source, state, onChange, onRow, rowHref, url, archive = null, rowMenu = null, select = null, sizes = [20, 50, 100], search = true, view: viewable = true, searchLabel = "Search", empty = "No rows match these filters.", nothing = "Nothing to show yet." }) {
     const id = "dt" + ++uid, cols = columns.map(norm), col = (k) => cols.find((c) => c.key === k);
     const toggle = !!archive && archive.toggle !== false;
     const filterable = cols.filter((c) => c.ops.length);
@@ -308,12 +314,15 @@
     // How many rows are archived, as the source last said; the open row
     // menu's row and actions.
     let archivedCount = 0, menuRow = null, menuItems = [];
+    // The ticked rows (select), by key, and the actions their bar offers.
+    let picked = new Map(), selItems = [];
 
     el.classList.add("dt", "vstack");
+    el.classList.toggle("dt-selectable", !!select);
     const tools = search || filterable.length || viewable || toggle;
     el.innerHTML = `<div class="dt-tools hstack gap-2"${tools ? "" : " hidden"}><input class="find" type="search" id="${id}-q" name="${id}-q" ${NOFILL} placeholder="${esc(searchLabel)}" aria-label="${esc(searchLabel)}"${search ? "" : " hidden"}>
       ${filterable.length ? `<button type="button" class="outline" data-a="add" data-k="add">${ic("filter")}Add filter</button>` : ""}${viewable ? `<button type="button" class="outline" data-a="view" data-k="view">${ic("cols")}View</button>` : ""}${toggle ? `<button type="button" class="outline dt-archived" data-a="archived" aria-pressed="false"></button>` : ""}</div>
-      <div class="dt-bar hstack gap-2"></div><div class="table" data-spinner="overlay"><table><thead></thead><tbody></tbody></table></div><div class="dt-foot hstack"></div><ot-dropdown><div class="dt-pop" popover></div></ot-dropdown>`;
+      <div class="dt-bar hstack gap-2"></div>${select ? `<div class="dt-selbar hstack gap-2" role="region" aria-label="Selected rows" hidden></div>` : ""}<div class="table" data-spinner="overlay"><table><thead></thead><tbody></tbody></table></div><div class="dt-foot hstack"></div><ot-dropdown><div class="dt-pop" popover></div></ot-dropdown>`;
     const $ = (s) => el.querySelector(s);
     const pop = $(".dt-pop");
     const shown = () => cols.filter((c) => !S.hidden.includes(c.key));
@@ -445,9 +454,35 @@
       if (!nil(sub)) html = `<span class="dt-main">${html}</span><span class="sub">${esc(sub)}</span>`;
       return html;
     }
+    // rowName is what a row's box is called: its first column, as shown.
+    const rowName = (cs, r) => {
+      const c = cs[0];
+      if (!c) return "row";
+      return String((c.text ? c.text(r) : fmt(c, c.get(r))) || "row").slice(0, 80);
+    };
+    // selbar shows how many rows are ticked and what can be done to them,
+    // and keeps the head's box in step (ticked, part ticked or not).
+    function selbar() {
+      if (!select) return;
+      const b = $(".dt-selbar"), n = picked.size, all = $("[data-a=pickall]");
+      if (all) {
+        all.checked = n > 0 && n === rows.length;
+        all.indeterminate = n > 0 && n < rows.length;
+      }
+      b.hidden = !n;
+      if (!n) {
+        b.innerHTML = "";
+        return;
+      }
+      const rs = [...picked.values()];
+      selItems = (select.actions(rs) || []).slice().sort((x, y) => !!x.danger - !!y.danger);
+      b.innerHTML = `<strong role="status">${n.toLocaleString("en-IN")} selected</strong>`
+        + selItems.map((m, j) => `<button type="button" class="outline small" data-a="selact" data-j="${j}"${m.danger ? ' data-variant="danger"' : ""}>${esc(m.label)}</button>`).join("")
+        + `<button type="button" class="ghost small push" data-a="selclear">Clear selection</button>`;
+    }
     function grid() {
-      const cs = shown(), fs = live(), span = cs.length + (rowMenu ? 1 : 0);
-      $("thead").innerHTML = `<tr>${cs.map((c) => {
+      const cs = shown(), fs = live(), span = cs.length + (rowMenu ? 1 : 0) + (select ? 1 : 0);
+      $("thead").innerHTML = `<tr>${select ? `<th class="dt-sel"><input type="checkbox" data-a="pickall" aria-label="Select every row of this page"${rows.length ? "" : " disabled"}></th>` : ""}${cs.map((c) => {
         const s = S.sort?.column === c.key ? S.sort.dir : "";
         const on = s || fs.some((f) => f.column === c.key);
         const cls = [c.type === "number" ? "num" : "", c.cls || "", on ? "on" : ""].filter(Boolean).join(" ");
@@ -457,13 +492,14 @@
       const none = (msg, btn) => `<tr><td class="none" colspan="${span}"><p class="text-light">${esc(msg)}</p>${btn}</td></tr>`;
       $("tbody").innerHTML = failed
         ? none("Could not load the data.", `<button type="button" class="outline" data-a="retry">Try again</button>`)
-        : rows.map((r, i) => `<tr data-i="${i}"${onRow ? ` class="dt-row" tabindex="0"` : ""}>${cs.map((c, j) => {
+        : rows.map((r, i) => `<tr data-i="${i}"${onRow ? ` class="dt-row" tabindex="0"` : ""}${select && picked.has(select.key(r)) ? ' aria-selected="true"' : ""}>${select ? `<td class="dt-sel"><input type="checkbox" data-a="pick" data-i="${i}" aria-label="Select ${esc(rowName(cs, r))}"${picked.has(select.key(r)) ? " checked" : ""}></td>` : ""}${cs.map((c, j) => {
           const cls = [c.type === "number" ? "num" : "", c.cls || ""].filter(Boolean).join(" ");
           return `<td data-l="${esc(c.label)}"${cls ? ` class="${esc(cls)}"` : ""}>${cell(c, r, j === 0 && rowHref ? rowHref(r) : "", j === 0)}</td>`;
         }).join("")}${rowMenu ? `<td class="dt-act">${(rowMenu(r) || []).length ? `<button type="button" class="ghost small icon" data-a="rowmenu" data-i="${i}" data-k="r${i}" aria-haspopup="menu" aria-label="Actions" title="Actions">&hellip;</button>` : ""}</td>` : ""}</tr>`).join("")
           || none(live().length || S.search ? empty : S.archived ? "Nothing is archived." : nothing, live().length || S.search ? `<button type="button" class="outline" data-a="reset">Reset filters</button>` : "");
       foot();
       archivedButton();
+      selbar();
     }
     function foot() {
       const sz = `<label class="hstack gap-2 push">Rows per page<select id="${id}-size" data-a="size">${sizes.map((x) => `<option${x === S.size ? " selected" : ""}>${x}</option>`).join("")}</select></label>`;
@@ -482,6 +518,7 @@
     async function load(keep, how = "replace", more = false) {
       if (gone) return;
       if (!keep) S.page = 1;
+      picked = new Map();
       bar();
       if (how) writeURL(how === "push");
       const n = ++seq, q = query();
@@ -676,6 +713,14 @@
         const it = (m) => `<button type="button" class="ghost" role="menuitem" data-a="rowact" data-j="${menuItems.indexOf(m)}"${m.danger ? ' data-variant="danger"' : ""}>${esc(m.label)}</button>`;
         open(b.dataset.k, safe.map(it).join("") + (safe.length && danger.length ? "<hr>" : "") + danger.map(it).join(""), "menu");
       },
+      selact(b) {
+        const m = selItems[+b.dataset.j];
+        if (m) m.run([...picked.values()]);
+      },
+      selclear() {
+        picked = new Map();
+        grid();
+      },
       rowact(b) {
         const m = menuItems[+b.dataset.j], r = menuRow;
         pop.hidePopover();
@@ -700,6 +745,21 @@
       },
     };
     const change = {
+      pick(t) {
+        const r = rows[+t.dataset.i], k = select.key(r);
+        if (t.checked) picked.set(k, r);
+        else picked.delete(k);
+        t.closest("tr").toggleAttribute("aria-selected", t.checked);
+        selbar();
+      },
+      pickall(t) {
+        picked = new Map(t.checked ? rows.map((r) => [select.key(r), r]) : []);
+        el.querySelectorAll("tbody [data-a=pick]").forEach((x) => {
+          x.checked = t.checked;
+          x.closest("tr").toggleAttribute("aria-selected", t.checked);
+        });
+        selbar();
+      },
       match(t) {
         S.match = t.checked ? "any" : "all";
         load(false, "push");
@@ -738,6 +798,11 @@
       if (!onRow) return;
       const tr = e.target.closest("tbody tr[data-i]");
       if (!tr) return;
+      const sel = e.target.closest("td.dt-sel");
+      if (sel) {
+        if (e.target === sel) sel.querySelector("input").click();
+        return;
+      }
       const row = rows[+tr.dataset.i];
       const mod = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
       // The row's link: with a modifier the browser opens it its own way.
@@ -752,7 +817,7 @@
     };
     // A middle click anywhere on a row opens it in a new browser tab.
     const onAux = (e) => {
-      if (e.button !== 1 || !rowHref || e.target.closest("a,button,input,select,label")) return;
+      if (e.button !== 1 || !rowHref || e.target.closest("a,button,input,select,label,td.dt-sel")) return;
       const tr = e.target.closest("tbody tr[data-i]");
       const href = tr && rowHref(rows[+tr.dataset.i]);
       if (href) openNew(href);
@@ -808,6 +873,12 @@
     return {
       state: S,
       query,
+      // selected is the rows ticked; clearSelection unticks them.
+      selected: () => [...picked.values()],
+      clearSelection() {
+        picked = new Map();
+        grid();
+      },
       // reload asks the source again and stays on the page.
       reload: () => load(true, null),
       // setState replaces the view (search, filters, sort, page) and loads it.
@@ -833,7 +904,7 @@
         el.removeEventListener("change", onChangeEv);
         el.removeEventListener("input", onInput);
         el.innerHTML = "";
-        el.classList.remove("dt", "vstack");
+        el.classList.remove("dt", "vstack", "dt-selectable");
       },
     };
   }

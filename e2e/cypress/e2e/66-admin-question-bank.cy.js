@@ -229,6 +229,66 @@ describe("admin question bank", () => {
     });
   });
 
+  it("archives, brings back and deletes many questions at a time", () => {
+    const cat = uid("Bulk");
+    cy.loginAdmin();
+    cy.seedCategory(cat);
+    cy.seedQuestions([1, 2, 3, 4].map((i) => choice(cat, `${cat} q${i}`, 1)));
+    const rows = () => cy.get(QS).find("tbody tr.dt-row");
+    const tick = (text) => rowOf(QS, text).find("td.dt-sel input").check();
+    const selbar = () => cy.get(QS).find(".dt-selbar");
+
+    cy.visit("/admin/questions");
+    search(QS, cat);
+    rows().should("have.length", 4);
+    selbar().should("not.be.visible");
+
+    // Tick two: the bar counts them; ticking does not open the row.
+    tick(`${cat} q1`);
+    tick(`${cat} q2`);
+    cy.location("pathname").should("eq", "/admin/questions");
+    selbar().should("contain", "2 selected");
+    cy.get(QS).find("thead [data-a=pickall]").should("have.prop", "indeterminate", true);
+    selbar().contains("button", "Archive").click();
+    cy.toast("Archived 2 questions");
+    rows().should("have.length", 2);
+    selbar().should("not.be.visible");
+
+    // In the Archived view: tick every row of the page, and bring them back.
+    cy.get(QS).find(".dt-archived").click();
+    rows().should("have.length", 2);
+    cy.get(QS).find("thead [data-a=pickall]").check();
+    selbar().should("contain", "2 selected").contains("button", "Unarchive").click();
+    cy.toast("Unarchived 2 questions");
+    cy.get(QS).find(".dt-archived").click();
+    rows().should("have.length", 4);
+
+    // Delete asks first, and can archive instead.
+    tick(`${cat} q3`);
+    tick(`${cat} q4`);
+    selbar().contains("button", "Delete").click();
+    cy.deleteDialog().should("contain", "Delete 2 questions").and("contain", "removes them for good");
+    cy.answerDelete("Archive instead");
+    cy.toast("Archived 2 questions");
+    rows().should("have.length", 2);
+    cy.get(QS).find("thead [data-a=pickall]").check();
+    selbar().contains("button", "Delete").click();
+    cy.answerDelete("Delete");
+    cy.toast("Deleted 2 questions");
+    rows().should("have.length", 0);
+
+    // On a category's page: its archived questions are among the rows.
+    cy.visit(`/admin/categories/${encodeURIComponent(cat)}/questions`);
+    cy.get(CAT_QS).find("tbody tr.dt-row").should("have.length", 2);
+    cy.get(CAT_QS).find("thead [data-a=pickall]").check();
+    cy.get(CAT_QS).find(".dt-selbar").should("contain", "2 selected").contains("button", "Delete").click();
+    cy.deleteDialog().should("not.contain", "Archive instead");
+    cy.answerDelete("Delete");
+    cy.toast("Deleted 2 questions");
+    cy.get(CAT_QS).find("tbody tr.dt-row").should("have.length", 0);
+    cy.get("#category-page .studio-tabs .count").should("not.be.visible");
+  });
+
   it("filters questions by category and type", () => {
     const cat = uid("Cat");
     cy.loginAdmin();

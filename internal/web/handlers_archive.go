@@ -16,6 +16,57 @@ func (a *App) archiveRoutes(post func(string, studioHandler)) {
 	post("archive", a.arArchive)
 	post("delete", a.arDelete)
 	post("delete_impact", a.arImpact)
+	post("bulk_archive", a.arBulkArchive)
+	post("bulk_delete", a.arBulkDelete)
+	post("bulk_delete_impact", a.arBulkImpact)
+}
+
+// bulkNames reads a bulk call's records: kind (questions only, for now)
+// and names, the list of their ids.
+func bulkNames(in args) ([]string, error) {
+	if k := in.str("kind"); k != core.KindQuestion {
+		return nil, core.Invalid("Only questions archive and delete many at a time, not %q", k)
+	}
+	var names []string
+	if err := in.decode("names", &names); err != nil {
+		return nil, err
+	}
+	return names, nil
+}
+
+func (a *App) arBulkArchive(c echo.Context, sc core.Scope, in args) error {
+	names, err := bulkNames(in)
+	if err != nil {
+		return err
+	}
+	archived := !in.has("archived") || in.flag("archived")
+	n, err := a.co(c).ArchiveQuestions(sc, names, archived)
+	if err != nil {
+		return err
+	}
+	a.lo.Printf("archive: user %d %s %d questions", sc.UserID, map[bool]string{true: "archived", false: "unarchived"}[archived], n)
+	return ok(c, map[string]any{"archived": archived, "count": n})
+}
+
+func (a *App) arBulkDelete(c echo.Context, sc core.Scope, in args) error {
+	names, err := bulkNames(in)
+	if err != nil {
+		return err
+	}
+	n, err := a.co(c).DeleteQuestions(sc, names)
+	if err != nil {
+		return err
+	}
+	a.lo.Printf("delete: user %d deleted %d questions", sc.UserID, n)
+	return ok(c, map[string]any{"deleted": true, "count": n})
+}
+
+func (a *App) arBulkImpact(c echo.Context, sc core.Scope, in args) error {
+	names, err := bulkNames(in)
+	if err != nil {
+		return err
+	}
+	return reply(c)(a.co(c).QuestionsImpact(sc, names))
 }
 
 func (a *App) arArchive(c echo.Context, sc core.Scope, in args) error {

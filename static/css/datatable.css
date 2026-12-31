@@ -38,6 +38,11 @@
 .dt .dt-archived.on { background: var(--accent); border-color: var(--foreground); }
 .dt .dt-archived.on .dt-count { color: inherit; }
 .dt td .dt-arch { margin-inline-start: var(--space-2); vertical-align: middle; }
+.dt .dt-sel { width: 1%; padding-inline-end: 0; }
+.dt .dt-sel input { margin: 0; }
+.dt tr[aria-selected] td { background: var(--brand-tint, rgb(from var(--primary) r g b / 0.06)); }
+.dt-selbar { flex-wrap: wrap; align-items: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--muted); }
+.dt-selbar[hidden] { display: none; }
 .dt .dt-act { width: 1%; padding-inline: var(--space-1); text-align: end; }
 .dt .dt-act button { padding-inline: var(--space-2); line-height: 1; }
 .dt-foot { flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-7); }
@@ -68,6 +73,8 @@
   .dt td[data-l]::before { content: attr(data-l); flex: 0 0 6.5rem; color: var(--muted-foreground); }
   .dt td .sub { display: inline; margin-inline-start: var(--space-2); }
   .dt td.none { display: block; text-align: center !important; }
+  .dt td.dt-sel { position: absolute; top: var(--space-3); left: var(--space-2); width: auto; padding: 0; }
+  .dt.dt-selectable tbody tr { padding-inline-start: calc(var(--space-4) + 1.5rem); }
   .dt td.dt-act { position: absolute; top: var(--space-2); right: var(--space-2); width: auto; }
 }
 @media (pointer: coarse) {

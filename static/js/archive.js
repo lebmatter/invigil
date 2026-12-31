@@ -3,6 +3,9 @@
 //   invigil.records.archive(area, kind, name, archived) -> Promise
 //   invigil.records.remove(area, kind, name) -> Promise of "deleted",
 //     "archived" or "" (nothing was done)
+//   invigil.records.archiveMany(area, kind, names, archived) -> Promise
+//   invigil.records.removeMany(area, kind, names) -> Promise, as remove
+//     (questions only: the server's bulk_ calls)
 //
 // area is the API the page calls ("admin" or "studio"); kind is one of the
 // kinds the server knows (exam, schedule, submission, partner, team,
@@ -18,6 +21,8 @@
   "use strict";
 
   var esc = function (s) { return invigil.utils.escape_html(String(s == null ? "" : s)); };
+
+  var PLURALS = { question: "questions" };
 
   var NOUNS = {
     exam: "exam", schedule: "schedule", submission: "submission", partner: "partner", team: "team",
@@ -42,7 +47,7 @@
     if (im.certificates) out.push(count(im.certificates, "issued certificate", "issued certificates") + ", which will no longer verify");
     if (kind === "category" && im.questions) out.push(count(im.questions, "question", "questions"));
     if (kind === "category" && im.exams) out.push("its place in " + count(im.exams, "exam", "exams") + " that draw questions from it");
-    if (kind === "question" && im.exams) out.push("its place in " + count(im.exams, "exam", "exams"));
+    if (kind === "question" && im.exams) out.push((im.many ? "their places in " : "its place in ") + count(im.exams, "exam", "exams"));
     if (kind === "quiz" && im.participants) out.push("the results of " + count(im.participants, "participant", "participants"));
     return out;
   }
@@ -52,19 +57,22 @@
     return (kind === "exam" || kind === "schedule") && im.submissions > 0;
   }
 
-  function dialog(kind, im) {
+  // dialog asks before a delete. many is how many records it is for, when
+  // more than one: im is then the bulk impact ({questions, exams,
+  // archived}) and the wording is plural.
+  function dialog(kind, im, many) {
     return new Promise(function (resolve) {
-      var noun = NOUNS[kind] || kind;
+      var noun = many ? count(many, NOUNS[kind] || kind, PLURALS[kind] || kind + "s") : NOUNS[kind] || kind;
       var typed = needsTyping(kind, im);
-      var list = losses(kind, im);
+      var list = losses(kind, Object.assign({ many: !!many }, im));
       var body = "";
       if (im.blocked) {
         body += '<div role="alert" data-variant="warning">' + esc(im.blocked) + "</div>";
       } else {
         body += list.length
-          ? "<p>This removes it for good, with:</p><ul>" + list.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>"
-          : "<p>This removes it for good.</p>";
-        body += "<p>It cannot be undone." + (im.archived ? "" : " Archive it instead to hide it and keep everything.") + "</p>";
+          ? "<p>This removes " + (many ? "them" : "it") + " for good, with:</p><ul>" + list.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>"
+          : "<p>This removes " + (many ? "them" : "it") + " for good.</p>";
+        body += "<p>It cannot be undone." + (im.archived ? "" : many ? " Archive them instead to hide them and keep everything." : " Archive it instead to hide it and keep everything.") + "</p>";
         if (typed) {
           body += '<div data-field><label for="rec-del-confirm">Type <code>' + esc(im.name) + "</code> to delete</label>" +
             '<input id="rec-del-confirm" autocomplete="off" spellcheck="false"></div>';
@@ -79,7 +87,9 @@
         '<div class="dlg-foot"><button type="button" class="outline push" data-r="">Cancel</button>' +
         (im.archived ? "" : '<button type="button" class="outline" data-r="archive">Archive instead</button>') +
         (im.blocked ? "" : '<button type="button" data-variant="danger" data-r="delete">Delete</button>') + "</div>";
-      d.querySelector("h3").textContent = (im.blocked ? "Cannot delete this " : "Delete this ") + noun + (im.label ? ": " + im.label : "");
+      d.querySelector("h3").textContent = many
+        ? "Delete " + noun
+        : (im.blocked ? "Cannot delete this " : "Delete this ") + noun + (im.label ? ": " + im.label : "");
       document.body.appendChild(d);
 
       var del = d.querySelector('[data-r="delete"]');
@@ -121,6 +131,29 @@
           if (answer !== "delete") return "";
           return call(area, "delete", { kind: kind, name: name }).then(function () {
             invigil.show_alert({ message: "Deleted " + (NOUNS[kind] || kind), indicator: "green" }, 4);
+            return "deleted";
+          });
+        });
+      });
+    },
+
+    archiveMany: function (area, kind, names, archived) {
+      return call(area, "bulk_archive", { kind: kind, names: names, archived: archived !== false }).then(function (r) {
+        var plural = count(r.count, NOUNS[kind] || kind, PLURALS[kind] || kind + "s");
+        invigil.show_alert({ message: (archived !== false ? "Archived " : "Unarchived ") + plural, indicator: "green" }, 4);
+      });
+    },
+
+    removeMany: function (area, kind, names) {
+      return call(area, "bulk_delete_impact", { kind: kind, names: names }).then(function (b) {
+        // What goes with them, in the words of one record's impact: their
+        // places in exams; archived only when every one of them is.
+        var im = { exams: b.exams, archived: b.archived === b.questions };
+        return dialog(kind, im, b.questions).then(function (answer) {
+          if (answer === "archive") return records.archiveMany(area, kind, names, true).then(function () { return "archived"; });
+          if (answer !== "delete") return "";
+          return call(area, "bulk_delete", { kind: kind, names: names }).then(function (r) {
+            invigil.show_alert({ message: "Deleted " + count(r.count, NOUNS[kind] || kind, PLURALS[kind] || kind + "s"), indicator: "green" }, 4);
             return "deleted";
           });
         });

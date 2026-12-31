@@ -32,7 +32,7 @@ var adminCalls = []string{"get_certificate", "get_exams", "get_exam_options", "g
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
 	"get_teams", "save_team", "delete_team", "get_team_managers", "add_team_manager", "remove_team_manager",
 	"get_team_grants", "get_team_grant", "set_team_grant", "create_team_token", "get_tokens", "revoke_token",
-	"archive", "delete", "delete_impact"}
+	"archive", "delete", "delete_impact", "bulk_archive", "bulk_delete", "bulk_delete_impact"}
 
 func TestAdminAccess(t *testing.T) {
 	e := newAdminEnv(t)
@@ -792,5 +792,42 @@ func TestAdminExportQuestions(t *testing.T) {
 		if r := b.get("/api/admin/export_questions"); r.code == 200 {
 			t.Errorf("%s exports the questions", name)
 		}
+	}
+}
+
+// Questions archive and delete many at a time, from the admin page and the
+// studio alike, each in the caller's scope.
+func TestBulkQuestionCalls(t *testing.T) {
+	s := newStudioEnv(t)
+	adm := s.adm()
+	seed(t, s.mgr, "Bulk", 3)
+	var names []string
+	for _, q := range arr(t, obj(t, must(t, adm.ad("get_questions", map[string]any{"category": "Bulk"})))["questions"]) {
+		names = append(names, obj(t, q)["name"].(string))
+	}
+	im := obj(t, must(t, adm.ad("bulk_delete_impact", map[string]any{"kind": "question", "names": names})))
+	if im["questions"] != float64(3) || im["archived"] != float64(0) {
+		t.Fatalf("impact: %v", im)
+	}
+	if r := obj(t, must(t, adm.ad("bulk_archive", map[string]any{"kind": "question", "names": names[:2]}))); r["count"] != float64(2) {
+		t.Fatalf("archived: %v", r)
+	}
+	if got := obj(t, must(t, adm.ad("get_questions", map[string]any{"category": "Bulk"})))["archived_total"]; got != float64(2) {
+		t.Fatalf("archived listed: %v", got)
+	}
+	must(t, adm.ad("bulk_archive", map[string]any{"kind": "question", "names": names[:2], "archived": false}))
+	if r := adm.ad("bulk_archive", map[string]any{"kind": "exam", "names": names}); r.code != 400 {
+		t.Fatalf("another kind: %d", r.code)
+	}
+	// The studio's calls, for its own manager; a partner is refused.
+	must(t, s.mgr.st("bulk_archive", map[string]any{"kind": "question", "names": names[:1]}))
+	if r := s.acme.st("bulk_delete", map[string]any{"kind": "question", "names": names}); r.code != 403 {
+		t.Fatalf("partner deletes the manager's questions: %d", r.code)
+	}
+	if r := obj(t, must(t, adm.ad("bulk_delete", map[string]any{"kind": "question", "names": names}))); r["count"] != float64(3) {
+		t.Fatalf("deleted: %v", r)
+	}
+	if got := obj(t, must(t, adm.ad("get_questions", map[string]any{"category": "Bulk", "archived": "all"})))["total"]; got != float64(0) {
+		t.Fatalf("left after delete: %v", got)
 	}
 }
