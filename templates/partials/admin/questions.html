@@ -1,0 +1,94 @@
+<!-- Questions: every question of the site. They are written and changed in the Studio. -->
+<section class="view" x-show="tab === 'questions' && !record" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Questions <span class="count" x-text="tables.questions.total" x-show="tables.questions.total > 0"></span></h1>
+      <p>Every question of the site, by category. Questions are written and changed in the <a href="/studio/questions">Studio</a>.</p>
+    </div>
+  </div>
+  {{ template "datatable" "questions" }}
+</section>
+
+<!-- A question's page, /admin/questions/<id>: the question as written, its
+     answers and help, and where it is from. It is changed in the Studio. -->
+<section class="view record" id="question-page" x-show="tab === 'questions' && record" x-cloak aria-labelledby="question-title">
+  {{ template "record-back" "Questions" }}
+  {{ template "record-state" "question" }}
+  <template x-if="shownQuestion">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="question-title">{{ template "record-crumb" "Questions" }}<span x-text="questionTitle"></span>
+            <span class="badge" data-variant="secondary" x-text="question.type"></span>
+            <span class="badge" data-variant="secondary" x-show="question.difficulty" x-text="question.difficulty"></span></h1>
+          <p>
+            <code x-text="question.name"></code>
+            · <a :href="recordURL('categories', question.category)" @click="follow($event)" x-text="question.category"></a>
+            · <span x-text="plural(question.mark, 'mark', 'marks')"></span>
+          </p>
+        </div>
+      </div>
+
+      {{ template "record-archived" }}
+      <div class="record-bar">
+      <nav class="studio-tabs" aria-label="Question">
+        <a :href="viewURL('question')" :aria-current="recordTab === 'question' && 'page'" @click="follow($event, true)">{{ template "icon" "help-circle" }} Question</a>
+      </nav>
+      <div class="record-actions">
+        {{ template "record-menu" }}
+          <a role="menuitem" :href="'/studio/questions?category=' + encodeURIComponent(question.category)">Open in the Studio</a>
+          <a role="menuitem" data-history :href="historyURL('question', question.name)">History</a>
+          {{ template "record-archive-items" }}
+        {{ template "end-record-menu" }}
+      </div>
+      </div>
+
+      <div class="record-split">
+        <section class="panel" aria-label="Facts">
+          <div class="panel-pad">{{ template "facts" "questionFacts" }}</div>
+        </section>
+        <section class="panel" aria-labelledby="question-body-title">
+          <div class="panel-head"><h2 id="question-body-title">As written</h2></div>
+          <div class="panel-pad question-view">
+            <div class="question-text" x-html="question.question"></div>
+            <img x-show="question.description_image" :src="question.description_image" alt="Image of the question">
+
+            <template x-if="question.type === 'Choices'">
+              <ol class="question-options">
+                <template x-for="(o, i) in question.options" :key="'qo-' + i">
+                  <li :class="{ correct: o.is_correct }">
+                    <span class="badge" data-variant="success" x-show="o.is_correct">Correct</span>
+                    <span x-html="o.text"></span>
+                    <img x-show="o.image" :src="o.image" :alt="'Image of option ' + (i + 1)">
+                    <div class="muted small-text" x-show="o.explanation" x-html="o.explanation"></div>
+                  </li>
+                </template>
+              </ol>
+            </template>
+            <template x-if="question.type !== 'Choices'">
+              <div>
+                <h3>Accepted answers</h3>
+                <p class="muted" x-show="!(question.possible_answers || []).length">None given: an evaluator marks it.</p>
+                <ul><template x-for="(a, i) in question.possible_answers || []" :key="'qa-' + i"><li x-text="a"></li></template></ul>
+              </div>
+            </template>
+
+            <template x-if="question.help_show && question.help_show !== 'Do not show'">
+              <div>
+                <h3>Help <span class="muted small-text" x-text="'(' + question.help_show.toLowerCase() + ')'"></span></h3>
+                <div x-show="question.help_type === 'Text'" x-html="question.help_text"></div>
+                <p x-show="question.help_type !== 'Text' && question.help_link">
+                  <span x-text="question.help_type"></span>:
+                  <a x-show="webLink(question.help_link)" :href="webLink(question.help_link)" target="_blank" rel="noopener" x-text="question.help_link"></a>
+                  <span x-show="!webLink(question.help_link)" x-text="question.help_link"></span>
+                </p>
+                <img x-show="question.helper_text_image" :src="question.helper_text_image" alt="Image of the help">
+                <p class="muted small-text" x-show="(question.help_quiz || []).length" x-text="plural((question.help_quiz || []).length, 'quiz question', 'quiz questions') + ' after the help'"></p>
+              </div>
+            </template>
+          </div>
+        </section>
+      </div>
+    </div>
+  </template>
+</section>

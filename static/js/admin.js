@@ -100,6 +100,31 @@ function adminApp() {
     return n + " " + (n === 1 ? one : many);
   }
 
+  // clip shortens a line of text to n characters.
+  function clip(text, n) {
+    text = text || "";
+    return text.length > n ? text.slice(0, n - 1) + "\u2026" : text;
+  }
+
+  // The columns of a list of questions, the whole site's or a category's.
+  var DIFFICULTIES = [
+    { value: "Simple", label: "Simple", variant: "secondary" },
+    { value: "Medium", label: "Medium", variant: "secondary" },
+    { value: "Hard", label: "Hard", variant: "secondary" },
+    { value: "-", label: "Not set", variant: "secondary" },
+  ];
+  var QUESTION_COLUMNS = {
+    question: { key: "question", label: "Question", type: "text", value: function (r) { return r.text; },
+      text: function (r) { return clip(r.text, 140); } },
+    type: { key: "type", label: "Type", type: "enum", quick: true, arg: "type",
+      options: [{ value: "Choices", label: "Choices", variant: "secondary" }, { value: "User Input", label: "User Input", variant: "secondary" }] },
+    mark: { key: "mark", label: "Marks", type: "number" },
+    difficulty: { key: "difficulty", label: "Difficulty", type: "enum", arg: "difficulty", value: function (r) { return r.difficulty || "-"; },
+      options: DIFFICULTIES },
+    exams: { key: "exams", label: "In exams", type: "number", value: function (r) { return r.exam_count; } },
+    updated: { key: "updated", label: "Updated", type: "date", time: true, value: function (r) { return r.updated_at; } },
+  };
+
   // dataTable is one list of the page, drawn by DataTable (datatable.js)
   // into the element <div data-table="name">. It mounts when first loaded.
   //
@@ -262,7 +287,7 @@ function adminApp() {
   // RECORD_KIND is the kind (for archive and delete) of each section's
   // records.
   var RECORD_KIND = {
-    exams: "exam", schedules: "schedule", submissions: "submission", partners: "partner", teams: "team",
+    exams: "exam", categories: "category", questions: "question", schedules: "schedule", submissions: "submission", partners: "partner", teams: "team",
     "certificate-templates": "certificate_template",
   };
 
@@ -270,6 +295,8 @@ function adminApp() {
     schedules: ["candidates", "actions"],
     submissions: ["overview", "messages", "gaze", "recordings"],
     exams: ["details", "questions"],
+    categories: ["details", "questions"],
+    questions: ["question"],
     teams: ["details", "managers", "access", "tokens"],
     users: ["details", "submissions"],
     partners: ["details", "members"],
@@ -409,6 +436,60 @@ function adminApp() {
             options: [{ value: "public", label: "Public", variant: "secondary" }, { value: "private", label: "Private", variant: "secondary" }] },
           { key: "updated", label: "Updated", type: "date", time: true, value: function (r) { return r.updated_at; } },
         ],
+      }),
+
+      categories: dataTable({
+        name: "categories", hint: "Search by name", empty: "No categories match.", method: "get_categories", rows: "categories", kind: "category",
+        open: function (r) { app.openCategory(r.name); },
+        href: function (r) { return app.recordURL("categories", r.name); },
+        columns: [
+          { key: "name", label: "Category", type: "text" },
+          { key: "team", label: "Team", type: "enum", arg: "team", value: function (r) { return r.team || "-"; },
+            text: function (r) { return r.team || "No team"; },
+            options: function () { return [{ value: "-", label: "No team" }].concat(names(app.examOptions.teams)); } },
+          { key: "partner", label: "Partner", type: "enum", hidden: true, arg: "partner", value: function (r) { return r.partner || "-"; },
+            text: function (r) { return r.partner || ""; },
+            options: function () { return [{ value: "-", label: "No partner" }].concat(names(app.examOptions.partners)); } },
+          { key: "questions", label: "Questions", type: "number", value: function (r) { return r.question_count; } },
+          { key: "exams", label: "Used by", type: "number", value: function (r) { return r.exam_count; },
+            text: function (r) { return plural(r.exam_count, "exam", "exams"); } },
+          { key: "reading", label: "Help reading time", type: "number", hidden: true, value: function (r) { return r.help_minimum_reading_time; },
+            text: function (r) { return r.help_minimum_reading_time + " s"; } },
+          { key: "created", label: "Created", type: "date", time: true, value: function (r) { return r.created_at; } },
+        ],
+      }),
+
+      questions: dataTable({
+        name: "questions", hint: "Search by text or id", empty: "No questions match.", method: "get_questions", rows: "questions", kind: "question",
+        open: function (r) { app.openQuestion(r.name); },
+        href: function (r) { return app.recordURL("questions", r.name); },
+        columns: [
+          QUESTION_COLUMNS.question,
+          { key: "category", label: "Category", type: "enum", arg: "category", value: function (r) { return r.category; },
+            options: function () { return names(app.examOptions.categories); } },
+          QUESTION_COLUMNS.type,
+          QUESTION_COLUMNS.mark,
+          QUESTION_COLUMNS.difficulty,
+          { key: "team", label: "Team", type: "enum", hidden: true, arg: "team", value: function (r) { return r.team || "-"; },
+            text: function (r) { return r.team || "No team"; },
+            options: function () { return [{ value: "-", label: "No team" }].concat(names(app.examOptions.teams)); } },
+          { key: "partner", label: "Partner", type: "enum", hidden: true, sort: false, arg: "partner", value: function (r) { return r.partner || "-"; },
+            text: function (r) { return r.partner || ""; },
+            options: function () { return [{ value: "-", label: "No partner" }].concat(names(app.examOptions.partners)); } },
+          QUESTION_COLUMNS.exams,
+          QUESTION_COLUMNS.updated,
+        ],
+      }),
+
+      // The open category's questions (the Questions tab of its page),
+      // archived ones among them.
+      catQuestions: dataTable({
+        name: "catQuestions", hint: "Search by text or id", empty: "No questions match.", nothing: "No questions in this category yet.",
+        method: "get_questions", rows: "questions", url: false, kind: "question", withArchived: true,
+        args: function () { return { category: app.category ? app.category.name : "" }; },
+        open: function (r) { app.openQuestion(r.name); },
+        href: function (r) { return app.recordURL("questions", r.name); },
+        columns: [QUESTION_COLUMNS.question, QUESTION_COLUMNS.type, QUESTION_COLUMNS.mark, QUESTION_COLUMNS.difficulty, QUESTION_COLUMNS.exams, QUESTION_COLUMNS.updated],
       }),
 
       schedules: dataTable({
@@ -684,6 +765,11 @@ function adminApp() {
     // What the exam form chooses from, by name.
     examOptions: { categories: [], teams: [], partners: [], certificate_templates: [] },
 
+    // question categories and questions
+    category: null,
+    categoryTeam: "",
+    question: null,
+
     // partners
     partner: null,
     // The new partner dialog: a partner is made with its name, then opens.
@@ -925,6 +1011,15 @@ function adminApp() {
         this.loadExamOptions();
         t.exams.load(1);
       }
+      // The categories, teams and partners are what the lists filter by.
+      if (tab === "categories") {
+        this.loadExamOptions();
+        t.categories.load(1);
+      }
+      if (tab === "questions") {
+        this.loadExamOptions();
+        t.questions.load(1);
+      }
       if (tab === "schedules") t.schedules.load(1);
       if (tab === "submissions") {
         // The schedules are what the list can be narrowed to.
@@ -1022,6 +1117,8 @@ function adminApp() {
       else if (section === "schedules") this.loadBoard(id);
       else if (section === "submissions") this.loadSubmission(id);
       else if (section === "exams") this.loadExam(id);
+      else if (section === "categories") this.loadCategory(id);
+      else if (section === "questions") this.loadQuestion(id);
       else if (section === "teams") this.loadTeam(id);
       else if (section === "users") this.loadUser(id);
       else if (section === "partners") this.loadPartner(id);
@@ -1055,6 +1152,14 @@ function adminApp() {
 
     get shownExam() {
       return this.tab === "exams" && !!this.record && this.examFor === this.record.id;
+    },
+
+    get shownCategory() {
+      return this.tab === "categories" && !!this.record && !!this.category && this.category.name === this.record.id;
+    },
+
+    get shownQuestion() {
+      return this.tab === "questions" && !!this.record && !!this.question && this.question.name === this.record.id;
     },
 
     get shownUser() {
@@ -1156,6 +1261,8 @@ function adminApp() {
     get recordArchive() {
       var r = null;
       if (this.shownExam) r = this.examArchive;
+      else if (this.shownCategory) r = this.category;
+      else if (this.shownQuestion) r = this.question;
       else if (this.shownBoard) r = this.board.schedule;
       else if (this.shownDetail) r = this.detail.submission;
       else if (this.shownPartner) r = this.partner;
@@ -1175,7 +1282,7 @@ function adminApp() {
 
     // recordShown says the open record's page has what it shows.
     get recordShown() {
-      return this.shownBoard || this.shownDetail || this.shownExam || this.shownTeam || this.shownUser || this.shownPartner ||
+      return this.shownBoard || this.shownDetail || this.shownExam || this.shownCategory || this.shownQuestion || this.shownTeam || this.shownUser || this.shownPartner ||
         this.shownCert || this.shownPayment || this.shownEmail ||
         this.shownCertTpl;
     },
@@ -1211,6 +1318,10 @@ function adminApp() {
       }
       if (self.shownCert && self.record.view === "verifications") {
         self.$nextTick(function () { self.tables.certChecks.clear(); });
+      }
+      // A category's questions, read for the category now open.
+      if (self.shownCategory && self.record.view === "questions") {
+        self.$nextTick(function () { self.tables.catQuestions.clear(); });
       }
       if (self.shownCertTpl && self.record.view === "exams") {
         self.$nextTick(function () { self.tables.certTplExams.clear(); });
@@ -1258,6 +1369,96 @@ function adminApp() {
     execFormat: function (command) {
       document.execCommand(command, false, null);
     },
+
+    // ---- question categories and questions ---------------------------------
+
+    openCategory: function (name) {
+      this.navigate(this.recordURL("categories", name));
+    },
+
+    loadCategory: function (name) {
+      var self = this;
+      self.loadExamOptions();
+      call("get_category", { name: name }).then(function (cat) {
+        if (!self.current("categories", name)) return;
+        self.category = cat;
+        self.categoryTeam = cat.team || "";
+        self.$nextTick(function () { self.recordView(); });
+      }, self.recordFailed("categories", name));
+    },
+
+    // saveCategory moves the open category, and so its questions, to the
+    // team chosen ("" for none).
+    saveCategory: function () {
+      var self = this;
+      var cat = self.category;
+      self.run(apiCall({ method: "studio.set_category_team", args: { name: cat.name, team: self.categoryTeam } })).then(function () {
+        alertOK(self.categoryTeam ? "Category moved to " + self.categoryTeam : "Category taken out of its team");
+        if (self.loaded.categories) self.tables.categories.reload();
+        if (self.current("categories", cat.name)) self.loadCategory(cat.name);
+      });
+    },
+
+    // categoryFacts are what the Details tab of a category's page lists.
+    get categoryFacts() {
+      var c = this.category;
+      if (!c) return [];
+      return [
+        { label: "Name", value: c.name },
+        { label: "Team", value: c.team || "No team" },
+        { label: "Partner", value: c.partner || "None", href: c.partner ? this.recordURL("partners", c.partner) : "" },
+        { label: "Questions", value: String(c.question_count) },
+        { label: "Help reading time", value: plural(c.help_minimum_reading_time, "second", "seconds") },
+        { label: "Created", value: dateText(c.created_at, true) },
+      ];
+    },
+
+    openQuestion: function (name) {
+      this.navigate(this.recordURL("questions", name));
+    },
+
+    loadQuestion: function (name) {
+      var self = this;
+      call("get_question", { name: name }).then(function (q) {
+        if (!self.current("questions", name)) return;
+        self.question = q;
+      }, self.recordFailed("questions", name));
+    },
+
+    // questionTitle is the start of the open question's text, as its name.
+    get questionTitle() {
+      if (!this.question) return "";
+      var el = document.createElement("div");
+      el.innerHTML = this.question.question || "";
+      return clip((el.textContent || "").replace(/\s+/g, " ").trim(), 80) || this.question.name;
+    },
+
+    // questionFacts are what a question's page lists beside it.
+    get questionFacts() {
+      var q = this.question;
+      if (!q) return [];
+      var out = [
+        { label: "Question id", value: q.name, mono: true },
+        { label: "Category", value: q.category, href: this.recordURL("categories", q.category) },
+        { label: "Type", value: q.type },
+        { label: "Marks", value: String(q.mark) },
+        { label: "Difficulty", value: q.difficulty || "Not set" },
+        { label: "Team", value: q.team || "No team" },
+      ];
+      if (q.partner) out.push({ label: "Partner", value: q.partner, href: this.recordURL("partners", q.partner) });
+      out.push({ label: "Help", value: q.help_show || "Do not show" });
+      out.push({ label: "Created", value: dateText(q.created_at, true) });
+      out.push({ label: "Updated", value: dateText(q.updated_at, true) });
+      return out;
+    },
+
+    // webLink is an address to link to, when it is a web page's; "" for
+    // anything else (a javascript: address in a question's help link).
+    webLink: function (url) {
+      return /^https?:\/\//i.test(url || "") ? url : "";
+    },
+
+    plural: plural,
 
     // openExam opens an exam's page, or a new exam's (no name).
     openExam: function (name) {

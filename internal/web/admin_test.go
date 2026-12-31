@@ -26,7 +26,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 }
 
 // Calls of the admin API; all of them are for admins only.
-var adminCalls = []string{"get_certificate", "get_exams", "get_exam_options", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
+var adminCalls = []string{"get_certificate", "get_exams", "get_exam_options", "get_categories", "get_category", "get_questions", "get_question", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
 	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "get_storage_report", "save_settings", "get_email_templates", "save_email_template",
 	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
@@ -615,6 +615,8 @@ func TestAdminLists(t *testing.T) {
 		"get_payments":                  {"date", "candidate", "exam", "amount", "status", "order"},
 		"get_certificate_verifications": {"when", "certificate", "result", "candidate", "exam", "verified_by"},
 		"get_exams":                     {"title", "type", "team", "partner", "questions", "marks", "duration", "schedules", "public", "updated"},
+		"get_categories":                {"name", "team", "partner", "questions", "exams", "reading", "created"},
+		"get_questions":                 {"question", "category", "type", "mark", "difficulty", "team", "exams", "updated"},
 	}
 	for fn, cols := range lists {
 		for _, col := range append(cols, "no-such-column") {
@@ -637,4 +639,64 @@ func TestAdminLists(t *testing.T) {
 	must(t, adm.ad("get_certificate_verifications", map[string]any{"search": "abc", "result": "Valid"}))
 
 	wantPage(t, "exams section", adm.get("/admin/exams"), `tab: "exams"`, `data-table="exams"`, `id="exam-page"`, `aria-label="Exam"`, `href="/admin/exams"`)
+}
+
+// The admin page lists every question category and question, and opens each
+// as a page of its own.
+func TestAdminQuestionBank(t *testing.T) {
+	s := newStudioEnv(t)
+	adm := s.adm()
+	seed(t, s.mgr, "Bank", 3)
+	seed(t, s.mgr, "Other", 1)
+
+	page := obj(t, must(t, adm.ad("get_categories", map[string]any{"sort": "name"})))
+	cats := arr(t, page["categories"])
+	if page["total"] != float64(2) || obj(t, cats[0])["name"] != "Bank" || obj(t, cats[0])["question_count"] != float64(3) {
+		t.Fatalf("categories: %v", page)
+	}
+	if got := obj(t, must(t, adm.ad("get_categories", map[string]any{"search": "oth"})))["total"]; got != float64(1) {
+		t.Fatalf("category search: %v", got)
+	}
+	cat := obj(t, must(t, adm.ad("get_category", map[string]any{"name": "Bank"})))
+	if cat["name"] != "Bank" || cat["question_count"] != float64(3) {
+		t.Fatalf("category: %v", cat)
+	}
+	if r := adm.ad("get_category", map[string]any{"name": "Nope"}); r.code != 404 {
+		t.Fatalf("missing category: %d", r.code)
+	}
+
+	page = obj(t, must(t, adm.ad("get_questions", map[string]any{"category": "Bank"})))
+	qs := arr(t, page["questions"])
+	if page["total"] != float64(3) || len(qs) != 3 {
+		t.Fatalf("questions of Bank: %v", page)
+	}
+	row := obj(t, qs[0])
+	if !strings.HasPrefix(row["text"].(string), "Bank question") || row["category"] != "Bank" {
+		t.Fatalf("question row: %v", row)
+	}
+	if got := obj(t, must(t, adm.ad("get_questions", map[string]any{"search": "Other question"})))["total"]; got != float64(1) {
+		t.Fatalf("question search: %v", got)
+	}
+	if r := adm.ad("get_questions", map[string]any{"difficulty": "Brutal"}); r.code != 400 {
+		t.Fatalf("unknown difficulty: %d", r.code)
+	}
+	q := obj(t, must(t, adm.ad("get_question", map[string]any{"name": row["name"]})))
+	if q["category"] != "Bank" || len(arr(t, q["options"])) != 2 || q["updated_at"] == nil {
+		t.Fatalf("question: %v", q)
+	}
+
+	// Archiving a category takes its questions out of the list with it.
+	must(t, adm.ad("archive", map[string]any{"kind": "category", "name": "Bank"}))
+	page = obj(t, must(t, adm.ad("get_questions", map[string]any{})))
+	if page["total"] != float64(1) || page["archived_total"] != float64(3) {
+		t.Fatalf("questions after archiving Bank: %v", page)
+	}
+	if got := obj(t, must(t, adm.ad("get_categories", map[string]any{})))["archived_total"]; got != float64(1) {
+		t.Fatalf("archived categories: %v", got)
+	}
+
+	wantPage(t, "categories section", adm.get("/admin/categories"), `tab: "categories"`, `data-table="categories"`, `id="category-page"`, `href="/admin/categories"`)
+	wantPage(t, "questions section", adm.get("/admin/questions"), `tab: "questions"`, `data-table="questions"`, `id="question-page"`, `href="/admin/questions"`)
+	wantPage(t, "a category's page", adm.get("/admin/categories/Bank/questions"), `item: "Bank"`, `view: "questions"`)
+	wantPage(t, "a question's page", adm.get("/admin/questions/"+row["name"].(string)), `tab: "questions"`)
 }

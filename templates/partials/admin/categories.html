@@ -1,0 +1,66 @@
+<!-- Question categories: every category of the site. Questions are written in the Studio. -->
+<section class="view" x-show="tab === 'categories' && !record" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Question categories <span class="count" x-text="tables.categories.total" x-show="tables.categories.total > 0"></span></h1>
+      <p>Every question category of the site, with its team and how many exams draw from it. Questions are written in the <a href="/studio/questions">Studio</a>.</p>
+    </div>
+  </div>
+  {{ template "datatable" "categories" }}
+</section>
+
+<!-- A category's page, /admin/categories/<name>[/questions]: what it is,
+     its team, and its questions. -->
+<section class="view record" id="category-page" x-show="tab === 'categories' && record" x-cloak aria-labelledby="category-title">
+  {{ template "record-back" "Question categories" }}
+  {{ template "record-state" "category" }}
+  <template x-if="shownCategory">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="category-title">{{ template "record-crumb" "Question categories" }}<span x-text="category.name"></span>
+            <span class="badge" data-variant="secondary" x-show="category.team" x-text="category.team"></span></h1>
+          <p x-text="plural(category.question_count, 'question', 'questions')"></p>
+        </div>
+      </div>
+
+      {{ template "record-archived" }}
+      <div class="record-bar">
+      <nav class="studio-tabs" aria-label="Category">
+        <a :href="viewURL('details')" :aria-current="recordTab === 'details' && 'page'" @click="follow($event, true)">{{ template "icon" "file-text" }} Details</a>
+        <a :href="viewURL('questions')" :aria-current="recordTab === 'questions' && 'page'" @click="follow($event, true)">{{ template "icon" "help-circle" }} Questions <span class="count" x-show="category.question_count > 0" x-text="category.question_count"></span></a>
+      </nav>
+      <div class="record-actions">
+        <button data-record-save @click="saveCategory()" :disabled="busy || categoryTeam === (category.team || '')">Save</button>
+        {{ template "record-menu" }}
+          <a role="menuitem" :href="'/studio/questions?category=' + encodeURIComponent(category.name)">Open in the Studio</a>
+          <a role="menuitem" data-history :href="historyURL('category', category.name)">History</a>
+          {{ template "record-archive-items" }}
+        {{ template "end-record-menu" }}
+      </div>
+      </div>
+
+      <div class="record-split" x-show="recordTab === 'details'">
+        <section class="panel" aria-label="Facts">
+          <div class="panel-pad">{{ template "facts" "categoryFacts" }}</div>
+        </section>
+        <section class="panel" aria-labelledby="category-team-title">
+          <div class="panel-head"><h2 id="category-team-title">Team</h2></div>
+          <div class="panel-pad">
+            <p class="muted small-text">The team that owns the category, and so its questions. With no team, every manager can use it.</p>
+            <label for="ac-team">Team</label>
+            <select id="ac-team" x-model="categoryTeam">
+              <option value="">No team</option>
+              <template x-for="t in examOptions.teams" :key="'act-' + t"><option :value="t" x-text="t" :selected="t === categoryTeam"></option></template>
+            </select>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel" x-show="recordTab === 'questions'" aria-labelledby="category-questions-title">
+        <div class="panel-head"><h2 id="category-questions-title">Questions</h2></div>
+        <div class="panel-pad">{{ template "datatable" "catQuestions" }}</div>
+      </section>
+    </div>
+  </template>
+</section>

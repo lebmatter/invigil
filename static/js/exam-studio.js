@@ -152,7 +152,14 @@ function examStudioApp() {
     ongoingSchedules: [],
 
     init() {
-      this.restoreState();
+      // /studio/questions?category=<name> opens that category (the admin
+      // page's "Open in the Studio"), over the one the draft had.
+      const pick = new URLSearchParams(location.search).get("category");
+      this.restoreState().then(() => {
+        if (!pick || this.section !== "questions") return;
+        history.replaceState(null, "", "/studio/questions");
+        this.selectCategory({ name: pick });
+      });
       this.loadOngoingSchedules();
       this.loadArchivedCategories();
       this.show(this.section, true);

@@ -340,6 +340,28 @@ WHERE ($1 = '' OR c.partner_id = $1)
 ORDER BY c.created_at DESC, c.id
 LIMIT $3;
 
+-- name: query-admin-categories
+-- The admin page's category list: every category, a page at a time.
+-- $1 search (name), $2 team ('' = any, '-' = of no team), $3 partner
+-- ('' = any, '-' = of no partner), $4 'live', 'archived' or 'all',
+-- $5 offset, $6 limit, $7 sort column ('' = newest first), $8 'asc' or 'desc'.
+SELECT c.*, c.archived_at IS NOT NULL AS archived, c.archived_at AS archived_on,
+       (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count,
+       (SELECT COUNT(DISTINCT s.exam_id) FROM exam_category_settings s WHERE s.category_id = c.id) AS exam_count,
+       COUNT(*) OVER () AS total
+FROM question_categories c
+WHERE ($1 = '' OR c.id ILIKE '%' || $1 || '%')
+  AND ($2 = '' OR ($2 = '-' AND c.team_id IS NULL) OR c.team_id = $2)
+  AND ($3 = '' OR ($3 = '-' AND c.partner_id IS NULL) OR c.partner_id = $3)
+  AND CASE $4 WHEN 'all' THEN TRUE WHEN 'archived' THEN c.archived_at IS NOT NULL ELSE c.archived_at IS NULL END
+ORDER BY
+  CASE WHEN $8 = 'asc' THEN CASE $7 WHEN 'name' THEN LOWER(c.id) WHEN 'team' THEN LOWER(COALESCE(c.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(c.partner_id, '')) END END ASC,
+  CASE WHEN $8 = 'desc' THEN CASE $7 WHEN 'name' THEN LOWER(c.id) WHEN 'team' THEN LOWER(COALESCE(c.team_id, '')) WHEN 'partner' THEN LOWER(COALESCE(c.partner_id, '')) END END DESC,
+  CASE WHEN $8 = 'asc' THEN CASE $7 WHEN 'questions' THEN (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) WHEN 'exams' THEN (SELECT COUNT(DISTINCT s.exam_id) FROM exam_category_settings s WHERE s.category_id = c.id) WHEN 'reading' THEN c.help_minimum_reading_time WHEN 'created' THEN EXTRACT(EPOCH FROM c.created_at) END END ASC NULLS FIRST,
+  CASE WHEN $8 = 'desc' THEN CASE $7 WHEN 'questions' THEN (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) WHEN 'exams' THEN (SELECT COUNT(DISTINCT s.exam_id) FROM exam_category_settings s WHERE s.category_id = c.id) WHEN 'reading' THEN c.help_minimum_reading_time WHEN 'created' THEN EXTRACT(EPOCH FROM c.created_at) END END DESC NULLS LAST,
+  c.created_at DESC, c.id
+OFFSET $5 LIMIT $6;
+
 -- name: update-category
 UPDATE question_categories SET help_minimum_reading_time = $2 WHERE id = $1;
 
@@ -405,6 +427,39 @@ SELECT q.*, (q.archived_at IS NOT NULL OR c.archived_at IS NOT NULL) AS archived
        CASE WHEN q.archived_at IS NULL AND c.archived_at IS NOT NULL THEN 'category' ELSE '' END AS archived_via,
        COALESCE(q.archived_at, c.archived_at) AS archived_on
 FROM questions q JOIN question_categories c ON c.id = q.category_id WHERE q.category_id = $1 ORDER BY q.updated_at DESC, q.id;
+
+-- name: query-admin-questions
+-- The admin page's question list: every question, a page at a time, with
+-- its text without markup. A question is archived when it or its category is.
+-- $1 search (text or id), $2 category ('' = any), $3 type ('' = any),
+-- $4 difficulty ('' = any, '-' = none set), $5 team of its category
+-- ('' = any, '-' = of no team), $6 'live', 'archived' or 'all', $7 offset,
+-- $8 limit, $9 sort column ('' = most recently edited first), $10 'asc' or 'desc',
+-- $11 partner of its category ('' = any, '-' = of no partner).
+SELECT q.id, LEFT(regexp_replace(q.question, '<[^>]*>', ' ', 'g'), 400) AS text, q.type, q.mark, q.difficulty,
+       q.category_id, c.team_id, c.partner_id, q.updated_at,
+       (q.archived_at IS NOT NULL OR c.archived_at IS NOT NULL) AS archived,
+       CASE WHEN q.archived_at IS NULL AND c.archived_at IS NOT NULL THEN 'category' ELSE '' END AS archived_via,
+       COALESCE(q.archived_at, c.archived_at) AS archived_on,
+       (SELECT COUNT(*) FROM exam_questions eq WHERE eq.question_id = q.id) AS exam_count,
+       COUNT(*) OVER () AS total
+FROM questions q JOIN question_categories c ON c.id = q.category_id
+WHERE ($1 = '' OR q.id ILIKE '%' || $1 || '%' OR regexp_replace(q.question, '<[^>]*>', ' ', 'g') ILIKE '%' || $1 || '%')
+  AND ($2 = '' OR q.category_id = $2)
+  AND ($3 = '' OR q.type = $3)
+  AND ($4 = '' OR ($4 = '-' AND q.difficulty = '') OR q.difficulty = $4)
+  AND ($5 = '' OR ($5 = '-' AND c.team_id IS NULL) OR c.team_id = $5)
+  AND ($11 = '' OR ($11 = '-' AND c.partner_id IS NULL) OR c.partner_id = $11)
+  AND CASE $6 WHEN 'all' THEN TRUE
+              WHEN 'archived' THEN q.archived_at IS NOT NULL OR c.archived_at IS NOT NULL
+              ELSE q.archived_at IS NULL AND c.archived_at IS NULL END
+ORDER BY
+  CASE WHEN $10 = 'asc' THEN CASE $9 WHEN 'question' THEN LOWER(regexp_replace(q.question, '<[^>]*>', ' ', 'g')) WHEN 'category' THEN LOWER(q.category_id) WHEN 'type' THEN q.type WHEN 'difficulty' THEN q.difficulty WHEN 'team' THEN LOWER(COALESCE(c.team_id, '')) END END ASC,
+  CASE WHEN $10 = 'desc' THEN CASE $9 WHEN 'question' THEN LOWER(regexp_replace(q.question, '<[^>]*>', ' ', 'g')) WHEN 'category' THEN LOWER(q.category_id) WHEN 'type' THEN q.type WHEN 'difficulty' THEN q.difficulty WHEN 'team' THEN LOWER(COALESCE(c.team_id, '')) END END DESC,
+  CASE WHEN $10 = 'asc' THEN CASE $9 WHEN 'mark' THEN q.mark WHEN 'exams' THEN (SELECT COUNT(*) FROM exam_questions eq WHERE eq.question_id = q.id) WHEN 'updated' THEN EXTRACT(EPOCH FROM q.updated_at) END END ASC NULLS FIRST,
+  CASE WHEN $10 = 'desc' THEN CASE $9 WHEN 'mark' THEN q.mark WHEN 'exams' THEN (SELECT COUNT(*) FROM exam_questions eq WHERE eq.question_id = q.id) WHEN 'updated' THEN EXTRACT(EPOCH FROM q.updated_at) END END DESC NULLS LAST,
+  q.updated_at DESC, q.id
+OFFSET $7 LIMIT $8;
 
 -- name: delete-question
 DELETE FROM questions WHERE id = $1;

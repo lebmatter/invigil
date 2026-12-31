@@ -101,6 +101,8 @@
       {{ if .IsAdmin }}
       {{ $n := .AdminCounts }}
         <a role="menuitem" href="/admin/exams" data-nav="admin" data-section="exams" x-bind="navLink">{{ template "icon" "file-text" }} Exams{{ with $n.Exams }}<span class="nav-count" title="Exams">{{ . }}</span>{{ end }}</a>
+        <a role="menuitem" href="/admin/categories" data-nav="admin" data-section="categories" x-bind="navLink">{{ template "icon" "list" }} Question categories</a>
+        <a role="menuitem" href="/admin/questions" data-nav="admin" data-section="questions" x-bind="navLink">{{ template "icon" "help-circle" }} Questions</a>
         <a role="menuitem" href="/admin/schedules" data-nav="admin" data-section="schedules" x-bind="navLink">{{ template "icon" "calendar-clock" }} Schedules{{ with $n.Upcoming }}<span class="nav-count" title="Upcoming schedules">{{ . }}</span>{{ end }}</a>
         <a role="menuitem" href="/admin/submissions" data-nav="admin" data-section="submissions" x-bind="navLink">{{ template "icon" "inbox" }} Submissions{{ with $n.Pending }}<span class="nav-count due" title="Awaiting evaluation">{{ . }}</span>{{ end }}</a>
         <a role="menuitem" href="/admin/certificates" data-nav="admin" data-section="certificates" x-bind="navLink">{{ template "icon" "certificate" }} Certificates</a>

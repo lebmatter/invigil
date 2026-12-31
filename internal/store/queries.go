@@ -81,18 +81,20 @@ type Queries struct {
 	RemoveTeamManager *sqlx.Stmt `query:"remove-team-manager"`
 
 	// Question categories.
-	InsertCategory  *sqlx.Stmt `query:"insert-category"`
-	GetCategory     *sqlx.Stmt `query:"get-category"`
-	QueryCategories *sqlx.Stmt `query:"query-categories"`
-	UpdateCategory  *sqlx.Stmt `query:"update-category"`
-	SetCategoryTeam *sqlx.Stmt `query:"set-category-team"`
-	DeleteCategory  *sqlx.Stmt `query:"delete-category"`
+	InsertCategory       *sqlx.Stmt `query:"insert-category"`
+	GetCategory          *sqlx.Stmt `query:"get-category"`
+	QueryCategories      *sqlx.Stmt `query:"query-categories"`
+	QueryAdminCategories *sqlx.Stmt `query:"query-admin-categories"`
+	UpdateCategory       *sqlx.Stmt `query:"update-category"`
+	SetCategoryTeam      *sqlx.Stmt `query:"set-category-team"`
+	DeleteCategory       *sqlx.Stmt `query:"delete-category"`
 
 	// Questions.
 	InsertQuestion         *sqlx.NamedStmt `query:"insert-question"`
 	UpdateQuestion         *sqlx.NamedStmt `query:"update-question"`
 	GetQuestion            *sqlx.Stmt      `query:"get-question"`
 	QueryCategoryQuestions *sqlx.Stmt      `query:"query-category-questions"`
+	QueryAdminQuestions    *sqlx.Stmt      `query:"query-admin-questions"`
 	DeleteQuestion         *sqlx.Stmt      `query:"delete-question"`
 	GetHelpQuiz            *sqlx.Stmt      `query:"get-help-quiz"`
 	DeleteHelpQuiz         *sqlx.Stmt      `query:"delete-help-quiz"`

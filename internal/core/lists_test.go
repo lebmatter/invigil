@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/lebmatter/invigil/internal/core"
@@ -131,5 +132,127 @@ func TestListExams(t *testing.T) {
 	_, _, err = c.ListExams(core.Scope{Partner: "Acme"}, core.ExamFilter{})
 	wantCode(t, err, 403)
 	_, _, err = c.ListExams(core.Scope{Manager: true}, core.ExamFilter{})
+	wantCode(t, err, 403)
+}
+
+// The admin page lists every question category and every question of the
+// site, with filters, sorting, paging and archived ones on request.
+func TestListCategoriesAndQuestions(t *testing.T) {
+	c := setup(t)
+	mkTeam(t, c, "Blue")
+	blue := "Blue"
+	_, err := c.CreateCategory(staff, "Algebra", &blue)
+	noErr(t, err)
+	mkCategory(t, c, staff, "Biology")
+	acme := mkPartner(t, c, "Acme")
+	mkCategory(t, c, acme, "Chemistry")
+	fill(t, c, staff, "Algebra", 3, 1)
+	_, err = c.CreateQuestion(staff, inputQ("Biology", "<p>Name a &amp; cell</p>", 2))
+	noErr(t, err)
+	hard := choiceQ("Biology", "Which cell is hard?", 5)
+	hard.Difficulty = sp("Hard")
+	_, err = c.CreateQuestion(staff, hard)
+	noErr(t, err)
+	_, err = c.SaveExam(staff, "", examIn("Maths", core.CategorySettingInput{QuestionCategory: "Algebra", NoOfQuestions: 2, MarkPerQuestion: 1}))
+	noErr(t, err)
+
+	cats := func(f core.CategoryFilter) []string {
+		t.Helper()
+		list, total, err := c.ListCategories(staff, f)
+		noErr(t, err)
+		out := []string{}
+		for _, r := range list {
+			out = append(out, r.ID)
+		}
+		if f.Limit == 0 && total != len(out) {
+			t.Fatalf("total %d for %d rows", total, len(out))
+		}
+		return out
+	}
+	is := func(got []string, want ...string) {
+		t.Helper()
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+	is(cats(core.CategoryFilter{Sort: core.Sort{By: "name"}}), "Algebra", "Biology", "Chemistry")
+	is(cats(core.CategoryFilter{Sort: core.Sort{By: "questions", Desc: true}})[:1], "Algebra")
+	is(cats(core.CategoryFilter{Search: "bio"}), "Biology")
+	is(cats(core.CategoryFilter{Team: "Blue"}), "Algebra")
+	is(cats(core.CategoryFilter{Team: "-", Sort: core.Sort{By: "name"}}), "Biology", "Chemistry")
+	is(cats(core.CategoryFilter{Partner: "Acme"}), "Chemistry")
+	list, _, err := c.ListCategories(staff, core.CategoryFilter{Search: "Algebra"})
+	noErr(t, err)
+	if list[0].QuestionCount != 3 || list[0].ExamCount != 1 || list[0].TeamID == nil || *list[0].TeamID != "Blue" {
+		t.Fatalf("algebra row: %+v", list[0])
+	}
+
+	qs := func(f core.QuestionFilter) []string {
+		t.Helper()
+		list, total, err := c.ListQuestions(staff, f)
+		noErr(t, err)
+		out := []string{}
+		for _, r := range list {
+			out = append(out, r.Text)
+		}
+		if f.Limit == 0 && total != len(out) {
+			t.Fatalf("total %d for %d rows", total, len(out))
+		}
+		return out
+	}
+	if got := qs(core.QuestionFilter{}); len(got) != 5 {
+		t.Fatalf("every question: %v", got)
+	}
+	// The text is without markup, and its entities read as text.
+	is(qs(core.QuestionFilter{Search: "name a"}), "Name a & cell")
+	is(qs(core.QuestionFilter{Type: models.TypeUserInput}), "Name a & cell")
+	is(qs(core.QuestionFilter{Difficulty: "Hard"}), "Which cell is hard?")
+	is(qs(core.QuestionFilter{Category: "Biology", Sort: core.Sort{By: "mark", Desc: true}}), "Which cell is hard?", "Name a & cell")
+	if got := qs(core.QuestionFilter{Team: "Blue"}); len(got) != 3 {
+		t.Fatalf("questions of team Blue: %v", got)
+	}
+	is(qs(core.QuestionFilter{Partner: "Acme"}))
+	rows, _, err := c.ListQuestions(staff, core.QuestionFilter{Category: "Algebra", Sort: core.Sort{By: "exams", Desc: true}})
+	noErr(t, err)
+	if rows[0].ExamCount != 1 || rows[2].ExamCount != 0 {
+		t.Fatalf("exam counts: %+v", rows)
+	}
+	for _, by := range []string{"question", "category", "type", "mark", "difficulty", "team", "exams", "updated", "nope"} {
+		for _, desc := range []bool{false, true} {
+			_, _, err := c.ListQuestions(staff, core.QuestionFilter{Sort: core.Sort{By: by, Desc: desc}})
+			noErr(t, err)
+		}
+	}
+
+	// A category's questions are archived with it.
+	noErr(t, c.SetArchived(staff, core.KindCategory, "Biology", true))
+	is(cats(core.CategoryFilter{Sort: core.Sort{By: "name"}}), "Algebra", "Chemistry")
+	is(cats(core.CategoryFilter{Archived: core.OnlyArchived}), "Biology")
+	archived, n, err := c.ListQuestions(staff, core.QuestionFilter{Archived: core.OnlyArchived})
+	noErr(t, err)
+	if n != 2 || archived[0].ArchivedVia != "category" {
+		t.Fatalf("archived questions: %d %+v", n, archived)
+	}
+	if got := qs(core.QuestionFilter{}); len(got) != 3 {
+		t.Fatalf("live questions: %v", got)
+	}
+	if got := qs(core.QuestionFilter{Archived: core.WithArchived}); len(got) != 5 {
+		t.Fatalf("all questions: %v", got)
+	}
+
+	page, total, err := c.ListQuestions(staff, core.QuestionFilter{Sort: core.Sort{By: "question"}, Offset: 1, Limit: 1})
+	noErr(t, err)
+	if total != 3 || len(page) != 1 {
+		t.Fatalf("page: total=%d %+v", total, page)
+	}
+
+	_, _, err = c.ListQuestions(staff, core.QuestionFilter{Type: "Essay"})
+	wantCode(t, err, 400)
+	_, _, err = c.ListQuestions(staff, core.QuestionFilter{Difficulty: "Brutal"})
+	wantCode(t, err, 400)
+	// The lists are the whole site's: not for a partner.
+	_, _, err = c.ListCategories(acme, core.CategoryFilter{})
+	wantCode(t, err, 403)
+	_, _, err = c.ListQuestions(acme, core.QuestionFilter{})
 	wantCode(t, err, 403)
 }

@@ -136,7 +136,7 @@ describe("roles", () => {
         const menu = { admin: "Admin", manager: "More", partner: "More" }[role];
         if (menu) cy.get("button[popovertarget=site-more]").should("contain.text", menu);
         else cy.get("button[popovertarget=site-more]").should("not.exist");
-        cy.get('#site-more a[data-nav="admin"]').should("have.length", role === "admin" ? 11 : 0);
+        cy.get('#site-more a[data-nav="admin"]').should("have.length", role === "admin" ? 13 : 0);
 
         const subheading = {
           proctor: "Your assigned candidates",

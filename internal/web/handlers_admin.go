@@ -45,6 +45,10 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_exams", a.adExams)
 	a.archiveRoutes(func(name string, h studioHandler) { o.POST("/"+name, a.studio(h)) })
 	o.POST("/get_exam_options", a.adExamOptions)
+	o.POST("/get_categories", a.adCategories)
+	o.POST("/get_category", a.adCategory)
+	o.POST("/get_questions", a.adQuestions)
+	o.POST("/get_question", a.adQuestion)
 	o.POST("/get_users", a.adUsers)
 	o.POST("/get_user", a.adUser)
 	o.POST("/create_user", a.adCreateUser)
@@ -69,7 +73,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 // adminSections are the page's sections, as listed in the header's Admin menu
 // (templates/console.html).
 var adminSections = map[string]bool{
-	"exams": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
+	"exams": true, "categories": true, "questions": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
 	"partners": true, "teams": true, "users": true, "settings": true, "email": true,
 	"certificate-templates": true,
 }
@@ -86,6 +90,8 @@ var adminRecords = map[string][]string{
 	"schedules":             {"candidates", "actions"},
 	"submissions":           {"overview", "messages", "gaze", "recordings"},
 	"exams":                 {"details", "questions"},
+	"categories":            {"details", "questions"},
+	"questions":             {"question"},
 	"teams":                 {"details", "managers", "access", "tokens"},
 	"users":                 {"details", "submissions"},
 	"partners":              {"details", "members"},
@@ -225,6 +231,107 @@ func (a *App) adExams(c echo.Context) error {
 		return err
 	}
 	return p.replyArchived(c, "exams", list, total, archived)
+}
+
+// --- question categories and questions --------------------------------------
+
+// adCategories lists every question category of the site. A category's team
+// is changed, and it is archived and deleted, through the studio's calls.
+func (a *App) adCategories(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	p, err := readListPage(in)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	list, total, err := a.co(c).ListCategories(sc, core.CategoryFilter{
+		Search: in.str("search"), Team: in.str("team"), Partner: in.str("partner"),
+		Archived: core.ArchiveFilterOf(in.str("archived")), Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
+	})
+	if err != nil {
+		return err
+	}
+	_, archived, err := a.co(c).ListCategories(sc, core.CategoryFilter{Archived: core.OnlyArchived, Limit: 1})
+	if err != nil {
+		return err
+	}
+	return p.replyArchived(c, "categories", list, total, archived)
+}
+
+// adCategory is one category, for its page.
+func (a *App) adCategory(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	return reply(c)(a.co(c).ViewCategory(sc, in.str("name")))
+}
+
+// adQuestions lists every question of the site, its text without markup.
+func (a *App) adQuestions(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	p, err := readListPage(in)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	list, total, err := a.co(c).ListQuestions(sc, core.QuestionFilter{
+		Search: in.str("search"), Category: in.str("category"), Type: in.str("type"),
+		Difficulty: in.str("difficulty"), Team: in.str("team"), Partner: in.str("partner"),
+		Archived: core.ArchiveFilterOf(in.str("archived")), Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
+	})
+	if err != nil {
+		return err
+	}
+	_, archived, err := a.co(c).ListQuestions(sc, core.QuestionFilter{Archived: core.OnlyArchived, Limit: 1})
+	if err != nil {
+		return err
+	}
+	return p.replyArchived(c, "questions", list, total, archived)
+}
+
+// adQuestion is one question as the studio has it, with when it was made
+// and changed and its category's team and partner, for its page.
+func (a *App) adQuestion(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	q, err := a.co(c).ViewQuestion(sc, in.str("name"))
+	if err != nil {
+		return err
+	}
+	cat, err := a.co(c).ViewCategory(sc, q.CategoryID)
+	if err != nil {
+		return err
+	}
+	v := questionView(q)
+	v["archived_on"] = q.ArchivedOn
+	v["created_at"] = q.CreatedAt
+	v["updated_at"] = q.UpdatedAt
+	v["team"] = cat.TeamID
+	v["partner"] = cat.PartnerID
+	return ok(c, v)
 }
 
 // adExamOptions is what the exam form chooses from: question categories,
