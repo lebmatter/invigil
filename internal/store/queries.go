@@ -177,6 +177,7 @@ type Queries struct {
 	QueryArchiveSubmissions   *sqlx.Stmt `query:"query-archive-submissions"`
 	QueryEvaluatorPending     *sqlx.Stmt `query:"query-evaluator-pending"`
 	QueryEvaluationAnswers    *sqlx.Stmt `query:"query-evaluation-answers"`
+	QueryReviewAnswers        *sqlx.Stmt `query:"query-review-answers"`
 	SetAnswerMark             *sqlx.Stmt `query:"set-answer-mark"`
 	SetSubmissionScore        *sqlx.Stmt `query:"set-submission-score"`
 	QueryAdminSubmissions     *sqlx.Stmt `query:"query-admin-submissions"`

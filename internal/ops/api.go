@@ -111,10 +111,11 @@ type scheduleFields struct {
 	ScheduleType         *string `json:"schedule_type" desc:"Fixed: everyone starts at the start time. Flexible: each candidate starts when they like within the window" enum:"Fixed|Flexible"`
 	ScheduleExpireInDays *int    `json:"schedule_expire_in_days" desc:"For Flexible: how many days the window stays open" min:"1" max:"365"`
 	Badge                *string `json:"badge" desc:"A short label shown on the schedule" max:"40"`
+	AnswerReview         *string `json:"answer_review" desc:"Whether candidates may review their answers once their score is shown: as the exam says, or always or never for this schedule" enum:"Exam Setting|Allow|Do Not Allow"`
 }
 
 func (f scheduleFields) input() core.ScheduleInput {
-	si := core.ScheduleInput{StartDateTime: f.StartDateTime, ScheduleType: f.ScheduleType, Badge: f.Badge}
+	si := core.ScheduleInput{StartDateTime: f.StartDateTime, ScheduleType: f.ScheduleType, Badge: f.Badge, AnswerReview: f.AnswerReview}
 	if f.ScheduleExpireInDays != nil {
 		v := core.FlexInt(*f.ScheduleExpireInDays)
 		si.ScheduleExpireInDays = &v

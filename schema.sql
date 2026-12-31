@@ -265,6 +265,10 @@ ALTER TABLE exams ADD COLUMN IF NOT EXISTS require_seb BOOLEAN NOT NULL DEFAULT 
 -- questions, the same number from each category (0 = all of them). Then
 -- total_questions and total_marks are those of one candidate's paper.
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS question_subset INT NOT NULL DEFAULT 0 CHECK (question_subset >= 0);
+-- Once their score is shown, candidates may open their paper and see each
+-- question with their answer, the correct one and the mark. A schedule can
+-- override it (schedules.answer_review).
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS allow_answer_review BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- "select_questions": how many questions of which mark to draw from a category.
 CREATE TABLE IF NOT EXISTS exam_category_settings (
@@ -878,6 +882,10 @@ ALTER TABLE exams ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE schedules ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 ALTER TABLE schedules ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+-- Whether this schedule's candidates may review their answers: as the
+-- exam says (exams.allow_answer_review), or always or never for this one.
+ALTER TABLE schedules ADD COLUMN IF NOT EXISTS answer_review TEXT NOT NULL DEFAULT 'Exam Setting'
+    CHECK (answer_review IN ('Exam Setting', 'Allow', 'Do Not Allow'));
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS archived_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE partners ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;

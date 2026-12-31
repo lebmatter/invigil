@@ -84,6 +84,11 @@ const (
 	ScheduleFixed    = "Fixed"
 	ScheduleFlexible = "Flexible"
 
+	// Schedule.AnswerReview: as the exam says, or always or never here.
+	ReviewExamSetting = "Exam Setting"
+	ReviewAllow       = "Allow"
+	ReviewDoNotAllow  = "Do Not Allow"
+
 	StatusUpcoming  = "Upcoming"
 	StatusOngoing   = "Ongoing"
 	StatusCompleted = "Completed"
@@ -92,17 +97,19 @@ const (
 // Schedule is one sitting of an exam. Duration, title, partner and
 // certificate template come from its exam.
 type Schedule struct {
-	ID                   string    `db:"id" json:"name"`
-	ExamID               string    `db:"exam_id" json:"exam"`
-	ShortUUID            string    `db:"short_uuid" json:"short_uuid"`
-	Badge                string    `db:"badge" json:"badge"`
-	StartDateTime        DateTime  `db:"start_date_time" json:"start_date_time"`
-	ScheduleType         string    `db:"schedule_type" json:"schedule_type"`
-	ScheduleExpireInDays int       `db:"schedule_expire_in_days" json:"schedule_expire_in_days"`
-	AutoAssignBatchUsers bool      `db:"auto_assign_batch_users" json:"auto_assign_batch_users"`
-	CreatedBy            *int64    `db:"created_by" json:"-"`
-	CreatedAt            time.Time `db:"created_at" json:"-"`
-	UpdatedAt            time.Time `db:"updated_at" json:"-"`
+	ID                   string   `db:"id" json:"name"`
+	ExamID               string   `db:"exam_id" json:"exam"`
+	ShortUUID            string   `db:"short_uuid" json:"short_uuid"`
+	Badge                string   `db:"badge" json:"badge"`
+	StartDateTime        DateTime `db:"start_date_time" json:"start_date_time"`
+	ScheduleType         string   `db:"schedule_type" json:"schedule_type"`
+	ScheduleExpireInDays int      `db:"schedule_expire_in_days" json:"schedule_expire_in_days"`
+	AutoAssignBatchUsers bool     `db:"auto_assign_batch_users" json:"auto_assign_batch_users"`
+	// AnswerReview overrides the exam's AllowAnswerReview for this schedule.
+	AnswerReview string    `db:"answer_review" json:"answer_review"`
+	CreatedBy    *int64    `db:"created_by" json:"-"`
+	CreatedAt    time.Time `db:"created_at" json:"-"`
+	UpdatedAt    time.Time `db:"updated_at" json:"-"`
 
 	ExamTitle           string  `db:"exam_title" json:"exam_title"`
 	Duration            int     `db:"duration" json:"duration"`

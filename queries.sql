@@ -562,7 +562,7 @@ INSERT INTO exams (
     enable_certification, expiry, is_public, enable_payment, price,
     evaluation_required, evaluation_ends_in_days, question_type,
     total_questions, total_marks, randomize_questions, question_subset, pass_percentage,
-    show_result, show_result_after_date, duration,
+    show_result, show_result_after_date, allow_answer_review, duration,
     enable_calculator, disable_copy_paste, enable_video_proctoring, enable_screen_recording, require_seb,
     max_warning_count, certificate_template_id, partner_id, partner_manages_questions,
     enable_chat, leaderboard, leaderboard_rows, created_by, team_id, demo_key,
@@ -573,7 +573,7 @@ INSERT INTO exams (
     :enable_certification, :expiry, :is_public, :enable_payment, :price,
     :evaluation_required, :evaluation_ends_in_days, :question_type,
     :total_questions, :total_marks, :randomize_questions, :question_subset, :pass_percentage,
-    :show_result, :show_result_after_date, :duration,
+    :show_result, :show_result_after_date, :allow_answer_review, :duration,
     :enable_calculator, :disable_copy_paste, :enable_video_proctoring, :enable_screen_recording, :require_seb,
     :max_warning_count, :certificate_template_id, :partner_id, :partner_manages_questions,
     :enable_chat, :leaderboard, :leaderboard_rows, :created_by, :team_id, :demo_key,
@@ -589,7 +589,8 @@ UPDATE exams SET
     evaluation_required = :evaluation_required, evaluation_ends_in_days = :evaluation_ends_in_days,
     question_type = :question_type, total_questions = :total_questions, total_marks = :total_marks,
     randomize_questions = :randomize_questions, question_subset = :question_subset, pass_percentage = :pass_percentage,
-    show_result = :show_result, show_result_after_date = :show_result_after_date, duration = :duration,
+    show_result = :show_result, show_result_after_date = :show_result_after_date,
+    allow_answer_review = :allow_answer_review, duration = :duration,
     enable_calculator = :enable_calculator, disable_copy_paste = :disable_copy_paste,
     enable_video_proctoring = :enable_video_proctoring, enable_screen_recording = :enable_screen_recording, require_seb = :require_seb,
     max_warning_count = :max_warning_count, certificate_template_id = :certificate_template_id,
@@ -711,12 +712,12 @@ SELECT EXISTS (SELECT 1 FROM submissions WHERE exam_id = $1 AND status = 'Starte
 -- ---------------------------------------------------------------------------
 -- name: insert-schedule
 INSERT INTO schedules (id, exam_id, short_uuid, badge, start_date_time, schedule_type,
-                       schedule_expire_in_days, auto_assign_batch_users, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+                       schedule_expire_in_days, auto_assign_batch_users, created_by, answer_review)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: update-schedule
 UPDATE schedules SET badge = $2, start_date_time = $3, schedule_type = $4,
-    schedule_expire_in_days = $5, auto_assign_batch_users = $6, updated_at = NOW()
+    schedule_expire_in_days = $5, auto_assign_batch_users = $6, answer_review = $7, updated_at = NOW()
 WHERE id = $1;
 
 -- name: reserve-media-bytes
@@ -2025,3 +2026,16 @@ WHERE e.team_id = $1
   AND cert.created_at <= $5
 ORDER BY cert.created_at, cert.id
 LIMIT $6;
+
+-- name: query-review-answers
+-- A candidate's paper in their order, each answer with its question, for
+-- the answer review.
+SELECT a.seq_no, a.answer, a.is_correct, a.mark AS got_mark, a.evaluation_status, a.evaluator_response,
+       q.question, q.type, q.multiple, q.mark AS max_mark, q.description_image,
+       q.option_1, q.option_2, q.option_3, q.option_4,
+       q.option_1_image, q.option_2_image, q.option_3_image, q.option_4_image,
+       q.is_correct_1, q.is_correct_2, q.is_correct_3, q.is_correct_4,
+       q.explanation_1, q.explanation_2, q.explanation_3, q.explanation_4
+FROM answers a JOIN questions q ON q.id = a.question_id
+WHERE a.submission_id = $1
+ORDER BY a.seq_no;

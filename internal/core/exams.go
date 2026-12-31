@@ -36,6 +36,7 @@ type ExamInput struct {
 	PassPercentage        *FlexFloat `json:"pass_percentage"`
 	ShowResult            *string    `json:"show_result"`
 	ShowResultAfterDate   *string    `json:"show_result_after_date"`
+	AllowAnswerReview     *FlexBool  `json:"allow_answer_review"`
 	Duration              *FlexInt   `json:"duration"`
 	EnableCalculator      *FlexBool  `json:"enable_calculator"`
 	DisableCopyPaste      *FlexBool  `json:"disable_copy_paste"`
@@ -154,6 +155,7 @@ func (in *ExamInput) apply(e *models.Exam, loc *time.Location) error {
 			e.ShowResultAfterDate = &d
 		}
 	}
+	setBool(&e.AllowAnswerReview, in.AllowAnswerReview)
 	setInt(&e.Duration, in.Duration)
 	setBool(&e.EnableCalculator, in.EnableCalculator)
 	setBool(&e.DisableCopyPaste, in.DisableCopyPaste)
@@ -222,6 +224,10 @@ func validateExam(e *models.Exam) error {
 	}
 	if !oneOf(e.ShowResult, models.ShowAfterSchedule, models.ShowAfterSubmission, models.ShowAfterDate, models.ShowNever) {
 		return Invalid("Unknown show-result setting: %s", e.ShowResult)
+	}
+	// Answers are reviewed with the score: never where it is not shown.
+	if e.ShowResult == models.ShowNever {
+		e.AllowAnswerReview = false
 	}
 	if e.ShowResult == models.ShowAfterDate && e.ShowResultAfterDate == nil {
 		return Invalid("Set the date after which results are shown")

@@ -64,30 +64,51 @@ type ResultView struct {
 	Certificate       string
 	LinkedinShareText string
 	XShareText        string
+	// AnswerReview: the candidate may open their paper (AnswerReview).
+	AnswerReview bool
+}
+
+// answerReviewOn says whether a schedule's candidates may review their
+// answers: as its exam says, unless the schedule overrides it. It is only
+// ever offered with a score that is shown.
+func answerReviewOn(exam *models.Exam, s *models.Schedule) bool {
+	switch s.AnswerReview {
+	case models.ReviewAllow:
+		return true
+	case models.ReviewDoNotAllow:
+		return false
+	}
+	return exam.AllowAnswerReview
 }
 
 // Result returns a submission's result page for its candidate or staff.
 // A terminated exam shows why; a score is shown only when the exam's
 // policy allows it.
 func (c *Core) Result(u *models.User, id string) (*ResultView, error) {
+	v, _, err := c.result(u, id)
+	return v, err
+}
+
+// result is Result, with the submission's exam.
+func (c *Core) result(u *models.User, id string) (*ResultView, *models.Exam, error) {
 	sub, err := c.getSubmission(id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if rel := c.relation(u, sub); rel != asCandidate && rel != asStaff && !c.seesSubmissionResults(u, sub) {
-		return nil, Forbidden("You are not authorized to view this exam result.")
+		return nil, nil, Forbidden("You are not authorized to view this exam result.")
 	}
 	s, err := c.getSchedule(sub.ScheduleID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// A candidate who comes back after time ran out sees the closed paper.
 	if _, err := c.expire(sub, s); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	exam, err := c.getExam(sub.ExamID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	v := &ResultView{Submission: sub, ExamTitle: exam.Title, ExamTotalMarks: exam.TotalMarks, Type: ResultPending}
 
@@ -100,28 +121,29 @@ func (c *Core) Result(u *models.User, id string) (*ResultView, error) {
 		if err == nil {
 			v.Message = reason
 		} else if !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
+			return nil, nil, err
 		}
-		return v, nil
+		return v, exam, nil
 	case models.SubNotAttempted:
 		v.Message = "You did not attempt this exam."
-		return v, nil
+		return v, exam, nil
 	case models.SubCancelled:
 		v.Message = "Your registration for this exam was cancelled."
-		return v, nil
+		return v, exam, nil
 	}
 
 	ok, why := scoreVisible(exam, sub, s, c.now().In(c.Location()))
 	if !ok {
 		v.Message = why
-		return v, nil
+		return v, exam, nil
 	}
 	v.Type = ResultScorecard
 	v.Certificate = c.submissionCertificate(sub.ID)
 	settings, err := c.GetSettings()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	v.LinkedinShareText, v.XShareText = settings.LinkedinShareText, settings.XShareText
-	return v, nil
+	v.AnswerReview = answerReviewOn(exam, s)
+	return v, exam, nil
 }

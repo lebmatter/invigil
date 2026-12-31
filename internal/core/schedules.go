@@ -19,6 +19,8 @@ type ScheduleInput struct {
 	ScheduleExpireInDays *FlexInt  `json:"schedule_expire_in_days"`
 	Badge                *string   `json:"badge"`
 	AutoAssignBatchUsers *FlexBool `json:"auto_assign_batch_users"`
+	// AnswerReview is "Exam Setting", "Allow" or "Do Not Allow".
+	AnswerReview *string `json:"answer_review"`
 }
 
 // stampSchedule fills the fields computed from the clock.
@@ -157,6 +159,9 @@ func validateSchedule(s *models.Schedule) error {
 	if len(s.Badge) > 40 {
 		return Invalid("Badge text is too long")
 	}
+	if !oneOf(s.AnswerReview, models.ReviewExamSetting, models.ReviewAllow, models.ReviewDoNotAllow) {
+		return Invalid("Answer review must be Exam Setting, Allow or Do Not Allow")
+	}
 	return nil
 }
 
@@ -191,7 +196,7 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 		}
 		s = &models.Schedule{
 			ID: id, ExamID: in.Exam, ShortUUID: NewShortUUID(), Badge: "Exam",
-			ScheduleType: models.ScheduleFixed, ScheduleExpireInDays: 7,
+			ScheduleType: models.ScheduleFixed, ScheduleExpireInDays: 7, AnswerReview: models.ReviewExamSetting,
 		}
 		if sc.UserID != 0 {
 			s.CreatedBy = &sc.UserID
@@ -218,6 +223,10 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 	setInt(&s.ScheduleExpireInDays, in.ScheduleExpireInDays)
 	setStr(&s.Badge, in.Badge)
 	setBool(&s.AutoAssignBatchUsers, in.AutoAssignBatchUsers)
+	setStr(&s.AnswerReview, in.AnswerReview)
+	if s.AnswerReview == "" {
+		s.AnswerReview = models.ReviewExamSetting
+	}
 	if err := validateSchedule(s); err != nil {
 		return nil, err
 	}
@@ -228,7 +237,7 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 
 	if isNew {
 		_, err := c.q.InsertSchedule.Exec(s.ID, s.ExamID, s.ShortUUID, s.Badge, s.StartDateTime.Time,
-			s.ScheduleType, s.ScheduleExpireInDays, s.AutoAssignBatchUsers, s.CreatedBy)
+			s.ScheduleType, s.ScheduleExpireInDays, s.AutoAssignBatchUsers, s.CreatedBy, s.AnswerReview)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return nil, Conflict("A schedule named %s already exists", s.ID)
@@ -236,7 +245,7 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 			return nil, err
 		}
 	} else if err := execOne(c.q.UpdateSchedule, "Schedule", s.ID, s.Badge, s.StartDateTime.Time,
-		s.ScheduleType, s.ScheduleExpireInDays, s.AutoAssignBatchUsers); err != nil {
+		s.ScheduleType, s.ScheduleExpireInDays, s.AutoAssignBatchUsers, s.AnswerReview); err != nil {
 		return nil, err
 	} else if !s.StartDateTime.Time.Equal(wasStart) {
 		// Reminded for the old start, the candidates are reminded again

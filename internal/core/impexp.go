@@ -103,7 +103,7 @@ func examToInput(src *models.Exam) ExamInput {
 		IsPublic: b(src.IsPublic), EnablePayment: b(src.EnablePayment), Price: f(src.Price),
 		EvaluationEndsInDays: n(src.EvaluationEndsInDays), QuestionType: &src.QuestionType,
 		RandomizeQuestions: b(src.RandomizeQuestions), QuestionSubset: n(src.QuestionSubset), PassPercentage: f(src.PassPercentage),
-		ShowResult: &src.ShowResult, Duration: n(src.Duration), EnableCalculator: b(src.EnableCalculator),
+		ShowResult: &src.ShowResult, AllowAnswerReview: b(src.AllowAnswerReview), Duration: n(src.Duration), EnableCalculator: b(src.EnableCalculator),
 		DisableCopyPaste: b(src.DisableCopyPaste), EnableVideoProctoring: b(src.EnableVideoProctoring),
 		EnableScreenRecording: b(src.EnableScreenRecording), RequireSEB: b(src.RequireSEB), MaxWarningCount: n(src.MaxWarningCount),
 		CertificateTemplate: src.CertificateTemplateID, Partner: src.PartnerID, Team: src.TeamID,

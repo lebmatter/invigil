@@ -211,15 +211,18 @@ type Exam struct {
 	// QuestionSubset is how many of the exam's questions each candidate
 	// gets when they are randomized (0 = all). TotalQuestions and
 	// TotalMarks are then those of one candidate's paper.
-	QuestionSubset        int       `db:"question_subset" json:"question_subset"`
-	PassPercentage        float64   `db:"pass_percentage" json:"pass_percentage"`
-	ShowResult            string    `db:"show_result" json:"show_result"`
-	ShowResultAfterDate   *DateTime `db:"show_result_after_date" json:"show_result_after_date"`
-	Duration              int       `db:"duration" json:"duration"`
-	EnableCalculator      bool      `db:"enable_calculator" json:"enable_calculator"`
-	DisableCopyPaste      bool      `db:"disable_copy_paste" json:"disable_copy_paste"`
-	EnableVideoProctoring bool      `db:"enable_video_proctoring" json:"enable_video_proctoring"`
-	EnableScreenRecording bool      `db:"enable_screen_recording" json:"enable_screen_recording"`
+	QuestionSubset      int       `db:"question_subset" json:"question_subset"`
+	PassPercentage      float64   `db:"pass_percentage" json:"pass_percentage"`
+	ShowResult          string    `db:"show_result" json:"show_result"`
+	ShowResultAfterDate *DateTime `db:"show_result_after_date" json:"show_result_after_date"`
+	// AllowAnswerReview lets candidates open their paper once their score
+	// is shown; a schedule may override it (Schedule.AnswerReview).
+	AllowAnswerReview     bool `db:"allow_answer_review" json:"allow_answer_review"`
+	Duration              int  `db:"duration" json:"duration"`
+	EnableCalculator      bool `db:"enable_calculator" json:"enable_calculator"`
+	DisableCopyPaste      bool `db:"disable_copy_paste" json:"disable_copy_paste"`
+	EnableVideoProctoring bool `db:"enable_video_proctoring" json:"enable_video_proctoring"`
+	EnableScreenRecording bool `db:"enable_screen_recording" json:"enable_screen_recording"`
 	// RequireSEB makes candidates take the exam in Safe Exam Browser.
 	RequireSEB      bool `db:"require_seb" json:"require_seb"`
 	MaxWarningCount int  `db:"max_warning_count" json:"max_warning_count"`

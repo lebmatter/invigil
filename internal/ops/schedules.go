@@ -27,6 +27,7 @@ type saveScheduleArgs struct {
 	ScheduleType         *string `json:"schedule_type" desc:"Fixed: everyone starts at the start time. Flexible: each candidate starts when they like within the window" enum:"Fixed|Flexible"`
 	ScheduleExpireInDays *int    `json:"schedule_expire_in_days" desc:"For Flexible: how many days the window stays open" min:"1" max:"365"`
 	Badge                *string `json:"badge" desc:"A short label shown on the schedule" max:"40"`
+	AnswerReview         *string `json:"answer_review" desc:"Whether candidates may review their answers once their score is shown: as the exam says, or always or never for this schedule" enum:"Exam Setting|Allow|Do Not Allow"`
 }
 
 func (a saveScheduleArgs) target() string {
@@ -67,7 +68,7 @@ func scheduleTools() []*Op {
 					return nil, ArgError{"A new schedule needs name, exam and start_date_time"}
 				}
 				si := core.ScheduleInput{Name: in.Schedule, ScheduleName: in.Name, Exam: in.Exam,
-					StartDateTime: in.StartDateTime, ScheduleType: in.ScheduleType, Badge: in.Badge}
+					StartDateTime: in.StartDateTime, ScheduleType: in.ScheduleType, Badge: in.Badge, AnswerReview: in.AnswerReview}
 				if in.ScheduleExpireInDays != nil {
 					v := core.FlexInt(*in.ScheduleExpireInDays)
 					si.ScheduleExpireInDays = &v
