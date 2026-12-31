@@ -170,6 +170,46 @@ describe("admin question bank", () => {
     cy.get(CAT_QS).find("tbody tr.dt-row").should("have.length", 2);
   });
 
+  it("imports questions from a CSV file, from the list and from a category's page", () => {
+    const cat = uid("Imp");
+    const csvFile = (text) => ({ contents: Cypress.Buffer.from(text), fileName: "questions.csv", mimeType: "text/csv" });
+    cy.loginAdmin();
+    cy.seedCategory(cat);
+
+    // From the list: the category is chosen in the dialog.
+    cy.visit("/admin/questions");
+    search(QS, cat);
+    cy.get(QS).find("tbody tr.dt-row").should("have.length", 0);
+    cy.contains("button", "Import CSV").click();
+    cy.get("#questionImportModal[open]").within(() => {
+      cy.contains("h3", "Import questions into a category");
+      cy.contains("a", "Download the template").should("have.attr", "href").and("match", /^\/static\/templates\/questions\.csv/);
+      cy.contains("button", "Import questions").should("be.disabled");
+      cy.get("#question-import-target").select(cat);
+      cy.get("input[type=file]").selectFile(csvFile(`question,option_1,option_2,correct\n${cat} one,a,b,1\n${cat} two,a,b,2\n`), { force: true });
+      cy.contains("button", "Import questions").click();
+      cy.contains(".import-summary", "2 questions imported");
+      cy.contains(".dlg-foot button", "Close").click();
+    });
+    cy.get(QS).find("tbody tr.dt-row").should("have.length", 2);
+
+    // From the category's page: into that category, no choice offered.
+    cy.visit(`/admin/categories/${encodeURIComponent(cat)}/questions`);
+    cy.get(CAT_QS).find("tbody tr.dt-row").should("have.length", 2);
+    cy.get("#category-page").contains("button", "Import CSV").click();
+    cy.get("#questionImportModal[open]").within(() => {
+      cy.contains("h3", `Import questions into ${cat}`);
+      cy.get("#question-import-target").should("not.be.visible");
+      cy.get("input[type=file]").selectFile(csvFile(`question,type,answer_1\n${cat} typed,User Input,yes\n`), { force: true });
+      cy.contains("button", "Import questions").click();
+      cy.contains(".import-summary", "1 question");
+      cy.contains(".dlg-foot button", "Close").click();
+    });
+    cy.get(CAT_QS).find("tbody tr.dt-row").should("have.length", 3);
+    cy.get("#category-page h1").should("not.contain", "Loading");
+    cy.get("#category-page .studio-tabs .count").should("have.text", "3");
+  });
+
   it("filters questions by category and type", () => {
     const cat = uid("Cat");
     cy.loginAdmin();

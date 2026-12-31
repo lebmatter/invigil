@@ -5,7 +5,10 @@
       <h1>Questions <span class="count" x-text="tables.questions.total" x-show="tables.questions.total > 0"></span></h1>
       <p>Every question of the site, by category.</p>
     </div>
-    <button @click="openNewQuestion()">+ New question</button>
+    <div class="actions">
+      <button class="outline" @click="openQuestionImport()">Import CSV</button>
+      <button @click="openNewQuestion()">+ New question</button>
+    </div>
   </div>
   {{ template "datatable" "questions" }}
 </section>
@@ -223,3 +226,10 @@
     </div>
   </template>
 </section>
+
+{{/* The questions import (static/js/imports.js), the studio's: opened from
+     the list (a category chosen in it) and from a category's page (that
+     category). afterQuestionImport brings the lists up to date. */}}
+<div @import-done.window="if ($event.detail.kind === 'questions') afterQuestionImport()">
+{{ template "import-dialog-questions" . }}
+</div>

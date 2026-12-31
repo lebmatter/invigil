@@ -1493,6 +1493,31 @@ function adminApp() {
       this.navigate(this.recordURL("questions", name));
     },
 
+    // openQuestionImport opens the studio's questions import: into the
+    // category named, or one chosen in the dialog from all of them.
+    openQuestionImport: function (category) {
+      this.loadExamOptions().then(function () {
+        if (category) return window.openImport("questions", { target: category, choices: [{ name: category, title: category }] });
+        var choices = (app.examOptions.categories || []).map(function (n) { return { name: n, title: n }; });
+        window.openImport("questions", { choices: choices });
+      });
+    },
+
+    // afterQuestionImport shows what an import added: the lists, and the
+    // open category's count.
+    afterQuestionImport: function () {
+      var t = this.tables;
+      if (this.loaded.questions) t.questions.reload();
+      if (this.loaded.categories) t.categories.reload();
+      if (this.shownCategory) {
+        var name = this.category.name;
+        t.catQuestions.reload();
+        call("get_category", { name: name }).then(function (cat) {
+          if (app.current("categories", name)) app.category = cat;
+        });
+      }
+    },
+
     // openNewQuestion opens a new question's page, in a category if named.
     openNewQuestion: function (category) {
       this.navigate(this.recordURL("questions", "new") + (category ? "?category=" + encodeURIComponent(category) : ""));

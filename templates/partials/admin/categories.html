@@ -73,7 +73,10 @@
       <section class="panel" x-show="recordTab === 'questions'" aria-labelledby="category-questions-title">
         <div class="panel-head">
           <h2 id="category-questions-title">Questions</h2>
-          <button class="small" @click="openNewQuestion(category.name)">+ New question</button>
+          <div class="actions">
+            <button class="outline small" @click="openQuestionImport(category.name)">Import CSV</button>
+            <button class="small" @click="openNewQuestion(category.name)">+ New question</button>
+          </div>
         </div>
         <div class="panel-pad">{{ template "datatable" "catQuestions" }}</div>
       </section>
