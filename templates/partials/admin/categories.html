@@ -3,8 +3,9 @@
   <div class="page-head">
     <div>
       <h1>Question categories <span class="count" x-text="tables.categories.total" x-show="tables.categories.total > 0"></span></h1>
-      <p>Every question category of the site, with its team and how many exams draw from it. Questions are written in the <a href="/studio/questions">Studio</a>.</p>
+      <p>Every question category of the site, with its team and how many exams draw from it.</p>
     </div>
+    <button @click="openNewCategory()">+ New category</button>
   </div>
   {{ template "datatable" "categories" }}
 </section>
@@ -70,9 +71,41 @@
       </div>
 
       <section class="panel" x-show="recordTab === 'questions'" aria-labelledby="category-questions-title">
-        <div class="panel-head"><h2 id="category-questions-title">Questions</h2></div>
+        <div class="panel-head">
+          <h2 id="category-questions-title">Questions</h2>
+          <button class="small" @click="openNewQuestion(category.name)">+ New question</button>
+        </div>
         <div class="panel-pad">{{ template "datatable" "catQuestions" }}</div>
       </section>
     </div>
   </template>
 </section>
+
+<!-- A new category: its name and team. It then opens as a page. -->
+<dialog aria-labelledby="adminNewCategoryModal-title" id="adminNewCategoryModal" x-ref="adminNewCategoryModal" class="mid">
+  <form @submit.prevent="createCategory()">
+    <div class="dlg-head">
+      <h3 id="adminNewCategoryModal-title">New category</h3>
+      {{ template "dlg-close" }}
+    </div>
+    <div class="dlg-body">
+      <div data-field>
+        <label for="new-cat-name" class="req">Name</label>
+        <input id="new-cat-name" type="text" x-model="newCategory.title" maxlength="140" required>
+      </div>
+      <div data-field>
+        <label for="new-cat-team">Team</label>
+        <select id="new-cat-team" x-model="newCategory.team">
+          <option value="">No team</option>
+          <template x-for="t in examOptions.teams" :key="'nct-' + t"><option :value="t" x-text="t"></option></template>
+        </select>
+        <small data-hint>With no team, every manager can use it.</small>
+      </div>
+      <p class="muted small-text">The category's page opens next, to add its questions.</p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
+      <button type="submit" :disabled="busy || !newCategory.title.trim()">Create category</button>
+    </div>
+  </form>
+</dialog>

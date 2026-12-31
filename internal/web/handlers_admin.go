@@ -51,6 +51,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_questions", a.adQuestions)
 	o.POST("/get_question", a.adQuestion)
 	o.POST("/move_question", a.adMoveQuestion)
+	o.POST("/create_question", a.adCreateQuestion)
 	o.POST("/get_users", a.adUsers)
 	o.POST("/get_user", a.adUser)
 	o.POST("/create_user", a.adCreateUser)
@@ -349,6 +350,28 @@ func (a *App) adQuestions(c echo.Context) error {
 		return err
 	}
 	return p.replyArchived(c, "questions", list, total, archived)
+}
+
+// adCreateQuestion adds a question (in "data", as the studio sends one) and
+// answers with it as get_question does, so its page can open.
+func (a *App) adCreateQuestion(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	var qin core.QuestionInput
+	if err := in.decode("data", &qin); err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	q, err := a.co(c).CreateQuestion(sc, qin)
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]string{"name": q.ID})
 }
 
 // adMoveQuestion files a question under another category.

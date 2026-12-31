@@ -26,7 +26,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 }
 
 // Calls of the admin API; all of them are for admins only.
-var adminCalls = []string{"get_certificate", "get_exams", "get_exam_options", "get_categories", "get_category", "save_category", "get_questions", "get_question", "move_question", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
+var adminCalls = []string{"get_certificate", "get_exams", "get_exam_options", "get_categories", "get_category", "save_category", "get_questions", "get_question", "move_question", "create_question", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
 	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "get_storage_report", "save_settings", "get_email_templates", "save_email_template",
 	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
@@ -745,5 +745,27 @@ func TestAdminEditQuestionBank(t *testing.T) {
 	}
 	if r := adm.st("update_question", map[string]any{"name": row["name"], "data": jsonStr(map[string]any{"options": []map[string]any{{"text": "only"}}})}); r.code != 400 {
 		t.Fatalf("one option: %d", r.code)
+	}
+}
+
+// An admin adds a category and a question from the admin page.
+func TestAdminCreateQuestion(t *testing.T) {
+	s := newStudioEnv(t)
+	adm := s.adm()
+	must(t, adm.st("create_category", map[string]any{"title": "Fresh", "team": ""}))
+	data := map[string]any{
+		"question": "<p>Brand new</p>", "category": "Fresh", "type": "User Input", "mark": 2,
+		"possible_answers": []string{"yes"},
+	}
+	made := obj(t, must(t, adm.ad("create_question", map[string]any{"data": jsonStr(data)})))
+	q := obj(t, must(t, adm.ad("get_question", map[string]any{"name": made["name"]})))
+	if q["question"] != "<p>Brand new</p>" || q["type"] != "User Input" || q["category"] != "Fresh" || q["mark"] != float64(2) {
+		t.Fatalf("created: %v", q)
+	}
+	if r := adm.ad("create_question", map[string]any{"data": jsonStr(map[string]any{"question": "x", "category": "Nowhere", "type": "Choices"})}); r.code < 400 {
+		t.Fatalf("a missing category: %d", r.code)
+	}
+	if r := adm.ad("create_question", map[string]any{"data": jsonStr(map[string]any{"question": "", "category": "Fresh", "type": "Choices"})}); r.code != 400 {
+		t.Fatalf("no text: %d", r.code)
 	}
 }

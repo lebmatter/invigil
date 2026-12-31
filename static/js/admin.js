@@ -123,7 +123,7 @@ function adminApp() {
     var answers = (q.possible_answers || []).slice();
     while (answers.length < 4) answers.push("");
     return {
-      question: q.question || "", category: q.category, mark: q.mark, difficulty: q.difficulty || "",
+      type: q.type, question: q.question || "", category: q.category || "", mark: q.mark, difficulty: q.difficulty || "",
       options: options, possible_answers: answers,
       help_show: q.help_show || "Do not show", help_type: q.help_type || "Text", help_link: q.help_link || "", help_text: q.help_text || "",
       help_quiz: (q.help_quiz || []).map(function (r) {
@@ -795,6 +795,7 @@ function adminApp() {
     // question categories and questions
     category: null,
     categoryForm: { title: "", team: "", reading: 15 },
+    newCategory: { title: "", team: "" },
     question: null,
     questionForm: null,
     questionWas: "",
@@ -1416,6 +1417,25 @@ function adminApp() {
       }, self.recordFailed("categories", name));
     },
 
+    // A new category is made in a dialog, with its name, and then opens.
+    openNewCategory: function () {
+      this.loadExamOptions();
+      this.newCategory = { title: "", team: "" };
+      this.$refs.adminNewCategoryModal.showModal();
+    },
+
+    createCategory: function () {
+      var self = this;
+      var args = { title: self.newCategory.title.trim(), team: self.newCategory.team };
+      self.run(apiCall({ method: "studio.create_category", args: args })).then(function (r) {
+        self.$refs.adminNewCategoryModal.close();
+        alertOK("Category created");
+        if (self.loaded.categories) self.tables.categories.reload();
+        self.loadExamOptions();
+        self.openCategory(r.message.name);
+      });
+    },
+
     categoryFormOf: function (cat) {
       return { title: cat.name, team: cat.team || "", reading: cat.help_minimum_reading_time };
     },
@@ -1473,10 +1493,26 @@ function adminApp() {
       this.navigate(this.recordURL("questions", name));
     },
 
+    // openNewQuestion opens a new question's page, in a category if named.
+    openNewQuestion: function (category) {
+      this.navigate(this.recordURL("questions", "new") + (category ? "?category=" + encodeURIComponent(category) : ""));
+    },
+
+    // newQuestion says the open page is a new question's.
+    get newQuestion() {
+      return this.tab === "questions" && !!this.record && this.record.id === "new";
+    },
+
     loadQuestion: function (name) {
       var self = this;
       self.loadExamOptions();
-      call("get_question", { name: name }).then(function (q) {
+      var read = name === "new"
+        ? Promise.resolve({
+          name: "new", type: "Choices", category: new URLSearchParams(location.search).get("category") || "",
+          question: "", mark: 1, difficulty: "", options: [], possible_answers: [], help_quiz: [],
+        })
+        : call("get_question", { name: name });
+      read.then(function (q) {
         if (!self.current("questions", name)) return;
         self.question = q;
         self.questionForm = questionFormOf(q);
@@ -1501,8 +1537,9 @@ function adminApp() {
       var f = this.questionForm;
       if (!f || !this.question) return "";
       if (!textOf(f.question)) return "Enter the question";
+      if (!f.category) return "Choose a category";
       if (!(f.mark >= 1)) return "Give it at least 1 mark";
-      if (this.question.type === "Choices") {
+      if (f.type === "Choices") {
         var filled = f.options.filter(function (o) { return o.text.trim(); });
         if (!f.options[0].text.trim() || !f.options[1].text.trim()) return "Fill in options 1 and 2";
         if (!filled.some(function (o) { return o.is_correct; })) return "Tick a correct option";
@@ -1524,7 +1561,7 @@ function adminApp() {
     // only for a choice question.
     get helpShowChoices() {
       var all = ["Do not show", "Before question", "After wrong answer", "After any answer"];
-      if (this.question && this.question.type === "Choices") return all;
+      if (this.questionForm && this.questionForm.type === "Choices") return all;
       return all.filter(function (v) { return v !== "After wrong answer"; });
     },
 
@@ -1539,10 +1576,21 @@ function adminApp() {
         help_show: f.help_show, help_type: f.help_type, help_link: f.help_link.trim(), help_text: f.help_text,
         help_quiz: f.help_quiz, description_image: f.description_image, helper_text_image: f.helper_text_image,
       };
-      if (q.type === "Choices") {
+      if (f.type === "Choices") {
         data.options = f.options.filter(function (o) { return o.text.trim(); });
       } else {
         data.possible_answers = f.possible_answers.map(function (a) { return a.trim(); }).filter(Boolean);
+      }
+      if (self.newQuestion) {
+        data.type = f.type;
+        data.category = f.category;
+        self.run(call("create_question", { data: JSON.stringify(data) })).then(function (made) {
+          alertOK("Question created");
+          if (self.loaded.questions) self.tables.questions.reload();
+          if (self.loaded.categories) self.tables.categories.reload();
+          if (self.current("questions", "new")) self.navigate(self.recordURL("questions", made.name, self.record.view), true);
+        });
+        return;
       }
       var args = { name: q.name, data: JSON.stringify(data) };
       // An update never moves a question: a new category is a move of its own.

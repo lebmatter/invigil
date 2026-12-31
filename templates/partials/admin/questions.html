@@ -3,8 +3,9 @@
   <div class="page-head">
     <div>
       <h1>Questions <span class="count" x-text="tables.questions.total" x-show="tables.questions.total > 0"></span></h1>
-      <p>Every question of the site, by category. Questions are written and changed in the <a href="/studio/questions">Studio</a>.</p>
+      <p>Every question of the site, by category.</p>
     </div>
+    <button @click="openNewQuestion()">+ New question</button>
   </div>
   {{ template "datatable" "questions" }}
 </section>
@@ -30,7 +31,9 @@
 {{ end }}
 
 <!-- A question's page, /admin/questions/<id>[/help|/images]: every part of
-     the question, edited, and saved through the studio's update_question. -->
+     the question, edited, and saved through the studio's update_question.
+     /admin/questions/new[?category=<name>] is a new question's (question ids
+     are made by the server, so none is "new"). -->
 <section class="view record" id="question-page" x-show="tab === 'questions' && record" x-cloak aria-labelledby="question-title">
   {{ template "record-back" "Questions" }}
   {{ template "record-state" "question" }}
@@ -38,10 +41,10 @@
     <div class="view">
       <div class="page-head">
         <div>
-          <h1 id="question-title">{{ template "record-crumb" "Questions" }}<span x-text="questionTitle"></span>
-            <span class="badge" data-variant="secondary" x-text="question.type"></span>
+          <h1 id="question-title">{{ template "record-crumb" "Questions" }}<span x-text="newQuestion ? 'New question' : questionTitle"></span>
+            <span class="badge" data-variant="secondary" x-show="!newQuestion" x-text="question.type"></span>
             <span class="badge" data-variant="secondary" x-show="question.difficulty" x-text="question.difficulty"></span></h1>
-          <p>
+          <p x-show="!newQuestion">
             <code x-text="question.name"></code>
             · <a :href="recordURL('categories', question.category)" @click="follow($event)" x-text="question.category"></a>
             · <span x-text="plural(question.mark, 'mark', 'marks')"></span>
@@ -58,18 +61,23 @@
       </nav>
       <div class="record-actions">
         <button type="button" class="ghost small field-link" x-show="questionRequirement" @click="goTab('question')" x-text="questionRequirement"></button>
-        <button data-record-save @click="saveQuestion()" :disabled="busy || !questionDirty || !!questionRequirement">Save</button>
-        {{ template "record-menu" }}
-          <a role="menuitem" :href="'/studio/questions?category=' + encodeURIComponent(question.category)">Open in the Studio</a>
-          <a role="menuitem" data-history :href="historyURL('question', question.name)">History</a>
-          {{ template "record-archive-items" }}
-        {{ template "end-record-menu" }}
+        <button data-record-save @click="saveQuestion()" :disabled="busy || (!newQuestion && !questionDirty) || !!questionRequirement"
+                x-text="newQuestion ? 'Create question' : 'Save'"></button>
+        <template x-if="!newQuestion">
+          <div>
+          {{ template "record-menu" }}
+            <a role="menuitem" :href="'/studio/questions?category=' + encodeURIComponent(question.category)">Open in the Studio</a>
+            <a role="menuitem" data-history :href="historyURL('question', question.name)">History</a>
+            {{ template "record-archive-items" }}
+          {{ template "end-record-menu" }}
+          </div>
+        </template>
       </div>
       </div>
 
       <!-- Question: its text, where it is filed, and its answers. -->
-      <div class="record-split" x-show="recordTab === 'question'">
-        <section class="panel" aria-label="Facts">
+      <div :class="{ 'record-split': !newQuestion }" x-show="recordTab === 'question'">
+        <section class="panel" aria-label="Facts" x-show="!newQuestion">
           <div class="panel-pad">{{ template "facts" "questionFacts" }}</div>
         </section>
         <section class="panel" aria-labelledby="question-edit-title">
@@ -84,9 +92,16 @@
               </div>
             </div>
             <div class="row">
-              <div class="col-6" data-field>
+              <div class="col-3" data-field>
+                <label for="aq-type">Type</label>
+                <select id="aq-type" x-model="questionForm.type" :disabled="!newQuestion">
+                  <template x-for="t in ['Choices', 'User Input']" :key="'aqy-' + t"><option :value="t" x-text="t" :selected="questionForm.type === t"></option></template>
+                </select>
+              </div>
+              <div class="col-3" data-field>
                 <label for="aq-category">Category</label>
                 <select id="aq-category" x-model="questionForm.category">
+                  <template x-if="!questionForm.category"><option value="" selected>Choose…</option></template>
                   <template x-for="c in questionCategories" :key="'aqc-' + c"><option :value="c" x-text="c" :selected="c === questionForm.category"></option></template>
                 </select>
               </div>
@@ -103,7 +118,7 @@
               </div>
             </div>
 
-            <template x-if="question.type === 'Choices'">
+            <template x-if="questionForm.type === 'Choices'">
               <div data-field>
                 <label>Options <span class="muted">— tick the correct ones; at least two</span></label>
                 <template x-for="(o, i) in questionForm.options" :key="'aqo-' + i">
@@ -117,7 +132,7 @@
                 </template>
               </div>
             </template>
-            <template x-if="question.type !== 'Choices'">
+            <template x-if="questionForm.type !== 'Choices'">
               <div data-field>
                 <label>Accepted answers</label>
                 <small data-hint>With none, an evaluator marks the answer.</small>
@@ -195,7 +210,7 @@
         <div class="panel-head"><h2 id="question-images-title">Images</h2></div>
         <div class="panel-pad">
           {{ template "qimage" dict "src" "questionForm.description_image" "label" "'The question'" "field" "'description_image'" }}
-          <template x-if="question.type === 'Choices'">
+          <template x-if="questionForm.type === 'Choices'">
             <div>
               <template x-for="(o, i) in questionForm.options" :key="'aqi-' + i">
                 {{ template "qimage" dict "src" "o.image" "label" "'Option ' + (i + 1) + (o.text ? ': ' + o.text : '')" "field" "i" }}

@@ -125,6 +125,51 @@ describe("admin question bank", () => {
     cy.get("#question-page .page-head p a").should("have.text", other);
   });
 
+  it("adds a category, and questions to it from its page and from the list", () => {
+    const cat = uid("New");
+    cy.loginAdmin();
+    cy.visit("/admin/categories");
+    cy.contains("button", "+ New category").click();
+    cy.get("#new-cat-name").type(cat);
+    cy.get("#adminNewCategoryModal").contains("button", "Create category").click();
+    cy.toast("Category created");
+    cy.location("pathname").should("eq", `/admin/categories/${encodeURIComponent(cat)}`);
+    cy.get("#category-page h1").should("contain", cat);
+
+    // From the category's Questions tab: a choice question, in the category.
+    cy.get("#category-page").contains(".studio-tabs a", "Questions").click();
+    cy.get("#category-page").contains("button", "+ New question").click();
+    cy.location("pathname").should("eq", "/admin/questions/new");
+    cy.get("#question-page h1").should("contain", "New question");
+    cy.get("#aq-category").should("have.value", cat);
+    cy.get("#question-page [data-record-save]").should("be.disabled").and("have.text", "Create question");
+    cy.get('#question-page [data-editor="question"]').type(`${cat} first`);
+    cy.get("#question-page .option").eq(0).find("input[type=text]").first().type("Yes");
+    cy.get("#question-page .option").eq(1).find("input[type=text]").first().type("No");
+    cy.get("#question-page .record-actions").should("contain", "Tick a correct option");
+    cy.get("#question-page .option").eq(0).find("input[type=checkbox]").check();
+    cy.get("#question-page [data-record-save]").click();
+    cy.toast("Question created");
+    cy.location("pathname").should("match", /^\/admin\/questions\/(?!new)[^/]+$/);
+    cy.get("#question-page h1").should("contain", `${cat} first`).and("contain", "Choices");
+    cy.get("#aq-type").should("be.disabled");
+
+    // From the list: a typed-answer question, its category chosen.
+    cy.visit("/admin/questions");
+    cy.contains("button", "+ New question").click();
+    cy.get("#aq-type").select("User Input");
+    cy.get('#question-page [data-editor="question"]').type(`${cat} second`);
+    cy.get("#question-page .record-actions").should("contain", "Choose a category");
+    cy.get("#aq-category").select(cat);
+    cy.get('#question-page input[aria-label="Answer 1"]').type("forty-two");
+    cy.get("#question-page [data-record-save]").click();
+    cy.toast("Question created");
+    cy.get("#question-page h1").should("contain", `${cat} second`).and("contain", "User Input");
+
+    cy.visit(`/admin/categories/${encodeURIComponent(cat)}/questions`);
+    cy.get(CAT_QS).find("tbody tr.dt-row").should("have.length", 2);
+  });
+
   it("filters questions by category and type", () => {
     const cat = uid("Cat");
     cy.loginAdmin();
