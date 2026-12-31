@@ -343,7 +343,7 @@ func (a *App) adQuestions(c echo.Context) error {
 	}
 	list, total, err := a.co(c).ListQuestions(sc, core.QuestionFilter{
 		Search: in.str("search"), Category: in.str("category"), Type: in.str("type"),
-		Difficulty: in.str("difficulty"), Team: in.str("team"), Partner: in.str("partner"),
+		Difficulty: in.str("difficulty"), Team: in.str("team"), Partner: in.str("partner"), Exam: in.str("exam"),
 		Archived: core.ArchiveFilterOf(in.str("archived")), Sort: p.Sort, Offset: p.offset(), Limit: p.Size,
 	})
 	if err != nil {

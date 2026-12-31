@@ -622,6 +622,24 @@ function adminApp() {
         columns: [QUESTION_COLUMNS.question, QUESTION_COLUMNS.type, QUESTION_COLUMNS.mark, QUESTION_COLUMNS.difficulty, QUESTION_COLUMNS.exams, QUESTION_COLUMNS.updated],
       }),
 
+      // The open exam's questions (the Added questions card of its
+      // Questions tab), archived ones among them. Only to look at: what an
+      // exam holds is changed by its categories, or in the Studio.
+      examQuestions: dataTable({
+        name: "examQuestions", hint: "Search by text or id", empty: "No questions match.",
+        nothing: "No questions yet. Save the exam with categories to draw them.",
+        method: "get_questions", rows: "questions", url: false,
+        args: function () { return { exam: app.examFor, archived: "all" }; },
+        open: function (r) { app.openQuestion(r.name); },
+        href: function (r) { return app.recordURL("questions", r.name); },
+        columns: [
+          QUESTION_COLUMNS.question,
+          { key: "category", label: "Category", type: "enum", arg: "category", value: function (r) { return r.category; },
+            options: function () { return names(app.examOptions.categories); } },
+          QUESTION_COLUMNS.type, QUESTION_COLUMNS.mark, QUESTION_COLUMNS.difficulty, QUESTION_COLUMNS.exams, QUESTION_COLUMNS.updated,
+        ],
+      }),
+
       schedules: dataTable({
         name: "schedules", hint: "Search schedules", empty: "No schedules match.", kind: "schedule",
         list: function () {
@@ -909,7 +927,6 @@ function adminApp() {
     // The exam open as a page: its form, the record it was read for ("new"
     // for a new exam) and its title as saved, for the heading.
     examForm: newExamForm(),
-    examQuestions: { exam: "", list: [], loading: false },
     // Whether the open exam, and the open certificate template, are archived.
     examArchive: {},
     certArchive: {},
@@ -1498,6 +1515,10 @@ function adminApp() {
       if (self.shownCert && self.record.view === "verifications") {
         self.$nextTick(function () { self.tables.certChecks.clear(); });
       }
+      // An exam's questions, read for the exam now open.
+      if (self.shownExam && self.record.view === "questions" && self.examFor !== "new") {
+        self.$nextTick(function () { self.tables.examQuestions.clear(); });
+      }
       // A category's questions, read for the category now open.
       if (self.shownCategory && self.record.view === "questions") {
         self.$nextTick(function () { self.tables.catQuestions.clear(); });
@@ -1860,8 +1881,8 @@ function adminApp() {
         self.examTitle = form.title;
         self.examFor = id;
         self.syncExamEditors();
+        self.$nextTick(function () { self.recordView(); });
       };
-      self.examQuestions = { exam: id, list: [], loading: id !== "new" };
       if (id === "new") {
         self.examArchive = {};
         return done(newExamForm());
@@ -1871,20 +1892,6 @@ function adminApp() {
         self.examArchive = { archived: r.message.archived, archived_via: r.message.archived_via, archived_on: r.message.archived_on };
         done(examFormFrom(r.message));
       }, self.recordFailed("exams", id));
-      self.loadExamQuestions(id);
-    },
-
-    // loadExamQuestions lists the questions drawn into an exam.
-    loadExamQuestions: function (id) {
-      var self = this;
-      self.examQuestions.loading = true;
-      apiCall({ method: "studio.get_exam_questions", args: { exam: id } }).then(function (r) {
-        if (self.examQuestions.exam !== id) return;
-        self.examQuestions.list = (r.message && r.message.questions) || [];
-        self.examQuestions.loading = false;
-      }, function () {
-        if (self.examQuestions.exam === id) self.examQuestions.loading = false;
-      });
     },
 
     addExamCategory: function () {
@@ -1918,7 +1925,7 @@ function adminApp() {
         // The server settles the subset against what the exam now holds.
         f.question_subset = r.message.question_subset;
         f._pool = examPoolOf(r.message);
-        self.loadExamQuestions(f.name);
+        self.tables.examQuestions.reload();
       });
     },
 

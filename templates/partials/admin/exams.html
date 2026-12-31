@@ -279,27 +279,8 @@
     </section>
 
     <section class="panel wide" aria-labelledby="exam-added-questions-title" x-show="examForm.name">
-    <div class="panel-head"><h2 id="exam-added-questions-title">Added questions <span class="count" x-show="examQuestions.list.length > 0" x-text="examQuestions.list.length"></span></h2></div>
-    <div class="panel-pad">
-      <div class="empty" aria-busy="true" x-show="examQuestions.loading">Loading questions…</div>
-      <div class="empty" x-show="!examQuestions.loading && examQuestions.list.length === 0"><strong>No questions yet</strong>Save the exam with categories to draw its questions.</div>
-      <div class="table" role="region" tabindex="0" aria-label="Added questions" x-show="!examQuestions.loading && examQuestions.list.length > 0">
-        <table id="exam-added-questions">
-          <thead><tr><th>#</th><th>Question</th><th>Category</th><th>Type</th><th>Marks</th></tr></thead>
-          <tbody>
-            <template x-for="(q, i) in examQuestions.list" :key="'exam-q-' + q.exam_question">
-              <tr>
-                <td class="num" x-text="i + 1"></td>
-                <td><a :href="recordURL('questions', q.exam_question)" @click="follow($event)" x-text="q.question"></a></td>
-                <td x-text="q.category"></td>
-                <td x-text="q.question_type"></td>
-                <td class="num" x-text="q.mark"></td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <div class="panel-head"><h2 id="exam-added-questions-title">Added questions <span class="count" x-show="tables.examQuestions.total > 0" x-text="tables.examQuestions.total"></span></h2></div>
+      <div class="panel-pad">{{ template "datatable" "examQuestions" }}</div>
     </section>
     </div>
   </div>

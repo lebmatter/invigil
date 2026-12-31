@@ -7,6 +7,8 @@ import { choiceExam } from "../support/ops";
 const EXAMS = '[data-table="exams"]';
 const table = () => cy.get(EXAMS);
 const rows = () => table().find("tbody tr.dt-row");
+const ADDED = '[data-table="examQuestions"]';
+const added = () => cy.get(ADDED).find("tbody tr.dt-row");
 const search = (text) => table().find("input[type=search]").clear().type(text);
 const modal = () => cy.get("#exam-page");
 const tab = (name) => modal().contains(".studio-tabs a", name).click();
@@ -152,8 +154,13 @@ describe("admin exams: one exam", () => {
       modal().contains("p", "2 questions · 2 marks");
       // Below the categories, the questions drawn into the exam.
       modal().contains(".panel h2", "Added questions").find(".count").should("have.text", "2");
-      modal().find("#exam-added-questions tbody tr").should("have.length", 2)
-        .first().find("td").eq(2).should("have.text", s.category);
+      // The table of a category's questions, to look at: no buttons, no row
+      // menus, no ticks.
+      added().should("have.length", 2).first().should("contain", s.category);
+      modal().contains(".panel", "Added questions").within(() => {
+        cy.get(".panel-head button").should("not.exist");
+        cy.get('tbody button, tbody input[type="checkbox"]').should("not.exist");
+      });
 
       // Proctoring, results, certificate, payment and partner are cards of
       // the Details tab, not tabs of their own.
@@ -208,7 +215,7 @@ describe("admin exams: one exam", () => {
       tab("Details");
       modal().contains("label", "Randomize question order").should("not.be.visible");
       tab("Questions");
-      modal().find("#exam-added-questions tbody tr").should("have.length", 4);
+      added().should("have.length", 4);
       cy.get("#ax-subset").should("not.be.visible");
       cy.get("#ax-randomize").should("have.attr", "role", "switch").check();
       cy.get("#ax-subset").should("have.value", "4");
@@ -225,7 +232,7 @@ describe("admin exams: one exam", () => {
         expect(e).to.include({ randomize_questions: true, question_subset: 3, added_questions: 4, total_questions: 3, total_marks: 3 });
       });
       // Every added question stays in the exam.
-      modal().find("#exam-added-questions tbody tr").should("have.length", 4);
+      added().should("have.length", 4);
 
       // Reopened, the page shows the same; switched off, all again.
       cy.reload();
@@ -236,6 +243,10 @@ describe("admin exams: one exam", () => {
       cy.api("studio.get_exam_detail", { name: s.exam.name }).then((e) => {
         expect(e).to.include({ randomize_questions: false, question_subset: 0, total_questions: 4 });
       });
+      // The added questions search like a category's, and open their page.
+      cy.get(ADDED).find('input[type="search"]').type("question 2");
+      added().should("have.length", 1).click();
+      cy.location("pathname").should("match", /^\/admin\/questions\/[^/]+$/);
     });
   });
 
@@ -278,7 +289,7 @@ describe("admin exams: one exam", () => {
     modal().contains("[data-record-save]", /^Save$/);
     modal().find(".record-more").should("be.visible");
     // Saving draws the questions, and they show at once.
-    modal().find("#exam-added-questions tbody tr").should("have.length", 2);
+    added().should("have.length", 2);
 
     backToList();
     search(title);

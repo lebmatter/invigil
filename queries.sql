@@ -487,7 +487,8 @@ FROM questions q JOIN question_categories c ON c.id = q.category_id WHERE q.cate
 -- $4 difficulty ('' = any, '-' = none set), $5 team of its category
 -- ('' = any, '-' = of no team), $6 'live', 'archived' or 'all', $7 offset,
 -- $8 limit, $9 sort column ('' = most recently edited first), $10 'asc' or 'desc',
--- $11 partner of its category ('' = any, '-' = of no partner).
+-- $11 partner of its category ('' = any, '-' = of no partner), $12 an exam
+-- that holds it ('' = any).
 SELECT q.id, LEFT(regexp_replace(q.question, '<[^>]*>', ' ', 'g'), 400) AS text, q.type, q.mark, q.difficulty,
        q.category_id, c.team_id, c.partner_id, q.updated_at,
        (q.archived_at IS NOT NULL OR c.archived_at IS NOT NULL) AS archived,
@@ -502,6 +503,7 @@ WHERE ($1 = '' OR q.id ILIKE '%' || $1 || '%' OR regexp_replace(q.question, '<[^
   AND ($4 = '' OR ($4 = '-' AND q.difficulty = '') OR q.difficulty = $4)
   AND ($5 = '' OR ($5 = '-' AND c.team_id IS NULL) OR c.team_id = $5)
   AND ($11 = '' OR ($11 = '-' AND c.partner_id IS NULL) OR c.partner_id = $11)
+  AND ($12 = '' OR EXISTS (SELECT 1 FROM exam_questions eq WHERE eq.exam_id = $12 AND eq.question_id = q.id))
   AND CASE $6 WHEN 'all' THEN TRUE
               WHEN 'archived' THEN q.archived_at IS NOT NULL OR c.archived_at IS NOT NULL
               ELSE q.archived_at IS NULL AND c.archived_at IS NULL END

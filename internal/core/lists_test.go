@@ -153,7 +153,7 @@ func TestListCategoriesAndQuestions(t *testing.T) {
 	hard.Difficulty = sp("Hard")
 	_, err = c.CreateQuestion(staff, hard)
 	noErr(t, err)
-	_, err = c.SaveExam(staff, "", examIn("Maths", core.CategorySettingInput{QuestionCategory: "Algebra", NoOfQuestions: 2, MarkPerQuestion: 1}))
+	maths, err := c.SaveExam(staff, "", examIn("Maths", core.CategorySettingInput{QuestionCategory: "Algebra", NoOfQuestions: 2, MarkPerQuestion: 1}))
 	noErr(t, err)
 
 	cats := func(f core.CategoryFilter) []string {
@@ -212,6 +212,14 @@ func TestListCategoriesAndQuestions(t *testing.T) {
 		t.Fatalf("questions of team Blue: %v", got)
 	}
 	is(qs(core.QuestionFilter{Partner: "Acme"}))
+	// An exam's questions: the two it drew, and nothing for an unknown exam.
+	if got := qs(core.QuestionFilter{Exam: maths.ID}); len(got) != 2 {
+		t.Fatalf("questions of the exam: %v", got)
+	}
+	if got := qs(core.QuestionFilter{Exam: maths.ID, Category: "Biology"}); len(got) != 0 {
+		t.Fatalf("questions of the exam in another category: %v", got)
+	}
+	is(qs(core.QuestionFilter{Exam: "nope"}))
 	rows, _, err := c.ListQuestions(staff, core.QuestionFilter{Category: "Algebra", Sort: core.Sort{By: "exams", Desc: true}})
 	noErr(t, err)
 	if rows[0].ExamCount != 1 || rows[2].ExamCount != 0 {

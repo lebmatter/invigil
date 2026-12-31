@@ -88,10 +88,12 @@ type QuestionFilter struct {
 	Difficulty string
 	Team       string
 	Partner    string
-	Archived   ArchiveFilter
-	Sort       Sort
-	Offset     int
-	Limit      int
+	// Exam lists only the questions an exam holds.
+	Exam     string
+	Archived ArchiveFilter
+	Sort     Sort
+	Offset   int
+	Limit    int
 }
 
 // ListQuestions is the admin page's question list: every question of the
@@ -113,7 +115,7 @@ func (c *Core) ListQuestions(sc Scope, f QuestionFilter) ([]QuestionRow, int, er
 	out := []QuestionRow{}
 	err := c.q.QueryAdminQuestions.Select(&out, strings.TrimSpace(f.Search), strings.TrimSpace(f.Category), f.Type,
 		f.Difficulty, strings.TrimSpace(f.Team), archiveArg(f.Archived), max(f.Offset, 0), f.Limit, by, dir,
-		strings.TrimSpace(f.Partner))
+		strings.TrimSpace(f.Partner), strings.TrimSpace(f.Exam))
 	if err != nil {
 		return nil, 0, err
 	}
