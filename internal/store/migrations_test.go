@@ -479,3 +479,65 @@ func TestProctorRulesMigration(t *testing.T) {
 		t.Fatal("no_face_seconds took 1")
 	}
 }
+
+// Migration 6 renames email_outbox to outbox, keeping its rows, its
+// sequence and its constraints, and makes every row an email.
+func TestOutboxTypes(t *testing.T) {
+	db := emptyDB(t)
+	if _, err := store.Install(db.DB, db.FS, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	// Back to the shape of the release before.
+	for _, q := range []string{
+		`DELETE FROM schema_migrations WHERE id >= 6`,
+		`ALTER TABLE outbox DROP COLUMN type`,
+		`ALTER TABLE outbox RENAME TO email_outbox`,
+		`ALTER SEQUENCE outbox_id_seq RENAME TO email_outbox_id_seq`,
+		`ALTER TABLE email_outbox RENAME CONSTRAINT outbox_pkey TO email_outbox_pkey`,
+		`ALTER TABLE email_outbox RENAME CONSTRAINT outbox_status_check TO email_outbox_status_check`,
+		`ALTER TABLE email_outbox RENAME CONSTRAINT outbox_certificate_id_fkey TO email_outbox_certificate_id_fkey`,
+		`INSERT INTO email_outbox (recipient, subject, body, status) VALUES ('a@example.com', 'One', '<p>1</p>', 'Sent')`,
+		`INSERT INTO email_outbox (recipient, subject, body) VALUES ('b@example.com', 'Two', '<p>2</p>')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
+	if err != nil || len(done) != len(store.Migrations)-5 {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	var rows []struct {
+		ID     int64  `db:"id"`
+		Type   string `db:"type"`
+		Status string `db:"status"`
+	}
+	if err := db.Select(&rows, `SELECT id, type, status FROM outbox ORDER BY id`); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Type != "email" || rows[0].Status != "Sent" || rows[1].Type != "email" || rows[1].Status != "Pending" {
+		t.Fatalf("rows: %+v", rows)
+	}
+	var next int64
+	if err := db.Get(&next, `INSERT INTO outbox (recipient, subject, body) VALUES ('c@example.com', '', '') RETURNING id`); err != nil || next != 3 {
+		t.Fatalf("next id: %d %v", next, err)
+	}
+	// Nothing keeps the old name, and only the types the site sends are taken.
+	var left int
+	if err := db.Get(&left, `SELECT (SELECT COUNT(*) FROM pg_class WHERE relname LIKE 'email\_outbox%' AND relnamespace = current_schema()::regnamespace)
+		+ (SELECT COUNT(*) FROM pg_constraint WHERE conname LIKE 'email\_outbox%' AND connamespace = current_schema()::regnamespace)`); err != nil || left != 0 {
+		t.Fatalf("names left from email_outbox: %d %v", left, err)
+	}
+	if _, err := db.Exec(`INSERT INTO outbox (type, recipient, subject, body) VALUES ('whatsapp', '+910000000000', '', 'x')`); err == nil {
+		t.Fatal("a whatsapp message was taken")
+	}
+	// Run again on a database that has it, it changes nothing.
+	tx, err := db.Beginx()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := store.Migrations[5].Up(tx); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+}

@@ -688,7 +688,7 @@ func TestStudioBatchesFlow(t *testing.T) {
 		t.Fatalf("create_users_and_add_to_batch: %v", cr)
 	}
 	var mails int
-	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'new.person@example.com'`); err != nil || mails != 1 {
+	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM outbox WHERE recipient = 'new.person@example.com'`); err != nil || mails != 1 {
 		t.Fatalf("invitation emails queued: %d, %v", mails, err)
 	}
 

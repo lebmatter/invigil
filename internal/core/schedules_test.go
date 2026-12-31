@@ -566,11 +566,11 @@ func TestBatches(t *testing.T) {
 		t.Fatalf("created user: %+v", nu)
 	}
 	var mails int
-	noErr(t, tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'new.one@example.com'`))
+	noErr(t, tdb.Get(&mails, `SELECT COUNT(*) FROM outbox WHERE recipient = 'new.one@example.com'`))
 	if mails != 1 {
 		t.Fatalf("%d invitation emails queued, want 1", mails)
 	}
-	noErr(t, tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox`))
+	noErr(t, tdb.Get(&mails, `SELECT COUNT(*) FROM outbox`))
 	if mails != 1 {
 		t.Fatalf("%d emails queued in total; existing users must not be emailed", mails)
 	}

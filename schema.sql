@@ -602,8 +602,14 @@ CREATE TABLE IF NOT EXISTS email_templates (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS email_outbox (
+-- Every message the site sends, queued here and delivered by a worker of
+-- its type. Only email is sent today; another channel (WhatsApp, SMS) adds
+-- its type to the check and a worker that claims only its own rows.
+-- recipient is the address the type needs (an email address); subject is
+-- empty where the channel has none. Migration 6 renamed it from email_outbox.
+CREATE TABLE IF NOT EXISTS outbox (
     id         BIGSERIAL PRIMARY KEY,
+    type       TEXT NOT NULL DEFAULT 'email' CHECK (type IN ('email')),
     recipient  TEXT NOT NULL,
     subject    TEXT NOT NULL,
     body       TEXT NOT NULL,
@@ -613,15 +619,17 @@ CREATE TABLE IF NOT EXISTS email_outbox (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     sent_at    TIMESTAMPTZ
 );
-CREATE INDEX IF NOT EXISTS idx_outbox_pending ON email_outbox (id) WHERE status = 'Pending';
--- When a pending mail may next be picked up. A worker that claims a mail
+CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox (id) WHERE status = 'Pending';
+-- When a pending message may next be picked up. A worker that claims one
 -- moves this ahead (a lease), and a failed send moves it ahead by the retry
 -- delay.
-ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 -- Set on the mail that carries a certificate's link. When Typst is
 -- available, the mailer attaches the certificate as a PDF, made when the
 -- mail is sent.
-ALTER TABLE email_outbox ADD COLUMN IF NOT EXISTS certificate_id TEXT REFERENCES certificates(id) ON DELETE SET NULL;
+ALTER TABLE outbox ADD COLUMN IF NOT EXISTS certificate_id TEXT REFERENCES certificates(id) ON DELETE SET NULL;
+-- The failed messages counted beside the admin menu's Outbox link.
+CREATE INDEX IF NOT EXISTS idx_outbox_failed ON outbox (id) WHERE status = 'Failed';
 
 -- Bulk imports: every file imported, whatever it held, for the history on
 -- /imports. User lists (kind users and batch_users) are stored here and a

@@ -265,6 +265,8 @@ type AdminCounts struct {
 	Partners int `db:"partners"`
 	Teams    int `db:"teams"`
 	Users    int `db:"users"`
+	// FailedOutbox is the messages of the outbox given up on.
+	FailedOutbox int `db:"failed_outbox"`
 }
 
 // AdminCounts counts the whole site; for admins only.

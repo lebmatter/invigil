@@ -168,7 +168,7 @@ func (c *Core) queueEmail(to, subject, body string, certificate *string) (int64,
 		return 0, err
 	}
 	var id int64
-	if err := c.q.InsertOutbox.Get(&id, to, subject, body, c.now(), certificate); err != nil {
+	if err := c.q.InsertOutbox.Get(&id, to, subject, body, c.now(), certificate, OutboxEmail); err != nil {
 		return 0, err
 	}
 	wake(c.mailWake)
@@ -213,14 +213,15 @@ const mailLease = 10 * time.Minute
 // mailRetryDelays are the waits after the first, second, ... failed attempt.
 var mailRetryDelays = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour}
 
-// ClaimOutbox leases up to batch due mails to the caller, oldest first. Each
+// ClaimOutbox leases up to batch due emails to the caller, oldest first;
+// messages of other types are left to their own workers. Each
 // must be given to FinishOutbox once it has been tried; one that is not
 // (the process died) becomes due again when the lease runs out, so a mail
 // can in rare cases be delivered twice but is never lost.
 func (c *Core) ClaimOutbox(batch int) ([]models.OutboxMail, error) {
 	now := c.now()
 	var mails []models.OutboxMail
-	if err := c.q.ClaimOutbox.Select(&mails, now, now.Add(mailLease), batch); err != nil {
+	if err := c.q.ClaimOutbox.Select(&mails, now, now.Add(mailLease), batch, OutboxEmail); err != nil {
 		return nil, err
 	}
 	sort.Slice(mails, func(i, j int) bool { return mails[i].ID < mails[j].ID })

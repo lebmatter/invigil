@@ -126,35 +126,63 @@ INSERT INTO email_templates (id, subject, body) VALUES ($1, $2, $3) ON CONFLICT 
 UPDATE email_templates SET body = $2 WHERE id = $1 AND body = $3;
 
 -- name: insert-outbox
--- $4 is when the mail is due, which is now; $5 the certificate the mail is
--- about, or NULL.
-INSERT INTO email_outbox (recipient, subject, body, next_attempt_at, certificate_id) VALUES ($1, $2, $3, $4, $5) RETURNING id;
+-- $4 is when the message is due, which is now; $5 the certificate the mail
+-- is about, or NULL; $6 its type ('email').
+INSERT INTO outbox (recipient, subject, body, next_attempt_at, certificate_id, type) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id;
 
 -- name: claim-outbox
--- Leases a batch of due mails to the caller: $1 is now, $2 when the lease
--- runs out, $3 the batch size. A leased mail is hidden from every worker
--- until then, so nothing is held locked while it is being sent, and a mail
--- claimed by a process that died is picked up again once the lease is over.
-UPDATE email_outbox SET next_attempt_at = $2
+-- Leases a batch of due messages of one type to the caller: $1 is now, $2
+-- when the lease runs out, $3 the batch size, $4 the type its worker sends.
+-- A leased message is hidden from every worker until then, so nothing is
+-- held locked while it is being sent, and one claimed by a process that
+-- died is picked up again once the lease is over.
+UPDATE outbox SET next_attempt_at = $2
 WHERE id IN (
-    SELECT id FROM email_outbox
-    WHERE status = 'Pending' AND next_attempt_at <= $1
+    SELECT id FROM outbox
+    WHERE status = 'Pending' AND type = $4 AND next_attempt_at <= $1
     ORDER BY id LIMIT $3 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, recipient, subject, body, attempts, certificate_id;
 
 -- name: mark-outbox-sent
-UPDATE email_outbox SET status = 'Sent', sent_at = NOW(), attempts = attempts + 1, last_error = '' WHERE id = $1;
+UPDATE outbox SET status = 'Sent', sent_at = NOW(), attempts = attempts + 1, last_error = '' WHERE id = $1;
 
 -- name: mark-outbox-failed
 -- $3 is the maximum number of attempts before the mail is given up on, $4
 -- when to try again.
-UPDATE email_outbox SET attempts = attempts + 1, last_error = $2, next_attempt_at = $4,
+UPDATE outbox SET attempts = attempts + 1, last_error = $2, next_attempt_at = $4,
        status = CASE WHEN attempts + 1 >= $3 THEN 'Failed' ELSE 'Pending' END
 WHERE id = $1;
 
 -- name: get-outbox
-SELECT id, recipient, subject, body, status, attempts, last_error, certificate_id FROM email_outbox WHERE id = $1;
+SELECT id, recipient, subject, body, status, attempts, last_error, certificate_id FROM outbox WHERE id = $1;
+
+-- name: query-outbox
+-- The admin page's outbox, without the bodies. $1 search (recipient or
+-- subject), $2 status ('' = any), $3 offset, $4 limit, $5 sort column
+-- ('' = newest first), $6 'asc' or 'desc', $7 one message's id (0 = any),
+-- $8 one recipient, exactly ('' = any), $9 type ('' = any). The recipient's
+-- account, when there is one, is joined by email.
+SELECT o.id, o.type, o.recipient, o.subject, o.status, o.attempts, o.last_error, o.created_at, o.sent_at,
+       o.next_attempt_at, o.certificate_id, u.id AS user_id, COALESCE(u.full_name, '') AS user_name,
+       COUNT(*) OVER () AS total
+FROM outbox o
+LEFT JOIN users u ON o.type = 'email' AND LOWER(u.email) = LOWER(o.recipient)
+WHERE ($1 = '' OR o.recipient ILIKE '%' || $1 || '%' OR o.subject ILIKE '%' || $1 || '%')
+  AND ($2 = '' OR o.status = $2)
+  AND ($7::bigint = 0 OR o.id = $7)
+  AND ($8 = '' OR LOWER(o.recipient) = LOWER($8))
+  AND ($9 = '' OR o.type = $9)
+ORDER BY
+  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'recipient' THEN LOWER(o.recipient) WHEN 'subject' THEN LOWER(o.subject) WHEN 'status' THEN o.status WHEN 'type' THEN o.type END END ASC,
+  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'recipient' THEN LOWER(o.recipient) WHEN 'subject' THEN LOWER(o.subject) WHEN 'status' THEN o.status WHEN 'type' THEN o.type END END DESC,
+  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'queued' THEN EXTRACT(EPOCH FROM o.created_at) WHEN 'sent' THEN EXTRACT(EPOCH FROM o.sent_at) WHEN 'attempts' THEN o.attempts END END ASC NULLS FIRST,
+  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'queued' THEN EXTRACT(EPOCH FROM o.created_at) WHEN 'sent' THEN EXTRACT(EPOCH FROM o.sent_at) WHEN 'attempts' THEN o.attempts END END DESC NULLS LAST,
+  o.id DESC
+OFFSET $3 LIMIT $4;
+
+-- name: get-outbox-body
+SELECT body FROM outbox WHERE id = $1;
 
 -- ---------------------------------------------------------------------------
 -- bulk imports
@@ -1701,7 +1729,8 @@ SELECT
   (SELECT COUNT(*) FROM submissions WHERE status = 'Submitted' AND evaluation_status = 'Pending') AS pending_evaluation,
   (SELECT COUNT(*) FROM partners) AS partners,
   (SELECT COUNT(*) FROM exam_teams) AS teams,
-  (SELECT COUNT(*) FROM users WHERE enabled) AS users;
+  (SELECT COUNT(*) FROM users WHERE enabled) AS users,
+  (SELECT COUNT(*) FROM outbox WHERE status = 'Failed') AS failed_outbox;
 
 
 -- ---------------------------------------------------------------------------

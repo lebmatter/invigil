@@ -119,6 +119,7 @@
         <hr>
         <a role="menuitem" href="/admin/settings" data-nav="admin" data-section="settings" x-bind="navLink">{{ template "icon" "settings" }} Settings</a>
         <a role="menuitem" href="/admin/email" data-nav="admin" data-section="email" x-bind="navLink">{{ template "icon" "mail" }} Email templates</a>
+        <a role="menuitem" href="/admin/outbox" data-nav="admin" data-section="outbox" x-bind="navLink">{{ template "icon" "send" }} Outbox{{ with .AdminCounts }}{{ with .FailedOutbox }}<span class="nav-count due" title="Messages that could not be sent">{{ . }}</span>{{ end }}{{ end }}</a>
         <a role="menuitem" href="/admin/certificate-templates" data-nav="admin" data-section="certificate-templates" x-bind="navLink">{{ template "icon" "certificate" }} Certificate templates</a>
       {{ end }}
       </div>

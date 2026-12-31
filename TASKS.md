@@ -19,6 +19,8 @@ Port of exampro to a single-binary Go app. A box is ticked only when the code is
 - [x] Auth: OIDC login
 - [x] Mailer: `email_outbox` + SMTP worker, editable email templates
   - [x] Outbox worker: mails are leased (`next_attempt_at`) and not locked while sending, sent 4 at a time, retried after 1 min, 5 min, 30 min and 2 h, and sent at once when queued (timed pass every 15 s as the fallback)
+  - [x] `email_outbox` is `outbox` (migration 6), with a `type` per message: only `email` today, and the mailer claims only emails, so another channel (WhatsApp, SMS) adds its type and a worker of its own
+  - [x] Admin > Outbox (`/admin/outbox`): every queued message, searched and filtered by type and status, with when it was queued and sent, attempts and the last error; a message's page draws it sandboxed with its password tokens hidden; failed messages are counted beside the menu link; a user's page links to theirs
 - [x] HTTP: Echo server, `{message}` envelope, error handling, form + JSON binding
 - [x] Templates: `base.html`, FuncMap, renderer
 - [x] Vendored frontend assets (pinned), website CSS, Inter fonts
@@ -102,7 +104,7 @@ Port of exampro to a single-binary Go app. A box is ticked only when the code is
 ## Phase 6: Certificates, email, analytics, payments
 
 - [x] Certificate templates and rendering (`/certificate/:id`, printable HTML under a no-script CSP)
-  - [x] optional `certificates.pdf_command` (HTML on stdin, PDF on stdout; no shell, own environment, 60 s, 10 MB) attaches the certificate as a PDF to its email, through SMTP, Gmail and Microsoft; `email_outbox.certificate_id` marks the mail and the PDF is made when it is sent; without it, or when it fails, the mail goes with the link alone
+  - [x] optional `certificates.pdf_command` (HTML on stdin, PDF on stdout; no shell, own environment, 60 s, 10 MB) attaches the certificate as a PDF to its email, through SMTP, Gmail and Microsoft; `outbox.certificate_id` marks the mail and the PDF is made when it is sent; without it, or when it fails, the mail goes with the link alone
   - [x] certificates drawn by Typst instead of HTML: templates are Typst source (`certificate_templates.source`, migration 2) reading `data.json`; `/certificate/:id` shows the SVG with Download PDF and Print, `/certificate/:id/certificate.pdf`, and the PDF goes with the email; each run in its own temp folder with no network, no site settings, 30 s, 10 MB, 4 at once; `certificates.typst` (default `typst` on PATH, missing = warn and send links only) and `certificates.fonts`; HTML templates turned into the Typst default with the HTML kept as comments on install/upgrade
   - [x] template editor compiles on open, on Preview and on Ctrl+Enter, shows the SVG beside the source, lists Typst errors and warnings by line (click selects the line), inserts values with a click; save refuses a template that does not compile
   - [x] Typst pinned with checksums in `dev/fetch-typst.sh`, used by the Dockerfile (back to a scratch image), `make typst` and CI

@@ -284,7 +284,7 @@ func TestBatchImport(t *testing.T) {
 	}
 	// Only the new account is invited.
 	var mails int
-	noErr(t, tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE subject ILIKE '%password%' OR body ILIKE '%set-password%'`))
+	noErr(t, tdb.Get(&mails, `SELECT COUNT(*) FROM outbox WHERE subject ILIKE '%password%' OR body ILIKE '%set-password%'`))
 	if mails != 1 {
 		t.Fatalf("%d invitations queued, want 1", mails)
 	}

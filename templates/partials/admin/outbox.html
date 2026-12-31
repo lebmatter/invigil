@@ -1,0 +1,54 @@
+<!-- Outbox: every message the site queued (only email today), and whether
+     and when it went out. Only read. -->
+<section class="view" x-show="tab === 'outbox' && !record" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Outbox <span class="count" x-text="tables.outbox.total" x-show="tables.outbox.total > 0"></span></h1>
+      <p>Every message the site has queued, newest first, and when it was delivered.</p>
+    </div>
+  </div>
+  {{ template "datatable" "outbox" }}
+  <p class="muted small-text">A message that fails is tried again after 1 minute, 5 minutes, 30 minutes and 2 hours; after the fifth failure it is marked “Failed”.</p>
+</section>
+
+<!-- A message's page, /admin/outbox/<id>: when it was queued and sent, and
+     the message as it was sent, single-use links hidden. -->
+<section class="view record" id="outbox-page" x-show="tab === 'outbox' && record" x-cloak aria-labelledby="outbox-title">
+  {{ template "record-back" "Outbox" }}
+  {{ template "record-state" "message" }}
+  <template x-if="shownOutbox">
+    <div class="view">
+      <div class="page-head">
+        <div>
+          <h1 id="outbox-title">{{ template "record-crumb" "Outbox" }}<span x-text="outboxMsg.subject || outboxMsg.recipient"></span>
+            <span class="badge" :data-variant="statusVariant(outboxMsg.status)" x-text="outboxMsg.status"></span></h1>
+          <p>
+            <span x-text="outboxTypeLabel(outboxMsg.type)"></span> to
+            <template x-if="outboxMsg.user_id"><a :href="recordURL('users', outboxMsg.user_id)" @click="follow($event)" x-text="outboxMsg.recipient"></a></template>
+            <template x-if="!outboxMsg.user_id"><span x-text="outboxMsg.recipient"></span></template>
+            · <span x-text="dateText(outboxMsg.queued_at, true)"></span>
+          </p>
+        </div>
+      </div>
+
+      <div class="record-split">
+        <section class="panel" aria-labelledby="outbox-details-title">
+          <div class="panel-head"><h2 id="outbox-details-title">Delivery</h2></div>
+          <div class="panel-pad">
+            {{ template "facts" "outboxFacts" }}
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="outbox-message-title">
+          <div class="panel-head"><h2 id="outbox-message-title">Message</h2></div>
+          <div class="panel-pad">
+            <p class="muted small-text">The message as it was queued. Password links are hidden, and external content is blocked.</p>
+            <!-- An email is drawn in a sandbox; another type will show its text here. -->
+            <template x-if="outboxMsg.type === 'email'">
+              <iframe class="preview" title="Email" sandbox="" inert :srcdoc="outboxPreview"></iframe>
+            </template>
+          </div>
+        </section>
+      </div>
+    </div>
+  </template>
+</section>

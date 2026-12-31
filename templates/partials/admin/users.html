@@ -43,6 +43,7 @@
           <button data-record-save x-show="recordTab === 'details'" @click="saveUser()" :disabled="busy">Save</button>
           {{ template "record-menu" }}
             <button type="button" role="menuitem" @click="sendPasswordLink()" :disabled="busy">Send password link</button>
+            <a role="menuitem" data-user-outbox :href="'/admin/outbox?q=' + encodeURIComponent(userForm.email)">Messages sent</a>
             <a role="menuitem" data-history :href="historyURL('user', userForm.id)">History</a>
           {{ template "end-record-menu" }}
       </div>

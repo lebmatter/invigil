@@ -28,7 +28,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 // Calls of the admin API; all of them are for admins only.
 var adminCalls = []string{"get_certificate", "get_exams", "get_exam_options", "get_categories", "get_category", "save_category", "get_questions", "get_question", "move_question", "create_question", "get_users", "get_user", "create_user", "update_user", "set_user_enabled", "set_user_roles",
 	"send_password_link", "import_users", "get_user_import", "get_settings", "test_storage", "get_storage_report", "save_settings", "get_email_templates", "save_email_template",
-	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz",
+	"get_demo_exams", "import_demo_exam", "get_demo_quizzes", "import_demo_quiz", "get_outbox", "get_outbox_message",
 	"get_partners", "save_partner", "delete_partner", "get_partner_users", "add_partner_user", "remove_partner_user",
 	"get_teams", "save_team", "delete_team", "get_team_managers", "add_team_manager", "remove_team_manager",
 	"get_team_grants", "get_team_grant", "set_team_grant", "create_team_token", "get_tokens", "revoke_token",
@@ -160,11 +160,11 @@ func TestAdminUsers(t *testing.T) {
 		t.Fatalf("created: %v", u)
 	}
 	var mails int
-	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'new.proctor@example.com'`); err != nil || mails != 1 {
+	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM outbox WHERE recipient = 'new.proctor@example.com'`); err != nil || mails != 1 {
 		t.Fatalf("invite mails: %d %v", mails, err)
 	}
 	must(t, e.admin.ad("create_user", map[string]any{"email": "quiet@example.com", "send_invite": 0}))
-	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'quiet@example.com'`); err != nil || mails != 0 {
+	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM outbox WHERE recipient = 'quiet@example.com'`); err != nil || mails != 0 {
 		t.Fatalf("mail sent without an invite: %d %v", mails, err)
 	}
 	for name, body := range map[string]map[string]any{
@@ -213,7 +213,7 @@ func TestAdminUsers(t *testing.T) {
 	// Disabling locks the account out; a disabled account gets no link.
 	proctor := e.env.browser()
 	must(t, e.admin.ad("send_password_link", map[string]any{"user": id}))
-	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'new.proctor@example.com'`); err != nil || mails != 2 {
+	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM outbox WHERE recipient = 'new.proctor@example.com'`); err != nil || mails != 2 {
 		t.Fatalf("password link mails: %d %v", mails, err)
 	}
 	must(t, e.admin.ad("set_user_enabled", map[string]any{"user": id, "enabled": 0}))

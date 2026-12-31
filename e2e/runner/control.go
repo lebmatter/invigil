@@ -57,7 +57,7 @@ func controlHandler(db *sql.DB, lo *log.Logger) http.Handler {
 
 	mux.HandleFunc("GET /mail", func(w http.ResponseWriter, r *http.Request) {
 		rows, _, err := query(db,
-			`SELECT id, recipient, subject, body FROM email_outbox WHERE LOWER(recipient) = LOWER($1) ORDER BY id DESC`,
+			`SELECT id, recipient, subject, body FROM outbox WHERE LOWER(recipient) = LOWER($1) ORDER BY id DESC`,
 			[]any{r.URL.Query().Get("to")})
 		if err != nil {
 			fail(w, http.StatusInternalServerError, err.Error())

@@ -380,7 +380,43 @@ function adminApp() {
     payments: ["details", "orders"],
     email: ["wording"],
     "certificate-templates": ["template", "exams"],
+    outbox: ["message"],
   };
+
+  // OUTBOX_TYPES name the types of message the outbox holds (only email is
+  // sent today; core.OutboxTypes).
+  var OUTBOX_TYPES = { email: "Email" };
+
+  // stripActive parses email markup inertly (a template fetches nothing)
+  // and drops what could run or load: the preview stays isolated from the
+  // app and never loads remote assets.
+  function stripActive(html) {
+    var template = document.createElement("template");
+    template.innerHTML = html || "";
+    template.content.querySelectorAll("meta, base, script, iframe, object, embed, link").forEach(function (node) {
+      node.remove();
+    });
+    return template.innerHTML;
+  }
+
+  // withMailCSP puts a policy in an email that blocks everything but its
+  // own styles and inline images, for an iframe's srcdoc.
+  function withMailCSP(body) {
+    var csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">`;
+    return body.indexOf("<head>") !== -1 ? body.replace("<head>", "<head>" + csp) : csp + body;
+  }
+
+  // inertMail is a stored mail (a whole document, layout and all) made safe
+  // to draw: its <head> is dropped by a template parse, so the layout's
+  // styles are kept by reading the document with DOMParser, which runs and
+  // fetches nothing either.
+  function inertMail(html) {
+    var doc = new DOMParser().parseFromString(html || "", "text/html");
+    doc.querySelectorAll("meta, base, script, iframe, object, embed, link").forEach(function (node) {
+      node.remove();
+    });
+    return withMailCSP("<!DOCTYPE html>" + doc.documentElement.outerHTML);
+  }
 
   // decode is one part of a path, decoded; a broken escape stays as it is.
   function decode(p) {
@@ -825,6 +861,24 @@ function adminApp() {
           { key: "subject", label: "Subject", type: "text" },
         ],
       }),
+
+      // The outbox: what the site queued, newest first. Only read.
+      outbox: dataTable({
+        name: "outbox", hint: "Recipient or subject", empty: "No messages match.", nothing: "Nothing has been sent yet.",
+        method: "get_outbox", rows: "outbox",
+        open: function (r) { app.openOutbox(r.id); },
+        href: function (r) { return app.recordURL("outbox", r.id); },
+        columns: [
+          { key: "queued", label: "Queued", type: "date", time: true, value: function (r) { return r.queued_at; } },
+          { key: "type", label: "Type", type: "enum", arg: "type",
+            options: Object.keys(OUTBOX_TYPES).map(function (k) { return { value: k, label: OUTBOX_TYPES[k], variant: "secondary" }; }) },
+          { key: "recipient", label: "To", type: "text", value: function (r) { return r.recipient; }, sub: function (r) { return r.user_name; } },
+          { key: "subject", label: "Subject", type: "text" },
+          { key: "status", label: "Status", type: "enum", quick: true, arg: "status", options: badges(["Sent", "Pending", "Failed"]) },
+          { key: "sent", label: "Sent", type: "date", time: true, empty: "—", value: function (r) { return r.sent_at; } },
+          { key: "attempts", label: "Attempts", type: "number" },
+        ],
+      }),
     },
 
     // A record that is only read (a payment, a certificate, a verification),
@@ -1006,6 +1060,9 @@ function adminApp() {
     // The certificate and the payment open as a page.
     cert: null,
     payment: null,
+    // The outbox message open as a page, and its body as the preview draws it.
+    outboxMsg: null,
+    outboxPreview: "",
 
     // The record open as a page, /admin/<tab>/<id>[/<view>]: { id, view,
     // error }; null on a section's list. listURL keeps, for each section,
@@ -1115,6 +1172,7 @@ function adminApp() {
       if (tab === "settings") this.loadSettings();
       if (tab === "email") t.email.load(1);
       if (tab === "certificate-templates") t.certTemplates.load(1);
+      if (tab === "outbox") t.outbox.load(1);
     },
 
     // sectionTable is the list a section of the page shows.
@@ -1207,6 +1265,7 @@ function adminApp() {
       else if (section === "payments") this.loadPayment(id);
       else if (section === "email") this.loadEmail(id);
       else if (section === "certificate-templates") this.loadCertTemplate(id);
+      else if (section === "outbox") this.loadOutbox(id);
     },
 
     // closeRecord leaves the open record. What its page showed (board,
@@ -1265,6 +1324,10 @@ function adminApp() {
 
     get shownPayment() {
       return this.tab === "payments" && !!this.record && !!this.payment && this.payment.name === this.record.id;
+    },
+
+    get shownOutbox() {
+      return this.tab === "outbox" && !!this.record && !!this.outboxMsg && String(this.outboxMsg.id) === this.record.id;
     },
 
     get shownTeam() {
@@ -1367,7 +1430,7 @@ function adminApp() {
     get recordShown() {
       return this.shownBoard || this.shownDetail || this.shownExam || this.shownCategory || this.shownQuestion || this.shownTeam || this.shownUser || this.shownPartner ||
         this.shownCert || this.shownPayment || this.shownEmail ||
-        this.shownCertTpl;
+        this.shownCertTpl || this.shownOutbox;
     },
 
     // goTab shows another tab of the open record.
@@ -2850,6 +2913,46 @@ function adminApp() {
       });
     },
 
+    // ---- outbox --------------------------------------------------------------
+
+    // openOutbox opens an outbox message's page.
+    openOutbox: function (id) {
+      this.navigate(this.recordURL("outbox", id));
+    },
+
+    loadOutbox: function (id) {
+      var self = this;
+      call("get_outbox_message", { id: Number(id) }).then(function (m) {
+        if (!self.current("outbox", id)) return;
+        self.outboxMsg = m;
+        self.outboxPreview = m.type === "email" ? inertMail(m.body) : "";
+        self.recordView();
+      }, self.recordFailed("outbox", id));
+    },
+
+    outboxTypeLabel: function (type) {
+      return OUTBOX_TYPES[type] || type;
+    },
+
+    // outboxFacts are what the Delivery panel lists. A pending message says
+    // when it is tried next; a sent one, when it went.
+    get outboxFacts() {
+      var m = this.outboxMsg;
+      if (!m) return [];
+      var out = [
+        { label: "Status", value: m.status, badge: true },
+        { label: "Type", value: this.outboxTypeLabel(m.type) },
+        { label: "To", value: m.recipient, href: m.user_id ? this.recordURL("users", m.user_id) : "" },
+        { label: "Queued", value: dateText(m.queued_at, true) },
+        { label: "Sent", value: dateText(m.sent_at, true) || "—" },
+      ];
+      if (m.status === "Pending") out.push({ label: "Next try", value: dateText(m.next_attempt_at, true) });
+      out.push({ label: "Attempts", value: String(m.attempts) });
+      if (m.certificate_id) out.push({ label: "Certificate", value: m.certificate_id, mono: true, href: this.recordURL("certificates", m.certificate_id) });
+      if (m.last_error) out.push({ label: "Last error", value: m.last_error, mono: true });
+      return out;
+    },
+
     // ---- email templates ---------------------------------------------------
 
     // openEmail opens an email template's page.
@@ -2876,24 +2979,16 @@ function adminApp() {
     },
 
     previewEmail: function () {
-      // Inert template parsing avoids fetching resources from email markup.
-      // The preview stays isolated from the app and never loads remote assets.
-      var template = document.createElement("template");
-      template.innerHTML = this.emailForm.body;
-      template.content.querySelectorAll("meta, base, script, iframe, object, embed, link").forEach(function (node) {
-        node.remove();
-      });
       // The page carries the layout every email is sent in; the body goes
       // where its marker is.
-      var body = template.innerHTML;
+      var body = stripActive(this.emailForm.body);
       var el = document.getElementById("email-layout");
       if (el) {
         var frame = JSON.parse(el.textContent);
         var at = frame.layout.indexOf(frame.marker);
         if (at !== -1) body = frame.layout.slice(0, at) + body + frame.layout.slice(at + frame.marker.length);
       }
-      var csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">`;
-      this.emailPreview = body.indexOf("<head>") !== -1 ? body.replace("<head>", "<head>" + csp) : csp + body;
+      this.emailPreview = withMailCSP(body);
     },
 
     saveEmail: function () {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/knadh/stuffbin"
@@ -43,7 +44,47 @@ var Migrations = []Migration{
 	{ID: 3, Name: "user_imports becomes bulk_imports, the history of every import", Up: bulkImports},
 	{ID: 4, Name: "messages may be recording quality notes", Up: recordingQualityNotes},
 	{ID: 5, Name: "exams choose which proctoring warnings end the exam", Up: proctorRules},
+	{ID: 6, Name: "email_outbox becomes outbox, with a type for each channel", Up: outboxTypes},
 }
+
+// outboxTypes renames email_outbox to outbox, with its sequence, indexes
+// and constraints, and adds the type of each message: every one so far is
+// an email.
+func outboxTypes(tx *sqlx.Tx) error {
+	var old bool
+	if err := tx.QueryRowx(`SELECT to_regclass('email_outbox') IS NOT NULL`).Scan(&old); err != nil {
+		return err
+	}
+	if !old {
+		return nil
+	}
+	for _, q := range []string{
+		`ALTER TABLE email_outbox RENAME TO outbox`,
+		`ALTER SEQUENCE IF EXISTS email_outbox_id_seq RENAME TO outbox_id_seq`,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	// Constraint names (the primary key's is its index's) keep the old
+	// table's name until renamed.
+	var names []string
+	if err := tx.Select(&names, `SELECT conname FROM pg_constraint
+		WHERE conrelid = 'outbox'::regclass AND conname LIKE 'email\_outbox\_%'`); err != nil {
+		return err
+	}
+	for _, n := range names {
+		if _, err := tx.Exec(`ALTER TABLE outbox RENAME CONSTRAINT ` + quoteIdent(n) + ` TO ` +
+			quoteIdent(strings.TrimPrefix(n, "email_"))); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(`ALTER TABLE outbox ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'email' CHECK (type IN ('email'))`)
+	return err
+}
+
+// quoteIdent quotes a name for SQL.
+func quoteIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 
 // proctorRules adds the exam's auto-termination rules (models.ProctorRules)
 // with their defaults: a lost webcam or face ends the exam after 60

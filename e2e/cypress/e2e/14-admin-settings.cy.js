@@ -1,4 +1,4 @@
-// Admin: site settings, email templates and partners.
+// Admin: site settings, email templates, the outbox and partners.
 import { email, uid } from "../support/commands";
 
 const closeDialog = () => cy.uiDialog().find('button[aria-label="Close"]').click();
@@ -322,6 +322,40 @@ describe("admin: email templates", () => {
     page().find('[role="alert"]').should("be.visible").and("contain", "There is no email called no-such-template.");
 
     cy.api("admin.save_email_template", { id: "no-such-template", subject: "x", body: "y" }, { raw: true }).its("status").should("eq", 404);
+  });
+});
+
+describe("admin: outbox", () => {
+  beforeEach(() => {
+    cy.loginAdmin();
+  });
+
+  it("lists an email the site queued and opens it with its password link hidden", () => {
+    const to = email("sent");
+    cy.api("admin.create_user", { email: to, first_name: "Sena", send_invite: 1 });
+    cy.mail(to).then((mails) => {
+      const token = mails[0].links.map((l) => new URL(l).searchParams.get("token")).find(Boolean);
+      expect(token, "the invite's token").to.be.a("string");
+
+      cy.visit("/admin/outbox?q=" + encodeURIComponent(to));
+      cy.contains("h1", "Outbox");
+      cy.get('[data-table="outbox"] tbody tr.dt-row').should("have.length", 1).and("contain", mails[0].subject).and("contain", "Email").click();
+      cy.location("pathname").should("eq", `/admin/outbox/${mails[0].id}`);
+      cy.get("#outbox-page").contains("h1", mails[0].subject);
+      cy.get("#outbox-page .facts").should("contain", to).and("contain", "Queued").and("contain", "Attempts").and("contain", "Email");
+      cy.get("#outbox-page iframe.preview").should("have.attr", "sandbox", "");
+      cy.get("#outbox-page iframe.preview").should("have.attr", "srcdoc")
+        .and("contain", "token=hidden").and("contain", "Content-Security-Policy").and("not.contain", token);
+      // Back to the list it came from, still narrowed to the one recipient.
+      cy.get("#outbox-page").contains(".page-head .crumb", "Outbox").click();
+      cy.location("search").should("contain", encodeURIComponent(to));
+      cy.get('[data-table="outbox"] tbody tr.dt-row').should("have.length", 1);
+    });
+  });
+
+  it("says so when a message is not there", () => {
+    cy.visit("/admin/outbox/999999999");
+    cy.get("#outbox-page").find('[role="alert"]').should("be.visible");
   });
 });
 

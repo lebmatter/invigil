@@ -73,6 +73,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/import_demo_quiz", a.adImportDemoQuiz)
 	o.POST("/get_email_templates", a.adEmailTemplates)
 	o.POST("/save_email_template", a.adSaveEmailTemplate)
+	a.adminOutboxRoutes(o)
 }
 
 // adminSections are the page's sections, as listed in the header's Admin menu
@@ -80,7 +81,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 var adminSections = map[string]bool{
 	"exams": true, "categories": true, "questions": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
 	"partners": true, "teams": true, "users": true, "settings": true, "email": true,
-	"certificate-templates": true,
+	"certificate-templates": true, "outbox": true,
 }
 
 // adminRecords are the sections whose rows open as a page of their own,
@@ -89,8 +90,8 @@ var adminSections = map[string]bool{
 // static/js/admin.js (RECORDS) lists the same tabs.
 // An exam's page at /admin/exams/new is a new exam (exam ids are made by
 // the server, so none is "new"); a new team, partner or user is made in a
-// dialog. A user's address is their id, not their email. Certificates and
-// payments are only read.
+// dialog. A user's address is their id, not their email. Certificates,
+// payments and the outbox are only read; a message's address is its id.
 var adminRecords = map[string][]string{
 	"schedules":             {"candidates", "actions"},
 	"submissions":           {"overview", "messages", "gaze", "recordings"},
@@ -104,6 +105,7 @@ var adminRecords = map[string][]string{
 	"payments":              {"details", "orders"},
 	"email":                 {"wording"},
 	"certificate-templates": {"template", "exams"},
+	"outbox":                {"message"},
 }
 
 type adminPage struct {

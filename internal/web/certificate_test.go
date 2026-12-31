@@ -128,7 +128,7 @@ func TestCertificateIssueAndView(t *testing.T) {
 		t.Fatalf("resend of an unknown certificate: %d", r.code)
 	}
 	var mails int
-	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM email_outbox WHERE recipient = 'cand@example.com' AND body LIKE '%/certificate/%'`); err != nil || mails != 2 {
+	if err := tdb.Get(&mails, `SELECT COUNT(*) FROM outbox WHERE recipient = 'cand@example.com' AND body LIKE '%/certificate/%'`); err != nil || mails != 2 {
 		t.Fatalf("certificate mails: %d %v", mails, err)
 	}
 }

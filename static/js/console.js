@@ -105,7 +105,7 @@
   // ---- badges --------------------------------------------------------------
 
   var VARIANTS = {
-    success: ["ongoing", "started", "passed", "paid", "published", "active", "valid", "configured"],
+    success: ["ongoing", "started", "passed", "paid", "published", "active", "valid", "configured", "sent"],
     info: ["upcoming", "registered"],
     warning: ["created", "draft", "pending", "result pending"],
     danger: ["failed", "terminated", "disabled", "invalid", "not found", "registration cancelled", "not attempted"],
