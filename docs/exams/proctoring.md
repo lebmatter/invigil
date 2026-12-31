@@ -38,17 +38,36 @@ The exam page reports these to the proctor as they happen:
 | Fullscreen exit | They leave fullscreen. |
 | Monitor change | A display is added or removed. |
 | No webcam | The camera is disconnected. |
-| No face | No face is visible to the camera. |
+| No face | No face has been visible to the camera for 5 seconds, for example because the camera is covered. |
 | Screen capture lost | Screen sharing stops. |
 
 ## Automatic termination
 
 An exam ends on its own when:
 
-- tab changes reach the exam's **Warnings before the exam is terminated**;
-- the webcam stays disconnected for 60 seconds;
-- no face is visible for 60 seconds;
+- tab changes reach the exam's limit (always on);
 - screen sharing is not restored within 60 seconds.
+
+Under **Proctoring > End the exam on its own when**, each exam also chooses
+whether these end it:
+
+| Rule | Counted as | Default |
+|---|---|---|
+| A display is added or removed | times, 1 to 100 | Off (3 times) |
+| The candidate leaves fullscreen | times, 1 to 100 | Off (5 times) |
+| The webcam is disconnected | seconds in a row, 10 to 600 | On, 60 seconds |
+| No face is seen | seconds in a row, 10 to 600 | On, 60 seconds |
+
+The webcam and face rules need video proctoring. The fullscreen rule is not
+offered with Safe Exam Browser, which is fullscreen anyway. A warning whose
+rule is off is still reported to the proctor.
+
+When the webcam or face is lost, the candidate sees a banner that counts down
+the seconds left, and the countdown stops if the face comes back. A camera
+plugged back in reopens itself, or the candidate can press **Reconnect
+camera**. A covered or blacked-out camera counts as no face: there is no
+separate brightness check. If the candidate's computer cannot run face
+tracking, faces are not timed.
 
 The candidate is told the reason, and it shows on their result page.
 

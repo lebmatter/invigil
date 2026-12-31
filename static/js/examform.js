@@ -22,6 +22,16 @@ var submitAnswerTimeout; // Debounce timeout for textarea input
 var isSubmittingAnswer = false; // Flag to prevent concurrent submissions
 var pendingNavigation = false; // Set when a Next/Finish click arrives during an in-flight save
 var faceCurrentlyVisible = false; // Updated by gazer onFaceDetected; gates exam start
+var faceTrackingWorks = false; // Set once the face tracker has reported a frame
+var faceTrackingStopped = false; // Set when it gives up after repeated failures
+var faceLostAt = null; // When the face went out of view, while it is out
+var faceTimer = null; // Ticks each second while the face is out of view
+var faceWarnedAt = 0; // When the last "no face" warning was sent
+var FACE_WARN_AFTER_SECONDS = 5; // A face out of view this long is reported
+var FACE_WARN_COOLDOWN_MS = 30000; // and reported again no sooner than this
+var webcamCountdown = null; // Ticks each second while the webcam is lost
+var reloadingForCamera = false; // The page reloads itself for a camera plugged back in
+var watchingDevices = false; // Listening for a camera plugged back in
 var webcamConnected = true; // Set false when video track ends; gates question navigation
 var helpShownFor = new Set(); // qs_no values where help has already been shown this session
 var helpReadingTimer = null;
@@ -446,7 +456,11 @@ function examCore() {
         toasts: [],         // [{ id, message, type }]
 
         // Proctoring banners and overlays
-        banners: { webcam: false, screenCapture: false },
+        banners: { webcam: false, screenCapture: false, face: false },
+        // Seconds left before a lost webcam or face ends the exam, while
+        // one is counting down (null otherwise).
+        webcamRemaining: null,
+        faceRemaining: null,
         fullscreenOverlay: false,
         screenCaptureOverlay: false,
         screenCaptureRemaining: SCREEN_CAPTURE_GRACE_SECONDS,
@@ -564,7 +578,7 @@ function examCore() {
 
         onBeforeUnload() {
             if (exam.submission_status !== "Started" || exam.exam_mode === "Training") return;
-            if (examEnded) return;
+            if (examEnded || reloadingForCamera) return;
             if (!isInFullscreen()) return;
             this.sendMessage("Window closed", "Warning", "tabchange");
         },
@@ -643,7 +657,7 @@ function examCore() {
 
         handleFullscreenChange() {
             if (!fullscreenEnforced) return;
-            if (!isInFullscreen() && !examEnded && !fullscreenExitedIntentionally && exam.submission_status === "Started") {
+            if (!isInFullscreen() && !examEnded && !fullscreenExitedIntentionally && !reloadingForCamera && exam.submission_status === "Started") {
                 this.fullscreenOverlay = true;
                 this.sendMessage('Candidate exited fullscreen mode', 'Warning', 'fullscreenexit');
             } else if (isInFullscreen()) {
@@ -741,9 +755,8 @@ function examCore() {
                                 console.error('Webcam was disabled or stopped');
                                 this.sendMessage('Webcam was disabled or stopped', 'Warning', 'nowebcam');
                                 lastWebcamErrorTime = currentTime;
-                                webcamConnected = false;
-                                this.banners.webcam = true;
                             }
+                            this.webcamLost();
                         });
                     });
 
@@ -782,8 +795,13 @@ function examCore() {
                                 showGazeVector: false,
                                 showEyePoints: false,
                                 enableLogs: false,
+                                // Called on the first frame and whenever the
+                                // number of faces changes.
                                 onFaceDetected: (faces) => {
+                                    faceTrackingWorks = true;
                                     faceCurrentlyVisible = faces.length > 0;
+                                    if (faceCurrentlyVisible) this.faceFound();
+                                    else this.faceLost();
                                 },
                                 // Callback functions
                                 onPostTrackingData: (trackingData) => {
@@ -813,7 +831,13 @@ function examCore() {
                                 },
                                 onError: (error) => {
                                     console.error("Gazer error:", error);
-                                    // Don't show alert for gazer errors to prevent loops
+                                    // Don't show alert for gazer errors to prevent loops.
+                                    // Tracking that gave up reports no faces: nothing
+                                    // is timed on it.
+                                    if (/face tracking stopped/.test(String(error && error.message))) {
+                                        faceTrackingStopped = true;
+                                        this.faceFound();
+                                    }
                                 }
                             });
 
@@ -921,9 +945,8 @@ function examCore() {
                     if (currentTime - lastWebcamErrorTime > webcamErrorCooldown) {
                         this.sendMessage('Webcam was not detected', 'Warning', 'nowebcam');
                         lastWebcamErrorTime = currentTime;
-                        webcamConnected = false;
-                        this.banners.webcam = true;
                     }
+                    this.webcamLost();
 
                     // Reset recording flag if initialization failed
                     recordingInitialized = false;
@@ -1091,19 +1114,28 @@ function examCore() {
         },
 
         terminateForNoScreenCapture() {
+            this.terminateFor('noscreencapturetimeout', 'Exam terminated: screen recording not restored within 60 seconds.');
+        },
+
+        // terminateFor ends the exam from the page for a device or face lost
+        // past its time: it tells the server, which ends the attempt and
+        // records why, then leaves for the result page.
+        terminateFor(warningType, message) {
             if (examEnded) return;
             examEnded = true;
             fullscreenExitedIntentionally = true;
             this.cancelScreenCaptureCountdown();
+            this.cancelWebcamCountdown();
+            this.faceFound();
 
             examCall({
                 method: "submission.post_exam_message",
                 type: "POST",
                 args: {
                     'exam_submission': exam["exam_submission"],
-                    'message': 'Exam terminated: screen recording not restored within 60 seconds.',
+                    'message': message,
                     'type_of_message': 'Critical',
-                    'warning_type': 'noscreencapturetimeout',
+                    'warning_type': warningType,
                 },
                 callback: () => {
                     if (detector) detector.destroy();
@@ -1115,10 +1147,109 @@ function examCore() {
                     this.leaveAfterRecordings("/exam/" + exam.exam_submission, stopped);
                 },
                 error: (error) => {
-                    console.error("Failed to post noscreencapturetimeout:", error);
+                    console.error("Failed to post " + warningType + ":", error);
                     window.location.href = "/exam/" + exam.exam_submission;
                 }
             });
+        },
+
+        // ---- Lost webcam -----------------------------------------------------
+
+        // webcamLost blocks the questions and, when the exam's rule says so,
+        // counts down to ending the exam. A camera plugged back in reloads
+        // the page, which opens it again.
+        webcamLost() {
+            webcamConnected = false;
+            this.banners.webcam = true;
+            // No camera, no face to look for: the webcam's rule applies.
+            this.faceFound();
+            if (exam.submission_status !== "Started" || examEnded) return;
+            if (!webcamCountdown && exam.enable_video_proctoring && exam.no_webcam_terminate) {
+                const lostAt = Date.now();
+                const tick = () => {
+                    const left = Math.max(0, Math.ceil(exam.no_webcam_seconds - (Date.now() - lostAt) / 1000));
+                    this.webcamRemaining = left;
+                    if (left <= 0) {
+                        this.terminateFor('nowebcamtimeout', 'Exam terminated: the webcam was disconnected for ' + exam.no_webcam_seconds + ' seconds.');
+                    }
+                };
+                tick();
+                webcamCountdown = setInterval(tick, 1000);
+                if (typeof playAlarm === 'function') playAlarm(true);
+            }
+            if (navigator.mediaDevices && navigator.mediaDevices.addEventListener && !watchingDevices) {
+                watchingDevices = true;
+                navigator.mediaDevices.addEventListener('devicechange', () => {
+                    if (!webcamConnected) this.reconnectWebcam(false);
+                });
+            }
+        },
+
+        cancelWebcamCountdown() {
+            if (webcamCountdown) {
+                clearInterval(webcamCountdown);
+                webcamCountdown = null;
+            }
+            this.webcamRemaining = null;
+        },
+
+        // reconnectWebcam opens the camera again and, when it answers,
+        // reloads the page to start the recording and face tracking on it.
+        // asked: the candidate pressed the banner's button, so a failure is
+        // explained to them.
+        reconnectWebcam(asked) {
+            if (examEnded) return;
+            acquireCameraStream().then(() => {
+                reloadingForCamera = true;
+                window.location.reload();
+            }).catch((err) => {
+                console.warn('Camera still unavailable:', err);
+                if (asked) this.showNotification('The camera is still not available. Check that it is plugged in and allowed for this site.', 'error');
+            });
+        },
+
+        // ---- Face out of view ------------------------------------------------
+
+        // faceLost starts timing a face out of view: after a few seconds the
+        // proctor is warned and the candidate told, and when the exam's rule
+        // says so the exam ends once the face has been gone for its time. A
+        // covered camera shows no face, and is timed the same way.
+        faceLost() {
+            if (faceLostAt !== null || faceTrackingStopped || !webcamConnected) return;
+            if (exam.submission_status !== "Started" || examEnded) return;
+            faceLostAt = Date.now();
+            const tick = () => {
+                if (faceLostAt === null) return;
+                const gone = (Date.now() - faceLostAt) / 1000;
+                if (gone < FACE_WARN_AFTER_SECONDS) return;
+                if (!this.banners.face) {
+                    this.banners.face = true;
+                    if (Date.now() - faceWarnedAt > FACE_WARN_COOLDOWN_MS) {
+                        faceWarnedAt = Date.now();
+                        this.sendMessage('No face visible to the camera', 'Warning', 'noface');
+                    }
+                    if (typeof playAlarm === 'function') playAlarm(true);
+                }
+                if (exam.no_face_terminate) {
+                    const left = Math.max(0, Math.ceil(exam.no_face_seconds - gone));
+                    this.faceRemaining = left;
+                    if (left <= 0) {
+                        this.terminateFor('nofacetimeout', 'Exam terminated: no face was visible to the camera for ' + exam.no_face_seconds + ' seconds.');
+                    }
+                }
+            };
+            faceTimer = setInterval(tick, 1000);
+        },
+
+        // faceFound stops timing: the face is back, or is no longer looked for.
+        faceFound() {
+            if (faceTimer) {
+                clearInterval(faceTimer);
+                faceTimer = null;
+            }
+            faceLostAt = null;
+            this.banners.face = false;
+            this.faceRemaining = null;
         },
 
         // ---- Tab-change and monitor detection --------------------------------
@@ -1580,6 +1711,12 @@ function examCore() {
             // Check if media permissions are granted before starting exam (only if video proctoring is enabled)
             if (!this.checkMediaPermissionsBeforeStart()) {
                 return; // Don't start exam if permissions not granted
+            }
+            // The camera must see the candidate. Only once face tracking
+            // runs: a computer that cannot run it may still start.
+            if (exam.enable_video_proctoring && faceTrackingWorks && !faceTrackingStopped && !faceCurrentlyVisible) {
+                this.showNotification('Your face is not visible to the camera. Uncover the camera and face the screen, then start the exam.', 'error');
+                return;
             }
 
             if (exam.exam_mode !== "Training" && !exam.in_seb) {

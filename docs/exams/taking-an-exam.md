@@ -39,8 +39,15 @@ in again and carry on; the clock keeps running.
 
 ## What ends an exam early
 
+With video proctoring, the exam starts only once the camera can see your
+face.
+
 - Switching tabs more often than the exam allows.
-- A camera that stays off, or no face in view, for 60 seconds.
+- A camera that stays off, or no face in view, for as long as the exam
+  allows (60 seconds unless the exam says otherwise). A covered camera counts
+  as no face. A banner counts down the seconds left.
+- Leaving fullscreen or changing displays more often than the exam allows,
+  when the exam ends on these.
 - Screen sharing that is not restored within 60 seconds.
 - The proctor terminating it.
 

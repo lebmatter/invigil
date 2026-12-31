@@ -345,6 +345,23 @@ describe("fullscreen", () => {
   });
 });
 
+describe("fullscreen exits that end the exam", () => {
+  it("ends the exam at the exam's limit when its rule is on", () => {
+    seedSitting(["choice", "choice"], { fullscreen_exit_terminate: 1, max_fullscreen_exits: 2 }).then(({ sub }) => {
+      openExam();
+      startExam();
+      onQuestion(1);
+      cy.window().then((win) => win.__setFullscreen(false));
+      until(() => messagesOf(sub), (rows) => rows.length === 1, 20, "the first fullscreen warning");
+      submission(sub).its("status").should("eq", "Started");
+      enterFullscreen();
+      cy.window().then((win) => win.__setFullscreen(false));
+      until(() => submission(sub), (row) => row.status === "Terminated", 20, "the termination");
+      cy.get("#examAlert").should("be.visible").and("contain", "fullscreen was left twice");
+    });
+  });
+});
+
 describe("tab-change warnings", () => {
   it("warns the candidate, and terminates the exam at the limit", () => {
     seedSitting(["choice", "choice"], { max_warning_count: 2 }).then(({ sub }) => {
@@ -1132,6 +1149,122 @@ describe("recordings on a shared computer", () => {
       cy.window()
         .then((win) => win.indexedDB.databases())
         .then((dbs) => expect(dbs.map((d) => d.name)).not.to.include("invigil-recordings"));
+    });
+  });
+});
+
+// A lost face or webcam: warned, timed, and ending the exam by the exam's
+// rules. The test browser cannot run face tracking (no WebGL), so a stand-in
+// takes the tracker's place and the test says what it sees.
+describe("face and webcam rules", () => {
+  // fakeFaceTracker replaces the tracker's start, which would load
+  // MediaPipe, with one that reports `faces` at once (none if null).
+  function fakeFaceTracker(faces) {
+    cy.on("window:before:load", (win) => {
+      let cls;
+      Object.defineProperty(win, "Gazer", {
+        configurable: true,
+        get: () => cls,
+        set(v) {
+          cls = v;
+          v.prototype.startWithStream = function () {
+            win.__faceTracker = this;
+            if (faces !== null) this.config.onFaceDetected(Array(faces).fill({}));
+            return Promise.resolve();
+          };
+          v.prototype.stop = () => Promise.resolve();
+        },
+      });
+    });
+  }
+  const sees = (n) => cy.window().then((win) => win.__faceTracker.config.onFaceDetected(Array(n).fill({})));
+  const begin = () => {
+    openExam();
+    cy.get("#preExamContinueBtn").click();
+    cy.get("#preExamModal").should("not.be.visible");
+    cy.window().its("__faceTracker").should("exist");
+  };
+  const warnings = (sub, type) =>
+    cy.sql("SELECT message, type_of_message FROM messages WHERE submission_id = $1 AND warning_type = $2 ORDER BY id", [sub, type]);
+
+  it("waits for a face before the exam starts", () => {
+    fakeFaceTracker(0);
+    seedSitting(["choice"], { enable_video_proctoring: 1 }).then(({ sub }) => {
+      begin();
+      cy.get("#quiz-btn").click();
+      cy.contains(".exam-toast", "Your face is not visible to the camera").should("be.visible");
+      submission(sub).its("status").should("eq", "Registered");
+      sees(1);
+      startExam();
+      onQuestion(1);
+    });
+  });
+
+  it("warns when the face is out of view, and ends the exam when it stays away", () => {
+    fakeFaceTracker(1);
+    seedSitting(["choice", "choice"], { enable_video_proctoring: 1, no_face_seconds: 10 }).then(({ sub }) => {
+      begin();
+      startExam();
+      onQuestion(1);
+      cy.get("#faceBanner").should("not.be.visible");
+
+      // A covered camera: no face. A moment away is not reported.
+      sees(0);
+      cy.wait(2000);
+      cy.get("#faceBanner").should("not.be.visible");
+      // After a few seconds: the banner, its countdown, and the proctor told.
+      cy.get("#faceBanner", { timeout: 6000 }).should("be.visible").and("contain", "will be terminated in");
+      until(() => warnings(sub, "noface"), (rows) => rows.length === 1, 10, "the no-face warning")
+        .its("0")
+        .should("deep.eq", { message: "No face visible to the camera", type_of_message: "Warning" });
+      // Back in view: the countdown stops.
+      sees(1);
+      cy.get("#faceBanner").should("not.be.visible");
+      cy.wait(6000);
+      submission(sub).its("status").should("eq", "Started");
+
+      // Away again, for longer than the exam allows.
+      sees(0);
+      until(() => submission(sub), (row) => row.status === "Terminated", 40, "the termination");
+      cy.sql("SELECT message FROM messages WHERE submission_id = $1 AND sender = 'System'", [sub])
+        .its("0.message")
+        .should("eq", "Exam terminated because no face was visible to the camera for 10 seconds.");
+      cy.location("pathname", { timeout: 30000 }).should("eq", `/exam/${sub}`);
+    });
+  });
+
+  it("only warns when the exam does not end on a lost face", () => {
+    fakeFaceTracker(1);
+    seedSitting(["choice"], { enable_video_proctoring: 1, no_face_terminate: 0, no_face_seconds: 10 }).then(({ sub }) => {
+      begin();
+      startExam();
+      onQuestion(1);
+      sees(0);
+      cy.get("#faceBanner", { timeout: 10000 }).should("be.visible").and("not.contain", "will be terminated");
+      cy.wait(10000);
+      submission(sub).its("status").should("eq", "Started");
+      warnings(sub, "noface").should("have.length", 1);
+      warnings(sub, "nofacetimeout").should("have.length", 0);
+    });
+  });
+
+  it("counts down when the webcam is lost, and ends the exam when it does not come back", () => {
+    fakeFaceTracker(1);
+    seedSitting(["choice"], { enable_video_proctoring: 1, no_webcam_seconds: 10 }).then(({ sub }) => {
+      begin();
+      startExam();
+      onQuestion(1);
+      // The camera is unplugged: its track ends.
+      cy.get("#webcam-stream").then(($v) => {
+        $v[0].srcObject.getVideoTracks()[0].dispatchEvent(new Event("ended"));
+      });
+      cy.get("#webcamBanner").should("be.visible").and("contain", "will be terminated in");
+      cy.get("#faceBanner").should("not.be.visible");
+      until(() => warnings(sub, "nowebcam"), (rows) => rows.length === 1, 10, "the webcam warning");
+      until(() => submission(sub), (row) => row.status === "Terminated", 40, "the termination");
+      cy.sql("SELECT message FROM messages WHERE submission_id = $1 AND sender = 'System'", [sub])
+        .its("0.message")
+        .should("eq", "Exam terminated because the webcam was disconnected for 10 seconds.");
     });
   });
 });

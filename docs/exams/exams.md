@@ -42,7 +42,7 @@ These apply to Exam mode only.
 | Screen recording | The candidate shares their whole screen; screenshots are kept. |
 | Chat with the proctor | A chat box on the exam page. |
 | Calculator | An on-screen calculator. |
-| Warnings before termination | How many tab changes end the exam. |
+| End the exam on its own when | Which warnings end the exam, and when. See [automatic termination](/exams/proctoring#automatic-termination). |
 
 Copying, selecting and right-clicking on the exam page are blocked on every exam. Paste, cut and dragging text into a written answer are always blocked in Exam mode; a Training exam has a **Block paste into written answers** switch, on by default.
 

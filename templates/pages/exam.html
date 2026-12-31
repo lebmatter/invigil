@@ -200,7 +200,12 @@
   {{ end }}
   <div id="webcamBanner" class="exam-banner" role="alert" aria-live="assertive" x-show="banners.webcam" x-cloak>
     {{ template "icon" "alert-triangle" }}
-    <span>Webcam disconnected. Please reconnect your camera to continue the exam.</span>
+    <span>Webcam disconnected. Please reconnect your camera to continue the exam.<template x-if="webcamRemaining !== null"><span> Your exam will be terminated in <span class="countdown" x-text="webcamRemaining"></span> seconds.</span></template></span>
+    <button type="button" class="small outline" id="webcamReconnectBtn" @click="reconnectWebcam(true)">Reconnect camera</button>
+  </div>
+  <div id="faceBanner" class="exam-banner" role="alert" aria-live="assertive" x-show="banners.face" x-cloak>
+    {{ template "icon" "alert-triangle" }}
+    <span>Your face is not visible to the camera. Uncover the camera and face the screen.<template x-if="faceRemaining !== null"><span> Your exam will be terminated in <span class="countdown" x-text="faceRemaining"></span> seconds.</span></template></span>
   </div>
   <div id="screenCaptureBanner" class="exam-banner" role="alert" aria-live="assertive" x-show="banners.screenCapture" x-cloak>
     {{ template "icon" "alert-triangle" }}
