@@ -907,6 +907,7 @@ function adminApp() {
     // The exam open as a page: its form, the record it was read for ("new"
     // for a new exam) and its title as saved, for the heading.
     examForm: newExamForm(),
+    examQuestions: { exam: "", list: [], loading: false },
     // Whether the open exam, and the open certificate template, are archived.
     examArchive: {},
     certArchive: {},
@@ -1858,6 +1859,7 @@ function adminApp() {
         self.examFor = id;
         self.syncExamEditors();
       };
+      self.examQuestions = { exam: id, list: [], loading: id !== "new" };
       if (id === "new") {
         self.examArchive = {};
         return done(newExamForm());
@@ -1867,6 +1869,20 @@ function adminApp() {
         self.examArchive = { archived: r.message.archived, archived_via: r.message.archived_via, archived_on: r.message.archived_on };
         done(examFormFrom(r.message));
       }, self.recordFailed("exams", id));
+      self.loadExamQuestions(id);
+    },
+
+    // loadExamQuestions lists the questions drawn into an exam.
+    loadExamQuestions: function (id) {
+      var self = this;
+      self.examQuestions.loading = true;
+      apiCall({ method: "studio.get_exam_questions", args: { exam: id } }).then(function (r) {
+        if (self.examQuestions.exam !== id) return;
+        self.examQuestions.list = (r.message && r.message.questions) || [];
+        self.examQuestions.loading = false;
+      }, function () {
+        if (self.examQuestions.exam === id) self.examQuestions.loading = false;
+      });
     },
 
     addExamCategory: function () {
@@ -1902,6 +1918,7 @@ function adminApp() {
         // A new exam moves to its own address, on the tab it was saved from.
         if (!f.name) return self.navigate(self.recordURL("exams", r.message.name, self.recordTab), true);
         self.examTitle = f.title;
+        self.loadExamQuestions(f.name);
       });
     },
 

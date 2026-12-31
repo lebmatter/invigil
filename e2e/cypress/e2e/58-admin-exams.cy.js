@@ -150,6 +150,10 @@ describe("admin exams: one exam", () => {
       modal().find('select[aria-label="Category"]').should("have.length", 1).and("have.value", s.category);
       modal().find('input[aria-label="Number of questions"]').should("have.value", "2");
       modal().contains("p", "2 questions · 2 marks");
+      // Below the categories, the questions drawn into the exam.
+      modal().contains(".panel h2", "Added questions").find(".count").should("have.text", "2");
+      modal().find("#exam-added-questions tbody tr").should("have.length", 2)
+        .first().find("td").eq(2).should("have.text", s.category);
 
       // Proctoring, results, certificate, payment and partner are cards of
       // the Details tab, not tabs of their own.
@@ -230,6 +234,8 @@ describe("admin exams: one exam", () => {
     modal().contains("h1", title);
     modal().contains("[data-record-save]", /^Save$/);
     modal().find(".record-more").should("be.visible");
+    // Saving draws the questions, and they show at once.
+    modal().find("#exam-added-questions tbody tr").should("have.length", 2);
 
     backToList();
     search(title);
