@@ -313,6 +313,7 @@
           <input id="exam-result-date" type="datetime-local" x-model="examForm.show_result_after_date">
         </div>
       </div>
+      {{ template "/templates/partials/answer_review_setting.html" "exam" }}
       <div data-field x-show="examForm.question_type !== 'Choices'">
         <label for="exam-eval-days">Evaluation ends in (days after the schedule)</label>
         <input id="exam-eval-days" class="narrow" type="number" x-model.number="examForm.evaluation_ends_in_days" min="0">
@@ -477,6 +478,17 @@
     <div data-field>
       <label for="schedule-badge">Badge (optional)</label>
       <input id="schedule-badge" type="text" x-model="scheduleForm.badge" placeholder="e.g. BATCH A" maxlength="20">
+    </div>
+
+    <div data-field>
+      <label for="schedule-answer-review">Answer review</label>
+      <select id="schedule-answer-review" x-model="scheduleForm.answer_review" aria-describedby="schedule-answer-review-hint">
+        <option value="Exam Setting" x-text="'As the exam says (' + (selectedExam && selectedExam.allow_answer_review ? 'on' : 'off') + ')'"></option>
+        <option value="Allow">Let candidates review their answers</option>
+        <option value="Do Not Allow">Do not let candidates review their answers</option>
+      </select>
+      <small id="schedule-answer-review-hint" data-hint x-show="!selectedExam || selectedExam.show_result !== 'Do Not Show Score'">Once their score is shown, candidates of this schedule can open their paper and see each question with their answer and the correct one.</small>
+      <small data-hint x-show="selectedExam && selectedExam.show_result === 'Do Not Show Score'">This exam does not show candidates their score, so they cannot review their answers.</small>
     </div>
 
     <!-- Examiners and batches (staff only) -->

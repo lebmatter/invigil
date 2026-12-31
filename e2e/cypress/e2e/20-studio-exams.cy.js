@@ -440,6 +440,10 @@ describe("studio exams, as an admin", () => {
       examDialog().find(".rich-editor").eq(0).type(" Now longer.", { delay: 0 });
       examTab("Results");
       cy.get("#exam-leaderboard").select("Exam Level");
+      // Right after submission, answer review warns that others may still
+      // be sitting the exam.
+      cy.get("#exam-answer-review").should("not.be.checked").check();
+      examDialog().contains('[role="alert"]', "still be sitting it").should("be.visible");
       examTab("Proctoring");
       check("Calculator").check();
 
@@ -458,6 +462,7 @@ describe("studio exams, as an admin", () => {
         expect(e.leaderboard).to.eq("Exam Level");
         expect(e.enable_calculator).to.eq(true);
         expect(e.show_result).to.eq("After Exam Submission");
+        expect(e.allow_answer_review).to.eq(true);
         expect(e.select_questions).to.deep.eq([{ question_category: category, no_of_questions: 2, mark_per_question: 1 }]);
       });
       picked().should("deep.eq", before);

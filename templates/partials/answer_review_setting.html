@@ -1,0 +1,11 @@
+{{/* Whether candidates may review their answers once their score is shown.
+       In the Results section of the studio and admin exam forms; both bind
+       to examForm. A schedule can override it. The argument prefixes the
+       element ids. */}}
+<div class="answer-review-setting" data-field>
+  <label><input type="checkbox" role="switch" id="{{ . }}-answer-review" x-model="examForm.allow_answer_review"
+                :disabled="examForm.show_result === 'Do Not Show Score'" aria-describedby="{{ . }}-answer-review-hint"> Let candidates review their answers</label>
+  <small class="muted" id="{{ . }}-answer-review-hint" data-hint x-show="examForm.show_result !== 'Do Not Show Score'">With their result, each candidate can open every question of their paper and see their answer, the correct answer and the marks. A schedule can turn this on or off for its own candidates.</small>
+  <small class="muted" data-hint x-show="examForm.show_result === 'Do Not Show Score'">Candidates who are not shown their score cannot review their answers.</small>
+  <div role="alert" data-variant="warning" x-show="examForm.allow_answer_review && examForm.show_result === 'After Exam Submission'">{{ template "icon" "alert-triangle" }} A candidate who finishes early sees the answers while others in the schedule may still be sitting it. Show the result after the schedule is completed to keep them safe.</div>
+</div>

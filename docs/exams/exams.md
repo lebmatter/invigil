@@ -57,6 +57,15 @@ See [Proctoring](/exams/proctoring) for what the proctor sees.
 | After a specific date | From the date you set. |
 | Do not show the score | Never. |
 
+**Let candidates review their answers** (off by default) adds a **Review
+answers** button to the result page. It opens the candidate's paper: each
+question as they got it, with their answer, the correct one, any explanation
+written for those options and the marks. It opens with the score, never
+before, so it cannot be on with **Do not show the score**. With **Right after
+submission** the form warns that a candidate who finishes early would see the
+answers while others are still sitting the exam. A schedule can turn it on or
+off for its own candidates (see [Schedules](/exams/schedules)).
+
 For exams that need evaluation, **Evaluation ends in** sets how many days
 evaluators have after the schedule.
 

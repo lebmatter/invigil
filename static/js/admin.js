@@ -477,6 +477,7 @@ function adminApp() {
       enable_video_proctoring: false,
       enable_screen_recording: false,
       require_seb: false,
+      allow_answer_review: false,
       enable_chat: false,
       enable_calculator: true,
       max_warning_count: 3,

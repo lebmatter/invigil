@@ -160,6 +160,7 @@
               <input id="ax-result-date" type="datetime-local" x-model="examForm.show_result_after_date">
             </div>
           </div>
+          {{ template "/templates/partials/answer_review_setting.html" "ax" }}
           <div data-field x-show="examForm.question_type !== 'Choices'">
             <label for="ax-eval-days">Evaluation ends in (days after the schedule)</label>
             <input id="ax-eval-days" class="narrow" type="number" x-model.number="examForm.evaluation_ends_in_days" min="0">

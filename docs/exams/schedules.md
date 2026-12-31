@@ -13,6 +13,7 @@ In **Studio > Exams**, select an exam and press **+ New** under *Schedules*.
 | Start date and time | The studio warns when other exams are scheduled at that time. |
 | Schedule type | Fixed or Flexible, see below. |
 | Badge | An optional label shown on the schedule. |
+| Answer review | Whether its candidates can review their answers once their score is shown: as the exam says, or always or never for this schedule. |
 | Examiners | Who proctors and who evaluates. |
 | Batches | Whose members are registered for it. |
 

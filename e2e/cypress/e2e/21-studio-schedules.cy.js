@@ -229,6 +229,7 @@ describe("studio schedules, as an admin", () => {
     cy.get("#schedule-badge").type("NEW");
     scheduleType().select("Flexible");
     setNumber("#schedule-expire", 2);
+    cy.get("#schedule-answer-review").should("have.value", "Exam Setting").select("Allow");
     saveButton().click();
     cy.toast("Schedule updated");
     scheduleDialog().should("not.have.attr", "open");
@@ -244,6 +245,7 @@ describe("studio schedules, as an admin", () => {
       expect(s.badge).to.eq("NEW");
       expect(s.schedule_type).to.eq("Flexible");
       expect(s.schedule_expire_in_days).to.eq(2);
+      expect(s.answer_review).to.eq("Allow");
     });
   });
 

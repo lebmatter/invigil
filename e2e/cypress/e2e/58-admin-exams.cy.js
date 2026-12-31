@@ -174,7 +174,10 @@ describe("admin exams: one exam", () => {
       cy.get("#ax-rule-fullscreen").check();
       cy.get("#ax-max-fullscreen").clear().type("2");
       cy.get("#ax-rule-face").uncheck();
+      // Answer review goes with the score: never where it is not shown.
+      cy.get("#ax-answer-review").should("be.enabled").check();
       cy.get("#ax-show-result").select("Do not show the score");
+      cy.get("#ax-answer-review").should("be.disabled");
       cy.get("#ax-leaderboard").select("Per schedule");
       cy.get("#ax-leaderboard-rows").clear().type("25");
 
@@ -196,7 +199,7 @@ describe("admin exams: one exam", () => {
           title, duration: 75, pass_percentage: 60, team: s.team, enable_video_proctoring: true, max_warning_count: 7,
           show_result: "Do Not Show Score", leaderboard: "Schedule Level", leaderboard_rows: 25, is_public: true,
           total_questions: 2, fullscreen_exit_terminate: true, max_fullscreen_exits: 2, no_face_terminate: false,
-          no_webcam_terminate: true,
+          no_webcam_terminate: true, allow_answer_review: false,
         });
         expect(e.description).to.include("An end-to-end test exam.");
       });

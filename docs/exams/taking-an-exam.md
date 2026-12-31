@@ -54,4 +54,6 @@ face.
 ## Afterwards
 
 The **Completed** tab shows your result when the organiser releases it, with
-your certificate and the leaderboard if the exam has them.
+your certificate and the leaderboard if the exam has them. Where the organiser
+allows it, **Review answers** on the result page lists every question of your
+paper; pick one to see your answer, the correct answer and your marks.

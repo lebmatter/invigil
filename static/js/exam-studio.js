@@ -116,6 +116,7 @@ function examStudioApp() {
       enable_video_proctoring: false,
       enable_screen_recording: false,
       require_seb: false,
+      allow_answer_review: false,
       enable_chat: false,
       enable_calculator: false,
       max_warning_count: 3,
@@ -135,6 +136,7 @@ function examStudioApp() {
       schedule_type: "Fixed",
       schedule_expire_in_days: 7,
       badge: "",
+      answer_review: "Exam Setting",
     },
 
     candidateAddMode: "search",
@@ -1326,6 +1328,7 @@ function examStudioApp() {
         enable_video_proctoring: false,
         enable_screen_recording: false,
         require_seb: false,
+        allow_answer_review: false,
         enable_chat: false,
         enable_calculator: false,
         max_warning_count: 3,
@@ -1373,6 +1376,7 @@ function examStudioApp() {
           this.examForm.enable_video_proctoring = detail.enable_video_proctoring || false;
           this.examForm.enable_screen_recording = detail.enable_screen_recording || false;
           this.examForm.require_seb = detail.require_seb || false;
+          this.examForm.allow_answer_review = !!detail.allow_answer_review;
           this.examForm.enable_chat = detail.enable_chat || false;
           this.examForm.enable_calculator = detail.enable_calculator || false;
           this.examForm.max_warning_count = detail.max_warning_count !== undefined ? detail.max_warning_count : 3;
@@ -1443,6 +1447,7 @@ function examStudioApp() {
           enable_video_proctoring: exam.enable_video_proctoring || false,
           enable_screen_recording: exam.enable_screen_recording || false,
           require_seb: exam.require_seb || false,
+          allow_answer_review: !!exam.allow_answer_review,
           enable_chat: exam.enable_chat || false,
           enable_calculator: exam.enable_calculator || false,
           max_warning_count: exam.max_warning_count !== undefined ? exam.max_warning_count : 3,
@@ -1473,6 +1478,7 @@ function examStudioApp() {
           enable_video_proctoring: false,
           enable_screen_recording: false,
           require_seb: false,
+          allow_answer_review: false,
           enable_chat: false,
           enable_calculator: false,
           max_warning_count: 3,
@@ -1528,6 +1534,7 @@ function examStudioApp() {
           enable_video_proctoring: this.examForm.enable_video_proctoring,
           enable_screen_recording: this.examForm.require_seb ? false : this.examForm.enable_screen_recording,
           require_seb: this.examForm.require_seb,
+          allow_answer_review: this.examForm.show_result === "Do Not Show Score" ? false : !!this.examForm.allow_answer_review,
           enable_chat: this.examForm.enable_chat,
           enable_calculator: this.examForm.enable_calculator,
           max_warning_count: this.examForm.max_warning_count,
@@ -1588,6 +1595,7 @@ function examStudioApp() {
           schedule_type: sch.schedule_type || "Fixed",
           schedule_expire_in_days: sch.schedule_expire_in_days || 7,
           badge: sch.badge || "",
+          answer_review: sch.answer_review || "Exam Setting",
         };
       } else {
         this.scheduleForm = {
@@ -1597,6 +1605,7 @@ function examStudioApp() {
           schedule_type: "Fixed",
           schedule_expire_in_days: 7,
           badge: "",
+          answer_review: "Exam Setting",
         };
       }
       this.loadScheduleStaffing(mode === "edit" && sch ? sch : null);
@@ -1677,6 +1686,7 @@ function examStudioApp() {
           start_date_time: startDt,
           schedule_type: this.scheduleForm.schedule_type,
           badge: this.scheduleForm.badge || "",
+          answer_review: this.scheduleForm.answer_review || "Exam Setting",
         };
         if (this.scheduleForm.schedule_type === "Flexible") {
           payload.schedule_expire_in_days = this.scheduleForm.schedule_expire_in_days;

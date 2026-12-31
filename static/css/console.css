@@ -1048,3 +1048,5 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: var(--line-hover); 
 .exam-paper .line > input[type="number"] { flex: 0 0 5.5rem; }
 .exam-paper .line > label { flex: 0 1 auto; margin: 0; }
 .exam-paper [data-hint] { display: block; }
+.answer-review-setting [data-hint] { display: block; margin-block-start: var(--space-1); }
+.answer-review-setting [role=alert] { margin: var(--space-2) 0 0; }
