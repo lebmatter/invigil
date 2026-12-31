@@ -56,6 +56,7 @@ describe("admin question bank", () => {
 
       // Archive it from its page: it leaves the list of questions.
       cy.get("#question-page").recordAction("Archive");
+      cy.answerArchive("Archive");
       cy.toast("Archived question");
       cy.get("#question-page .record-archived").should("be.visible");
       cy.get("#question-page").contains(".page-head .crumb", "Questions").click();
@@ -250,6 +251,8 @@ describe("admin question bank", () => {
     selbar().should("contain", "2 selected");
     cy.get(QS).find("thead [data-a=pickall]").should("have.prop", "indeterminate", true);
     selbar().contains("button", "Archive").click();
+    cy.archiveDialog().should("contain", "Archive 2 questions").and("contain", "Nothing is deleted");
+    cy.answerArchive("Archive");
     cy.toast("Archived 2 questions");
     rows().should("have.length", 2);
     selbar().should("not.be.visible");
@@ -259,6 +262,7 @@ describe("admin question bank", () => {
     rows().should("have.length", 2);
     cy.get(QS).find("thead [data-a=pickall]").check();
     selbar().should("contain", "2 selected").contains("button", "Unarchive").click();
+    cy.answerArchive("Unarchive");
     cy.toast("Unarchived 2 questions");
     cy.get(QS).find(".dt-archived").click();
     rows().should("have.length", 4);
@@ -287,6 +291,36 @@ describe("admin question bank", () => {
     cy.toast("Deleted 2 questions");
     cy.get(CAT_QS).find("tbody tr.dt-row").should("have.length", 0);
     cy.get("#category-page .studio-tabs .count").should("not.be.visible");
+  });
+
+  it("archives, brings back and deletes many categories at a time, with their questions", () => {
+    const stem = uid("Bulk cat"), one = `${stem} A`, two = `${stem} B`;
+    cy.loginAdmin();
+    [one, two].forEach((c, i) => {
+      cy.seedCategory(c);
+      cy.seedQuestions([...Array(i + 1)].map((_, j) => choice(c, `${c} q${j}`, 1)));
+    });
+    const rows = () => cy.get(CATS).find("tbody tr.dt-row");
+    cy.visit("/admin/categories");
+    search(CATS, stem);
+    rowOf(CATS, one).find("td.dt-sel input").check();
+    rowOf(CATS, two).find("td.dt-sel input").check();
+    cy.get(CATS).find(".dt-selbar").should("contain", "2 selected").contains("button", "Archive").click();
+    // It says how many, and the questions archived with them.
+    cy.archiveDialog().should("contain", "Archive 2 question categories").and("contain", "3 questions");
+    cy.answerArchive("Archive");
+    cy.toast("Archived 2 question categories");
+    cy.get(CATS).find("tbody").should("not.contain", one).and("not.contain", two);
+
+    cy.get(CATS).find(".dt-archived").click();
+    rowOf(CATS, one).find("td.dt-sel input").check();
+    rowOf(CATS, two).find("td.dt-sel input").check();
+    cy.get(CATS).find(".dt-selbar").contains("button", "Delete").click();
+    cy.deleteDialog().should("contain", "Delete 2 question categories").and("contain", "3 questions")
+      .find(".dlg-foot").should("not.contain", "Archive instead");
+    cy.answerDelete("Delete");
+    cy.toast("Deleted 2 question categories");
+    cy.sql("SELECT COUNT(*)::int AS n FROM questions WHERE category_id = ANY($1)", [[one, two]]).its("0.n").should("eq", 0);
   });
 
   it("filters questions by category and type", () => {

@@ -183,7 +183,15 @@ function certEditor(call) {
     deleteCertTemplate: function () {
       var self = this;
       var name = self.certForm.name;
-      invigil.confirm("<strong>" + invigil.utils.escape_html(name) + "</strong><br>Delete this certificate template?", function () {
+      // How many exams use it, when the page lists the templates: one in
+      // use cannot be deleted, and the server would say so.
+      var t = (self.templates || []).find(function (x) { return x.name === name; });
+      var used = t ? t.exam_count || 0 : -1;
+      var msg = "<strong>" + invigil.utils.escape_html(name) + "</strong><br>Delete this certificate template? ";
+      if (used > 0) msg += used + (used === 1 ? " exam uses" : " exams use") + " it: pick another template for " + (used === 1 ? "it" : "them") + " first, or it will not be deleted.";
+      else if (used === 0) msg += "No exam uses it. This removes it for good, and cannot be undone.";
+      else msg += "This removes it for good, and cannot be undone.";
+      invigil.confirm(msg, function () {
         self.certBusy = true;
         call("delete_certificate_template", { name: name })
           .then(function () {

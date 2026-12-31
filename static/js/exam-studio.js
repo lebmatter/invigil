@@ -408,7 +408,7 @@ function examStudioApp() {
 
     async archiveCategory(cat, archived) {
       try {
-        await invigil.records.archive("studio", "category", cat.name, archived);
+        if (!(await invigil.records.archive("studio", "category", cat.name, archived))) return;
       } catch (e) {
         return invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
       }
@@ -428,7 +428,7 @@ function examStudioApp() {
 
     async archiveQuestion(q, archived) {
       try {
-        await invigil.records.archive("studio", "question", q.name, archived);
+        if (!(await invigil.records.archive("studio", "question", q.name, archived))) return;
       } catch (e) {
         return invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
       }

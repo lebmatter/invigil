@@ -21,12 +21,9 @@ func (a *App) archiveRoutes(post func(string, studioHandler)) {
 	post("bulk_delete_impact", a.arBulkImpact)
 }
 
-// bulkNames reads a bulk call's records: kind (questions only, for now)
-// and names, the list of their ids.
+// bulkNames reads a bulk call's records: names, the list of their ids
+// (kind says what they are; core takes questions and question categories).
 func bulkNames(in args) ([]string, error) {
-	if k := in.str("kind"); k != core.KindQuestion {
-		return nil, core.Invalid("Only questions archive and delete many at a time, not %q", k)
-	}
 	var names []string
 	if err := in.decode("names", &names); err != nil {
 		return nil, err
@@ -40,11 +37,11 @@ func (a *App) arBulkArchive(c echo.Context, sc core.Scope, in args) error {
 		return err
 	}
 	archived := !in.has("archived") || in.flag("archived")
-	n, err := a.co(c).ArchiveQuestions(sc, names, archived)
+	n, err := a.co(c).BulkArchive(sc, in.str("kind"), names, archived)
 	if err != nil {
 		return err
 	}
-	a.lo.Printf("archive: user %d %s %d questions", sc.UserID, map[bool]string{true: "archived", false: "unarchived"}[archived], n)
+	a.lo.Printf("archive: user %d %s %d of kind %s", sc.UserID, map[bool]string{true: "archived", false: "unarchived"}[archived], n, in.str("kind"))
 	return ok(c, map[string]any{"archived": archived, "count": n})
 }
 
@@ -53,11 +50,11 @@ func (a *App) arBulkDelete(c echo.Context, sc core.Scope, in args) error {
 	if err != nil {
 		return err
 	}
-	n, err := a.co(c).DeleteQuestions(sc, names)
+	n, err := a.co(c).BulkDelete(sc, in.str("kind"), names)
 	if err != nil {
 		return err
 	}
-	a.lo.Printf("delete: user %d deleted %d questions", sc.UserID, n)
+	a.lo.Printf("delete: user %d deleted %d of kind %s", sc.UserID, n, in.str("kind"))
 	return ok(c, map[string]any{"deleted": true, "count": n})
 }
 
@@ -66,7 +63,7 @@ func (a *App) arBulkImpact(c echo.Context, sc core.Scope, in args) error {
 	if err != nil {
 		return err
 	}
-	return reply(c)(a.co(c).QuestionsImpact(sc, names))
+	return reply(c)(a.co(c).BulkDeleteImpact(sc, in.str("kind"), names))
 }
 
 func (a *App) arArchive(c echo.Context, sc core.Scope, in args) error {

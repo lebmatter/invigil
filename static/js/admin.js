@@ -164,22 +164,25 @@ function adminApp() {
     { value: "Hard", label: "Hard", variant: "secondary" },
     { value: "-", label: "Not set", variant: "secondary" },
   ];
-  // QUESTION_SELECT ticks questions in a list, to archive, bring back or
-  // delete many at a time. Archive takes the live ones of the ticked,
-  // Unarchive those archived by themselves (not with their category).
-  var QUESTION_SELECT = {
-    key: function (r) { return r.name; },
-    actions: function (rows) {
-      var live = rows.filter(function (r) { return !r.archived; });
-      var back = rows.filter(function (r) { return r.archived && !r.archived_via; });
-      var label = function (verb, n) { return n === rows.length ? verb : verb + " " + n; };
-      var out = [];
-      if (live.length) out.push({ label: label("Archive", live.length), run: function () { app.bulkQuestions("archive", live); } });
-      if (back.length) out.push({ label: label("Unarchive", back.length), run: function () { app.bulkQuestions("unarchive", back); } });
-      out.push({ label: "Delete", danger: true, run: function () { app.bulkQuestions("delete", rows); } });
-      return out;
-    },
-  };
+  // bulkSelect ticks rows of a list of kind (question or category), to
+  // archive, bring back or delete many at a time. Archive takes the live
+  // ones of the ticked, Unarchive those archived by themselves (a question
+  // archived with its category comes back with it).
+  function bulkSelect(kind) {
+    return {
+      key: function (r) { return r.name; },
+      actions: function (rows) {
+        var live = rows.filter(function (r) { return !r.archived; });
+        var back = rows.filter(function (r) { return r.archived && !r.archived_via; });
+        var label = function (verb, n) { return n === rows.length ? verb : verb + " " + n; };
+        var out = [];
+        if (live.length) out.push({ label: label("Archive", live.length), run: function () { app.bulkRecords(kind, "archive", live); } });
+        if (back.length) out.push({ label: label("Unarchive", back.length), run: function () { app.bulkRecords(kind, "unarchive", back); } });
+        out.push({ label: "Delete", danger: true, run: function () { app.bulkRecords(kind, "delete", rows); } });
+        return out;
+      },
+    };
+  }
 
   var QUESTION_COLUMNS = {
     question: { key: "question", label: "Question", type: "text", value: function (r) { return r.text; },
@@ -513,6 +516,7 @@ function adminApp() {
 
       categories: dataTable({
         name: "categories", hint: "Search by name", empty: "No categories match.", method: "get_categories", rows: "categories", kind: "category",
+        select: bulkSelect("category"),
         open: function (r) { app.openCategory(r.name); },
         href: function (r) { return app.recordURL("categories", r.name); },
         columns: [
@@ -534,7 +538,7 @@ function adminApp() {
 
       questions: dataTable({
         name: "questions", hint: "Search by text or id", empty: "No questions match.", method: "get_questions", rows: "questions", kind: "question",
-        select: QUESTION_SELECT,
+        select: bulkSelect("question"),
         open: function (r) { app.openQuestion(r.name); },
         href: function (r) { return app.recordURL("questions", r.name); },
         columns: [
@@ -559,7 +563,7 @@ function adminApp() {
       // archived ones among them.
       catQuestions: dataTable({
         name: "catQuestions", hint: "Search by text or id", empty: "No questions match.", nothing: "No questions in this category yet.",
-        method: "get_questions", rows: "questions", url: false, kind: "question", withArchived: true, select: QUESTION_SELECT,
+        method: "get_questions", rows: "questions", url: false, kind: "question", withArchived: true, select: bulkSelect("question"),
         args: function () { return { category: app.category ? app.category.name : "" }; },
         open: function (r) { app.openQuestion(r.name); },
         href: function (r) { return app.recordURL("questions", r.name); },
@@ -1289,7 +1293,9 @@ function adminApp() {
 
     archiveRecord: function (kind, name, archived) {
       var self = this;
-      self.run(invigil.records.archive("admin", kind, name, archived)).then(function () { self.afterArchive(); });
+      self.run(invigil.records.archive("admin", kind, name, archived)).then(function (done) {
+        if (done) self.afterArchive();
+      });
     },
 
     deleteRecord: function (kind, name) {
@@ -1561,14 +1567,15 @@ function adminApp() {
       this.run(download("/api/admin/export_questions?" + params.toString(), "questions.csv"));
     },
 
-    // bulkQuestions archives ("archive"), brings back ("unarchive") or
-    // deletes ("delete", after asking) the questions of rows, all at once.
-    bulkQuestions: function (what, rows) {
+    // bulkRecords archives ("archive"), brings back ("unarchive") or
+    // deletes ("delete") the rows of kind (question or category) all at
+    // once, after a dialog that says how many and what goes with them.
+    bulkRecords: function (kind, what, rows) {
       var self = this;
       var names = rows.map(function (r) { return r.name; });
       var done = what === "delete"
-        ? invigil.records.removeMany("admin", "question", names)
-        : invigil.records.archiveMany("admin", "question", names, what === "archive").then(function () { return "archived"; });
+        ? invigil.records.removeMany("admin", kind, names)
+        : invigil.records.archiveMany("admin", kind, names, what === "archive");
       self.run(done).then(function (r) {
         if (r) self.afterQuestionImport();
       });

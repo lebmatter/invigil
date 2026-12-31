@@ -831,3 +831,31 @@ func TestBulkQuestionCalls(t *testing.T) {
 		t.Fatalf("left after delete: %v", got)
 	}
 }
+
+// Question categories archive and delete many at a time, with their
+// questions; a partner is refused any but its own.
+func TestBulkCategoryCalls(t *testing.T) {
+	s := newStudioEnv(t)
+	adm := s.adm()
+	seed(t, s.mgr, "Bulk one", 2)
+	seed(t, s.mgr, "Bulk two", 1)
+	seed(t, s.acme, "Acme only", 1)
+	names := []string{"Bulk one", "Bulk two"}
+	im := obj(t, must(t, adm.ad("bulk_delete_impact", map[string]any{"kind": "category", "names": names})))
+	if im["count"] != float64(2) || im["questions"] != float64(3) {
+		t.Fatalf("impact: %v", im)
+	}
+	if r := s.acme.st("bulk_archive", map[string]any{"kind": "category", "names": []string{"Acme only", "Bulk one"}}); r.code != 403 {
+		t.Fatalf("partner archives the manager's category: %d", r.code)
+	}
+	must(t, s.mgr.st("bulk_archive", map[string]any{"kind": "category", "names": names}))
+	if got := obj(t, must(t, adm.ad("get_categories", map[string]any{})))["archived_total"]; got != float64(2) {
+		t.Fatalf("archived: %v", got)
+	}
+	if r := obj(t, must(t, adm.ad("bulk_delete", map[string]any{"kind": "category", "names": names}))); r["count"] != float64(2) {
+		t.Fatalf("deleted: %v", r)
+	}
+	if got := obj(t, must(t, adm.ad("get_questions", map[string]any{"archived": "all"})))["total"]; got != float64(1) {
+		t.Fatalf("questions left: %v", got)
+	}
+}

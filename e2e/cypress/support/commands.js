@@ -265,6 +265,17 @@ Cypress.Commands.add("answerDelete", (label) => {
   return cy.get("dialog.rec-delete").should("not.exist");
 });
 
+// archiveDialog yields the open dialog that asks before an archive or an
+// unarchive (static/js/archive.js), and answerArchive leaves it by one of
+// its buttons: "Cancel", "Archive" or "Unarchive".
+Cypress.Commands.add("archiveDialog", () => {
+  return cy.get("dialog.rec-archive[open]", { timeout: 10000 });
+});
+Cypress.Commands.add("answerArchive", (label) => {
+  cy.archiveDialog().contains(".dlg-foot button", label).click();
+  return cy.get("dialog.rec-archive").should("not.exist");
+});
+
 // headerMenu opens the header's menu of the rest (Admin for an admin, More
 // for a manager or partner) and yields it.
 Cypress.Commands.add("headerMenu", () => {

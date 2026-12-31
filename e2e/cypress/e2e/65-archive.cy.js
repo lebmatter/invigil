@@ -50,7 +50,14 @@ describe("archive and delete", () => {
       rowOf(EXAMS, s.exam.title).should("exist");
       archivedButton(EXAMS).should("contain", "Archived");
 
+      // It asks first, saying what goes with it; Cancel changes nothing.
       rowMenu(EXAMS, s.exam.title, "Archive");
+      cy.archiveDialog().should("contain", `Archive this exam: ${s.exam.title}`)
+        .and("contain", "1 schedule").and("contain", "1 submission").and("contain", "Nothing is deleted");
+      cy.answerArchive("Cancel");
+      cy.sql("SELECT archived_at FROM exams WHERE id = $1", [s.exam.name]).its("0.archived_at").should("eq", null);
+      rowMenu(EXAMS, s.exam.title, "Archive");
+      cy.answerArchive("Archive");
       cy.toast("Archived exam");
       cy.get(EXAMS).contains("td.none", "No exams match.");
       cy.sql("SELECT archived_at IS NOT NULL AS a FROM exams WHERE id = $1", [s.exam.name]).its("0.a").should("eq", true);
@@ -81,6 +88,8 @@ describe("archive and delete", () => {
       cy.visit(`/admin/exams/${encodeURIComponent(s.exam.name)}`);
       cy.get("#exam-page .record-archived").should("be.visible").and("contain", "Archived on");
       cy.get("#exam-page .record-archived").contains("button", "Unarchive").click();
+      cy.archiveDialog().should("contain", "brings it back").and("contain", "1 schedule");
+      cy.answerArchive("Unarchive");
       cy.toast("Unarchived exam");
       cy.get("#exam-page .record-archived").should("not.be.visible");
       cy.sql("SELECT archived_at FROM exams WHERE id = $1", [s.exam.name]).its("0.archived_at").should("eq", null);
@@ -154,6 +163,7 @@ describe("archive and delete", () => {
     // One of its questions alone first.
     panel("Approved").contains(".item", "First of the pile").find(".item-menu > button").click();
     panel("Approved").contains(".item", "First of the pile").contains('.menu [role="menuitem"]', "Archive").click();
+    cy.answerArchive("Archive");
     cy.toast("Archived question");
     panel("Approved").contains(".item", "First of the pile").find(".badge").should("contain", "Archived");
     cy.api("studio.get_question_breakdown").then((rows) => {
@@ -163,6 +173,8 @@ describe("archive and delete", () => {
 
     // The category leaves the list for the Archived view.
     itemMenu("Archive");
+    cy.archiveDialog().should("contain", "2 questions");
+    cy.answerArchive("Archive");
     cy.toast("Archived question category");
     cy.get('input[aria-label="Search categories"]').clear().type(cat);
     panel("Categories").should("not.contain", cat);

@@ -229,7 +229,8 @@ function quizStudioApp() {
     // back as a draft).
     archiveQuiz(archived) {
       var self = this;
-      invigil.records.archive("studio", "quiz", self.editData.name, archived !== false).then(function () {
+      invigil.records.archive("studio", "quiz", self.editData.name, archived !== false).then(function (done) {
+        if (!done) return;
         self.leaveQuiz();
         self.loadQuizzes();
       }, function (e) {

@@ -685,6 +685,7 @@ describe("quiz studio", () => {
       seedQuiz().then((quiz) => {
         openQuiz(quiz.title);
         menu(quiz.title, "Archive");
+        cy.answerArchive("Archive");
         cy.toast("Archived quiz");
         quizRow(quiz.title).its("status").should("eq", "Archived");
         // Its questions are kept.
@@ -703,6 +704,7 @@ describe("quiz studio", () => {
         quizItem(quiz.title).find(".badge").should("have.text", "Archived");
         pickQuiz(quiz.title);
         menu(quiz.title, "Unarchive");
+        cy.answerArchive("Unarchive");
         cy.toast("Unarchived quiz");
         quizRow(quiz.title).its("status").should("eq", "Draft");
         panel("Quizzes").should("not.contain", quiz.title);
