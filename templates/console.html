@@ -95,7 +95,7 @@
     {{ if or .IsManager .IsPartner }}
     <ot-dropdown class="site-more">
       <button type="button" class="ghost small" popovertarget="site-more" :aria-current="['admin', 'audit', 'imports'].includes($store.nav.app) && 'page'">
-        {{- if .IsAdmin }}Admin{{ with .AdminCounts.Pending }}<span class="nav-count due" title="Awaiting evaluation">{{ . }}</span>{{ end }}{{ else }}More{{ end }}{{ template "icon" "chevron-down" -}}
+        {{- if .IsAdmin }}Admin{{ else }}More{{ end }}{{ template "icon" "chevron-down" -}}
       </button>
       <div popover id="site-more">
       {{ if .IsAdmin }}
