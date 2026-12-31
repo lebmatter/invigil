@@ -243,6 +243,7 @@ func main() {
 	go jobs.RunSweeper(ctx, co, 30*time.Second, lo)
 	go jobs.RunImports(ctx, co, co.UserImportQueued(), 30*time.Second, lo)
 	go jobs.RunRetention(ctx, co, time.Hour, lo)
+	go jobs.RunReminders(ctx, co, time.Minute, lo)
 
 	aiClient, err := ai.New(cfg.AI)
 	if err != nil {

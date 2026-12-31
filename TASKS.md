@@ -22,6 +22,9 @@ Port of exampro to a single-binary Go app. A box is ticked only when the code is
   - [x] `email_outbox` is `outbox` (migration 6), with a `type` per message: only `email` today, and the mailer claims only emails, so another channel (WhatsApp, SMS) adds its type and a worker of its own
   - [x] Admin > Outbox (`/admin/outbox`): every queued message, searched and filtered by type and status, with when it was queued and sent, attempts and the last error; a message's page draws it sandboxed with its password tokens hidden; failed messages are counted beside the menu link; a user's page links to theirs
   - [x] Outbox retention: sent and failed messages are deleted by the hourly retention job, in batches, a set number of days after they were queued (Settings > Email, 90 by default, 1 to 3650); pending ones are kept; `created_at` and `sent_at` come from the app's clock
+  - [x] Outbox priority (migration 7): password links and exam reminders are urgent, certificates normal, registration emails bulk; due mail is claimed most urgent first, so a bulk send never holds back a reset link
+  - [x] Sending rate: the mailer spaces sends to a rate a minute (Settings > Email; default 300 SMTP, 60 Gmail, 30 Microsoft Graph); a "slow down" refusal (SMTP 421/45x, HTTP 429, Gmail's rate-limit 403) puts the mail back without counting a try (for up to a day) and pauses sending
+- [x] Exam emails: every registration (added by email or batch, invite link, open registration, payment, API roster) queues the `exam-assignment` email; a job every minute queues the `exam-reminder` an hour before the start for registered candidates (not those who registered within that hour, left, or whose schedule or exam is archived), and a moved start reminds them again
 - [x] HTTP: Echo server, `{message}` envelope, error handling, form + JSON binding
 - [x] Templates: `base.html`, FuncMap, renderer
 - [x] Vendored frontend assets (pinned), website CSS, Inter fonts

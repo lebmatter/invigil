@@ -25,6 +25,7 @@ type fakeOutbox struct {
 	mails    []models.OutboxMail
 	err      error
 	finished map[int64]error
+	deferred map[int64]time.Duration
 }
 
 func (f *fakeOutbox) ClaimOutbox(batch int) ([]models.OutboxMail, error) {
@@ -49,6 +50,16 @@ func (f *fakeOutbox) FinishOutbox(m models.OutboxMail, sendErr error) error {
 		panic("mail finished twice")
 	}
 	f.finished[m.ID] = sendErr
+	return nil
+}
+
+func (f *fakeOutbox) DeferOutbox(m models.OutboxMail, wait time.Duration, sendErr error) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.deferred == nil {
+		f.deferred = map[int64]time.Duration{}
+	}
+	f.deferred[m.ID] = wait
 	return nil
 }
 

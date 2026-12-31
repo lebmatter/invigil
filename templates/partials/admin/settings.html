@@ -405,7 +405,13 @@
 
         <div class="setting-part setting-part-next" x-show="settingsSection === 'email'">
           <div class="setting-part-head">
-            <h3>Retention</h3>
+            <h3>Sending</h3>
+          </div>
+          <div data-field>
+            <label for="set-mail-rate">Send at most (emails a minute)</label>
+            <input id="set-mail-rate" type="number" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" min="10" max="6000" step="1"
+                   x-model.number="settingsForm.email.rate_per_minute" :placeholder="mailRateDefault()" aria-describedby="set-mail-rate-hint">
+            <small id="set-mail-rate-hint" data-hint>Emails are spaced out to this rate so the provider does not refuse a bulk send. Leave it empty for the provider's default: <span x-text="mailRateDefault()"></span> a minute for <span x-text="emailAdapterLabel()"></span>. Password links and exam reminders always go before registration emails.</small>
           </div>
           <div data-field>
             <label for="set-outbox-retention">Keep sent messages for (days)</label>

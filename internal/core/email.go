@@ -18,6 +18,7 @@ const (
 	TplResetPassword  = "reset-password"
 	TplExamAssignment = "exam-assignment"
 	TplCertificate    = "certificate"
+	TplExamReminder   = "exam-reminder"
 )
 
 const maxMailAttempts = 5
@@ -47,9 +48,18 @@ var DefaultEmailTemplates = []models.EmailTemplate{
 		Subject: "You have an upcoming exam: {{ .ExamName }}",
 		Body: `<p>Hello {{ .Name }},</p>
 <p>You have been registered for an exam.</p>
-<div class="details"><strong>{{ .ExamName }}</strong><br>Date: {{ .ExamDate }}<br>Time: {{ .ExamTime }}</div>
+<div class="details"><strong>{{ .ExamName }}</strong><br>{{ if .Flexible }}Opens: {{ .ExamDate }}, {{ .ExamTime }}<br>Start it by: {{ .ClosesAt }}{{ else }}Date: {{ .ExamDate }}<br>Time: {{ .ExamTime }}{{ end }}<br>Duration: {{ .Duration }}</div>
 {{ if .SetPasswordLink }}<p>This is a new account. <a href="{{ .SetPasswordLink }}">Set your password</a> before the exam.</p>{{ end }}
 <p><a class="button" href="{{ .LoginLink }}">Sign in to see your exams</a></p>`,
+	},
+	{
+		ID:      TplExamReminder,
+		Subject: "Reminder: {{ .ExamName }} {{ if .Flexible }}opens{{ else }}starts{{ end }} at {{ .ExamTime }}",
+		Body: `<p>Hello {{ .Name }},</p>
+<p>Your exam {{ if .Flexible }}opens{{ else }}starts{{ end }} in about an hour.</p>
+<div class="details"><strong>{{ .ExamName }}</strong><br>{{ if .Flexible }}Opens: {{ .ExamDate }}, {{ .ExamTime }}<br>Start it by: {{ .ClosesAt }}{{ else }}Date: {{ .ExamDate }}<br>Time: {{ .ExamTime }}{{ end }}<br>Duration: {{ .Duration }}</div>
+<p>Sign in a few minutes early so you are ready on time.</p>
+<p><a class="button" href="{{ .LoginLink }}">Go to your exams</a></p>`,
 	},
 	{
 		ID:      TplCertificate,
@@ -75,7 +85,11 @@ var earlierDefaultBodies = map[string][]string{
 <p>You have been registered for <strong>{{ .ExamName }}</strong>.</p>
 <p>Date: {{ .ExamDate }}<br>Time: {{ .ExamTime }}</p>
 {{ if .SetPasswordLink }}<p>This is a new account. <a href="{{ .SetPasswordLink }}">Set your password</a> before the exam.</p>{{ end }}
-<p><a href="{{ .LoginLink }}">Sign in</a> to see your exams.</p>`},
+<p><a href="{{ .LoginLink }}">Sign in</a> to see your exams.</p>`, `<p>Hello {{ .Name }},</p>
+<p>You have been registered for an exam.</p>
+<div class="details"><strong>{{ .ExamName }}</strong><br>Date: {{ .ExamDate }}<br>Time: {{ .ExamTime }}</div>
+{{ if .SetPasswordLink }}<p>This is a new account. <a href="{{ .SetPasswordLink }}">Set your password</a> before the exam.</p>{{ end }}
+<p><a class="button" href="{{ .LoginLink }}">Sign in to see your exams</a></p>`},
 	TplCertificate: {`<p>Hello {{ .Name }},</p>
 <p>Congratulations on passing <strong>{{ .ExamName }}</strong>.</p>
 <p><a href="{{ .Link }}">View your certificate</a>.</p>`},
@@ -154,21 +168,48 @@ func (c *Core) RenderEmail(id string, data map[string]any) (subject, body string
 	return subject, body, nil
 }
 
-// QueueEmail puts a mail in the outbox and wakes the mailer worker, which
-// delivers it.
+// Outbox priorities: what is due goes out most urgent first, then oldest.
+// A bulk send (a thousand registrations) so never holds back a password
+// link or a reminder.
+const (
+	PriorityUrgent = 0
+	PriorityNormal = 1
+	PriorityBulk   = 2
+)
+
+// templatePriority is the priority of each template's mail; any other is
+// normal.
+var templatePriority = map[string]int{
+	TplSetPassword:    PriorityUrgent,
+	TplResetPassword:  PriorityUrgent,
+	TplExamReminder:   PriorityUrgent,
+	TplCertificate:    PriorityNormal,
+	TplExamAssignment: PriorityBulk,
+}
+
+// TemplatePriority is the priority a template's mail is queued with.
+func TemplatePriority(id string) int {
+	if p, ok := templatePriority[id]; ok {
+		return p
+	}
+	return PriorityNormal
+}
+
+// QueueEmail puts a mail in the outbox, at normal priority, and wakes the
+// mailer worker, which delivers it.
 func (c *Core) QueueEmail(to, subject, body string) (int64, error) {
-	return c.queueEmail(to, subject, body, nil)
+	return c.queueEmail(to, subject, body, nil, PriorityNormal)
 }
 
 // queueEmail queues a mail. certificate names the certificate it is about,
 // which the mailer attaches as a PDF when it can (MailAttachments).
-func (c *Core) queueEmail(to, subject, body string, certificate *string) (int64, error) {
+func (c *Core) queueEmail(to, subject, body string, certificate *string, priority int) (int64, error) {
 	to, err := NormalizeEmail(to)
 	if err != nil {
 		return 0, err
 	}
 	var id int64
-	if err := c.q.InsertOutbox.Get(&id, to, subject, body, c.now(), certificate, OutboxEmail); err != nil {
+	if err := c.q.InsertOutbox.Get(&id, to, subject, body, c.now(), certificate, OutboxEmail, priority); err != nil {
 		return 0, err
 	}
 	wake(c.mailWake)
@@ -194,7 +235,7 @@ func (c *Core) QueueTemplate(id, to string, data map[string]any) (int64, error) 
 	if err != nil {
 		return 0, err
 	}
-	return c.QueueEmail(to, subject, body)
+	return c.queueEmail(to, subject, body, nil, TemplatePriority(id))
 }
 
 // GetOutboxMail returns a queued mail by id.
@@ -213,7 +254,8 @@ const mailLease = 10 * time.Minute
 // mailRetryDelays are the waits after the first, second, ... failed attempt.
 var mailRetryDelays = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour}
 
-// ClaimOutbox leases up to batch due emails to the caller, oldest first;
+// ClaimOutbox leases up to batch due emails to the caller, most urgent
+// first, then oldest;
 // messages of other types are left to their own workers. Each
 // must be given to FinishOutbox once it has been tried; one that is not
 // (the process died) becomes due again when the lease runs out, so a mail
@@ -224,7 +266,12 @@ func (c *Core) ClaimOutbox(batch int) ([]models.OutboxMail, error) {
 	if err := c.q.ClaimOutbox.Select(&mails, now, now.Add(mailLease), batch, OutboxEmail); err != nil {
 		return nil, err
 	}
-	sort.Slice(mails, func(i, j int) bool { return mails[i].ID < mails[j].ID })
+	sort.Slice(mails, func(i, j int) bool {
+		if mails[i].Priority != mails[j].Priority {
+			return mails[i].Priority < mails[j].Priority
+		}
+		return mails[i].ID < mails[j].ID
+	})
 	return mails, nil
 }
 
@@ -242,6 +289,25 @@ func (c *Core) FinishOutbox(m models.OutboxMail, sendErr error) error {
 	}
 	delay := mailRetryDelays[min(max(m.Attempts, 0), len(mailRetryDelays)-1)]
 	_, err := c.q.MarkOutboxFailed.Exec(m.ID, msg, maxMailAttempts, c.now().Add(delay))
+	return err
+}
+
+// maxDeferral is how long after it was queued a mail may still be put back
+// for a provider that asks to slow down. Past it, a refusal counts as a
+// failed try, so a mail that is never taken is given up on in the end.
+const maxDeferral = 24 * time.Hour
+
+// DeferOutbox puts back a claimed mail the provider would not take yet: it
+// is tried again after wait, and the refusal does not count as a try.
+func (c *Core) DeferOutbox(m models.OutboxMail, wait time.Duration, sendErr error) error {
+	if !m.QueuedAt.IsZero() && c.now().Sub(m.QueuedAt) > maxDeferral {
+		return c.FinishOutbox(m, sendErr)
+	}
+	msg := sendErr.Error()
+	if len(msg) > 500 {
+		msg = msg[:500]
+	}
+	_, err := c.q.DeferOutbox.Exec(m.ID, c.now().Add(wait), msg)
 	return err
 }
 

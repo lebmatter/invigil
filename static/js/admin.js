@@ -29,6 +29,8 @@ function adminApp() {
         smtp: { host: "", port: 587, username: "", password: "", from: "", tls: "starttls" },
         gmail: { client_id: "", client_secret: "", refresh_token: "", from: "" },
         microsoft: { tenant_id: "", client_id: "", client_secret: "", from: "" },
+        // Empty: the adapter's default rate (MAIL_RATES).
+        rate_per_minute: "",
       },
       recording_retention_days: 365,
       outbox_retention_days: 90,
@@ -56,6 +58,7 @@ function adminApp() {
       out.email.smtp = Object.assign(out.email.smtp, s.email.smtp || {});
       out.email.gmail = Object.assign(out.email.gmail, s.email.gmail || {});
       out.email.microsoft = Object.assign(out.email.microsoft, s.email.microsoft || {});
+      out.email.rate_per_minute = s.email.rate_per_minute || "";
     }
     if (s.storage) out.storage = Object.assign(out.storage, s.storage);
     if (s.oidc) out.oidc = Object.assign(out.oidc, s.oidc);
@@ -390,6 +393,13 @@ function adminApp() {
   // OUTBOX_TYPES name the types of message the outbox holds (only email is
   // sent today; core.OutboxTypes).
   var OUTBOX_TYPES = { email: "Email" };
+
+  // OUTBOX_PRIORITIES name the outbox's priorities (core.PriorityUrgent...).
+  var OUTBOX_PRIORITIES = ["Urgent", "Normal", "Bulk"];
+
+  // MAIL_RATES are the default sending rates, a minute, of each email
+  // adapter (mailer.DefaultRate).
+  var MAIL_RATES = { smtp: 300, gmail: 60, microsoft: 30 };
 
   // stripActive parses email markup inertly (a template fetches nothing)
   // and drops what could run or load: the preview stays isolated from the
@@ -878,6 +888,8 @@ function adminApp() {
           { key: "queued", label: "Queued", type: "date", time: true, value: function (r) { return r.queued_at; } },
           { key: "type", label: "Type", type: "enum", arg: "type",
             options: Object.keys(OUTBOX_TYPES).map(function (k) { return { value: k, label: OUTBOX_TYPES[k], variant: "secondary" }; }) },
+          { key: "priority", label: "Priority", type: "number", value: function (r) { return r.priority; },
+            text: function (r) { return OUTBOX_PRIORITIES[r.priority] || String(r.priority); } },
           { key: "recipient", label: "To", type: "text", value: function (r) { return r.recipient; }, sub: function (r) { return r.user_name; } },
           { key: "subject", label: "Subject", type: "text" },
           { key: "status", label: "Status", type: "enum", quick: true, arg: "status", options: badges(["Sent", "Pending", "Failed"]) },
@@ -1047,6 +1059,16 @@ function adminApp() {
       { key: "gmail", label: "Gmail API", covers: "Gmail and Google Workspace" },
       { key: "microsoft", label: "Microsoft Graph", covers: "Outlook and Microsoft 365" },
     ],
+
+    // mailRateDefault is the chosen adapter's sending rate when none is set.
+    mailRateDefault: function () {
+      return MAIL_RATES[this.settingsForm.email.adapter] || MAIL_RATES.smtp;
+    },
+
+    emailAdapterLabel: function () {
+      var a = this.emailAdapters.find((x) => x.key === this.settingsForm.email.adapter);
+      return a ? a.label : "SMTP";
+    },
 
 
     // email templates
@@ -2909,7 +2931,11 @@ function adminApp() {
 
     saveSettings: function () {
       var self = this;
-      this.run(call("save_settings", this.settingsForm)).then(function (r) {
+      // An empty rate is the adapter's default, sent as 0.
+      var form = Object.assign({}, this.settingsForm, {
+        email: Object.assign({}, this.settingsForm.email, { rate_per_minute: Number(this.settingsForm.email.rate_per_minute) || 0 }),
+      });
+      this.run(call("save_settings", form)).then(function (r) {
         var data = r && r.settings ? r : { settings: r };
         self.applySettings(data.settings);
         self.applySettingsMeta(data);
@@ -2950,6 +2976,7 @@ function adminApp() {
       var out = [
         { label: "Status", value: m.status, badge: true },
         { label: "Type", value: this.outboxTypeLabel(m.type) },
+        { label: "Priority", value: OUTBOX_PRIORITIES[m.priority] || String(m.priority) },
         { label: "To", value: m.recipient, href: m.user_id ? this.recordURL("users", m.user_id) : "" },
         { label: "Queued", value: dateText(m.queued_at, true) },
         { label: "Sent", value: dateText(m.sent_at, true) || "—" },

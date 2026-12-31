@@ -705,8 +705,14 @@ describe("studio schedules, as an admin", () => {
     cy.sql("SELECT candidate_name FROM certificates WHERE schedule_id = $1", [name]).should("deep.eq", [
       { candidate_name: passed.full },
     ]);
-    cy.mail(passed.email).should("have.length", 1);
-    cy.mail(absent.email).should("have.length", 0);
+    cy.certMail(passed.email).should("have.length", 1);
+    cy.certMail(absent.email).should("have.length", 0);
+    // Both were told when they were registered.
+    [passed.email, absent.email].forEach((to) => {
+      cy.mail(to).then((mails) => {
+        expect(mails.filter((m) => m.subject.startsWith("You have an upcoming exam")), `registration mail to ${to}`).to.have.length(1);
+      });
+    });
 
     // The candidate's row carries the result and the certificate.
     selectSchedule(name);

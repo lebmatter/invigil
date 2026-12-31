@@ -541,3 +541,37 @@ func TestOutboxTypes(t *testing.T) {
 		t.Fatalf("second run: %v", err)
 	}
 }
+
+// Migration 7 gives every outbox message so far normal priority and drops
+// the index the new one replaces.
+func TestOutboxPriority(t *testing.T) {
+	db := emptyDB(t)
+	if _, err := store.Install(db.DB, db.FS, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`DELETE FROM schema_migrations WHERE id >= 7`,
+		`ALTER TABLE outbox DROP COLUMN priority`,
+		`CREATE INDEX idx_outbox_pending ON outbox (id) WHERE status = 'Pending'`,
+		`INSERT INTO outbox (recipient, subject, body) VALUES ('a@example.com', 's', 'b')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
+	if err != nil || len(done) != len(store.Migrations)-6 {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	var priority int
+	if err := db.Get(&priority, `SELECT priority FROM outbox`); err != nil || priority != 1 {
+		t.Fatalf("priority: %d %v", priority, err)
+	}
+	var old, due bool
+	if err := db.Get(&old, `SELECT to_regclass('idx_outbox_pending') IS NOT NULL`); err != nil || old {
+		t.Fatalf("the old index is still there: %v", err)
+	}
+	if err := db.Get(&due, `SELECT to_regclass('idx_outbox_due') IS NOT NULL`); err != nil || !due {
+		t.Fatalf("the new index is missing: %v", err)
+	}
+}

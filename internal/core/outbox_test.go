@@ -194,3 +194,69 @@ func TestPurgeOutbox(t *testing.T) {
 		t.Fatalf("retention = %d", days)
 	}
 }
+
+// Due mail goes most urgent first, then oldest: a password link queued
+// after a thousand registrations is sent before them.
+func TestOutboxPriority(t *testing.T) {
+	c := setup(t)
+	noErr(t, c.InstallDefaultEmailTemplates())
+	for _, to := range []string{"bulk1@example.com", "bulk2@example.com"} {
+		_, err := c.QueueTemplate(core.TplExamAssignment, to, map[string]any{})
+		noErr(t, err)
+	}
+	_, err := c.QueueEmail("normal@example.com", "s", "b")
+	noErr(t, err)
+	_, err = c.QueueTemplate(core.TplResetPassword, "urgent@example.com", map[string]any{})
+	noErr(t, err)
+
+	first, err := c.ClaimOutbox(2)
+	noErr(t, err)
+	rest, err := c.ClaimOutbox(10)
+	noErr(t, err)
+	got := []string{}
+	for _, m := range append(first, rest...) {
+		got = append(got, m.Recipient)
+	}
+	if strings.Join(got, " ") != "urgent@example.com normal@example.com bulk1@example.com bulk2@example.com" {
+		t.Fatalf("order: %v", got)
+	}
+	if first[0].Priority != core.PriorityUrgent || rest[0].Priority != core.PriorityBulk || first[0].QueuedAt.IsZero() {
+		t.Fatalf("claimed: %+v", first[0])
+	}
+	list, _, err := c.QueryOutbox(core.OutboxFilter{Sort: core.Sort{By: "priority"}}, 0, 0)
+	noErr(t, err)
+	if list[0].Priority != core.PriorityUrgent || list[3].Priority != core.PriorityBulk {
+		t.Fatalf("sorted by priority: %+v", list)
+	}
+	for id, want := range map[string]int{core.TplSetPassword: 0, core.TplExamReminder: 0, core.TplCertificate: 1, core.TplExamAssignment: 2, "other": 1} {
+		if got := core.TemplatePriority(id); got != want {
+			t.Errorf("priority of %s = %d, want %d", id, got, want)
+		}
+	}
+}
+
+// A mail the provider would not take yet waits without the try counting,
+// until it has waited a day; then a refusal counts.
+func TestDeferOutbox(t *testing.T) {
+	c := setup(t)
+	id, err := c.QueueEmail("slow@example.com", "s", "b")
+	noErr(t, err)
+	mails, err := c.ClaimOutbox(1)
+	noErr(t, err)
+	noErr(t, c.DeferOutbox(mails[0], 2*time.Minute, errors.New("421 slow down")))
+	m, err := c.GetOutboxMessage(id)
+	noErr(t, err)
+	if m.Status != core.OutboxPending || m.Attempts != 0 || m.LastError != "421 slow down" || !m.NextAttemptAt.Equal(clock.Now().Add(2*time.Minute)) {
+		t.Fatalf("deferred: %+v", m)
+	}
+	if again, _ := c.ClaimOutbox(1); len(again) != 0 {
+		t.Fatal("a deferred mail was claimed before its time")
+	}
+	clock.Advance(25 * time.Hour)
+	mails, err = c.ClaimOutbox(1)
+	noErr(t, err)
+	noErr(t, c.DeferOutbox(mails[0], time.Minute, errors.New("421 slow down")))
+	if m, _ := c.GetOutboxMessage(id); m.Attempts != 1 {
+		t.Fatalf("a day on, the refusal did not count: %+v", m)
+	}
+}

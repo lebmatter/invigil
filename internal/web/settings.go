@@ -163,6 +163,7 @@ func emailConfigFromSettings(s models.Settings) mailer.EmailConfig {
 		TenantID: s.Email.Microsoft.TenantID, ClientID: s.Email.Microsoft.ClientID,
 		ClientSecret: s.Email.Microsoft.ClientSecret, From: s.Email.Microsoft.From,
 	}
+	out.RatePerMinute = s.Email.RatePerMinute
 	return out
 }
 

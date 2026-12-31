@@ -337,8 +337,11 @@ func (c *Core) register(s *models.Schedule, userID int64, batch *string) (bool, 
 		}
 	}
 	if cancelled != "" {
-		_, err := c.q.ReactivateSubmission.Exec(cancelled)
-		return err == nil, err
+		if _, err := c.q.ReactivateSubmission.Exec(cancelled); err != nil {
+			return false, err
+		}
+		c.tellRegistered(s, userID)
+		return true, nil
 	}
 
 	proctor, evaluator, err := c.nextExaminers(s)
@@ -358,7 +361,17 @@ func (c *Core) register(s *models.Schedule, userID int64, batch *string) (bool, 
 	if _, err := c.q.AddUserRole.Exec(userID, models.RoleCandidate); err != nil {
 		return true, err
 	}
+	c.tellRegistered(s, userID)
 	return true, nil
+}
+
+// tellRegistered emails a candidate who was just registered, however they
+// came to be. An email that cannot be queued is logged: the registration
+// stands, and a caller (a payment, an import) must not take it for failed.
+func (c *Core) tellRegistered(s *models.Schedule, userID int64) {
+	if err := c.sendExamAssignment(s, userID); err != nil {
+		c.logf("core: registration email for user %d on %s: %v", userID, s.ID, err)
+	}
 }
 
 func (c *Core) registerBatch(s *models.Schedule, batch string) (RegisterResult, error) {

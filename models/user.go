@@ -175,6 +175,9 @@ type EmailSettings struct {
 	SMTP      SMTPSettings           `json:"smtp"`
 	Gmail     GmailSettings          `json:"gmail"`
 	Microsoft MicrosoftGraphSettings `json:"microsoft"`
+	// RatePerMinute is how many emails go out a minute at most; 0 is the
+	// adapter's default (mailer.DefaultRate).
+	RatePerMinute int `json:"rate_per_minute"`
 }
 
 // SMTPSettings sends mail through any SMTP server or relay.
@@ -311,6 +314,9 @@ type OutboxMail struct {
 	LastError string `db:"last_error" json:"last_error"`
 	// CertificateID is set on the mail that carries a certificate's link.
 	CertificateID *string `db:"certificate_id" json:"certificate_id,omitempty"`
+	// Priority orders due mail: 0 urgent, 1 normal, 2 bulk.
+	Priority int       `db:"priority" json:"priority"`
+	QueuedAt time.Time `db:"created_at" json:"queued_at"`
 	// Attachments are added when the mail is sent; they are not stored.
 	Attachments []Attachment `db:"-" json:"-"`
 }

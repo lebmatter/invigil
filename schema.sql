@@ -607,9 +607,12 @@ CREATE TABLE IF NOT EXISTS email_templates (
 -- its type to the check and a worker that claims only its own rows.
 -- recipient is the address the type needs (an email address); subject is
 -- empty where the channel has none. Migration 6 renamed it from email_outbox.
+-- priority orders what is due: 0 urgent (password links, exam reminders),
+-- 1 normal, 2 bulk (registration notices); lower goes first.
 CREATE TABLE IF NOT EXISTS outbox (
     id         BIGSERIAL PRIMARY KEY,
     type       TEXT NOT NULL DEFAULT 'email' CHECK (type IN ('email')),
+    priority   SMALLINT NOT NULL DEFAULT 1 CHECK (priority BETWEEN 0 AND 2),
     recipient  TEXT NOT NULL,
     subject    TEXT NOT NULL,
     body       TEXT NOT NULL,
@@ -619,7 +622,7 @@ CREATE TABLE IF NOT EXISTS outbox (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     sent_at    TIMESTAMPTZ
 );
-CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox (id) WHERE status = 'Pending';
+CREATE INDEX IF NOT EXISTS idx_outbox_due ON outbox (priority, id) WHERE status = 'Pending';
 -- When a pending message may next be picked up. A worker that claims one
 -- moves this ahead (a lease), and a failed send moves it ahead by the retry
 -- delay.
@@ -889,3 +892,11 @@ CREATE TABLE IF NOT EXISTS recording_deletions (
     submission_id TEXT PRIMARY KEY,
     queued_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Exam reminders: when the email reminding a registered candidate of their
+-- exam, an hour before it starts, was queued. Also set when they register
+-- within that hour (the registration email is reminder enough), and cleared
+-- when the schedule's start moves.
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_submissions_reminder_due ON submissions (schedule_id)
+    WHERE status = 'Registered' AND reminder_sent_at IS NULL;

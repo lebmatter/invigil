@@ -45,6 +45,22 @@ var Migrations = []Migration{
 	{ID: 4, Name: "messages may be recording quality notes", Up: recordingQualityNotes},
 	{ID: 5, Name: "exams choose which proctoring warnings end the exam", Up: proctorRules},
 	{ID: 6, Name: "email_outbox becomes outbox, with a type for each channel", Up: outboxTypes},
+	{ID: 7, Name: "outbox messages have a priority", Up: outboxPriority},
+}
+
+// outboxPriority adds the outbox's priority, normal for every message so
+// far, and replaces the index of pending messages with one in the order
+// they are now taken: by priority, then age.
+func outboxPriority(tx *sqlx.Tx) error {
+	for _, q := range []string{
+		`ALTER TABLE outbox ADD COLUMN IF NOT EXISTS priority SMALLINT NOT NULL DEFAULT 1 CHECK (priority BETWEEN 0 AND 2)`,
+		`DROP INDEX IF EXISTS idx_outbox_pending`,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // outboxTypes renames email_outbox to outbox, with its sequence, indexes

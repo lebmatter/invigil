@@ -197,12 +197,21 @@ func TestSyncCandidates(t *testing.T) {
 	if !nu.OnlyCandidate() || nu.FullName != "Nia New" || nu.PasswordHash != "" {
 		t.Fatalf("new account: %+v", nu)
 	}
-	// The new account, and only it, is emailed a link to set its password.
+	// The new account, and only it, is emailed a link to set its password,
+	// first (it is urgent); everyone registered is told of the exam.
 	var mails []models.OutboxMail
 	_, _, err = c.ProcessOutbox(50, func(m models.OutboxMail) error { mails = append(mails, m); return nil })
 	noErr(t, err)
-	if len(mails) != 1 || mails[0].Recipient != "new@example.com" || !strings.Contains(mails[0].Body, "/set-password?token=") {
-		t.Fatalf("invites: %+v", mails)
+	got := []string{}
+	for _, m := range mails {
+		kind := "registered"
+		if strings.Contains(m.Body, "/set-password?token=") {
+			kind = "invite"
+		}
+		got = append(got, kind+":"+m.Recipient)
+	}
+	if strings.Join(got, " ") != "invite:new@example.com registered:old@example.com registered:new@example.com" {
+		t.Fatalf("mails: %v", got)
 	}
 	old, err := c.GetUserByEmail("old@example.com")
 	noErr(t, err)

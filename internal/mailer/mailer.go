@@ -64,6 +64,9 @@ type Outbox interface {
 	ClaimOutbox(batch int) ([]models.OutboxMail, error)
 	// FinishOutbox records whether a claimed mail was sent.
 	FinishOutbox(m models.OutboxMail, sendErr error) error
+	// DeferOutbox puts back a claimed mail the provider would not take
+	// yet, to be tried again after wait without counting it as a try.
+	DeferOutbox(m models.OutboxMail, wait time.Duration, sendErr error) error
 }
 
 const (
@@ -135,7 +138,7 @@ func (s *SMTP) Send(m models.OutboxMail) error {
 			return err
 		}
 	}
-	return s.pool.Send(e)
+	return smtpThrottled(s.pool.Send(e))
 }
 
 // attachmentName is a file name that is safe in a mail header.
@@ -264,7 +267,15 @@ func sendAll(ob Outbox, s Sender, mails []models.OutboxMail, lo *log.Logger) (se
 			defer wg.Done()
 			for m := range next {
 				serr := s.Send(m)
-				if err := ob.FinishOutbox(m, serr); err != nil {
+				// A provider that asks to slow down gets the mail again
+				// later; that is not one of its tries.
+				var err error
+				if wait, ok := AsThrottled(serr); ok {
+					err = ob.DeferOutbox(m, wait, serr)
+				} else {
+					err = ob.FinishOutbox(m, serr)
+				}
+				if err != nil {
 					lo.Printf("mailer: recording the outcome of mail %d: %v", m.ID, err)
 				}
 				mu.Lock()

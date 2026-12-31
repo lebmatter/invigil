@@ -405,7 +405,7 @@ func (c *Core) mailCertificate(id, email, name, examTitle string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := c.queueEmail(email, subject, body, &id); err != nil {
+	if _, err := c.queueEmail(email, subject, body, &id, TemplatePriority(TplCertificate)); err != nil {
 		return err
 	}
 	_, err = c.q.SetCertificateEmailed.Exec(id, c.now())

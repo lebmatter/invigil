@@ -42,7 +42,7 @@ func TestAdminOutbox(t *testing.T) {
 	if lost["status"] != "Failed" || lost["attempts"] != float64(5) || lost["sent_at"] != nil || lost["user_id"] != nil {
 		t.Fatalf("failed mail: %v", lost)
 	}
-	if link["type"] != "email" || link["status"] != "Sent" || link["sent_at"] == nil || link["user_id"] != float64(e.root.ID) || link["body"] != nil {
+	if link["type"] != "email" || link["priority"] != float64(0) || link["status"] != "Sent" || link["sent_at"] == nil || link["user_id"] != float64(e.root.ID) || link["body"] != nil {
 		t.Fatalf("sent mail: %v", link)
 	}
 	failed := arr(t, obj(t, must(t, e.admin.ad("get_outbox", map[string]any{"status": "Failed"})))["outbox"])
@@ -101,4 +101,24 @@ func TestAdminOutboxRetention(t *testing.T) {
 	}
 	wantPage(t, "settings", e.admin.get("/admin/settings"), `id="set-outbox-retention"`)
 	wantPage(t, "outbox", e.admin.get("/admin/outbox"), "data-outbox-retention")
+}
+
+// The sending rate is kept with the email settings; 0 is the default.
+func TestAdminMailRate(t *testing.T) {
+	e := newAdminEnv(t)
+	email := func() map[string]any {
+		t.Helper()
+		return obj(t, obj(t, obj(t, must(t, e.admin.ad("get_settings", map[string]any{})))["settings"])["email"])
+	}
+	must(t, e.admin.ad("save_settings", map[string]any{"allowed_email_domains": "",
+		"email": map[string]any{"adapter": "microsoft", "rate_per_minute": 20}}))
+	if got := email(); got["rate_per_minute"] != float64(20) || got["adapter"] != "microsoft" {
+		t.Fatalf("saved: %v", got)
+	}
+	must(t, e.admin.ad("save_settings", map[string]any{"allowed_email_domains": "",
+		"email": map[string]any{"adapter": "smtp", "rate_per_minute": 0}}))
+	if got := email(); got["rate_per_minute"] != float64(0) {
+		t.Fatalf("default: %v", got)
+	}
+	wantPage(t, "settings", e.admin.get("/admin/settings"), `id="set-mail-rate"`)
 }

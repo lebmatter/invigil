@@ -203,6 +203,7 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 		}
 	}
 
+	wasStart := s.StartDateTime.Time
 	if in.StartDateTime != nil && strings.TrimSpace(*in.StartDateTime) != "" {
 		t, err := c.ParseTime(*in.StartDateTime)
 		if err != nil {
@@ -237,6 +238,12 @@ func (c *Core) SaveSchedule(sc Scope, in ScheduleInput) (*models.Schedule, error
 	} else if err := execOne(c.q.UpdateSchedule, "Schedule", s.ID, s.Badge, s.StartDateTime.Time,
 		s.ScheduleType, s.ScheduleExpireInDays, s.AutoAssignBatchUsers); err != nil {
 		return nil, err
+	} else if !s.StartDateTime.Time.Equal(wasStart) {
+		// Reminded for the old start, the candidates are reminded again
+		// before the new one.
+		if _, err := c.q.ResetExamReminders.Exec(s.ID); err != nil {
+			return nil, err
+		}
 	}
 	t.setID(s.ID)
 	t.done(nil)

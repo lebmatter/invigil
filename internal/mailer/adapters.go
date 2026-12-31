@@ -36,6 +36,9 @@ type EmailConfig struct {
 	SMTP      Config
 	Gmail     GmailConfig
 	Microsoft MicrosoftConfig
+	// RatePerMinute is how many mails go out a minute at most; 0 is the
+	// adapter's default (DefaultRate).
+	RatePerMinute int
 }
 
 // GmailConfig sends mail through the Gmail API using an OAuth refresh token.
@@ -85,6 +88,9 @@ func (c MicrosoftConfig) Enabled() bool {
 // Validate checks the chosen adapter. An unconfigured adapter is allowed so
 // development installations can keep the log sender.
 func (e EmailConfig) Validate() error {
+	if e.RatePerMinute != 0 && (e.RatePerMinute < MinRate || e.RatePerMinute > MaxRate) {
+		return fmt.Errorf("send %d to %d emails a minute", MinRate, MaxRate)
+	}
 	switch e.Adapter {
 	case "", AdapterSMTP:
 		return e.SMTP.Validate()
@@ -145,6 +151,8 @@ func NewEmailSender(e EmailConfig) (Sender, error) {
 type Switch struct {
 	mu     sync.RWMutex
 	sender Sender
+	// pace keeps sends to the rate of the transport in use.
+	pace *pacer
 	// fallback is what Configure uses when mail is not configured: the
 	// initial sender when it is not a real transport, so a demo keeps
 	// discarding mail and a server keeps mail bodies out of its log.
@@ -161,7 +169,13 @@ func NewSwitch(s Sender) *Switch {
 	case LogSender, DiscardSender:
 		fallback = s
 	}
-	return &Switch{sender: s, fallback: fallback}
+	// A sender from the config file is SMTP; one that only logs or
+	// discards mail needs no pacing.
+	rate := DefaultSMTPRate
+	if s == fallback {
+		rate = 0
+	}
+	return &Switch{sender: s, fallback: fallback, pace: newPacer(rate)}
 }
 
 // Set replaces the sender, closing the old one when it holds connections.
@@ -191,6 +205,7 @@ func (s *Switch) Configure(cfg EmailConfig, lo *log.Logger) error {
 			fb = ls
 		}
 		s.Set(fb)
+		s.pace.setRate(0)
 		return nil
 	}
 	sender, err := NewEmailSender(cfg)
@@ -198,15 +213,25 @@ func (s *Switch) Configure(cfg EmailConfig, lo *log.Logger) error {
 		return err
 	}
 	s.Set(sender)
+	s.pace.setRate(cfg.Rate())
 	return nil
 }
 
-// Send implements Sender. The read lock is held while sending so a
-// concurrent settings change cannot close a connection in use.
+// Send implements Sender. It waits for its turn at the rate first, then
+// holds the read lock while sending so a concurrent settings change cannot
+// close a connection in use. A refusal that asks to slow down pauses every
+// send.
 func (s *Switch) Send(m models.OutboxMail) error {
+	if wait := s.pace.slot(); wait > 0 {
+		time.Sleep(wait)
+	}
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.sender.Send(m)
+	err := s.sender.Send(m)
+	s.mu.RUnlock()
+	if wait, ok := AsThrottled(err); ok {
+		s.pace.pause(wait)
+	}
+	return err
 }
 
 // --- Gmail API -------------------------------------------------------------
@@ -273,7 +298,15 @@ func (g *Gmail) Send(m models.OutboxMail) error {
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return fmt.Errorf("gmail api answered %d", res.StatusCode)
+		// Gmail says "too fast" with a 429, or a 403 whose reason is a
+		// rate limit (a daily limit is not: that mail fails).
+		if res.StatusCode == http.StatusForbidden {
+			raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+			if strings.Contains(string(raw), "ateLimitExceeded") {
+				return &Throttled{Wait: retryAfter(res.Header.Get("Retry-After")), Err: fmt.Errorf("gmail api answered %d", res.StatusCode)}
+			}
+		}
+		return httpThrottled("gmail api", res)
 	}
 	return nil
 }
@@ -467,7 +500,7 @@ func (m *Microsoft) Send(msg models.OutboxMail) error {
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return fmt.Errorf("microsoft graph answered %d", res.StatusCode)
+		return httpThrottled("microsoft graph", res)
 	}
 	return nil
 }

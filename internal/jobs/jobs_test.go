@@ -331,3 +331,37 @@ func TestRunRetention(t *testing.T) {
 	cancel()
 	<-done
 }
+
+type fakeReminder struct {
+	due, calls int
+	fail       bool
+}
+
+func (f *fakeReminder) SendExamReminders(limit int) (int, error) {
+	f.calls++
+	if f.fail {
+		return 0, errors.New("database down")
+	}
+	n := min(limit, f.due)
+	f.due -= n
+	return n, nil
+}
+
+func TestRemindOnce(t *testing.T) {
+	var buf bytes.Buffer
+	lo := log.New(&buf, "", 0)
+	f := &fakeReminder{due: reminderBatch + 3}
+	if n := RemindOnce(context.Background(), f, lo); n != reminderBatch+3 || f.calls != 2 {
+		t.Fatalf("reminded %d in %d calls", n, f.calls)
+	}
+	f = &fakeReminder{fail: true}
+	if n := RemindOnce(context.Background(), f, lo); n != 0 || !strings.Contains(buf.String(), "database down") {
+		t.Fatalf("failure: %d, log %q", n, buf.String())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f = &fakeReminder{due: 5}
+	if n := RemindOnce(ctx, f, lo); n != 0 || f.calls != 0 {
+		t.Fatalf("cancelled: %d in %d calls", n, f.calls)
+	}
+}

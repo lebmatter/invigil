@@ -157,3 +157,47 @@ func RunRetention(ctx context.Context, p Purger, interval time.Duration, lo *log
 		}
 	}
 }
+
+// Reminder queues the emails that remind candidates of an exam an hour
+// before it starts. core.Core implements it.
+type Reminder interface {
+	SendExamReminders(limit int) (int, error)
+}
+
+// reminderBatch is how many reminders one call queues at most.
+const reminderBatch = 500
+
+// RemindOnce queues every reminder that is due and returns how many.
+func RemindOnce(ctx context.Context, r Reminder, lo *log.Logger) int {
+	total := 0
+	for ctx.Err() == nil {
+		n, err := r.SendExamReminders(reminderBatch)
+		total += n
+		if err != nil {
+			lo.Printf("jobs: sending exam reminders: %v", err)
+			return total
+		}
+		if n < reminderBatch {
+			break
+		}
+	}
+	return total
+}
+
+// RunReminders queues due exam reminders every interval until ctx is
+// cancelled. The interval is how late a reminder may be: a minute keeps it
+// close to an hour before the start.
+func RunReminders(ctx context.Context, r Reminder, interval time.Duration, lo *log.Logger) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		if n := RemindOnce(ctx, r, lo); n > 0 {
+			lo.Printf("jobs: queued %d exam reminder(s)", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}

@@ -418,11 +418,11 @@ describe("partner: a schedule", () => {
         cy.sql("SELECT c.id FROM certificates c WHERE c.schedule_id = $1", [t.schedule]).then((rows) => {
           expect(rows).to.have.length(1);
           const cert = rows[0].id;
-          cy.mail(a.email).then((mails) => {
+          cy.certMail(a.email).then((mails) => {
             expect(mails).to.have.length(1);
             expect(mails[0].links.some((l) => l.endsWith(`/certificate/${cert}`))).to.eq(true);
           });
-          cy.mail(b.email).should("have.length", 0);
+          cy.certMail(b.email).should("have.length", 0);
 
           selectSchedule(t.schedule);
           candidateRow(a.name).contains("a", "Certificate").should("be.visible");

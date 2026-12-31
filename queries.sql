@@ -127,12 +127,14 @@ UPDATE email_templates SET body = $2 WHERE id = $1 AND body = $3;
 
 -- name: insert-outbox
 -- $4 is now: when the message is queued, and due; $5 the certificate the
--- mail is about, or NULL; $6 its type ('email').
-INSERT INTO outbox (recipient, subject, body, created_at, next_attempt_at, certificate_id, type) VALUES ($1, $2, $3, $4, $4, $5, $6) RETURNING id;
+-- mail is about, or NULL; $6 its type ('email'); $7 its priority.
+INSERT INTO outbox (recipient, subject, body, created_at, next_attempt_at, certificate_id, type, priority)
+VALUES ($1, $2, $3, $4, $4, $5, $6, $7) RETURNING id;
 
 -- name: claim-outbox
--- Leases a batch of due messages of one type to the caller: $1 is now, $2
--- when the lease runs out, $3 the batch size, $4 the type its worker sends.
+-- Leases a batch of due messages of one type to the caller, most urgent
+-- first, then oldest: $1 is now, $2 when the lease runs out, $3 the batch
+-- size, $4 the type its worker sends.
 -- A leased message is hidden from every worker until then, so nothing is
 -- held locked while it is being sent, and one claimed by a process that
 -- died is picked up again once the lease is over.
@@ -140,9 +142,9 @@ UPDATE outbox SET next_attempt_at = $2
 WHERE id IN (
     SELECT id FROM outbox
     WHERE status = 'Pending' AND type = $4 AND next_attempt_at <= $1
-    ORDER BY id LIMIT $3 FOR UPDATE SKIP LOCKED
+    ORDER BY priority, id LIMIT $3 FOR UPDATE SKIP LOCKED
 )
-RETURNING id, recipient, subject, body, attempts, certificate_id;
+RETURNING id, recipient, subject, body, attempts, certificate_id, priority, created_at;
 
 -- name: mark-outbox-sent
 -- $2 is now.
@@ -155,6 +157,11 @@ UPDATE outbox SET attempts = attempts + 1, last_error = $2, next_attempt_at = $4
        status = CASE WHEN attempts + 1 >= $3 THEN 'Failed' ELSE 'Pending' END
 WHERE id = $1;
 
+-- name: defer-outbox
+-- The provider asked to slow down: the message waits until $2 without the
+-- try counting; $3 is what it said.
+UPDATE outbox SET next_attempt_at = $2, last_error = $3 WHERE id = $1;
+
 -- name: get-outbox
 SELECT id, recipient, subject, body, status, attempts, last_error, certificate_id FROM outbox WHERE id = $1;
 
@@ -164,7 +171,7 @@ SELECT id, recipient, subject, body, status, attempts, last_error, certificate_i
 -- ('' = newest first), $6 'asc' or 'desc', $7 one message's id (0 = any),
 -- $8 one recipient, exactly ('' = any), $9 type ('' = any). The recipient's
 -- account, when there is one, is joined by email.
-SELECT o.id, o.type, o.recipient, o.subject, o.status, o.attempts, o.last_error, o.created_at, o.sent_at,
+SELECT o.id, o.type, o.priority, o.recipient, o.subject, o.status, o.attempts, o.last_error, o.created_at, o.sent_at,
        o.next_attempt_at, o.certificate_id, u.id AS user_id, COALESCE(u.full_name, '') AS user_name,
        COUNT(*) OVER () AS total
 FROM outbox o
@@ -177,8 +184,8 @@ WHERE ($1 = '' OR o.recipient ILIKE '%' || $1 || '%' OR o.subject ILIKE '%' || $
 ORDER BY
   CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'recipient' THEN LOWER(o.recipient) WHEN 'subject' THEN LOWER(o.subject) WHEN 'status' THEN o.status WHEN 'type' THEN o.type END END ASC,
   CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'recipient' THEN LOWER(o.recipient) WHEN 'subject' THEN LOWER(o.subject) WHEN 'status' THEN o.status WHEN 'type' THEN o.type END END DESC,
-  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'queued' THEN EXTRACT(EPOCH FROM o.created_at) WHEN 'sent' THEN EXTRACT(EPOCH FROM o.sent_at) WHEN 'attempts' THEN o.attempts END END ASC NULLS FIRST,
-  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'queued' THEN EXTRACT(EPOCH FROM o.created_at) WHEN 'sent' THEN EXTRACT(EPOCH FROM o.sent_at) WHEN 'attempts' THEN o.attempts END END DESC NULLS LAST,
+  CASE WHEN $6 = 'asc' THEN CASE $5 WHEN 'queued' THEN EXTRACT(EPOCH FROM o.created_at) WHEN 'sent' THEN EXTRACT(EPOCH FROM o.sent_at) WHEN 'attempts' THEN o.attempts WHEN 'priority' THEN o.priority END END ASC NULLS FIRST,
+  CASE WHEN $6 = 'desc' THEN CASE $5 WHEN 'queued' THEN EXTRACT(EPOCH FROM o.created_at) WHEN 'sent' THEN EXTRACT(EPOCH FROM o.sent_at) WHEN 'attempts' THEN o.attempts WHEN 'priority' THEN o.priority END END DESC NULLS LAST,
   o.id DESC
 OFFSET $3 LIMIT $4;
 
@@ -892,6 +899,38 @@ ORDER BY s.start_date_time, s.id;
 -- name: get-candidate-registrations
 -- A candidate's submissions for a schedule, newest first.
 SELECT id, status FROM submissions WHERE schedule_id = $1 AND candidate_id = $2 ORDER BY created_at DESC, id;
+
+-- name: claim-exam-reminders
+-- Marks up to $3 registered candidates as reminded whose exam starts after
+-- $1 (now) and by $2 (an hour on), soonest first, and returns them. A
+-- schedule or exam that is archived sends none. Rows are claimed with
+-- SKIP LOCKED, so two servers never remind the same candidate.
+UPDATE submissions sub SET reminder_sent_at = $1
+FROM (
+    SELECT s.id FROM submissions s
+    JOIN schedules sc ON sc.id = s.schedule_id
+    JOIN exams e ON e.id = s.exam_id
+    WHERE s.status = 'Registered' AND s.reminder_sent_at IS NULL AND s.archived_at IS NULL
+      AND sc.archived_at IS NULL AND e.archived_at IS NULL
+      AND sc.start_date_time > $1 AND sc.start_date_time <= $2
+    ORDER BY sc.start_date_time, s.id
+    LIMIT $3
+    FOR UPDATE OF s SKIP LOCKED
+) due
+WHERE sub.id = due.id
+RETURNING sub.id, sub.schedule_id, sub.candidate_id;
+
+-- name: skip-exam-reminder
+-- A candidate registered within the hour before their exam: the
+-- registration email stands in for the reminder. $1 schedule, $2
+-- candidate, $3 now.
+UPDATE submissions SET reminder_sent_at = $3
+WHERE schedule_id = $1 AND candidate_id = $2 AND status = 'Registered' AND reminder_sent_at IS NULL;
+
+-- name: reset-exam-reminders
+-- The schedule's start moved: its registered candidates are reminded again
+-- an hour before the new start.
+UPDATE submissions SET reminder_sent_at = NULL WHERE schedule_id = $1 AND status = 'Registered';
 
 -- name: reactivate-submission
 UPDATE submissions SET status = 'Registered', updated_at = NOW()

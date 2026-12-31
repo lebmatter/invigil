@@ -309,12 +309,12 @@ describe("admin certificates: issuing", () => {
       // The candidate got one email with the link to the certificate; the
       // one who failed got none.
       cy.then(() => {
-        cy.mail(s.a.email).then((mails) => {
+        cy.certMail(s.a.email).then((mails) => {
           expect(mails).to.have.length(1);
           expect(mails[0].body).to.include(s.exam.title);
           expect(mails[0].links.some((l) => l.endsWith(`/certificate/${s.cert}`))).to.eq(true);
         });
-        cy.mail(s.b.email).should("have.length", 0);
+        cy.certMail(s.b.email).should("have.length", 0);
 
         // The issued list: found by candidate, by exam and by id.
         // The Admin menu leaves the schedule's page.
@@ -404,7 +404,7 @@ describe("admin certificates: issuing", () => {
 
   it("resends a certificate by email", () => {
     issued().then((s) => {
-      cy.mail(s.a.email).should("have.length", 1);
+      cy.certMail(s.a.email).should("have.length", 1);
       cy.visit("/admin/certificates");
       issuedPanel().find("input[type=search]").type(s.cert);
       issuedPanel().find("tbody tr").should("have.length", 1).and("contain", s.cert).click();
@@ -412,7 +412,7 @@ describe("admin certificates: issuing", () => {
       cy.toast(`Certificate emailed to ${s.a.email}`);
       certPage().contains("h1", s.a.name);
 
-      cy.mail(s.a.email).then((mails) => {
+      cy.certMail(s.a.email).then((mails) => {
         expect(mails).to.have.length(2);
         mails.forEach((m) => expect(m.links.some((l) => l.endsWith(`/certificate/${s.cert}`))).to.eq(true));
       });

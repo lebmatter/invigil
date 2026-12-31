@@ -32,6 +32,7 @@ const (
 type OutboxMessage struct {
 	ID        int64      `db:"id" json:"id"`
 	Type      string     `db:"type" json:"type"`
+	Priority  int        `db:"priority" json:"priority"`
 	Recipient string     `db:"recipient" json:"recipient"`
 	Subject   string     `db:"subject" json:"subject"`
 	Status    string     `db:"status" json:"status"`
@@ -72,7 +73,7 @@ func (c *Core) QueryOutbox(f OutboxFilter, offset, limit int) ([]OutboxMessage, 
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	by, dir := f.Sort.args("queued", "sent", "type", "recipient", "subject", "status", "attempts")
+	by, dir := f.Sort.args("queued", "sent", "type", "priority", "recipient", "subject", "status", "attempts")
 	out := []OutboxMessage{}
 	if err := c.q.QueryOutbox.Select(&out, strings.TrimSpace(f.Search), f.Status, max(offset, 0), limit, by, dir,
 		f.ID, strings.TrimSpace(f.Recipient), f.Type); err != nil {

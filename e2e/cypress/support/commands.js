@@ -102,6 +102,12 @@ Cypress.Commands.add("mail", (to) => {
   return cy.request(control() + "/mail?to=" + encodeURIComponent(to)).then((res) => res.body.mails);
 });
 
+// certMail yields only the certificate emails queued for an address: a
+// candidate also gets one when they are registered.
+Cypress.Commands.add("certMail", (to) => {
+  return cy.mail(to).then((mails) => mails.filter((m) => m.links.some((l) => l.includes("/certificate/"))));
+});
+
 // mailLink yields the first link matching `pattern` in the newest mail to
 // an address that has one, waiting for the mail to be queued.
 Cypress.Commands.add("mailLink", (to, pattern) => {
