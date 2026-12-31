@@ -1034,3 +1034,9 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: var(--line-hover); 
 #mon-candidates td.warn { color: var(--sun-text); font-weight: 650; }
 #mon-candidates tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--sun-ink); }
 @media (max-width: 700px) { .mon-state { justify-content: flex-start; margin-inline-start: 0; } .mon-bar { grid-template-columns: 7rem 1fr 2rem; } }
+
+/* The exam's auto-termination rules (templates/partials/exam_rules.html). */
+.exam-rules .line { margin-block: var(--space-2); }
+.exam-rules .line > input[type="number"] { flex: 0 0 5.5rem; }
+.exam-rules .line > label { flex: 0 1 auto; margin: 0; }
+.exam-rules [data-hint] { display: block; margin-block-end: var(--space-2); }

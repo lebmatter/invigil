@@ -101,6 +101,22 @@ describe("studio exams, as an admin", () => {
     check("Chat with the proctor").check();
     check("Calculator").check();
     setNumber("#exam-warnings", 4);
+    // Which other warnings end the exam: the defaults, then changed.
+    cy.get("#exam-rule-monitor").should("not.be.checked");
+    cy.get("#exam-max-monitor").should("be.disabled").and("have.value", "3");
+    cy.get("#exam-rule-webcam").should("be.checked");
+    cy.get("#exam-face-seconds").should("have.value", "60");
+    cy.get("#exam-rule-monitor").check();
+    setNumber("#exam-max-monitor", 2);
+    cy.get("#exam-rule-webcam").uncheck();
+    cy.get("#exam-webcam-seconds").should("be.disabled");
+    setNumber("#exam-face-seconds", 45);
+    // The webcam and face rules need video proctoring.
+    check("Video proctoring").uncheck();
+    cy.get("#exam-rule-face").should("not.exist");
+    examDialog().contains("Turn on video proctoring").should("be.visible");
+    check("Video proctoring").check();
+    cy.get("#exam-face-seconds").should("have.value", "45");
     // Paste is always blocked on a real exam: the switch is for Training only.
     examDialog().contains("label", "Block paste into written answers").should("not.be.visible");
 
@@ -186,6 +202,10 @@ describe("studio exams, as an admin", () => {
       expect(e.enable_chat).to.eq(true);
       expect(e.enable_calculator).to.eq(true);
       expect(e.max_warning_count).to.eq(4);
+      expect(e).to.include({
+        monitor_change_terminate: true, max_monitor_changes: 2, fullscreen_exit_terminate: false, max_fullscreen_exits: 5,
+        no_webcam_terminate: false, no_webcam_seconds: 60, no_face_terminate: true, no_face_seconds: 45,
+      });
       expect(e.disable_copy_paste).to.eq(true);
       expect(e.show_result).to.eq("After Specific Date");
       expect(e.show_result_after_date).to.eq("2031-03-04 09:30:00");

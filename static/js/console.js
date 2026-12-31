@@ -120,4 +120,20 @@
     }
     return "secondary";
   };
+
+  // examRules gives an exam form its auto-termination rules
+  // (models.ProctorRules): src's where it has them, else the defaults.
+  var EXAM_RULE_DEFAULTS = {
+    monitor_change_terminate: false, max_monitor_changes: 3,
+    fullscreen_exit_terminate: false, max_fullscreen_exits: 5,
+    no_webcam_terminate: true, no_webcam_seconds: 60,
+    no_face_terminate: true, no_face_seconds: 60,
+  };
+  window.examRules = function (src) {
+    var out = {};
+    Object.keys(EXAM_RULE_DEFAULTS).forEach(function (k) {
+      out[k] = src && src[k] !== undefined && src[k] !== null ? src[k] : EXAM_RULE_DEFAULTS[k];
+    });
+    return out;
+  };
 })(window, document);

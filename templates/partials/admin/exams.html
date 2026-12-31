@@ -138,10 +138,7 @@
               <label><input type="checkbox" x-model="examForm.require_seb" @change="if (examForm.require_seb) examForm.enable_screen_recording = false"> Require Safe Exam Browser</label>
             </div>
             <p class="muted mb-4" x-show="examForm.require_seb">Candidates take the exam in Safe Exam Browser, which locks the computer to the exam. It runs on Windows, macOS and iPad only, and screen recording is turned off.</p>
-            <div data-field>
-              <label for="ax-warnings">Warnings before the exam is terminated</label>
-              <input id="ax-warnings" class="narrow" type="number" x-model.number="examForm.max_warning_count" min="1">
-            </div>
+            {{ template "/templates/partials/exam_rules.html" "ax" }}
           </div>
           <label x-show="examForm.exam_mode === 'Training'"><input type="checkbox" x-model="examForm.disable_copy_paste"> Block paste into written answers</label>
         </div>

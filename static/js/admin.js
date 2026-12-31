@@ -300,7 +300,7 @@ function adminApp() {
   }
 
   function newExamForm() {
-    return {
+    return Object.assign({
       name: "",
       title: "",
       exam_mode: "Exam",
@@ -333,7 +333,7 @@ function adminApp() {
       disable_copy_paste: true,
       leaderboard: "No Leaderboard",
       leaderboard_rows: 10,
-    };
+    }, window.examRules());
   }
 
   function examFormFrom(e) {

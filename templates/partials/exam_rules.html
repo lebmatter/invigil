@@ -1,0 +1,48 @@
+{{/* The exam's auto-termination rules (models.ProctorRules), in the
+       Proctoring section of the studio and admin exam forms. Both bind to
+       examForm; the argument prefixes the element ids. */}}
+<fieldset class="exam-rules">
+  <legend>End the exam on its own when</legend>
+  <div class="line">
+    <input type="checkbox" checked disabled id="{{ . }}-rule-tab" aria-describedby="{{ . }}-rule-tab-hint">
+    <label for="{{ . }}-warnings">The candidate leaves the exam tab</label>
+    <input id="{{ . }}-warnings" type="number" x-model.number="examForm.max_warning_count" min="1" max="100">
+    <span class="muted">times</span>
+  </div>
+  <small class="muted" id="{{ . }}-rule-tab-hint" data-hint>Always on: the candidate is warned at each one.</small>
+  <div class="line">
+    <input type="checkbox" id="{{ . }}-rule-monitor" x-model="examForm.monitor_change_terminate">
+    <label for="{{ . }}-rule-monitor">A display is added or removed</label>
+    <input id="{{ . }}-max-monitor" type="number" x-model.number="examForm.max_monitor_changes" min="1" max="100"
+           :disabled="!examForm.monitor_change_terminate" aria-label="Display changes before the exam ends">
+    <span class="muted">times</span>
+  </div>
+  <div class="line" x-show="!examForm.require_seb">
+    <input type="checkbox" id="{{ . }}-rule-fullscreen" x-model="examForm.fullscreen_exit_terminate">
+    <label for="{{ . }}-rule-fullscreen">The candidate leaves fullscreen</label>
+    <input id="{{ . }}-max-fullscreen" type="number" x-model.number="examForm.max_fullscreen_exits" min="1" max="100"
+           :disabled="!examForm.fullscreen_exit_terminate" aria-label="Fullscreen exits before the exam ends">
+    <span class="muted">times</span>
+  </div>
+  <template x-if="examForm.enable_video_proctoring">
+    <div>
+      <div class="line">
+        <input type="checkbox" id="{{ . }}-rule-webcam" x-model="examForm.no_webcam_terminate">
+        <label for="{{ . }}-rule-webcam">The webcam is disconnected for</label>
+        <input id="{{ . }}-webcam-seconds" type="number" x-model.number="examForm.no_webcam_seconds" min="10" max="600"
+               :disabled="!examForm.no_webcam_terminate" aria-label="Seconds without the webcam before the exam ends">
+        <span class="muted">seconds</span>
+      </div>
+      <div class="line">
+        <input type="checkbox" id="{{ . }}-rule-face" x-model="examForm.no_face_terminate">
+        <label for="{{ . }}-rule-face">No face is seen for</label>
+        <input id="{{ . }}-face-seconds" type="number" x-model.number="examForm.no_face_seconds" min="10" max="600"
+               :disabled="!examForm.no_face_terminate" aria-label="Seconds without a face before the exam ends">
+        <span class="muted">seconds</span>
+      </div>
+      <small class="muted" data-hint>A covered or blacked-out camera counts as no face.</small>
+    </div>
+  </template>
+  <small class="muted" data-hint x-show="!examForm.enable_video_proctoring">Turn on video proctoring to end the exam when the webcam or the candidate's face is lost.</small>
+  <small class="muted" data-hint>A warning that does not end the exam is still reported to the proctor.</small>
+</fieldset>

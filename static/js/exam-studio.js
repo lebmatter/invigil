@@ -125,6 +125,7 @@ function examStudioApp() {
       disable_copy_paste: true,
       leaderboard: "No Leaderboard",
       leaderboard_rows: 10,
+      ...examRules(),
     },
 
     scheduleForm: {
@@ -1326,6 +1327,7 @@ function examStudioApp() {
         disable_copy_paste: true,
         leaderboard: "No Leaderboard",
         leaderboard_rows: 10,
+        ...examRules(),
       };
       this.$refs.examEditorModal.showModal();
       this.syncExamEditors();
@@ -1370,6 +1372,7 @@ function examStudioApp() {
           this.examForm.disable_copy_paste = detail.disable_copy_paste !== false;
           this.examForm.leaderboard = detail.leaderboard || "No Leaderboard";
           this.examForm.leaderboard_rows = detail.leaderboard_rows || 10;
+          Object.assign(this.examForm, examRules(detail));
         }
       } catch (e) {
         // keep modal open with basic data
@@ -1430,6 +1433,7 @@ function examStudioApp() {
           enable_chat: exam.enable_chat || false,
           enable_calculator: exam.enable_calculator || false,
           max_warning_count: exam.max_warning_count !== undefined ? exam.max_warning_count : 3,
+          ...examRules(exam),
         };
       } else {
         this.examForm = {
@@ -1465,6 +1469,7 @@ function examStudioApp() {
           disable_copy_paste: true,
           leaderboard: "No Leaderboard",
           leaderboard_rows: 10,
+          ...examRules(),
         };
       }
       this.$refs.examEditorModal.showModal();
@@ -1518,6 +1523,7 @@ function examStudioApp() {
           disable_copy_paste: this.examForm.disable_copy_paste,
           leaderboard: this.examForm.leaderboard,
           leaderboard_rows: this.examForm.leaderboard_rows,
+          ...examRules(this.examForm),
         };
         if (this.examModalMode === "edit" && this.examForm.name) {
           payload.name = this.examForm.name;
