@@ -136,4 +136,59 @@
     });
     return out;
   };
+
+  // An exam form's paper: how many of the exam's questions each candidate
+  // gets (question_subset, 0 = all). examPoolOf(src) remembers what a saved
+  // exam holds, as examForm._pool; examPaper's methods, mixed into a page
+  // that has an examForm, work out the rest. Saving draws the questions
+  // again when the categories change, so until then the exam will hold what
+  // the categories ask for.
+  function categoryKey(rows) {
+    return JSON.stringify((rows || []).filter(function (r) { return r.question_category; }).map(function (r) {
+      return [r.question_category, Number(r.no_of_questions) || 0, Number(r.mark_per_question) || 0];
+    }));
+  }
+  window.examPoolOf = function (src) {
+    return { settings: categoryKey(src.select_questions), added: src.added_questions || 0 };
+  };
+  window.examPaper = {
+    // examPool is how many questions the exam holds, or will once saved.
+    examPool: function () {
+      var f = this.examForm, p = f._pool;
+      if (p && p.settings === categoryKey(f.select_questions)) return p.added;
+      return f.select_questions.reduce(function (sum, r) {
+        return sum + (r.question_category ? Number(r.no_of_questions) || 0 : 0);
+      }, 0);
+    },
+    // examSubsetOn says each candidate gets only some of the questions.
+    examSubsetOn: function () {
+      var f = this.examForm;
+      return f.randomize_questions && f.question_subset > 0 && f.question_subset < this.examPool();
+    },
+    examSubsetValue: function () {
+      return this.examSubsetOn() ? this.examForm.question_subset : this.examPool();
+    },
+    setExamSubset: function (input) {
+      var n = parseInt(input.value, 10), pool = this.examPool();
+      this.examForm.question_subset = n > 0 && n < pool ? n : 0;
+      input.value = this.examSubsetValue();
+    },
+    // examMarksDiffer says the categories ask for questions of more than
+    // one mark, which a subset does not allow.
+    examMarksDiffer: function () {
+      var marks = {};
+      this.examForm.select_questions.forEach(function (r) {
+        if (r.question_category) marks[Number(r.mark_per_question) || 0] = true;
+      });
+      return Object.keys(marks).length > 1;
+    },
+    // examPaperMarks is what one paper is worth when the categories say.
+    examPaperMarks: function () {
+      var rows = this.examForm.select_questions.filter(function (r) { return r.question_category; });
+      if (!this.examSubsetOn()) {
+        return rows.reduce(function (sum, r) { return sum + (Number(r.no_of_questions) || 0) * (Number(r.mark_per_question) || 0); }, 0);
+      }
+      return rows.length ? this.examForm.question_subset * (Number(rows[0].mark_per_question) || 0) : 0;
+    },
+  };
 })(window, document);

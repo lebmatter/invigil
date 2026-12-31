@@ -1,0 +1,17 @@
+{{/* How a candidate's paper is drawn from the exam's questions: the order,
+       and with it randomized, how many each candidate gets. In the
+       Questions section of the studio and admin exam forms; both bind to
+       examForm and mix in window.examPaper (console.js). The argument
+       prefixes the element ids. */}}
+<div class="exam-paper">
+  <label><input type="checkbox" role="switch" id="{{ . }}-randomize" x-model="examForm.randomize_questions"> Randomize question order</label>
+  <div class="line" x-show="examForm.randomize_questions">
+    <label for="{{ . }}-subset">Each candidate gets</label>
+    <input id="{{ . }}-subset" type="number" min="1" :max="examPool()" :value="examSubsetValue()"
+           @change="setExamSubset($event.target)" aria-describedby="{{ . }}-subset-hint">
+    <span class="muted" x-text="'/ ' + examPool() + (examPool() === 1 ? ' question' : ' questions')"></span>
+  </div>
+  <small class="muted" id="{{ . }}-subset-hint" data-hint x-show="examForm.randomize_questions && !examSubsetOn()">Every candidate gets all the questions, each in their own order. Lower the number to give each a different random set.</small>
+  <small class="muted" data-hint x-show="examSubsetOn() && !examMarksDiffer()">Each candidate gets a different random set, the same number from each category, and never a question twice.</small>
+  <small class="error-text" data-hint x-show="examSubsetOn() && examMarksDiffer()">The categories ask for questions of different marks. Every question must carry the same mark for each candidate to get only some of them.</small>
+</div>

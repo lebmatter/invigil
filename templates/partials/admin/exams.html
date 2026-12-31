@@ -119,7 +119,6 @@
             </div>
           </div>
           <div class="checks col">
-            <label><input type="checkbox" x-model="examForm.randomize_questions"> Randomize question order</label>
             <label><input type="checkbox" role="switch" x-model="examForm.is_public"> Public exam</label>
           </div>
           <small data-hint>A public exam's schedules are listed on the open exams page, where anyone with an account can register.</small>
@@ -270,9 +269,12 @@
           <button type="button" class="ghost small icon" @click="examForm.select_questions.splice(ci, 1)" aria-label="Remove category">&times;</button>
         </div>
       </template>
-      <p class="muted" x-show="examForm.select_questions.length > 0">
-        <strong x-text="examTotal(false)"></strong> questions · <strong x-text="examTotal(true)"></strong> marks
+      <p class="muted" x-show="examPool() > 0">
+        <span x-show="examSubsetOn()">Each candidate:</span>
+        <strong x-text="examSubsetValue()"></strong> questions · <strong x-text="examPaperMarks()"></strong> marks
+        <span x-show="examSubsetOn()" x-text="'of the ' + examPool() + ' added'"></span>
       </p>
+      {{ template "/templates/partials/exam_paper.html" "ax" }}
     </div>
     </section>
 

@@ -463,6 +463,7 @@ function adminApp() {
       description: "",
       instructions: "",
       randomize_questions: false,
+      question_subset: 0,
       select_questions: [],
       enable_certification: false,
       expiry: 1,
@@ -498,6 +499,7 @@ function adminApp() {
       return { question_category: q.question_category, no_of_questions: q.no_of_questions, mark_per_question: q.mark_per_question };
     });
     f.show_result_after_date = String(e.show_result_after_date || "").substring(0, 16).replace(" ", "T");
+    f._pool = examPoolOf(e);
     return f;
   }
 
@@ -1889,12 +1891,6 @@ function adminApp() {
       this.examForm.select_questions.push({ question_category: "", no_of_questions: 1, mark_per_question: 1 });
     },
 
-    examTotal: function (marks) {
-      return this.examForm.select_questions.reduce(function (sum, c) {
-        return sum + (c.no_of_questions || 0) * (marks ? c.mark_per_question || 0 : 1);
-      }, 0);
-    },
-
     uploadExamImage: function (event) {
       var self = this;
       var work = upload(event);
@@ -1911,6 +1907,7 @@ function adminApp() {
         select_questions: f.select_questions.filter(function (q) { return q.question_category; }),
         show_result_after_date: f.show_result === "After Specific Date" ? f.show_result_after_date : "",
       });
+      delete payload._pool;
       if (!f.name) delete payload.name;
       self.run(apiCall({ method: "studio.save_exam", args: { data: JSON.stringify(payload) } })).then(function (r) {
         alertOK(f.name ? "Exam saved" : "Exam created");
@@ -1918,6 +1915,9 @@ function adminApp() {
         // A new exam moves to its own address, on the tab it was saved from.
         if (!f.name) return self.navigate(self.recordURL("exams", r.message.name, self.recordTab), true);
         self.examTitle = f.title;
+        // The server settles the subset against what the exam now holds.
+        f.question_subset = r.message.question_subset;
+        f._pool = examPoolOf(r.message);
         self.loadExamQuestions(f.name);
       });
     },
@@ -3052,5 +3052,5 @@ function adminApp() {
         if (self.loaded.email) self.tables.email.reload();
       });
     },
-  }, certEditor(call));
+  }, window.examPaper, certEditor(call));
 }

@@ -470,10 +470,10 @@ describe("exam page: question order", () => {
       .sql("SELECT question_id FROM answers WHERE submission_id = $1 ORDER BY seq_no", [sub])
       .then((rows) => rows.map((r) => r.question_id).join(" "));
 
-  function sittings(randomize) {
+  function sittings(randomize, over) {
     cy.loginAdmin();
     const people = [newCandidate(), newCandidate(), newCandidate(), newCandidate()];
-    return seedChoiceExam(8, { randomize_questions: randomize }).then((exam) =>
+    return seedChoiceExam(8, Object.assign({ randomize_questions: randomize }, over)).then((exam) =>
       cy.seedSchedule(exam.name).then((schedule) => {
         cy.addCandidates(schedule.name, people);
         const orders = [];
@@ -505,6 +505,21 @@ describe("exam page: question order", () => {
       // Everyone still gets the same eight questions.
       const sorted = orders.map((o) => o.split(" ").sort().join(" "));
       expect(new Set(sorted).size, "distinct question sets").to.eq(1);
+    });
+  });
+
+  it("gives every candidate their own random part of the questions when the exam says so", () => {
+    sittings(1, { question_subset: 3 }).then((orders) => {
+      expect(orders).to.have.length(4);
+      orders.forEach((o) => {
+        const ids = o.split(" ");
+        expect(ids, "questions in a paper").to.have.length(3);
+        expect(new Set(ids).size, "distinct questions in a paper").to.eq(3);
+      });
+      // Three of eight: four candidates drawing the same set is a
+      // one-in-a-hundred-thousand accident.
+      const sorted = orders.map((o) => o.split(" ").sort().join(" "));
+      expect(new Set(sorted).size, "distinct question sets").to.be.greaterThan(1);
     });
   });
 

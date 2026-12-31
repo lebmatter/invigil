@@ -6,6 +6,7 @@ function examStudioApp() {
   var defaultTeam = isAdmin ? "" : (teams[0] || "");
 
   return {
+    ...window.examPaper,
     allTeams: teams,
     isAdmin: isAdmin,
     newCategoryTeam: defaultTeam,
@@ -1311,6 +1312,7 @@ function examStudioApp() {
         description: "",
         instructions: "",
         randomize_questions: false,
+        question_subset: 0,
         select_questions: [],
         enable_certification: false,
         expiry: 0,
@@ -1349,6 +1351,8 @@ function examStudioApp() {
           this.examForm.description = detail.description || "";
           this.examForm.instructions = detail.instructions || "";
           this.examForm.randomize_questions = detail.randomize_questions || false;
+          this.examForm.question_subset = detail.question_subset || 0;
+          this.examForm._pool = examPoolOf(detail);
           this.examForm.pass_percentage = detail.pass_percentage == null ? 50 : detail.pass_percentage;
           this.examForm.select_questions = (detail.select_questions || []).map(function(sq) {
             return {
@@ -1418,6 +1422,8 @@ function examStudioApp() {
           description: exam.description || "",
           instructions: exam.instructions || "",
           randomize_questions: exam.randomize_questions || false,
+          question_subset: exam.question_subset || 0,
+          _pool: examPoolOf(exam),
           select_questions: (exam.select_questions || []).map(function(sq) {
             return {
               question_category: sq.question_category,
@@ -1453,6 +1459,7 @@ function examStudioApp() {
           description: "",
           instructions: "",
           randomize_questions: false,
+          question_subset: 0,
           select_questions: [],
           enable_certification: false,
           expiry: 0,
@@ -1505,6 +1512,7 @@ function examStudioApp() {
           description: this.examForm.description,
           instructions: this.examForm.instructions,
           randomize_questions: this.examForm.randomize_questions,
+          question_subset: this.examForm.question_subset,
           select_questions: this.examForm.select_questions.filter(function(sq) {
             return sq.question_category;
           }),

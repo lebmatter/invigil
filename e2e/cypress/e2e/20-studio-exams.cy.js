@@ -85,7 +85,8 @@ describe("studio exams, as an admin", () => {
     setNumber("#exam-duration", 45);
     setNumber("#exam-pass", 60);
     examDialog().find(".rich-editor").eq(1).type("Read each question twice.", { delay: 0 });
-    check("Randomize question order").check();
+    // The order is a setting of the Questions tab.
+    check("Randomize question order").should("not.be.visible");
 
     // Questions
     examTab("Questions");
@@ -93,6 +94,12 @@ describe("studio exams, as an admin", () => {
     addCategoryRow(category, 3, 2);
     examDialog().contains("p", /3\s*questions\s*·\s*6\s*marks/).should("be.visible");
     examDialog().contains('[role="tab"]', "Questions").find(".count").should("have.text", "1");
+    // Randomized, each candidate gets 2 of the 3.
+    cy.get("#exam-subset").should("not.be.visible");
+    check("Randomize question order").check();
+    cy.get("#exam-subset").should("have.value", "3");
+    cy.get("#exam-subset").clear().type("2").blur();
+    examDialog().contains("p", /Each candidate:\s*2\s*questions\s*·\s*4\s*marks\s*of the 3 added/).should("be.visible");
 
     // Proctoring
     examTab("Proctoring");
@@ -195,8 +202,11 @@ describe("studio exams, as an admin", () => {
       expect(e.instructions).to.contain("Read each question twice.");
       expect(e.randomize_questions).to.eq(true);
       expect(e.select_questions).to.deep.eq([{ question_category: category, no_of_questions: 3, mark_per_question: 2 }]);
-      expect(e.total_questions).to.eq(3);
-      expect(e.total_marks).to.eq(6);
+      // One paper: 2 of the 3 questions.
+      expect(e.question_subset).to.eq(2);
+      expect(e.added_questions).to.eq(3);
+      expect(e.total_questions).to.eq(2);
+      expect(e.total_marks).to.eq(4);
       expect(e.enable_video_proctoring).to.eq(true);
       expect(e.enable_screen_recording).to.eq(true);
       expect(e.enable_chat).to.eq(true);

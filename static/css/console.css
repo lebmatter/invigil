@@ -1041,3 +1041,10 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: var(--line-hover); 
 .exam-rules .line > input[type="number"] { flex: 0 0 5.5rem; }
 .exam-rules .line > label { flex: 0 1 auto; margin: 0; }
 .exam-rules [data-hint] { display: block; margin-block-end: var(--space-2); }
+
+/* How a candidate's paper is drawn (templates/partials/exam_paper.html). */
+.exam-paper { margin-block-start: var(--space-4); padding-block-start: var(--space-4); border-block-start: 1px solid var(--border); }
+.exam-paper .line { margin-block: var(--space-2); }
+.exam-paper .line > input[type="number"] { flex: 0 0 5.5rem; }
+.exam-paper .line > label { flex: 0 1 auto; margin: 0; }
+.exam-paper [data-hint] { display: block; }

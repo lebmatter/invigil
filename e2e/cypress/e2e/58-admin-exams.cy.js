@@ -196,6 +196,49 @@ describe("admin exams: one exam", () => {
     });
   });
 
+  it("gives each candidate a random part of the questions, set on the Questions tab", () => {
+    const s = {};
+    cy.loginAdmin();
+    choiceExam(4).then((made) => {
+      s.exam = made.exam;
+    });
+    cy.then(() => {
+      cy.visit(`/admin/exams/${s.exam.name}/questions`);
+      // The order is set here, not on the Details tab.
+      tab("Details");
+      modal().contains("label", "Randomize question order").should("not.be.visible");
+      tab("Questions");
+      modal().find("#exam-added-questions tbody tr").should("have.length", 4);
+      cy.get("#ax-subset").should("not.be.visible");
+      cy.get("#ax-randomize").should("have.attr", "role", "switch").check();
+      cy.get("#ax-subset").should("have.value", "4");
+      modal().contains("Every candidate gets all the questions").should("be.visible");
+      // More than there are is all of them.
+      cy.get("#ax-subset").clear().type("9").blur();
+      cy.get("#ax-subset").should("have.value", "4");
+      cy.get("#ax-subset").clear().type("3").blur();
+      modal().contains("p", /Each candidate:\s*3\s*questions\s*·\s*3\s*marks\s*of the 4 added/).should("be.visible");
+      modal().contains("never a question twice").should("be.visible");
+      modal().recordSave();
+      cy.toast("Exam saved");
+      cy.api("studio.get_exam_detail", { name: s.exam.name }).then((e) => {
+        expect(e).to.include({ randomize_questions: true, question_subset: 3, added_questions: 4, total_questions: 3, total_marks: 3 });
+      });
+      // Every added question stays in the exam.
+      modal().find("#exam-added-questions tbody tr").should("have.length", 4);
+
+      // Reopened, the page shows the same; switched off, all again.
+      cy.reload();
+      cy.get("#ax-subset").should("have.value", "3");
+      cy.get("#ax-randomize").uncheck();
+      modal().recordSave();
+      cy.toast("Exam saved");
+      cy.api("studio.get_exam_detail", { name: s.exam.name }).then((e) => {
+        expect(e).to.include({ randomize_questions: false, question_subset: 0, total_questions: 4 });
+      });
+    });
+  });
+
   it("creates an exam with its questions, and refuses one the server will not take", () => {
     const title = uid("Admin made");
     const category = uid("Cat");

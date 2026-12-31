@@ -247,7 +247,6 @@
                @input="examForm.instructions = $event.target.innerHTML" data-placeholder="Instructions for candidates"></div>
         </div>
       </div>
-      <label><input type="checkbox" x-model="examForm.randomize_questions"> Randomize question order</label>
     </div>
 
     <!-- Questions -->
@@ -272,10 +271,12 @@
         </div>
       </template>
 
-      <p class="muted" x-show="examForm.select_questions.length > 0">
-        <strong x-text="examForm.select_questions.reduce(function(sum, c) { return sum + (c.no_of_questions || 0); }, 0)"></strong> questions ·
-        <strong x-text="examForm.select_questions.reduce(function(sum, c) { return sum + ((c.no_of_questions || 0) * (c.mark_per_question || 0)); }, 0)"></strong> marks
+      <p class="muted" x-show="examPool() > 0">
+        <span x-show="examSubsetOn()">Each candidate:</span>
+        <strong x-text="examSubsetValue()"></strong> questions · <strong x-text="examPaperMarks()"></strong> marks
+        <span x-show="examSubsetOn()" x-text="'of the ' + examPool() + ' added'"></span>
       </p>
+      {{ template "/templates/partials/exam_paper.html" "exam" }}
     </div>
 
     <!-- Proctoring -->
