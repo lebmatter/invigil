@@ -63,7 +63,7 @@ func TestAnalysePage(t *testing.T) {
 
 	// The page, every exam, with the header link.
 	r := s.mgr.get("/analyse")
-	wantPage(t, "analyse", r, "Analyse", "analyseData", "/static/js/analyse.js", "/static/js/charts.js",
+	wantPage(t, "analyse", r, "Analyse", "analyseData", "/static/js/an-page.js", "/static/js/svg-draw.js",
 		"/static/css/analyse.css", `href="/analyse"`, "Finals")
 	wantNot(t, "analyse", r, "chart.js@", "exam-analytics")
 

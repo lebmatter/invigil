@@ -375,7 +375,7 @@ Decided 2026-12-24: one `/analyse` page for admins, managers and partners, with 
 
 - [x] analysis package: `OnePeriod`, and scope-wide `Alerts`, `Noisy` and `PassRates` in place of the per-proctor record. Per exam, schedule or attempt: `Statuses`, `Attempts`, `WarningTimes`, `Proctors`, `Evaluators`, `Answers` and `Messages`
 - [x] `core.Analyse`: checks exam → schedule → candidate in that order through the scope, fills the picker lists, and builds the cards of each level (all exams 11, exam 14, schedule 14, candidate 9). Site cards are for admins, proctoring cards for staff, and question cards follow question sharing. The overview stops computing its chart data
-- [x] `/analyse` page and `analyse.get`. The cards are drawn as SVG (`static/js/charts.js`, `static/js/analyse.js`, `static/css/analyse.css`). Clicking a row opens that exam, schedule or candidate, and the address keeps the picks. "Analyse" is in the sidebar
+- [x] `/analyse` page and `analyse.get`. The cards are drawn as SVG (`static/js/svg-draw.js`, `static/js/an-page.js`, `static/css/analyse.css`). Clicking a row opens that exam, schedule or candidate, and the address keeps the picks. "Analyse" is in the sidebar
 - [x] `/exam-analytics` redirects there. The old analytics API calls, page, JS and CSS are removed; the incidents CSV stays. The studio, monitor and calendar links point to the new page, and Chart.js is no longer loaded
 - [x] Overview: the hidden chart cards and their JS and CSS are removed, and the Analysis section links to the page
 - [x] Web tests (`analyse_test.go`) and e2e (`55-analyse.cy.js`, which checks that every card has the same width; roles, teams, studio, calendar and partner specs updated)

@@ -1,6 +1,6 @@
 // Small SVG charts, drawn as strings for x-html. Every label put into an
 // SVG string is escaped. Charts are about as wide as a card (W units), and
-// scale with it. Used by the analysis page (static/js/analyse.js).
+// scale with it. Used by the analysis page (static/js/an-page.js).
 (function (window) {
   "use strict";
 

@@ -1,5 +1,5 @@
 /* The analysis page (templates/pages/analyse.html), drawn by
-   static/js/analyse.js with the charts of static/js/charts.js. */
+   static/js/an-page.js with the charts of static/js/svg-draw.js. */
 
 .analyse { --c-pass: var(--mint-ink); --c-fail: var(--coral-ink); --c-wait: var(--sun-ink); --c-term: #9a99b3;
            --c-other: light-dark(#dcdbe8, #3a3950); --c-you: var(--foreground); --an-gap: var(--space-4); }
