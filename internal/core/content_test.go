@@ -668,7 +668,8 @@ func TestExamCreate(t *testing.T) {
 		t.Fatalf("totals: %d questions, %d marks", e.TotalQuestions, e.TotalMarks)
 	}
 	if e.EvaluationRequired || e.PassPercentage != 50 || e.ShowResult != models.ShowAfterSchedule ||
-		!e.EnableCalculator || !e.DisableCopyPaste || e.MaxWarningCount != 3 || e.Leaderboard != "No Leaderboard" {
+		!e.EnableCalculator || !e.DisableCopyPaste || e.MaxWarningCount != 3 || e.Leaderboard != "No Leaderboard" ||
+		e.ProctorRules != models.DefaultProctorRules {
 		t.Fatalf("defaults wrong: %+v", e)
 	}
 	if len(e.SelectQuestions) != 3 || e.SelectQuestions[1].MarkPerQuestion != 2 {
@@ -725,6 +726,10 @@ func TestExamValidation(t *testing.T) {
 		"negative price":      func(e *core.ExamInput) { e.Price = ff(-5) },
 		"paid without price":  func(e *core.ExamInput) { e.EnablePayment = fb(true) },
 		"negative warnings":   func(e *core.ExamInput) { e.MaxWarningCount = fi(-1) },
+		"no monitor changes":  func(e *core.ExamInput) { e.MaxMonitorChanges = fi(0) },
+		"many fullscreen":     func(e *core.ExamInput) { e.MaxFullscreenExits = fi(101) },
+		"webcam too quick":    func(e *core.ExamInput) { e.NoWebcamSeconds = fi(5) },
+		"face too slow":       func(e *core.ExamInput) { e.NoFaceSeconds = fi(601) },
 		"zero questions row":  func(e *core.ExamInput) { e.SelectQuestions = &[]core.CategorySettingInput{row("Net", 0, 1)} },
 		"zero mark row":       func(e *core.ExamInput) { e.SelectQuestions = &[]core.CategorySettingInput{row("Net", 1, 0)} },
 		"duplicate row": func(e *core.ExamInput) {

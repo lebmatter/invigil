@@ -394,3 +394,12 @@ Decided 2026-12-30: no sidebar. The app's header is the public pages' header, as
 - [x] Header sections by role: Studio for everyone but a candidate; Live monitor and Analyse for admins, managers and partners; Proctor (`/proctor`) for proctors and Evaluate (`/evaluate`) for evaluators; then a menu (Admin for an admin, with the admin sections and their counters; More for a manager or partner) with Audit log and Bulk imports. Candidates have none. Calendar moved to the account menu. The public layout uses the same header. On a phone the sections are a scrolling row under the logo
 - [x] Record pages: three cards a row at most in a tab
 - [x] Web tests (header by role) and the e2e specs that used the sidebar
+
+## Proctoring rules: which warnings end the exam
+
+Decided 2026-12-31: besides tab changes, each exam chooses whether monitor changes, fullscreen exits, a lost webcam and a lost face end it, and when. Monitor changes and fullscreen exits are counted (1–100); a lost webcam or face is timed in seconds without a break (10–600). Defaults: a lost webcam or face ends the exam after 60 seconds (as the docs already said, though the page never sent the timeouts); monitor changes (after 3) and fullscreen exits (after 5) only warn unless turned on. A covered lens counts as no face; there is no brightness check.
+
+- [x] Schema and migration 5: the eight `exams` columns with defaults and bounds; `models.ProctorRules`, embedded in the exam and the exam page's payload; `ExamInput`, validation, copy, export and import (an older file gets the defaults). The server ends an attempt by the rules, and ignores a webcam or face timeout when its rule is off or the exam has no video proctoring. Tests: limits, rules off, defaults, no video, migration
+- [ ] Exam settings: the rules in the Proctoring tab of the studio and admin exam forms
+- [ ] Exam page: a lost face is warned after 5 seconds and, with its rule on, ends the exam when its time runs out, with a countdown banner; a lost webcam counts down the same way; Start waits for a face once face tracking runs; e2e
+- [ ] Docs: proctoring page

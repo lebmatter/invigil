@@ -453,7 +453,9 @@ INSERT INTO exams (
     show_result, show_result_after_date, duration,
     enable_calculator, disable_copy_paste, enable_video_proctoring, enable_screen_recording, require_seb,
     max_warning_count, certificate_template_id, partner_id, partner_manages_questions,
-    enable_chat, leaderboard, leaderboard_rows, created_by, team_id, demo_key
+    enable_chat, leaderboard, leaderboard_rows, created_by, team_id, demo_key,
+    monitor_change_terminate, max_monitor_changes, fullscreen_exit_terminate, max_fullscreen_exits,
+    no_webcam_terminate, no_webcam_seconds, no_face_terminate, no_face_seconds
 ) VALUES (
     :id, :title, :short_uuid, :exam_mode, :image, :description, :instructions,
     :enable_certification, :expiry, :is_public, :enable_payment, :price,
@@ -462,7 +464,9 @@ INSERT INTO exams (
     :show_result, :show_result_after_date, :duration,
     :enable_calculator, :disable_copy_paste, :enable_video_proctoring, :enable_screen_recording, :require_seb,
     :max_warning_count, :certificate_template_id, :partner_id, :partner_manages_questions,
-    :enable_chat, :leaderboard, :leaderboard_rows, :created_by, :team_id, :demo_key
+    :enable_chat, :leaderboard, :leaderboard_rows, :created_by, :team_id, :demo_key,
+    :monitor_change_terminate, :max_monitor_changes, :fullscreen_exit_terminate, :max_fullscreen_exits,
+    :no_webcam_terminate, :no_webcam_seconds, :no_face_terminate, :no_face_seconds
 );
 
 -- name: update-exam
@@ -479,6 +483,10 @@ UPDATE exams SET
     max_warning_count = :max_warning_count, certificate_template_id = :certificate_template_id,
     partner_id = :partner_id, partner_manages_questions = :partner_manages_questions, team_id = :team_id,
     enable_chat = :enable_chat, leaderboard = :leaderboard, leaderboard_rows = :leaderboard_rows,
+    monitor_change_terminate = :monitor_change_terminate, max_monitor_changes = :max_monitor_changes,
+    fullscreen_exit_terminate = :fullscreen_exit_terminate, max_fullscreen_exits = :max_fullscreen_exits,
+    no_webcam_terminate = :no_webcam_terminate, no_webcam_seconds = :no_webcam_seconds,
+    no_face_terminate = :no_face_terminate, no_face_seconds = :no_face_seconds,
     updated_at = NOW()
 WHERE id = :id;
 

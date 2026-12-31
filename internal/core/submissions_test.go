@@ -829,7 +829,7 @@ func TestRecordingQualityNotes(t *testing.T) {
 
 func TestAutomaticTermination(t *testing.T) {
 	c := setup(t)
-	e := paper(t, c, "Net", func(in *core.ExamInput) { in.MaxWarningCount = fi(3) })
+	e := paper(t, c, "Net", func(in *core.ExamInput) { in.MaxWarningCount = fi(3); in.EnableVideoProctoring = fb(true) })
 	s := mkSchedule(t, c, "sched", e.ID, 1)
 	proctor := mkUser(t, c, "proctor@example.com")
 	_, err := c.SetScheduleExaminers(staff, s.ID, []core.ExaminerInput{{Examiner: "proctor@example.com", CanProctor: true}})
@@ -901,8 +901,8 @@ func TestAutomaticTermination(t *testing.T) {
 		kind string
 		say  string
 	}{
-		{cam, camID, models.WarnNoWebcamTimeout, "webcam disconnection"},
-		{face, faceID, models.WarnNoFaceTimeout, "no face was visible"},
+		{cam, camID, models.WarnNoWebcamTimeout, "webcam was disconnected for 60 seconds"},
+		{face, faceID, models.WarnNoFaceTimeout, "no face was visible to the camera for 60 seconds"},
 		{scr, scrID, models.WarnNoScreenTimeout, "screen recording was not restored"},
 	} {
 		noErr(t, c.PostMessage(p.u, p.id, "timeout", models.MsgCritical, p.kind))
@@ -914,6 +914,87 @@ func TestAutomaticTermination(t *testing.T) {
 		if last := msgs[len(msgs)-1]; last.From != models.FromSystem || !strings.Contains(last.Message, p.say) {
 			t.Fatalf("%s notice: %+v", p.kind, last)
 		}
+	}
+}
+
+// The exam's proctoring rules choose which other warnings end it.
+func TestProctorRules(t *testing.T) {
+	c := setup(t)
+	strict := paper(t, c, "Strict", func(in *core.ExamInput) {
+		in.EnableVideoProctoring = fb(true)
+		in.MonitorChangeTerminate, in.MaxMonitorChanges = fb(true), fi(2)
+		in.FullscreenExitTerminate, in.MaxFullscreenExits = fb(true), fi(1)
+		in.NoWebcamTerminate, in.NoFaceTerminate = fb(false), fb(false)
+		in.NoFaceSeconds = fi(30)
+	})
+	lenient := paper(t, c, "Lenient", func(in *core.ExamInput) { in.EnableVideoProctoring = fb(true) })
+	novideo := paper(t, c, "No video", nil)
+	ss := mkSchedule(t, c, "strict", strict.ID, 1)
+	sl := mkSchedule(t, c, "lenient", lenient.ID, 1)
+	sn := mkSchedule(t, c, "novideo", novideo.ID, 1)
+	mon, monID := enrol(t, c, ss.ID, "mon@example.com")
+	fs, fsID := enrol(t, c, ss.ID, "fs@example.com")
+	off, offID := enrol(t, c, ss.ID, "off@example.com")
+	len1, len1ID := enrol(t, c, sl.ID, "lenient@example.com")
+	nv, nvID := enrol(t, c, sn.ID, "novideo@example.com")
+	clock.Advance(61 * time.Minute)
+	for _, p := range []struct {
+		u  *models.User
+		id string
+	}{{mon, monID}, {fs, fsID}, {off, offID}, {len1, len1ID}, {nv, nvID}} {
+		_, err := c.StartExam(p.u, p.id)
+		noErr(t, err)
+	}
+
+	// The page is told the rules it times.
+	live, err := c.LiveExam(off)
+	noErr(t, err)
+	if live.NoFaceTerminate || live.NoFaceSeconds != 30 || live.NoWebcamTerminate || !live.MonitorChangeTerminate {
+		t.Fatalf("live exam rules: %+v", live.ProctorRules)
+	}
+
+	last := func(u *models.User, id string) string {
+		msgs, err := c.Messages(u, id)
+		noErr(t, err)
+		return msgs[len(msgs)-1].Message
+	}
+	status := func(id string) string { return sub(t, c, id).Status }
+
+	// Counted: the exam ends at the limit, with the count in the notice.
+	noErr(t, c.PostMessage(mon, monID, "Monitor changed", models.MsgWarning, models.WarnMonitorChange))
+	if status(monID) != models.SubStarted {
+		t.Fatal("ended below the monitor limit")
+	}
+	noErr(t, c.PostMessage(mon, monID, "Monitor changed", models.MsgWarning, models.WarnMonitorChange))
+	if status(monID) != models.SubTerminated || !strings.Contains(last(mon, monID), "monitors changed twice") {
+		t.Fatalf("monitor limit: %s %q", status(monID), last(mon, monID))
+	}
+	noErr(t, c.PostMessage(fs, fsID, "Exited fullscreen", models.MsgWarning, models.WarnFullscreenExit))
+	if status(fsID) != models.SubTerminated || !strings.Contains(last(fs, fsID), "fullscreen was left once") {
+		t.Fatalf("fullscreen limit: %s %q", status(fsID), last(fs, fsID))
+	}
+
+	// A timeout whose rule is off is recorded and ends nothing.
+	noErr(t, c.PostMessage(off, offID, "timeout", models.MsgCritical, models.WarnNoWebcamTimeout))
+	noErr(t, c.PostMessage(off, offID, "timeout", models.MsgCritical, models.WarnNoFaceTimeout))
+	if status(offID) != models.SubStarted {
+		t.Fatal("a timeout whose rule is off ended the exam")
+	}
+
+	// The defaults: monitor changes and fullscreen exits only warn.
+	for i := 0; i < 10; i++ {
+		noErr(t, c.PostMessage(len1, len1ID, "Monitor changed", models.MsgWarning, models.WarnMonitorChange))
+		noErr(t, c.PostMessage(len1, len1ID, "Exited fullscreen", models.MsgWarning, models.WarnFullscreenExit))
+	}
+	if status(len1ID) != models.SubStarted {
+		t.Fatal("default rules ended the exam on monitor or fullscreen warnings")
+	}
+
+	// Without video proctoring there is no webcam or face to lose.
+	noErr(t, c.PostMessage(nv, nvID, "timeout", models.MsgCritical, models.WarnNoFaceTimeout))
+	noErr(t, c.PostMessage(nv, nvID, "timeout", models.MsgCritical, models.WarnNoWebcamTimeout))
+	if status(nvID) != models.SubStarted {
+		t.Fatal("a face or webcam timeout ended an exam without video proctoring")
 	}
 }
 

@@ -165,6 +165,29 @@ type HelpQuiz struct {
 	CorrectChoice int    `db:"correct_choice" json:"correct_choice"`
 }
 
+// ProctorRules say which proctoring warnings end an exam on their own, and
+// when. Monitor changes and fullscreen exits are counted; a lost webcam or
+// face is timed, in seconds without a break. A warning whose rule is off is
+// still reported to the proctor.
+type ProctorRules struct {
+	MonitorChangeTerminate  bool `db:"monitor_change_terminate" json:"monitor_change_terminate"`
+	MaxMonitorChanges       int  `db:"max_monitor_changes" json:"max_monitor_changes"`
+	FullscreenExitTerminate bool `db:"fullscreen_exit_terminate" json:"fullscreen_exit_terminate"`
+	MaxFullscreenExits      int  `db:"max_fullscreen_exits" json:"max_fullscreen_exits"`
+	NoWebcamTerminate       bool `db:"no_webcam_terminate" json:"no_webcam_terminate"`
+	NoWebcamSeconds         int  `db:"no_webcam_seconds" json:"no_webcam_seconds"`
+	NoFaceTerminate         bool `db:"no_face_terminate" json:"no_face_terminate"`
+	NoFaceSeconds           int  `db:"no_face_seconds" json:"no_face_seconds"`
+}
+
+// DefaultProctorRules are a new exam's: a lost webcam or face ends the
+// exam after a minute; monitor changes and fullscreen exits only warn.
+var DefaultProctorRules = ProctorRules{
+	MaxMonitorChanges: 3, MaxFullscreenExits: 5,
+	NoWebcamTerminate: true, NoWebcamSeconds: 60,
+	NoFaceTerminate: true, NoFaceSeconds: 60,
+}
+
 // Exam is an exam definition.
 type Exam struct {
 	ID                    string    `db:"id" json:"name"`
@@ -194,8 +217,9 @@ type Exam struct {
 	EnableVideoProctoring bool      `db:"enable_video_proctoring" json:"enable_video_proctoring"`
 	EnableScreenRecording bool      `db:"enable_screen_recording" json:"enable_screen_recording"`
 	// RequireSEB makes candidates take the exam in Safe Exam Browser.
-	RequireSEB              bool    `db:"require_seb" json:"require_seb"`
-	MaxWarningCount         int     `db:"max_warning_count" json:"max_warning_count"`
+	RequireSEB      bool `db:"require_seb" json:"require_seb"`
+	MaxWarningCount int  `db:"max_warning_count" json:"max_warning_count"`
+	ProctorRules
 	CertificateTemplateID   *string `db:"certificate_template_id" json:"certificate_template"`
 	PartnerID               *string `db:"partner_id" json:"partner"`
 	PartnerManagesQuestions bool    `db:"partner_manages_questions" json:"partner_manages_questions"`

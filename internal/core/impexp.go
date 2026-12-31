@@ -109,6 +109,10 @@ func examToInput(src *models.Exam) ExamInput {
 		CertificateTemplate: src.CertificateTemplateID, Partner: src.PartnerID, Team: src.TeamID,
 		PartnerManagesQuestions: b(src.PartnerManagesQuestions), EnableChat: b(src.EnableChat),
 		Leaderboard: &src.Leaderboard, LeaderboardRows: n(src.LeaderboardRows), SelectQuestions: &rows,
+		MonitorChangeTerminate: b(src.MonitorChangeTerminate), MaxMonitorChanges: n(src.MaxMonitorChanges),
+		FullscreenExitTerminate: b(src.FullscreenExitTerminate), MaxFullscreenExits: n(src.MaxFullscreenExits),
+		NoWebcamTerminate: b(src.NoWebcamTerminate), NoWebcamSeconds: n(src.NoWebcamSeconds),
+		NoFaceTerminate: b(src.NoFaceTerminate), NoFaceSeconds: n(src.NoFaceSeconds),
 	}
 	if src.ShowResultAfterDate != nil {
 		s := src.ShowResultAfterDate.Format(time.RFC3339)

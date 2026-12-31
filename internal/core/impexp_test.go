@@ -186,6 +186,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	in.QuestionType, in.PassPercentage, in.Image = sp(models.TypeMixed), ff(65), &img
 	in.Instructions, in.EnableChat, in.Leaderboard = sp("Be calm"), fb(true), sp("Exam Level")
 	in.Partner, in.IsPublic, in.EnablePayment, in.Price = sp("Acme"), fb(true), fb(true), ff(499)
+	in.FullscreenExitTerminate, in.MaxFullscreenExits, in.NoFaceTerminate, in.NoFaceSeconds = fb(true), fi(4), fb(false), fi(90)
 	src, err := c.SaveExam(sc, "", in)
 	noErr(t, err)
 
@@ -222,6 +223,9 @@ func TestExportImportRoundTrip(t *testing.T) {
 	}
 	if imp.PartnerID != nil || imp.IsPublic || imp.EnablePayment || imp.Price != 0 {
 		t.Fatalf("import carried tenant or payment settings: %+v", imp)
+	}
+	if imp.ProctorRules != src.ProctorRules {
+		t.Fatalf("proctoring rules: %+v, want %+v", imp.ProctorRules, src.ProctorRules)
 	}
 	if imp.Image == "" || imp.Image == src.Image {
 		t.Fatalf("exam image not copied: %q", imp.Image)
@@ -310,7 +314,8 @@ func TestImportExamproFormat(t *testing.T) {
 	e, err := c.ImportExam(staff, []byte(doc), "")
 	noErr(t, err)
 	if e.Title != "Legacy (Imported)" || e.Duration != 45 || e.PassPercentage != 40 || !e.EnableVideoProctoring || e.EnableCalculator ||
-		e.MaxWarningCount != 5 || e.ShowResult != models.ShowAfterSubmission || !e.RandomizeQuestions || e.TotalQuestions != 2 {
+		e.MaxWarningCount != 5 || e.ShowResult != models.ShowAfterSubmission || !e.RandomizeQuestions || e.TotalQuestions != 2 ||
+		e.ProctorRules != models.DefaultProctorRules {
 		t.Fatalf("legacy import: %+v", e)
 	}
 	if strings.Contains(e.Description, "script") || e.CertificateTemplateID != nil {

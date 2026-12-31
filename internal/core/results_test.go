@@ -104,7 +104,9 @@ func TestResultFollowsShowResultPolicy(t *testing.T) {
 func TestResultStatesAndAccess(t *testing.T) {
 	c := setup(t)
 	noErr(t, c.SaveSettings(models.Settings{LinkedinShareText: "I scored {score}", XShareText: "Passed {exam_name}"}))
-	e := paper(t, c, "Net", func(in *core.ExamInput) { in.ShowResult = sp(models.ShowAfterSubmission) })
+	e := paper(t, c, "Net", func(in *core.ExamInput) {
+		in.ShowResult, in.EnableVideoProctoring = sp(models.ShowAfterSubmission), fb(true)
+	})
 	s := mkSchedule(t, c, "sched", e.ID, 1)
 	proctor := mkUser(t, c, "proctor@example.com")
 	_, err := c.SetScheduleExaminers(staff, s.ID, []core.ExaminerInput{{Examiner: "proctor@example.com", CanProctor: true}})

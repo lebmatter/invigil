@@ -411,7 +411,7 @@ func TestRecordingQualityNotes(t *testing.T) {
 	}
 	// Back to the shape of the release before.
 	for _, q := range []string{
-		`DELETE FROM schema_migrations WHERE id >= 4`,
+		`DELETE FROM schema_migrations WHERE id = 4`,
 		`ALTER TABLE messages DROP CONSTRAINT messages_warning_type_check`,
 		`ALTER TABLE messages ADD CONSTRAINT messages_warning_type_check
 			CHECK (warning_type IN ('tabchange', 'monitorchange', 'nowebcam', 'noface', 'nofacetimeout',
@@ -431,5 +431,51 @@ func TestRecordingQualityNotes(t *testing.T) {
 	}
 	if !takes("recordingquality") || !takes("tabchange") || takes("hacked") {
 		t.Fatal("after the upgrade")
+	}
+}
+
+// Migration 5 gives the exams of a database from before it the default
+// proctoring rules.
+func TestProctorRulesMigration(t *testing.T) {
+	db := emptyDB(t)
+	if _, err := store.Install(db.DB, db.FS, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	cols := []string{"monitor_change_terminate", "max_monitor_changes", "fullscreen_exit_terminate", "max_fullscreen_exits",
+		"no_webcam_terminate", "no_webcam_seconds", "no_face_terminate", "no_face_seconds"}
+	// Back to the shape of the release before, with an exam in it.
+	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE id = 5`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cols {
+		if _, err := db.Exec(`ALTER TABLE exams DROP COLUMN ` + c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO exams (id, title, short_uuid, duration) VALUES ('old', 'Old', 'oldoldol', 30)`); err != nil {
+		t.Fatal(err)
+	}
+	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
+	if err != nil || len(done) != 1 || done[0].ID != 5 {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	var r struct {
+		MonitorChangeTerminate, FullscreenExitTerminate, NoWebcamTerminate, NoFaceTerminate bool
+		MaxMonitorChanges, MaxFullscreenExits, NoWebcamSeconds, NoFaceSeconds               int
+	}
+	err = db.QueryRow(`SELECT monitor_change_terminate, max_monitor_changes, fullscreen_exit_terminate, max_fullscreen_exits,
+		no_webcam_terminate, no_webcam_seconds, no_face_terminate, no_face_seconds FROM exams WHERE id = 'old'`).Scan(
+		&r.MonitorChangeTerminate, &r.MaxMonitorChanges, &r.FullscreenExitTerminate, &r.MaxFullscreenExits,
+		&r.NoWebcamTerminate, &r.NoWebcamSeconds, &r.NoFaceTerminate, &r.NoFaceSeconds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.MonitorChangeTerminate || r.MaxMonitorChanges != 3 || r.FullscreenExitTerminate || r.MaxFullscreenExits != 5 ||
+		!r.NoWebcamTerminate || r.NoWebcamSeconds != 60 || !r.NoFaceTerminate || r.NoFaceSeconds != 60 {
+		t.Fatalf("an old exam's rules: %+v", r)
+	}
+	// The thresholds are bounded in the database too.
+	if _, err := db.Exec(`UPDATE exams SET no_face_seconds = 1 WHERE id = 'old'`); err == nil {
+		t.Fatal("no_face_seconds took 1")
 	}
 }

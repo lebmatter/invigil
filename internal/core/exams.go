@@ -42,8 +42,17 @@ type ExamInput struct {
 	EnableScreenRecording *FlexBool  `json:"enable_screen_recording"`
 	RequireSEB            *FlexBool  `json:"require_seb"`
 	MaxWarningCount       *FlexInt   `json:"max_warning_count"`
-	CertificateTemplate   *string    `json:"certificate_template"`
-	Partner               *string    `json:"partner"`
+	// The auto-termination rules (models.ProctorRules).
+	MonitorChangeTerminate  *FlexBool `json:"monitor_change_terminate"`
+	MaxMonitorChanges       *FlexInt  `json:"max_monitor_changes"`
+	FullscreenExitTerminate *FlexBool `json:"fullscreen_exit_terminate"`
+	MaxFullscreenExits      *FlexInt  `json:"max_fullscreen_exits"`
+	NoWebcamTerminate       *FlexBool `json:"no_webcam_terminate"`
+	NoWebcamSeconds         *FlexInt  `json:"no_webcam_seconds"`
+	NoFaceTerminate         *FlexBool `json:"no_face_terminate"`
+	NoFaceSeconds           *FlexInt  `json:"no_face_seconds"`
+	CertificateTemplate     *string   `json:"certificate_template"`
+	Partner                 *string   `json:"partner"`
 	// Team is the exam team that owns the exam ("" = none).
 	Team                    *string                 `json:"team"`
 	PartnerManagesQuestions *FlexBool               `json:"partner_manages_questions"`
@@ -146,6 +155,14 @@ func (in *ExamInput) apply(e *models.Exam, loc *time.Location) error {
 	setBool(&e.EnableScreenRecording, in.EnableScreenRecording)
 	setBool(&e.RequireSEB, in.RequireSEB)
 	setInt(&e.MaxWarningCount, in.MaxWarningCount)
+	setBool(&e.MonitorChangeTerminate, in.MonitorChangeTerminate)
+	setInt(&e.MaxMonitorChanges, in.MaxMonitorChanges)
+	setBool(&e.FullscreenExitTerminate, in.FullscreenExitTerminate)
+	setInt(&e.MaxFullscreenExits, in.MaxFullscreenExits)
+	setBool(&e.NoWebcamTerminate, in.NoWebcamTerminate)
+	setInt(&e.NoWebcamSeconds, in.NoWebcamSeconds)
+	setBool(&e.NoFaceTerminate, in.NoFaceTerminate)
+	setInt(&e.NoFaceSeconds, in.NoFaceSeconds)
 	if in.CertificateTemplate != nil {
 		e.CertificateTemplateID = optStr(in.CertificateTemplate)
 	}
@@ -212,6 +229,9 @@ func validateExam(e *models.Exam) error {
 	if e.Expiry < 0 || e.MaxWarningCount < 0 || e.EvaluationEndsInDays < 0 || e.LeaderboardRows < 0 {
 		return Invalid("Numeric settings cannot be negative")
 	}
+	if err := validateProctorRules(e.ProctorRules); err != nil {
+		return err
+	}
 	// Training runs without proctoring tools.
 	if e.ExamMode == "Training" {
 		e.EnableVideoProctoring, e.EnableScreenRecording = false, false
@@ -228,6 +248,26 @@ func validateExam(e *models.Exam) error {
 		e.EnableScreenRecording = false
 	}
 	e.EvaluationRequired = e.QuestionType != models.TypeChoices
+	return nil
+}
+
+// validateProctorRules checks the auto-termination thresholds. They are
+// checked even when their rule is off, so turning one on later never
+// meets a value that was never valid.
+func validateProctorRules(r models.ProctorRules) error {
+	for _, c := range []struct {
+		v, min, max int
+		what        string
+	}{
+		{r.MaxMonitorChanges, 1, 100, "Monitor changes before the exam ends"},
+		{r.MaxFullscreenExits, 1, 100, "Fullscreen exits before the exam ends"},
+		{r.NoWebcamSeconds, 10, 600, "Seconds without the webcam before the exam ends"},
+		{r.NoFaceSeconds, 10, 600, "Seconds without a face before the exam ends"},
+	} {
+		if c.v < c.min || c.v > c.max {
+			return Invalid("%s must be between %d and %d", c.what, c.min, c.max)
+		}
+	}
 	return nil
 }
 
@@ -368,7 +408,7 @@ func (c *Core) prepareExam(sc Scope, id string, in ExamInput) (e *models.Exam, i
 			ExamMode: "Exam", QuestionType: models.TypeChoices, PassPercentage: 50,
 			ShowResult: models.ShowAfterSchedule, Leaderboard: "No Leaderboard", LeaderboardRows: 10,
 			EnableCalculator: true, DisableCopyPaste: true, MaxWarningCount: 3, EvaluationEndsInDays: 3,
-			SelectQuestions: []models.CategorySetting{},
+			ProctorRules: models.DefaultProctorRules, SelectQuestions: []models.CategorySetting{},
 		}
 		if sc.UserID != 0 {
 			e.CreatedBy = &sc.UserID

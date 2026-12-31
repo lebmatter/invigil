@@ -756,26 +756,71 @@ func (c *Core) PostMessage(u *models.User, id, message, kind, warningType string
 		return err
 	}
 	switch warningType {
-	case models.WarnTabChange:
-		exam, err := c.getExam(sub.ExamID)
-		if err != nil {
-			return err
-		}
-		var n int
-		if err := c.q.CountWarningsOfType.Get(&n, sub.ID, models.WarnTabChange); err != nil {
-			return err
-		}
-		if n >= exam.MaxWarningCount {
-			return auto("Exam terminated due to excessive tab changes.", models.WarnOther)
-		}
-	case models.WarnNoWebcamTimeout:
-		return auto("Exam terminated due to webcam disconnection for 60 seconds.", warningType)
-	case models.WarnNoFaceTimeout:
-		return auto("Exam terminated because no face was visible to the camera for 60 seconds.", warningType)
 	case models.WarnNoScreenTimeout:
 		return auto("Exam terminated because screen recording was not restored within 60 seconds.", warningType)
+	case models.WarnTabChange, models.WarnMonitorChange, models.WarnFullscreenExit,
+		models.WarnNoWebcamTimeout, models.WarnNoFaceTimeout:
+	default:
+		return nil
+	}
+	exam, err := c.getExam(sub.ExamID)
+	if err != nil {
+		return err
+	}
+	// reached says whether the attempt now has max warnings of this type.
+	reached := func(max int) (bool, error) {
+		var n int
+		err := c.q.CountWarningsOfType.Get(&n, sub.ID, warningType)
+		return n >= max, err
+	}
+	r := exam.ProctorRules
+	switch warningType {
+	case models.WarnTabChange:
+		if ok, err := reached(exam.MaxWarningCount); err != nil || !ok {
+			return err
+		}
+		return auto("Exam terminated due to excessive tab changes.", models.WarnOther)
+	case models.WarnMonitorChange:
+		if !r.MonitorChangeTerminate {
+			return nil
+		}
+		if ok, err := reached(r.MaxMonitorChanges); err != nil || !ok {
+			return err
+		}
+		return auto("Exam terminated because the monitors changed "+times(r.MaxMonitorChanges)+".", models.WarnOther)
+	case models.WarnFullscreenExit:
+		if !r.FullscreenExitTerminate {
+			return nil
+		}
+		if ok, err := reached(r.MaxFullscreenExits); err != nil || !ok {
+			return err
+		}
+		return auto("Exam terminated because fullscreen was left "+times(r.MaxFullscreenExits)+".", models.WarnOther)
+	// The page sends a timeout only when its rule is on; the server checks
+	// again, as the exam may have changed since the page was opened.
+	case models.WarnNoWebcamTimeout:
+		if !r.NoWebcamTerminate || !exam.EnableVideoProctoring {
+			return nil
+		}
+		return auto(fmt.Sprintf("Exam terminated because the webcam was disconnected for %d seconds.", r.NoWebcamSeconds), warningType)
+	case models.WarnNoFaceTimeout:
+		if !r.NoFaceTerminate || !exam.EnableVideoProctoring {
+			return nil
+		}
+		return auto(fmt.Sprintf("Exam terminated because no face was visible to the camera for %d seconds.", r.NoFaceSeconds), warningType)
 	}
 	return nil
+}
+
+// times says how many times: "once", "twice", "3 times".
+func times(n int) string {
+	switch n {
+	case 1:
+		return "once"
+	case 2:
+		return "twice"
+	}
+	return fmt.Sprintf("%d times", n)
 }
 
 // RecordingLevels are the webcam recording's levels, as the exam page has
@@ -972,6 +1017,8 @@ type LiveExam struct {
 	CurrentQs        int    `json:"current_qs"`
 	// NoRecording: the page shows the camera but records nothing.
 	NoRecording bool `json:"no_recording,omitempty"`
+	// The page times a lost webcam or face by these rules, and reports it.
+	models.ProctorRules
 }
 
 // LiveExam picks the exam to show a candidate, or nil when they have none.
@@ -1046,7 +1093,7 @@ func (c *Core) LiveExam(u *models.User) (*LiveExam, error) {
 		EnableScreenRecording: exam.EnableScreenRecording, EnableChat: exam.EnableChat,
 		DisableCopyPaste: exam.DisableCopyPaste, ExamMode: exam.ExamMode, RequireSEB: exam.RequireSEB,
 		ScheduleStatus: pick.s.StatusAt(now, pick.sub.AdditionalTimeGiven), ScheduleType: pick.s.ScheduleType,
-		CurrentQs: 1, NoRecording: c.opt.NoRecording,
+		CurrentQs: 1, NoRecording: c.opt.NoRecording, ProctorRules: exam.ProctorRules,
 	}
 	if le.NoRecording {
 		le.EnableScreenRecording = false

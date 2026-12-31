@@ -229,6 +229,17 @@ CREATE TABLE IF NOT EXISTS exams (
     -- Candidates must take the exam in Safe Exam Browser.
     require_seb               BOOLEAN NOT NULL DEFAULT FALSE,
     max_warning_count         INT NOT NULL DEFAULT 3,
+    -- Which other warnings end the exam on their own (models.ProctorRules):
+    -- monitor changes and fullscreen exits by count, a lost webcam or face
+    -- after that many seconds without a break.
+    monitor_change_terminate  BOOLEAN NOT NULL DEFAULT FALSE,
+    max_monitor_changes       INT NOT NULL DEFAULT 3 CHECK (max_monitor_changes BETWEEN 1 AND 100),
+    fullscreen_exit_terminate BOOLEAN NOT NULL DEFAULT FALSE,
+    max_fullscreen_exits      INT NOT NULL DEFAULT 5 CHECK (max_fullscreen_exits BETWEEN 1 AND 100),
+    no_webcam_terminate       BOOLEAN NOT NULL DEFAULT TRUE,
+    no_webcam_seconds         INT NOT NULL DEFAULT 60 CHECK (no_webcam_seconds BETWEEN 10 AND 600),
+    no_face_terminate         BOOLEAN NOT NULL DEFAULT TRUE,
+    no_face_seconds           INT NOT NULL DEFAULT 60 CHECK (no_face_seconds BETWEEN 10 AND 600),
     certificate_template_id   TEXT REFERENCES certificate_templates(id) ON DELETE SET NULL ON UPDATE CASCADE,
     partner_id                TEXT REFERENCES partners(id) ON DELETE SET NULL ON UPDATE CASCADE,
     partner_manages_questions BOOLEAN NOT NULL DEFAULT FALSE,

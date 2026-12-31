@@ -42,6 +42,23 @@ var Migrations = []Migration{
 	{ID: 2, Name: "certificate templates are Typst: html_template becomes source", Up: certificateTemplateSource},
 	{ID: 3, Name: "user_imports becomes bulk_imports, the history of every import", Up: bulkImports},
 	{ID: 4, Name: "messages may be recording quality notes", Up: recordingQualityNotes},
+	{ID: 5, Name: "exams choose which proctoring warnings end the exam", Up: proctorRules},
+}
+
+// proctorRules adds the exam's auto-termination rules (models.ProctorRules)
+// with their defaults: a lost webcam or face ends the exam after 60
+// seconds, monitor changes and fullscreen exits only warn.
+func proctorRules(tx *sqlx.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE exams
+		ADD COLUMN IF NOT EXISTS monitor_change_terminate  BOOLEAN NOT NULL DEFAULT FALSE,
+		ADD COLUMN IF NOT EXISTS max_monitor_changes       INT NOT NULL DEFAULT 3 CHECK (max_monitor_changes BETWEEN 1 AND 100),
+		ADD COLUMN IF NOT EXISTS fullscreen_exit_terminate BOOLEAN NOT NULL DEFAULT FALSE,
+		ADD COLUMN IF NOT EXISTS max_fullscreen_exits      INT NOT NULL DEFAULT 5 CHECK (max_fullscreen_exits BETWEEN 1 AND 100),
+		ADD COLUMN IF NOT EXISTS no_webcam_terminate       BOOLEAN NOT NULL DEFAULT TRUE,
+		ADD COLUMN IF NOT EXISTS no_webcam_seconds         INT NOT NULL DEFAULT 60 CHECK (no_webcam_seconds BETWEEN 10 AND 600),
+		ADD COLUMN IF NOT EXISTS no_face_terminate         BOOLEAN NOT NULL DEFAULT TRUE,
+		ADD COLUMN IF NOT EXISTS no_face_seconds           INT NOT NULL DEFAULT 60 CHECK (no_face_seconds BETWEEN 10 AND 600)`)
+	return err
 }
 
 // recordingQualityNotes lets messages.warning_type be 'recordingquality':
