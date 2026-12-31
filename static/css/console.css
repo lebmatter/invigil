@@ -150,7 +150,8 @@ main.page { width: 100%; max-width: 76rem; margin-inline: auto; padding: var(--s
 dialog.rec-delete { width: min(32rem, calc(100vw - 2rem)); }
 dialog.rec-delete .dlg-body ul { margin: var(--space-2) 0 var(--space-3); padding-inline-start: var(--space-5); }
 dialog.rec-delete [data-field] { margin-top: var(--space-3); }
-.record-more { font-weight: var(--font-semibold, 600); line-height: 1; }
+/* As tall as Save beside it: an Oat .icon button has no padding of its own. */
+.record-more { font-weight: var(--font-semibold, 600); padding-block: var(--space-2); line-height: var(--leading-normal); }
 .record .page-head h1 .badge { vertical-align: middle; font-size: var(--text-8); letter-spacing: normal; }
 .record .page-head p a { color: inherit; }
 .record .log { max-height: none; }
