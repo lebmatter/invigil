@@ -27,7 +27,7 @@ import {
 const createButton = () => examDialog().contains(".dlg-foot button", "Create exam");
 const saveButton = () => examDialog().contains(".dlg-foot button", "Save exam");
 const check = (label) => examDialog().contains("label", label).find("input[type=checkbox]");
-const field = (label) => examDialog().find({ Mode: "#exam-mode", "Question type": "#exam-question-type" }[label]);
+const field = (label) => examDialog().find({ "Question type": "#exam-question-type" }[label]);
 const detail = (name) => cy.api("studio.get_exam_detail", { name });
 const examCount = (title) => cy.sql("SELECT id FROM exams WHERE title = $1", [title]).its("length");
 
@@ -79,7 +79,6 @@ describe("studio exams, as an admin", () => {
 
     // Details
     examDialog().contains("h3", "New exam");
-    field("Mode").should("have.value", "Exam");
     field("Question type").should("have.value", "Choices");
     cy.get("#exam-duration").should("have.value", "60");
     setNumber("#exam-duration", 45);
@@ -124,8 +123,8 @@ describe("studio exams, as an admin", () => {
     examDialog().contains("Turn on video proctoring").should("be.visible");
     check("Video proctoring").check();
     cy.get("#exam-face-seconds").should("have.value", "45");
-    // Paste is always blocked on a real exam: the switch is for Training only.
-    examDialog().contains("label", "Block paste into written answers").should("not.be.visible");
+    // Paste is always blocked: there is no switch for it.
+    examDialog().contains("label", "Block paste into written answers").should("not.exist");
 
     // Results: the date and the row count show only when they apply.
     examTab("Results");
@@ -194,7 +193,6 @@ describe("studio exams, as an admin", () => {
 
     detail(slug(title)).then((e) => {
       expect(e.title).to.eq(title);
-      expect(e.exam_mode).to.eq("Exam");
       expect(e.duration).to.eq(45);
       expect(e.pass_percentage).to.eq(60);
       expect(e.question_type).to.eq("Choices");
@@ -216,7 +214,6 @@ describe("studio exams, as an admin", () => {
         monitor_change_terminate: true, max_monitor_changes: 2, fullscreen_exit_terminate: false, max_fullscreen_exits: 5,
         no_webcam_terminate: false, no_webcam_seconds: 60, no_face_terminate: true, no_face_seconds: 45,
       });
-      expect(e.disable_copy_paste).to.eq(true);
       expect(e.show_result).to.eq("After Specific Date");
       expect(e.show_result_after_date).to.eq("2031-03-04 09:30:00");
       expect(e.leaderboard).to.eq("Schedule Level");
@@ -365,24 +362,13 @@ describe("studio exams, as an admin", () => {
     });
   });
 
-  it("creates a training exam, which runs without proctoring", () => {
-    const title = uid("Training");
+  it("creates a Mixed exam, which is evaluated by hand", () => {
+    const title = uid("Mixed");
     openStudio("exams");
     startExam(title);
-    examTab("Proctoring");
-    check("Video proctoring").check();
-    check("Calculator").check();
-
-    examTab("Details");
-    field("Mode").select("Training").should("have.value", "Training");
+    // There is no mode to pick: every exam is an exam.
+    examDialog().find("#exam-mode").should("not.exist");
     field("Question type").select("Mixed");
-
-    examTab("Proctoring");
-    examDialog().contains("Proctoring settings apply to Exam mode only.").should("be.visible");
-    check("Video proctoring").should("not.be.visible");
-    // Training alone may allow paste into written answers; blocked to start.
-    check("Block paste into written answers").should("be.visible").and("be.checked");
-    check("Block paste into written answers").uncheck();
 
     // A typed-answer exam is evaluated by hand, so the window shows.
     examTab("Results");
@@ -391,16 +377,12 @@ describe("studio exams, as an admin", () => {
 
     createButton().click();
     cy.toast("Exam created");
-    examRow(title).find(".badge").contains("Training").should("be.visible");
     examRow(title).contains("span", "Mixed");
     detail(slug(title)).then((e) => {
-      expect(e.exam_mode).to.eq("Training");
+      expect(e).not.to.have.property("exam_mode");
       expect(e.question_type).to.eq("Mixed");
       expect(e.evaluation_required).to.eq(true);
       expect(e.evaluation_ends_in_days).to.eq(6);
-      expect(e.enable_video_proctoring).to.eq(false);
-      expect(e.enable_calculator).to.eq(false);
-      expect(e.disable_copy_paste).to.eq(false);
     });
   });
 

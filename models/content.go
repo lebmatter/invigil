@@ -193,7 +193,6 @@ type Exam struct {
 	ID                   string  `db:"id" json:"name"`
 	Title                string  `db:"title" json:"title"`
 	ShortUUID            string  `db:"short_uuid" json:"short_uuid"`
-	ExamMode             string  `db:"exam_mode" json:"exam_mode"`
 	Image                string  `db:"image" json:"image"`
 	Description          string  `db:"description" json:"description"`
 	Instructions         string  `db:"instructions" json:"instructions"`
@@ -220,7 +219,6 @@ type Exam struct {
 	AllowAnswerReview     bool `db:"allow_answer_review" json:"allow_answer_review"`
 	Duration              int  `db:"duration" json:"duration"`
 	EnableCalculator      bool `db:"enable_calculator" json:"enable_calculator"`
-	DisableCopyPaste      bool `db:"disable_copy_paste" json:"disable_copy_paste"`
 	EnableVideoProctoring bool `db:"enable_video_proctoring" json:"enable_video_proctoring"`
 	EnableScreenRecording bool `db:"enable_screen_recording" json:"enable_screen_recording"`
 	// RequireSEB makes candidates take the exam in Safe Exam Browser.

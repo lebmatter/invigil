@@ -175,7 +175,7 @@ export function enterFullscreen() {
 }
 
 // startExam presses Start on the instructions screen and waits for the
-// first question. Training exams have no fullscreen: pass {fullscreen: false}.
+// first question. Pass {fullscreen: false} to stay out of fullscreen.
 export function startExam(opts) {
   cy.get("#quiz-btn").click();
   if (!opts || opts.fullscreen !== false) enterFullscreen();

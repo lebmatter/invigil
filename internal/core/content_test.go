@@ -668,7 +668,7 @@ func TestExamCreate(t *testing.T) {
 		t.Fatalf("totals: %d questions, %d marks", e.TotalQuestions, e.TotalMarks)
 	}
 	if e.EvaluationRequired || e.PassPercentage != 50 || e.ShowResult != models.ShowAfterSchedule ||
-		!e.EnableCalculator || !e.DisableCopyPaste || e.MaxWarningCount != 3 || e.Leaderboard != "No Leaderboard" ||
+		!e.EnableCalculator || e.MaxWarningCount != 3 || e.Leaderboard != "No Leaderboard" ||
 		e.ProctorRules != models.DefaultProctorRules {
 		t.Fatalf("defaults wrong: %+v", e)
 	}
@@ -713,7 +713,6 @@ func TestExamValidation(t *testing.T) {
 	bad := map[string]func(*core.ExamInput){
 		"no title":            func(e *core.ExamInput) { e.Title = sp(" ") },
 		"long title":          func(e *core.ExamInput) { e.Title = sp(strings.Repeat("x", 141)) },
-		"bad mode":            func(e *core.ExamInput) { e.ExamMode = sp("Quiz") },
 		"bad question type":   func(e *core.ExamInput) { e.QuestionType = sp("Essay") },
 		"zero duration":       func(e *core.ExamInput) { e.Duration = fi(0) },
 		"huge duration":       func(e *core.ExamInput) { e.Duration = fi(100000) },
@@ -771,7 +770,7 @@ func TestExamValidation(t *testing.T) {
 	wantCode(t, err, 404)
 }
 
-func TestExamModesAndTypes(t *testing.T) {
+func TestExamToolsAndTypes(t *testing.T) {
 	c := setup(t)
 	mkCategory(t, c, staff, "Mix")
 	fill(t, c, staff, "Mix", 2, 1)
@@ -780,35 +779,13 @@ func TestExamModesAndTypes(t *testing.T) {
 		noErr(t, err)
 	}
 
-	// Training switches the proctoring tools off, whatever was sent.
-	in := examIn("Training", row("Mix", 2, 1))
-	in.ExamMode = sp("Training")
-	in.EnableVideoProctoring, in.EnableScreenRecording, in.EnableChat, in.EnableCalculator = fb(true), fb(true), fb(true), fb(true)
-	in.RequireSEB = fb(true)
+	// An exam keeps the proctoring tools it is given.
+	in := examIn("Watched", row("Mix", 2, 1))
+	in.EnableVideoProctoring, in.EnableChat, in.EnableCalculator = fb(true), fb(true), fb(true)
 	e, err := c.SaveExam(staff, "", in)
 	noErr(t, err)
-	if e.EnableVideoProctoring || e.EnableScreenRecording || e.EnableChat || e.EnableCalculator || e.RequireSEB {
-		t.Fatalf("training exam kept proctoring tools: %+v", e)
-	}
-
-	// Paste into written answers: a real exam always refuses it; Training
-	// may allow it, and refuses it unless told otherwise.
-	if !e.DisableCopyPaste {
-		t.Fatal("a training exam must block paste by default")
-	}
-	in = examIn("Open training", row("Mix", 2, 1))
-	in.ExamMode, in.DisableCopyPaste = sp("Training"), fb(false)
-	e, err = c.SaveExam(staff, "", in)
-	noErr(t, err)
-	if e.DisableCopyPaste {
-		t.Fatal("a training exam may allow paste")
-	}
-	in = examIn("No paste", row("Mix", 2, 1))
-	in.DisableCopyPaste = fb(false)
-	e, err = c.SaveExam(staff, "", in)
-	noErr(t, err)
-	if !e.DisableCopyPaste {
-		t.Fatal("a real exam allowed paste")
+	if !e.EnableVideoProctoring || !e.EnableChat || !e.EnableCalculator {
+		t.Fatalf("proctoring tools dropped: %+v", e)
 	}
 
 	// Safe Exam Browser blocks screen capture: requiring it turns screen

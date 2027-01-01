@@ -1015,13 +1015,11 @@ type LiveExam struct {
 	EnableChat            bool       `json:"enable_chat"`
 	// RequireSEB: the exam is sat in Safe Exam Browser. InSEB is set by the
 	// web layer when this page is open in SEB, verified.
-	RequireSEB       bool   `json:"require_seb"`
-	InSEB            bool   `json:"in_seb"`
-	DisableCopyPaste bool   `json:"disable_copy_paste"`
-	ExamMode         string `json:"exam_mode"`
-	ScheduleStatus   string `json:"schedule_status"`
-	ScheduleType     string `json:"schedule_type"`
-	CurrentQs        int    `json:"current_qs"`
+	RequireSEB     bool   `json:"require_seb"`
+	InSEB          bool   `json:"in_seb"`
+	ScheduleStatus string `json:"schedule_status"`
+	ScheduleType   string `json:"schedule_type"`
+	CurrentQs      int    `json:"current_qs"`
 	// NoRecording: the page shows the camera but records nothing.
 	NoRecording bool `json:"no_recording,omitempty"`
 	// The page times a lost webcam or face by these rules, and reports it.
@@ -1098,7 +1096,7 @@ func (c *Core) LiveExam(u *models.User) (*LiveExam, error) {
 		SubmissionStatus: pick.sub.Status, Duration: pick.s.Duration, IsLive: live,
 		EnableCalculator: exam.EnableCalculator, EnableVideoProctoring: exam.EnableVideoProctoring,
 		EnableScreenRecording: exam.EnableScreenRecording, EnableChat: exam.EnableChat,
-		DisableCopyPaste: exam.DisableCopyPaste, ExamMode: exam.ExamMode, RequireSEB: exam.RequireSEB,
+		RequireSEB:     exam.RequireSEB,
 		ScheduleStatus: pick.s.StatusAt(now, pick.sub.AdditionalTimeGiven), ScheduleType: pick.s.ScheduleType,
 		CurrentQs: 1, NoRecording: c.opt.NoRecording, ProctorRules: exam.ProctorRules,
 	}

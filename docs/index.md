@@ -13,7 +13,7 @@ It is one Go binary and a PostgreSQL database.
   <a href="/exams/exams"><strong>Exams</strong>Timed papers with live proctoring and automatic grading.</a>
   <a href="/features/quizzes"><strong>Quick quizzes</strong>Share a link or PIN; people answer at their own pace.</a>
   <a href="/features/quizzes#live-quizzes"><strong>Live quizzes</strong>A host, timed questions and a live leaderboard.</a>
-  <a href="/exams/exams#exam-or-training"><strong>Training</strong>Guided practice with help text and feedback.</a>
+  <a href="/features/trainings"><strong>Trainings</strong>Slides, videos and PDFs with mini quizzes, assigned with due dates.</a>
 </div>
 
 ## Get Started

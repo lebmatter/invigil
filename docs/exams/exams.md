@@ -7,12 +7,7 @@ proctored and when results show. It is sat through one or more
 Create one in **Studio > Exams > + New exam**. An exam's menu also has
 **Edit**, **Duplicate**, **Export JSON** and **Analyse exam**.
 
-## Exam or Training
-
-| Mode | Use it for |
-|---|---|
-| Exam | A timed, scored paper. Proctoring, chat and the calculator are available. |
-| Training | Guided practice. No proctoring tools; questions can show their [help text](/exams/questions#help-text). |
+For unscored courses of slides, use [Trainings](/features/trainings).
 
 ## Details
 
@@ -34,8 +29,6 @@ exam's total questions and marks follow from these rows.
 
 ## Proctoring
 
-These apply to Exam mode only.
-
 | Setting | What it does |
 |---|---|
 | Video proctoring | Records the webcam and shows it live to the proctor. Needs [recordings storage](/deployment#recordings-storage). |
@@ -44,7 +37,7 @@ These apply to Exam mode only.
 | Calculator | An on-screen calculator. |
 | End the exam on its own when | Which warnings end the exam, and when. See [automatic termination](/exams/proctoring#automatic-termination). |
 
-Copying, selecting and right-clicking on the exam page are blocked on every exam. Paste, cut and dragging text into a written answer are always blocked in Exam mode; a Training exam has a **Block paste into written answers** switch, on by default.
+Copying, selecting and right-clicking on the exam page are blocked on every exam. Paste, cut and dragging text into a written answer are always blocked.
 
 See [Proctoring](/exams/proctoring) for what the proctor sees.
 

@@ -11,7 +11,7 @@ import (
 func (s *studioEnv) partnerExam(title, category, partner string, manages bool) string {
 	s.t.Helper()
 	payload := map[string]any{
-		"title": title, "exam_mode": "Exam", "duration": 30, "pass_percentage": 50, "question_type": "Choices",
+		"title": title, "duration": 30, "pass_percentage": 50, "question_type": "Choices",
 		"description":      "<p>About</p>",
 		"select_questions": []map[string]any{{"question_category": category, "no_of_questions": 2, "mark_per_question": 1}},
 		"partner":          partner, "partner_manages_questions": manages, "enable_certification": false,

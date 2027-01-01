@@ -1180,7 +1180,7 @@ func TestLiveExam(t *testing.T) {
 	if le.ExamSubmission != nearID || !le.IsLive || le.ScheduleStatus != models.StatusOngoing ||
 		le.SubmissionStatus != models.SubRegistered || le.Title != "Net" || le.Exam != e.ID || le.Name != e.ID ||
 		le.Instructions != "<p>Read carefully</p>" || !le.EnableCalculator || !le.EnableChat || le.EnableVideoProctoring ||
-		!le.DisableCopyPaste || le.Duration != 60 || le.CurrentQs != 1 || le.ExamMode != "Exam" ||
+		le.Duration != 60 || le.CurrentQs != 1 ||
 		le.ScheduleType != models.ScheduleFixed || !le.StartTime.Equal(near.StartDateTime.Time) {
 		t.Fatalf("open: %+v", le)
 	}

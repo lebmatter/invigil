@@ -20,7 +20,6 @@ import (
 // update, an absent field keeps its stored value.
 type ExamInput struct {
 	Title                 *string    `json:"title"`
-	ExamMode              *string    `json:"exam_mode"`
 	Image                 *string    `json:"image"`
 	Description           *string    `json:"description"`
 	Instructions          *string    `json:"instructions"`
@@ -39,7 +38,6 @@ type ExamInput struct {
 	AllowAnswerReview     *FlexBool  `json:"allow_answer_review"`
 	Duration              *FlexInt   `json:"duration"`
 	EnableCalculator      *FlexBool  `json:"enable_calculator"`
-	DisableCopyPaste      *FlexBool  `json:"disable_copy_paste"`
 	EnableVideoProctoring *FlexBool  `json:"enable_video_proctoring"`
 	EnableScreenRecording *FlexBool  `json:"enable_screen_recording"`
 	RequireSEB            *FlexBool  `json:"require_seb"`
@@ -120,7 +118,6 @@ func ParseTimeIn(s string, loc *time.Location) (time.Time, error) {
 
 func (in *ExamInput) apply(e *models.Exam, loc *time.Location) error {
 	setStr(&e.Title, in.Title)
-	setStr(&e.ExamMode, in.ExamMode)
 	setStr(&e.Image, in.Image)
 	if in.Description != nil {
 		e.Description = SanitizeHTML(*in.Description)
@@ -158,7 +155,6 @@ func (in *ExamInput) apply(e *models.Exam, loc *time.Location) error {
 	setBool(&e.AllowAnswerReview, in.AllowAnswerReview)
 	setInt(&e.Duration, in.Duration)
 	setBool(&e.EnableCalculator, in.EnableCalculator)
-	setBool(&e.DisableCopyPaste, in.DisableCopyPaste)
 	setBool(&e.EnableVideoProctoring, in.EnableVideoProctoring)
 	setBool(&e.EnableScreenRecording, in.EnableScreenRecording)
 	setBool(&e.RequireSEB, in.RequireSEB)
@@ -204,9 +200,6 @@ func validateExam(e *models.Exam) error {
 	if !ValidImageRef(e.Image) {
 		return Invalid("The exam image must be an uploaded file")
 	}
-	if !oneOf(e.ExamMode, "Exam", "Training") {
-		return Invalid("Exam mode must be Exam or Training")
-	}
 	if !oneOf(e.QuestionType, models.TypeChoices, models.TypeUserInput, models.TypeMixed) {
 		return Invalid("Question type must be Choices, User Input or Mixed")
 	}
@@ -246,16 +239,6 @@ func validateExam(e *models.Exam) error {
 	}
 	if err := validateProctorRules(e.ProctorRules); err != nil {
 		return err
-	}
-	// Training runs without proctoring tools.
-	if e.ExamMode == "Training" {
-		e.EnableVideoProctoring, e.EnableScreenRecording = false, false
-		e.EnableCalculator, e.EnableChat = false, false
-		e.RequireSEB = false
-	} else {
-		// Paste into a written answer is refused on every real exam; only
-		// Training may allow it.
-		e.DisableCopyPaste = true
 	}
 	// Safe Exam Browser blocks screen capture, and its kiosk mode already
 	// keeps other windows away.
@@ -422,9 +405,9 @@ func (c *Core) prepareExam(sc Scope, id string, in ExamInput) (e *models.Exam, i
 	isNew = id == ""
 	if isNew {
 		e = &models.Exam{
-			ExamMode: "Exam", QuestionType: models.TypeChoices, PassPercentage: 50,
+			QuestionType: models.TypeChoices, PassPercentage: 50,
 			ShowResult: models.ShowAfterSchedule, Leaderboard: "No Leaderboard", LeaderboardRows: 10,
-			EnableCalculator: true, DisableCopyPaste: true, MaxWarningCount: 3, EvaluationEndsInDays: 3,
+			EnableCalculator: true, MaxWarningCount: 3, EvaluationEndsInDays: 3,
 			ProctorRules: models.DefaultProctorRules, SelectQuestions: []models.CategorySetting{},
 		}
 		if sc.UserID != 0 {
@@ -620,7 +603,6 @@ func (c *Core) QueryExams(sc Scope, search string, limit int, af ArchiveFilter) 
 type ExamRow struct {
 	ID             string    `db:"id" json:"name"`
 	Title          string    `db:"title" json:"title"`
-	ExamMode       string    `db:"exam_mode" json:"exam_mode"`
 	QuestionType   string    `db:"question_type" json:"question_type"`
 	TotalQuestions int       `db:"total_questions" json:"total_questions"`
 	TotalMarks     int       `db:"total_marks" json:"total_marks"`

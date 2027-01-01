@@ -202,7 +202,6 @@ CREATE TABLE IF NOT EXISTS exams (
     id                        TEXT PRIMARY KEY,
     title                     TEXT NOT NULL,
     short_uuid                TEXT NOT NULL UNIQUE,
-    exam_mode                 TEXT NOT NULL DEFAULT 'Exam' CHECK (exam_mode IN ('Exam', 'Training')),
     image                     TEXT NOT NULL DEFAULT '',
     description               TEXT NOT NULL DEFAULT '',
     instructions              TEXT NOT NULL DEFAULT '',
@@ -223,7 +222,6 @@ CREATE TABLE IF NOT EXISTS exams (
     show_result_after_date    TIMESTAMPTZ,
     duration                  INT NOT NULL CHECK (duration > 0),
     enable_calculator         BOOLEAN NOT NULL DEFAULT TRUE,
-    disable_copy_paste        BOOLEAN NOT NULL DEFAULT TRUE,
     enable_video_proctoring   BOOLEAN NOT NULL DEFAULT FALSE,
     enable_screen_recording   BOOLEAN NOT NULL DEFAULT FALSE,
     -- Candidates must take the exam in Safe Exam Browser.

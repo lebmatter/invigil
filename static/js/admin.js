@@ -456,7 +456,6 @@ function adminApp() {
     return Object.assign({
       name: "",
       title: "",
-      exam_mode: "Exam",
       duration: 60,
       pass_percentage: 50,
       question_type: "Choices",
@@ -485,7 +484,6 @@ function adminApp() {
       show_result: "After Schedule Completion",
       show_result_after_date: "",
       evaluation_ends_in_days: 3,
-      disable_copy_paste: true,
       leaderboard: "No Leaderboard",
       leaderboard_rows: 10,
     }, window.examRules());

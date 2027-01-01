@@ -16,7 +16,6 @@
 .timer-toggle > span { display: inline-flex; align-items: center; }
 
 .exam-layout { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
-.exam-solo .exam-layout { grid-template-columns: minmax(0, 1fr); max-width: 60rem; margin-inline: auto; }
 .exam-side, .exam-main { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 .exam-page button[aria-expanded] .icon { transition: transform 0.2s; }
 .exam-page button[aria-expanded=true] .icon { transform: rotate(180deg); }

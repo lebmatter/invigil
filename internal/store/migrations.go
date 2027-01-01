@@ -48,11 +48,22 @@ var Migrations = []Migration{
 	{ID: 7, Name: "outbox messages have a priority", Up: outboxPriority},
 	{ID: 8, Name: "a paper never holds a question twice", Up: uniqueAnswerQuestions},
 	{ID: 9, Name: "certificates may be a training's: exam, schedule and submission are optional", Up: trainingCertificates},
+	{ID: 10, Name: "exams have no Training mode, and always refuse paste into written answers", Up: noTrainingMode},
 }
 
 // uniqueAnswerQuestions makes a question appear at most once in a paper.
 // A paper that already holds one twice is not changed: the upgrade stops
 // and names it, for someone to look at.
+// noTrainingMode drops the exam mode and the paste setting only Training
+// exams could turn off. Trainings are their own records now; an exam that
+// was in Training mode stays an exam. Its proctoring tools were kept off
+// while it was one, so it keeps running as it did, except that paste is
+// refused like on every exam.
+func noTrainingMode(tx *sqlx.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE exams DROP COLUMN IF EXISTS exam_mode, DROP COLUMN IF EXISTS disable_copy_paste`)
+	return err
+}
+
 // trainingCertificates lets a certificate have no exam, schedule or
 // submission: a training's has none. schema.sql then adds its training
 // columns, after the trainings tables it refers to.

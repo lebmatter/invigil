@@ -140,13 +140,13 @@ func TestExamPage(t *testing.T) {
 	}
 }
 
-// A Training exam with nothing switched on has no proctoring column and
-// loads none of the recording scripts.
-func TestExamPageTrainingMode(t *testing.T) {
+// An exam with no proctoring switched on loads none of the recording
+// scripts, and sanitises its instructions.
+func TestExamPageUnproctored(t *testing.T) {
 	s := newStudioEnv(t)
 	seed(t, s.mgr, "Networking", 2)
 	payload := map[string]any{
-		"title": "Practice", "exam_mode": "Training", "duration": 30, "pass_percentage": 50, "question_type": "Choices",
+		"title": "Practice", "duration": 30, "pass_percentage": 50, "question_type": "Choices",
 		"instructions":     `<p>Take <b>care</b></p><script>alert(1)</script><img src=x onerror=alert(2)>`,
 		"select_questions": []map[string]any{{"question_category": "Networking", "no_of_questions": 2, "mark_per_question": 1}},
 	}
@@ -156,8 +156,8 @@ func TestExamPageTrainingMode(t *testing.T) {
 	clock.Advance(61 * time.Minute)
 
 	r := s.cand.get("/exam")
-	wantPage(t, "training", r, `"exam_mode":"Training"`, "exam-solo", "<p>Take <b>care</b></p>", `id="quiz-btn"`)
-	wantNot(t, "training", r, "gazer.js", "mediapipe", "screenCapture.js", `id="webcam-stream"`, `id="chat-messages"`,
+	wantPage(t, "unproctored", r, "<p>Take <b>care</b></p>", `id="quiz-btn"`)
+	wantNot(t, "unproctored", r, "exam_mode", "exam-solo", "gazer.js", "mediapipe", "screenCapture.js", `id="webcam-stream"`, `id="chat-messages"`,
 		"alert(1)", "onerror")
 }
 

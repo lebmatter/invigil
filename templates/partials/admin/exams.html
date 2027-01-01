@@ -67,15 +67,9 @@
         <div class="panel-head"><h2 id="exam-basics-title">Details</h2></div>
         <div class="panel-pad">
           <div class="row">
-            <div class="col-8" data-field>
+            <div class="col-12" data-field>
               <label class="req" for="ax-title">Title</label>
               <input id="ax-title" type="text" x-model="examForm.title" data-required="title" aria-required="true" maxlength="140" placeholder="Exam title">
-            </div>
-            <div class="col-4" data-field>
-              <label for="ax-mode">Mode</label>
-              <select id="ax-mode" x-model="examForm.exam_mode">
-                <template x-for="m in ['Exam', 'Training']" :key="m"><option :value="m" x-text="m" :selected="examForm.exam_mode === m"></option></template>
-              </select>
             </div>
           </div>
           <div class="row">
@@ -127,8 +121,7 @@
       <section class="panel" aria-labelledby="exam-proctoring-title">
         <div class="panel-head"><h2 id="exam-proctoring-title">Proctoring</h2></div>
         <div class="panel-pad">
-          <p class="muted" x-show="examForm.exam_mode !== 'Exam'">Proctoring settings apply to Exam mode only.</p>
-          <div x-show="examForm.exam_mode === 'Exam'">
+          <div>
             <div class="checks col mb-4">
               <label><input type="checkbox" x-model="examForm.enable_video_proctoring"> Video proctoring</label>
               <label><input type="checkbox" x-model="examForm.enable_screen_recording" :disabled="examForm.require_seb"> Screen recording</label>
@@ -139,7 +132,6 @@
             <p class="muted mb-4" x-show="examForm.require_seb">Candidates take the exam in Safe Exam Browser, which locks the computer to the exam. It runs on Windows, macOS and iPad only, and screen recording is turned off.</p>
             {{ template "/templates/partials/exam_rules.html" "ax" }}
           </div>
-          <label x-show="examForm.exam_mode === 'Training'"><input type="checkbox" x-model="examForm.disable_copy_paste"> Block paste into written answers</label>
         </div>
       </section>
       <section class="panel" aria-labelledby="exam-results-title">

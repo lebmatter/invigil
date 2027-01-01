@@ -624,3 +624,35 @@ func TestTrainingCertificatesMigration(t *testing.T) {
 		t.Fatalf("a certificate of nothing: %v", err)
 	}
 }
+
+func TestNoTrainingModeMigration(t *testing.T) {
+	db := emptyDB(t)
+	if _, err := store.Install(db.DB, db.FS, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	// Back to the release before: exams had a mode and a paste setting.
+	for _, q := range []string{
+		`DELETE FROM schema_migrations WHERE id >= 10`,
+		`ALTER TABLE exams ADD COLUMN exam_mode TEXT NOT NULL DEFAULT 'Exam' CHECK (exam_mode IN ('Exam', 'Training')),
+			ADD COLUMN disable_copy_paste BOOLEAN NOT NULL DEFAULT TRUE`,
+		`INSERT INTO exams (id, title, short_uuid, duration, exam_mode, disable_copy_paste) VALUES ('practice', 'Practice', 'abcd1234', 30, 'Training', FALSE)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
+	if err != nil || len(done) != len(store.Migrations)-9 {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	var left int
+	if err := db.Get(&left, `SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = current_schema()
+		AND table_name = 'exams' AND column_name IN ('exam_mode', 'disable_copy_paste')`); err != nil || left != 0 {
+		t.Fatalf("columns left: %d %v", left, err)
+	}
+	// The Training exam stays, as an exam.
+	var title string
+	if err := db.Get(&title, `SELECT title FROM exams WHERE id = 'practice'`); err != nil || title != "Practice" {
+		t.Fatalf("exam: %q %v", title, err)
+	}
+}

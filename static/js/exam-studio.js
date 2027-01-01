@@ -96,7 +96,6 @@ function examStudioApp() {
     examForm: {
       name: "",
       title: "",
-      exam_mode: "Exam",
       duration: 60,
       pass_percentage: 50,
       question_type: "Choices",
@@ -124,7 +123,6 @@ function examStudioApp() {
       show_result: "After Schedule Completion",
       show_result_after_date: "",
       evaluation_ends_in_days: 3,
-      disable_copy_paste: true,
       leaderboard: "No Leaderboard",
       leaderboard_rows: 10,
       ...examRules(),
@@ -1307,7 +1305,6 @@ function examStudioApp() {
       this.examForm = {
         name: exam.name,
         title: exam.title || "",
-        exam_mode: exam.exam_mode || "Exam",
         duration: exam.duration || 60,
         pass_percentage: exam.pass_percentage == null ? 50 : exam.pass_percentage,
         question_type: exam.question_type || "Choices",
@@ -1336,7 +1333,6 @@ function examStudioApp() {
         show_result: "After Schedule Completion",
         show_result_after_date: "",
         evaluation_ends_in_days: 3,
-        disable_copy_paste: true,
         leaderboard: "No Leaderboard",
         leaderboard_rows: 10,
         ...examRules(),
@@ -1384,7 +1380,6 @@ function examStudioApp() {
           this.examForm.show_result = detail.show_result || "After Schedule Completion";
           this.examForm.show_result_after_date = (detail.show_result_after_date || "").substring(0, 16).replace(" ", "T");
           this.examForm.evaluation_ends_in_days = detail.evaluation_ends_in_days !== undefined ? detail.evaluation_ends_in_days : 3;
-          this.examForm.disable_copy_paste = detail.disable_copy_paste !== false;
           this.examForm.leaderboard = detail.leaderboard || "No Leaderboard";
           this.examForm.leaderboard_rows = detail.leaderboard_rows || 10;
           Object.assign(this.examForm, examRules(detail));
@@ -1419,7 +1414,6 @@ function examStudioApp() {
         this.examForm = {
           name: exam.name,
           title: exam.title || "",
-          exam_mode: exam.exam_mode || "Exam",
           duration: exam.duration || 60,
           pass_percentage: exam.pass_percentage == null ? 50 : exam.pass_percentage,
           question_type: exam.question_type || "Choices",
@@ -1457,7 +1451,6 @@ function examStudioApp() {
         this.examForm = {
           name: "",
           title: "",
-          exam_mode: "Exam",
           duration: 60,
           pass_percentage: 50,
           question_type: "Choices",
@@ -1486,7 +1479,6 @@ function examStudioApp() {
           show_result: "After Schedule Completion",
           show_result_after_date: "",
           evaluation_ends_in_days: 3,
-          disable_copy_paste: true,
           leaderboard: "No Leaderboard",
           leaderboard_rows: 10,
           ...examRules(),
@@ -1511,7 +1503,6 @@ function examStudioApp() {
       try {
         var payload = {
           title: this.examForm.title,
-          exam_mode: this.examForm.exam_mode,
           duration: this.examForm.duration,
           pass_percentage: this.examForm.pass_percentage,
           question_type: this.examForm.question_type,
@@ -1542,7 +1533,6 @@ function examStudioApp() {
           show_result: this.examForm.show_result,
           show_result_after_date: this.examForm.show_result === "After Specific Date" ? this.examForm.show_result_after_date : "",
           evaluation_ends_in_days: this.examForm.evaluation_ends_in_days,
-          disable_copy_paste: this.examForm.disable_copy_paste,
           leaderboard: this.examForm.leaderboard,
           leaderboard_rows: this.examForm.leaderboard_rows,
           ...examRules(this.examForm),

@@ -1,7 +1,7 @@
 // The rules around an exam under way: the calculator and the chat when the
 // exam has them, copy and paste, fullscreen, tab-change warnings and the
-// termination they lead to, running out of time, training mode with its help
-// texts, and video proctoring.
+// termination they lead to, running out of time, help texts, and video
+// proctoring.
 import { email, PASSWORD } from "../support/commands";
 import {
   seedSitting,
@@ -249,16 +249,14 @@ describe("copy and paste", () => {
       const win = $t[0].ownerDocument.defaultView;
       return $t[0].dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
     });
-  const sit = (training) => {
+  const sit = () => {
     openExam();
-    startExam(training ? { fullscreen: false } : undefined);
+    startExam();
     onQuestion(1);
   };
 
-  it("refuses paste, cut and dropped text on a real exam, whatever the stored setting", () => {
-    // An Exam-mode row that still says 0 from before the rule.
-    seedSitting(["typed"]).then(({ exam }) => {
-      cy.sql("UPDATE exams SET disable_copy_paste = false WHERE id = $1", [exam.name]);
+  it("refuses paste, cut and dropped text on every exam", () => {
+    seedSitting(["typed"]).then(() => {
       sit();
       ["paste", "cut", "drop"].forEach((type) => allowed(type).should("eq", false));
       // Typing still works.
@@ -271,20 +269,6 @@ describe("copy and paste", () => {
           expect(ok, type + " allowed").to.eq(false);
         });
       });
-    });
-  });
-
-  it("refuses paste on a training exam that blocks it", () => {
-    seedSitting(["typed"], { exam_mode: "Training", disable_copy_paste: 1 }).then(() => {
-      sit(true);
-      ["paste", "cut", "drop"].forEach((type) => allowed(type).should("eq", false));
-    });
-  });
-
-  it("allows paste on a training exam that turns the block off", () => {
-    seedSitting(["typed"], { exam_mode: "Training", disable_copy_paste: 0 }).then(() => {
-      sit(true);
-      allowed("paste").should("eq", true);
     });
   });
 });
@@ -555,7 +539,7 @@ describe("running out of time", () => {
   });
 });
 
-describe("training mode", () => {
+describe("help text", () => {
   const help = (show, more) => ({
     kind: "choice",
     extra: Object.assign({ help_show: show, help_type: "Text", help_text: `<p>Study note (${show}).</p>` }, more || {}),
@@ -569,13 +553,10 @@ describe("training mode", () => {
 
   it("shows help before the question, holds the candidate for the reading time, then quizzes them", () => {
     const quiz = [{ quiz_question: "Which word was in the note?", choice_1: "Alpha", choice_2: "Study", choice_3: "Gamma", correct_choice: 2 }];
-    seedSitting([help("Before question", { help_quiz: quiz }), "choice"], { exam_mode: "Training" }).then(({ questions, exam, sub }) => {
+    seedSitting([help("Before question", { help_quiz: quiz }), "choice"]).then(({ questions, exam, sub }) => {
       readingTime(questions, 3);
       openExam();
-      // Training has no proctoring column and no fullscreen.
-      cy.get("#messages").should("not.exist");
-      startExam({ fullscreen: false });
-      cy.get("#fullscreenOverlay").should("not.exist");
+      startExam();
       cy.contains(".exam-bar h1", exam.title);
 
       cy.get("#help-panel").should("be.visible");
@@ -618,10 +599,10 @@ describe("training mode", () => {
 
   it("Go back from the summary returns to the help on screen, not the question under it", () => {
     const quiz = [{ quiz_question: "Which word was in the note?", choice_1: "Alpha", choice_2: "Study", choice_3: "", correct_choice: 2 }];
-    seedSitting([help("Before question", { help_quiz: quiz })], { exam_mode: "Training" }).then(({ questions }) => {
+    seedSitting([help("Before question", { help_quiz: quiz })]).then(({ questions }) => {
       readingTime(questions, 0);
       openExam();
-      startExam({ fullscreen: false });
+      startExam();
 
       // From the reading step.
       cy.get("#help-panel").should("be.visible");
@@ -650,10 +631,10 @@ describe("training mode", () => {
       { quiz_question: "First check?", choice_1: "Yes", choice_2: "No", choice_3: "", correct_choice: 1 },
       { quiz_question: "Second check?", choice_1: "Red", choice_2: "Green", choice_3: "Blue", correct_choice: 3 },
     ];
-    seedSitting([help("Before question", { help_quiz: quiz })], { exam_mode: "Training" }).then(({ questions }) => {
+    seedSitting([help("Before question", { help_quiz: quiz })]).then(({ questions }) => {
       readingTime(questions, 0);
       openExam();
-      startExam({ fullscreen: false });
+      startExam();
       cy.get("#help-panel-step").should("have.text", "1/3");
       cy.get("#helpContinueBtn").should("not.be.disabled").click();
 
@@ -677,10 +658,10 @@ describe("training mode", () => {
   });
 
   it("shows help after a wrong answer only", () => {
-    seedSitting([help("After wrong answer"), help("After wrong answer")], { exam_mode: "Training" }).then(({ questions }) => {
+    seedSitting([help("After wrong answer"), help("After wrong answer")]).then(({ questions }) => {
       readingTime(questions, 0);
       openExam();
-      startExam({ fullscreen: false });
+      startExam();
       onQuestion(1);
       cy.get("#help-panel").should("not.be.visible");
       option("- right").check();
@@ -702,11 +683,11 @@ describe("training mode", () => {
     });
   });
 
-  it("shows help after any answer, then submits a training exam like any other", () => {
-    seedSitting([help("After any answer")], { exam_mode: "Training" }).then(({ questions, sub }) => {
+  it("shows help after any answer, then submits the exam", () => {
+    seedSitting([help("After any answer")]).then(({ questions, sub }) => {
       readingTime(questions, 0);
       openExam();
-      startExam({ fullscreen: false });
+      startExam();
       onQuestion(1);
       option("- right").check();
       cy.get("#finish").click();

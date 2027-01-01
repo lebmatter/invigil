@@ -2,7 +2,6 @@
   "format_version": "1.0",
   "exam": {
     "title": "Sample exam",
-    "exam_mode": "Exam",
     "description": "<p>A short exam to show the import format.</p>",
     "instructions": "<p>Answer every question.</p>",
     "duration": 30,

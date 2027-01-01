@@ -29,7 +29,7 @@ func newEssayEnv(t *testing.T) *essayEnv {
 	}
 	must(t, e.mgr.st("save_questions", map[string]any{"questions": jsonStr(qs)}))
 	exam := obj(t, must(t, e.mgr.st("save_exam", map[string]any{"data": jsonStr(map[string]any{
-		"title": "Essay", "exam_mode": "Exam", "duration": 30, "pass_percentage": 50, "question_type": "User Input",
+		"title": "Essay", "duration": 30, "pass_percentage": 50, "question_type": "User Input",
 		"show_result":      "After Exam Submission",
 		"select_questions": []map[string]any{{"question_category": "Written", "no_of_questions": 2, "mark_per_question": 5}},
 	})})))["name"].(string)

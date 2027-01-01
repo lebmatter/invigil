@@ -507,11 +507,9 @@ function examCore() {
                 // The site navbar is hidden for a started exam by the page's
                 // own stylesheet (templates/pages/exam.html).
                 this.updateTimer();
-                if (exam.exam_mode !== "Training") {
-                    this.activateDetector();
-                    // Safe Exam Browser is a fullscreen kiosk already.
-                    if (!exam.in_seb) this.activateFullscreenEnforcement();
-                }
+                this.activateDetector();
+                // Safe Exam Browser is a fullscreen kiosk already.
+                if (!exam.in_seb) this.activateFullscreenEnforcement();
                 if (exam.enable_screen_recording && !screenCaptureActive) {
                     this.startScreenCapture();
                 }
@@ -570,14 +568,13 @@ function examCore() {
             }
         },
 
-        // Paste, cut and dropped text are refused in the answer box on every
-        // exam; only a Training exam may allow them.
+        // Paste, cut and dropped text are refused in the answer box.
         onPasteCut(e) {
-            if (exam.exam_mode !== "Training" || exam.disable_copy_paste) e.preventDefault();
+            e.preventDefault();
         },
 
         onBeforeUnload() {
-            if (exam.submission_status !== "Started" || exam.exam_mode === "Training") return;
+            if (exam.submission_status !== "Started") return;
             if (examEnded || reloadingForCamera) return;
             if (!isInFullscreen()) return;
             this.sendMessage("Window closed", "Warning", "tabchange");
@@ -1719,7 +1716,7 @@ function examCore() {
                 return;
             }
 
-            if (exam.exam_mode !== "Training" && !exam.in_seb) {
+            if (!exam.in_seb) {
                 this.enterFullscreen();
             }
             if (exam.enable_screen_recording) {

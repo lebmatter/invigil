@@ -46,7 +46,7 @@ type questionFields struct {
 	Difficulty      *string      `json:"difficulty" enum:"Simple|Medium|Hard"`
 	Options         []optionArgs `json:"options" desc:"For Choices: two to four options, at least one right" max:"4"`
 	PossibleAnswers []string     `json:"possible_answers" desc:"For User Input: up to four reference answers for the evaluator" max:"4" itemmax:"5000"`
-	HelpText        *string      `json:"help_text" desc:"Help shown with the question in training mode" max:"20000"`
+	HelpText        *string      `json:"help_text" desc:"Help shown with the question during the exam" max:"20000"`
 }
 
 func (f questionFields) input() core.QuestionInput {
@@ -89,7 +89,7 @@ func (a updateQuestionArgs) target() string { return a.ID }
 
 type readingTimeArgs struct {
 	Category string `json:"category" desc:"The category's id (its title)" req:"1" max:"140"`
-	Seconds  int    `json:"seconds" desc:"Least time on a question's help text in training mode" min:"0" max:"3600"`
+	Seconds  int    `json:"seconds" desc:"Least time on a question's help text" min:"0" max:"3600"`
 }
 
 func (a readingTimeArgs) target() string { return a.Category }
@@ -143,7 +143,7 @@ func questionTools() []*Op {
 				return x.core.UpdateQuestion(x.scope, in.ID, in.input())
 			}),
 		tool("set_reading_time", "Set a category's reading time", core.PermQuestionsWrite, idempotent,
-			"Sets the least time, in seconds, a candidate spends on help text in training mode.",
+			"Sets the least time, in seconds, a candidate spends on help text.",
 			func(x *Ctx, in *readingTimeArgs) (any, error) {
 				if err := x.core.SetCategoryReadingTime(x.scope, in.Category, in.Seconds); err != nil {
 					return nil, err
@@ -165,7 +165,6 @@ type examFields struct {
 	Title              *string         `json:"title" max:"140"`
 	Description        *string         `json:"description" desc:"HTML allowed" max:"20000"`
 	Instructions       *string         `json:"instructions" desc:"HTML allowed" max:"20000"`
-	ExamMode           *string         `json:"exam_mode" desc:"Exam, or Training (unscored practice with help text)" enum:"Exam|Training"`
 	QuestionType       *string         `json:"question_type" enum:"Choices|User Input|Mixed"`
 	Duration           *int            `json:"duration" desc:"Minutes" min:"1" max:"1440"`
 	PassPercentage     *float64        `json:"pass_percentage" min:"0" max:"100"`
@@ -186,7 +185,7 @@ func (a saveExamArgs) target() string { return a.Exam }
 
 func (f examFields) input() core.ExamInput {
 	in := core.ExamInput{Title: f.Title, Description: f.Description, Instructions: f.Instructions,
-		ExamMode: f.ExamMode, QuestionType: f.QuestionType, ShowResult: f.ShowResult}
+		QuestionType: f.QuestionType, ShowResult: f.ShowResult}
 	if f.Duration != nil {
 		v := core.FlexInt(*f.Duration)
 		in.Duration = &v

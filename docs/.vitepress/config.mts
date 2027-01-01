@@ -51,6 +51,7 @@ export default defineConfig({
         text: 'Features',
         items: [
           { text: 'Quick & Live Quizzes', link: '/features/quizzes' },
+          { text: 'Trainings', link: '/features/trainings' },
           { text: 'AI Generation', link: '/features/ai' },
           { text: 'Certificates', link: '/features/certificates' },
           { text: 'Public & Paid Exams', link: '/features/public-exams' },

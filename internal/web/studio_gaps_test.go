@@ -19,7 +19,7 @@ func TestStudioDeskGapsClosed(t *testing.T) {
 		"/static/js/exam-studio-extra.js",
 		`examModalTab === 'results'`, `x-model="examForm.show_result"`, `x-model="examForm.show_result_after_date"`,
 		`x-model="examForm.leaderboard"`, `x-model.number="examForm.leaderboard_rows"`,
-		`x-model.number="examForm.evaluation_ends_in_days"`, `x-model="examForm.disable_copy_paste"`,
+		`x-model.number="examForm.evaluation_ends_in_days"`,
 		`uploadExamImage($event)`, `openImport('exam')`, `id="examImportModal"`, `id="questionImportModal"`, `id="batchImportModal"`, `/api/studio/export_exam?name=`,
 		`scheduleExaminers`, `searchExaminers()`, `toggleScheduleBatch(b.name)`, `x-model="scheduleAutoAssign"`,
 	} {
@@ -39,12 +39,12 @@ func TestStudioDeskGapsClosed(t *testing.T) {
 		"instructions":     `<p>Stay <b>calm</b></p><script>alert(1)</script><img src=x onerror=alert(2)>`,
 		"select_questions": []map[string]any{{"question_category": "Networking", "no_of_questions": 2, "mark_per_question": 1}},
 		"image":            img, "show_result": "After Specific Date", "show_result_after_date": "2026-03-01T09:30",
-		"evaluation_ends_in_days": 5, "exam_mode": "Training", "disable_copy_paste": false, "leaderboard": "Schedule Level", "leaderboard_rows": 25,
+		"evaluation_ends_in_days": 5, "leaderboard": "Schedule Level", "leaderboard_rows": 25,
 	}
 	saved := obj(t, must(t, s.mgr.st("save_exam", map[string]any{"data": jsonStr(payload)})))
 	d := obj(t, must(t, s.mgr.st("get_exam_detail", map[string]any{"name": saved["name"]})))
 	if d["image"] != img || d["show_result"] != "After Specific Date" || d["show_result_after_date"] != "2026-03-01 09:30:00" ||
-		d["evaluation_ends_in_days"].(float64) != 5 || d["disable_copy_paste"] != false ||
+		d["evaluation_ends_in_days"].(float64) != 5 ||
 		d["leaderboard"] != "Schedule Level" || d["leaderboard_rows"].(float64) != 25 {
 		t.Fatalf("new exam fields did not round-trip: %v", d)
 	}

@@ -184,7 +184,6 @@ Cypress.Commands.add("seedExam", (over) => {
   const data = Object.assign(
     {
       title: uid("Exam"),
-      exam_mode: "Exam",
       duration: 30,
       pass_percentage: 50,
       question_type: "Choices",
@@ -196,7 +195,6 @@ Cypress.Commands.add("seedExam", (over) => {
       enable_screen_recording: 0,
       enable_chat: 0,
       enable_calculator: 0,
-      disable_copy_paste: 0,
       max_warning_count: 5,
       select_questions: [],
     },

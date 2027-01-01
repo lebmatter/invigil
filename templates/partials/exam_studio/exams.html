@@ -64,7 +64,6 @@
             <button type="button" class="item-main" :aria-pressed="!!(selectedExam && selectedExam.name === exam.name)">
               <span class="item-title" x-text="exam.title"></span>
               <span class="item-meta">
-                <span class="badge" data-variant="secondary" x-text="exam.exam_mode" x-show="exam.exam_mode && exam.exam_mode.toLowerCase() !== 'exam'"></span>
                 <span class="badge" data-variant="info" x-show="exam.require_seb" title="Candidates must take this exam in Safe Exam Browser">SEB</span>
                 <span x-text="exam.question_type" x-show="exam.question_type"></span>
                 <span x-text="exam.duration + ' min'"></span>
@@ -204,15 +203,9 @@
         <small data-hint>Only this team's managers and admins see the exam. An exam of no team is open to every manager.</small>
       </div>
       <div class="row">
-        <div class="col-8" data-field>
+        <div class="col-12" data-field>
           <label class="req" for="exam-title">Title</label>
           <input id="exam-title" type="text" x-model="examForm.title" data-required="title" aria-required="true" placeholder="Exam title">
-        </div>
-        <div class="col-4" data-field>
-          <label for="exam-mode">Mode</label>
-          <select id="exam-mode" x-model="examForm.exam_mode">
-            <template x-for="m in ['Exam', 'Training']" :key="'em-' + m"><option :value="m" x-text="m" :selected="examForm.exam_mode === m"></option></template>
-          </select>
         </div>
       </div>
       <div class="row">
@@ -281,8 +274,7 @@
 
     <!-- Proctoring -->
     <div x-show="examModalTab === 'proctoring'">
-      <p class="muted" x-show="examForm.exam_mode !== 'Exam'">Proctoring settings apply to Exam mode only.</p>
-      <div x-show="examForm.exam_mode === 'Exam'">
+      <div>
         <div class="checks col mb-4">
           <label><input type="checkbox" x-model="examForm.enable_video_proctoring"> Video proctoring</label>
           <label><input type="checkbox" x-model="examForm.enable_screen_recording" :disabled="examForm.require_seb"> Screen recording</label>
@@ -293,7 +285,6 @@
         <p class="muted mb-4" x-show="examForm.require_seb">Candidates take the exam in Safe Exam Browser, which locks the computer to the exam. It runs on Windows, macOS and iPad only, and screen recording is turned off. It stops casual cheating, not a determined candidate: the check that the exam is open in Safe Exam Browser can be imitated from an ordinary browser, so keep video proctoring on.</p>
         {{ template "/templates/partials/exam_rules.html" "exam" }}
       </div>
-      <label x-show="examForm.exam_mode === 'Training'"><input type="checkbox" x-model="examForm.disable_copy_paste"> Block paste into written answers</label>
     </div>
 
     <!-- Results -->

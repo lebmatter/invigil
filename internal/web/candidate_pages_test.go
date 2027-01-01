@@ -17,7 +17,7 @@ import (
 func (s *studioEnv) publicExam(title string, public bool, price int) (sched, code string) {
 	s.t.Helper()
 	payload := map[string]any{
-		"title": title, "exam_mode": "Exam", "duration": 30, "pass_percentage": 50, "question_type": "Choices",
+		"title": title, "duration": 30, "pass_percentage": 50, "question_type": "Choices",
 		"description":      "<p>All about <b>" + title + "</b></p>",
 		"select_questions": []map[string]any{{"question_category": "Networking", "no_of_questions": 2, "mark_per_question": 1}},
 		"is_public":        public, "enable_payment": price > 0, "price": price, "show_result": "After Exam Submission",

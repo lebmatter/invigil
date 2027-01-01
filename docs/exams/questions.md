@@ -54,8 +54,8 @@ What is the chemical symbol for water?,User Input,1,Simple,,,,,,...,H2O,...
 
 ## Help text
 
-Help turns a question into a small lesson, which suits
-[Training](/exams/exams#exam-or-training) exams.
+Help turns a question into a small lesson. Help shown after an answer tells
+the candidate whether they were right, so keep it to practice exams.
 
 | Show help | When |
 |---|---|

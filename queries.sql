@@ -558,23 +558,23 @@ ORDER BY category_id, type, mark;
 -- ---------------------------------------------------------------------------
 -- name: insert-exam
 INSERT INTO exams (
-    id, title, short_uuid, exam_mode, image, description, instructions,
+    id, title, short_uuid, image, description, instructions,
     enable_certification, expiry, is_public, enable_payment, price,
     evaluation_required, evaluation_ends_in_days, question_type,
     total_questions, total_marks, randomize_questions, question_subset, pass_percentage,
     show_result, show_result_after_date, allow_answer_review, duration,
-    enable_calculator, disable_copy_paste, enable_video_proctoring, enable_screen_recording, require_seb,
+    enable_calculator, enable_video_proctoring, enable_screen_recording, require_seb,
     max_warning_count, certificate_template_id, partner_id, partner_manages_questions,
     enable_chat, leaderboard, leaderboard_rows, created_by, team_id, demo_key,
     monitor_change_terminate, max_monitor_changes, fullscreen_exit_terminate, max_fullscreen_exits,
     no_webcam_terminate, no_webcam_seconds, no_face_terminate, no_face_seconds
 ) VALUES (
-    :id, :title, :short_uuid, :exam_mode, :image, :description, :instructions,
+    :id, :title, :short_uuid, :image, :description, :instructions,
     :enable_certification, :expiry, :is_public, :enable_payment, :price,
     :evaluation_required, :evaluation_ends_in_days, :question_type,
     :total_questions, :total_marks, :randomize_questions, :question_subset, :pass_percentage,
     :show_result, :show_result_after_date, :allow_answer_review, :duration,
-    :enable_calculator, :disable_copy_paste, :enable_video_proctoring, :enable_screen_recording, :require_seb,
+    :enable_calculator, :enable_video_proctoring, :enable_screen_recording, :require_seb,
     :max_warning_count, :certificate_template_id, :partner_id, :partner_manages_questions,
     :enable_chat, :leaderboard, :leaderboard_rows, :created_by, :team_id, :demo_key,
     :monitor_change_terminate, :max_monitor_changes, :fullscreen_exit_terminate, :max_fullscreen_exits,
@@ -583,7 +583,7 @@ INSERT INTO exams (
 
 -- name: update-exam
 UPDATE exams SET
-    title = :title, exam_mode = :exam_mode, image = :image, description = :description,
+    title = :title, image = :image, description = :description,
     instructions = :instructions, enable_certification = :enable_certification, expiry = :expiry,
     is_public = :is_public, enable_payment = :enable_payment, price = :price,
     evaluation_required = :evaluation_required, evaluation_ends_in_days = :evaluation_ends_in_days,
@@ -591,7 +591,7 @@ UPDATE exams SET
     randomize_questions = :randomize_questions, question_subset = :question_subset, pass_percentage = :pass_percentage,
     show_result = :show_result, show_result_after_date = :show_result_after_date,
     allow_answer_review = :allow_answer_review, duration = :duration,
-    enable_calculator = :enable_calculator, disable_copy_paste = :disable_copy_paste,
+    enable_calculator = :enable_calculator,
     enable_video_proctoring = :enable_video_proctoring, enable_screen_recording = :enable_screen_recording, require_seb = :require_seb,
     max_warning_count = :max_warning_count, certificate_template_id = :certificate_template_id,
     partner_id = :partner_id, partner_manages_questions = :partner_manages_questions, team_id = :team_id,
@@ -633,7 +633,7 @@ LIMIT $3;
 -- $8 sort column ('' = most recently edited first), $9 'asc' or 'desc',
 -- $10 'seb' or 'any' (browser; '' = both), $11 certificate template ('' = any),
 -- $12 'live', 'archived' or 'all'.
-SELECT e.id, e.title, e.archived_at IS NOT NULL AS archived, e.archived_at AS archived_on, e.exam_mode, e.question_type, e.total_questions, e.total_marks, e.duration,
+SELECT e.id, e.title, e.archived_at IS NOT NULL AS archived, e.archived_at AS archived_on, e.question_type, e.total_questions, e.total_marks, e.duration,
        e.pass_percentage, e.is_public, e.require_seb, e.team_id, e.partner_id, e.updated_at,
        (SELECT COUNT(*) FROM schedules s WHERE s.exam_id = e.id) AS schedule_count,
        COUNT(*) OVER () AS total

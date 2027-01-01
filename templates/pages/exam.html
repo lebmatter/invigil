@@ -35,7 +35,7 @@
        examPageShell() from exam-index.js). The listeners below are the
        page-wide ones: no context menu, selection or copy; screenshot and
        print keys; fullscreen changes; leaving the page. */ -}}
-<div class="exam-page{{ if eq $exam.ExamMode "Training" }} exam-solo{{ end }}"
+<div class="exam-page"
      x-data="examApp()"
      @contextmenu.document.prevent
      @selectstart.document.prevent
@@ -70,7 +70,6 @@
   </header>
 
   <div class="exam-layout">
-    {{ if ne $exam.ExamMode "Training" }}
     <aside class="exam-side" aria-label="Exam tools">
       <section class="panel">
         <div class="studio-tabs exam-tabs" role="tablist" aria-label="Tools">
@@ -136,7 +135,6 @@
         </div>
       </section>
     </aside>
-    {{ end }}
 
     <div class="exam-main">
       {{ if eq $exam.SubmissionStatus "Started" }}
@@ -189,7 +187,6 @@
   </div>
 
   {{- /* The banners, overlays and dialogs below stay inside the component. */}}
-  {{ if ne $exam.ExamMode "Training" }}
   <!-- Fullscreen enforcement overlay -->
   <div id="fullscreenOverlay" class="exam-overlay" role="alertdialog" aria-modal="true" aria-labelledby="fullscreen-overlay-heading" x-show="fullscreenOverlay" x-cloak>
     {{ template "icon" "maximize" }}
@@ -197,7 +194,6 @@
     <p>This exam must be taken in fullscreen mode. Exiting fullscreen is reported to the proctor.</p>
     <button type="button" class="large" id="fullscreenEnterBtn" @click="enterFullscreen()">Enter Fullscreen</button>
   </div>
-  {{ end }}
   <div id="webcamBanner" class="exam-banner" role="alert" aria-live="assertive" x-show="banners.webcam" x-cloak>
     {{ template "icon" "alert-triangle" }}
     <span>Webcam disconnected. Please reconnect your camera to continue the exam.<template x-if="webcamRemaining !== null"><span> Your exam will be terminated in <span class="countdown" x-text="webcamRemaining"></span> seconds.</span></template></span>
@@ -231,7 +227,7 @@
       <p>This exam requires the following permissions. You will be prompted to grant them on the next screen.</p>
       <ul id="preExamPermissionList" class="perm-list">
         {{- /* Safe Exam Browser is fullscreen already. */}}
-        {{ if and (ne $exam.ExamMode "Training") (not $exam.InSEB) }}
+        {{ if not $exam.InSEB }}
         <li>
           <span class="perm-icon">{{ template "icon" "maximize" }}</span>
           <span><strong>Fullscreen Mode</strong> <small>The exam must be taken in fullscreen. You cannot exit fullscreen during the exam.</small></span>

@@ -1,7 +1,6 @@
 # Proctoring
 
-Proctoring is set per exam, under its **Proctoring** tab, and applies to exams
-in Exam mode. See [Exams](/exams/exams#proctoring) for the switches.
+Proctoring is set per exam, under its **Proctoring** tab. See [Exams](/exams/exams#proctoring) for the switches.
 
 ## What you need
 

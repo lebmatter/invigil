@@ -98,13 +98,13 @@ func examToInput(src *models.Exam) ExamInput {
 		rows[i] = CategorySettingInput{r.QuestionCategory, FlexInt(r.NoOfQuestions), FlexInt(r.MarkPerQuestion)}
 	}
 	in := ExamInput{
-		Title: &src.Title, ExamMode: &src.ExamMode, Image: &src.Image, Description: &src.Description,
+		Title: &src.Title, Image: &src.Image, Description: &src.Description,
 		Instructions: &src.Instructions, EnableCertification: b(src.EnableCertification), Expiry: n(src.Expiry),
 		IsPublic: b(src.IsPublic), EnablePayment: b(src.EnablePayment), Price: f(src.Price),
 		EvaluationEndsInDays: n(src.EvaluationEndsInDays), QuestionType: &src.QuestionType,
 		RandomizeQuestions: b(src.RandomizeQuestions), QuestionSubset: n(src.QuestionSubset), PassPercentage: f(src.PassPercentage),
 		ShowResult: &src.ShowResult, AllowAnswerReview: b(src.AllowAnswerReview), Duration: n(src.Duration), EnableCalculator: b(src.EnableCalculator),
-		DisableCopyPaste: b(src.DisableCopyPaste), EnableVideoProctoring: b(src.EnableVideoProctoring),
+		EnableVideoProctoring: b(src.EnableVideoProctoring),
 		EnableScreenRecording: b(src.EnableScreenRecording), RequireSEB: b(src.RequireSEB), MaxWarningCount: n(src.MaxWarningCount),
 		CertificateTemplate: src.CertificateTemplateID, Partner: src.PartnerID, Team: src.TeamID,
 		PartnerManagesQuestions: b(src.PartnerManagesQuestions), EnableChat: b(src.EnableChat),
