@@ -113,7 +113,7 @@ func TestDemoQuizzesImportOnce(t *testing.T) {
 		_, err = c.DuplicateQuiz(staff, id)
 		noErr(t, err)
 	}
-	all, err := c.Quizzes(staff)
+	all, err := c.Quizzes(staff, core.WithArchived)
 	noErr(t, err)
 	if len(all) != 4 {
 		t.Fatalf("%d quizzes after importing both twice and copying each", len(all))

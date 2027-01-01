@@ -402,12 +402,13 @@ function trainingStudioApp() {
       });
     },
 
-    archive(archived) {
+    // archive archives the open training, which then leaves the studio (it
+    // lists live trainings only; the admin's Trainings table brings one back).
+    archive() {
       var self = this, name = this.current.name;
-      invigil.records.archive("studio", "training", name, archived).then(function (done) {
+      invigil.records.archive("studio", "training", name, true).then(function (done) {
         if (!done) return;
-        // Archived trainings leave the studio, which shows live records only.
-        if (archived) self.trainings = self.trainings.filter(function (t) { return t.name !== name; });
+        self.trainings = self.trainings.filter(function (t) { return t.name !== name; });
         self.dirty = false;
         self.leave();
       }, function (e) {

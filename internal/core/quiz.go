@@ -119,6 +119,8 @@ type QuizListItem struct {
 	Theme           string    `db:"theme" json:"theme"`
 	UpdatedAt       time.Time `db:"updated_at" json:"modified"`
 	SubmissionCount int       `db:"submission_count" json:"submission_count"`
+	Archived        bool      `db:"archived" json:"archived"`
+	PartnerID       *string   `db:"partner_id" json:"partner"`
 }
 
 // QuizInput is what the studio sends to create or change a quiz. A field
@@ -143,10 +145,11 @@ type QuizInput struct {
 	Questions              *[]QuizQuestion `json:"questions"`
 }
 
-// Quizzes lists the quizzes in scope.
-func (c *Core) Quizzes(sc Scope) ([]QuizListItem, error) {
+// Quizzes lists the quizzes in scope: the live ones, the archived ones or
+// both, as af says.
+func (c *Core) Quizzes(sc Scope, af ArchiveFilter) ([]QuizListItem, error) {
 	out := []QuizListItem{}
-	if err := c.q.QueryQuizzes.Select(&out, sc.filter()); err != nil {
+	if err := c.q.QueryQuizzes.Select(&out, sc.filter(), af); err != nil {
 		return nil, err
 	}
 	return out, nil

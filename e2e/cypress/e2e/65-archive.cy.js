@@ -147,7 +147,7 @@ describe("archive and delete", () => {
     });
   });
 
-  it("archives a question category in the studio, keeps its questions out of new papers, and deletes it", () => {
+  it("archives a question and a category in the studio, which leave it, keeps them out of new papers, and deletes the category from the admin page", () => {
     const cat = uid("Cat");
     cy.loginAdmin();
     clearDraft();
@@ -160,33 +160,38 @@ describe("archive and delete", () => {
       panel("Categories").contains(".item", cat).contains('.menu [role="menuitem"]', label).click();
     };
 
-    // One of its questions alone first.
+    // One of its questions alone first: it leaves the studio's list.
     panel("Approved").contains(".item", "First of the pile").find(".item-menu > button").click();
     panel("Approved").contains(".item", "First of the pile").contains('.menu [role="menuitem"]', "Archive").click();
     cy.answerArchive("Archive");
     cy.toast("Archived question");
-    panel("Approved").contains(".item", "First of the pile").find(".badge").should("contain", "Archived");
+    panel("Approved").should("not.contain", "First of the pile").and("contain", "Second of the pile");
+    panel("Categories").contains(".item", cat).should("contain", "1 questions");
     cy.api("studio.get_question_breakdown").then((rows) => {
       const mine = (rows || []).filter((r) => r.category === cat);
       expect(mine.reduce((n, r) => n + r.count, 0)).to.eq(1);
     });
 
-    // The category leaves the list for the Archived view.
+    // The category leaves the studio, which has no Archived view.
     itemMenu("Archive");
     cy.archiveDialog().should("contain", "2 questions");
     cy.answerArchive("Archive");
     cy.toast("Archived question category");
     cy.get('input[aria-label="Search categories"]').clear().type(cat);
     panel("Categories").should("not.contain", cat);
-    panel("Categories").find(".archived-toggle").click();
-    panel("Categories").contains(".item", cat).find(".badge").should("contain", "Archived");
+    panel("Categories").find(".archived-toggle").should("not.exist");
 
-    // Deleting it lists its questions, and offers nothing to archive.
-    itemMenu("Delete");
+    // The admin's table has it, in its Archived view. Deleting it lists
+    // its questions, and offers nothing to archive.
+    const CATS = '[data-table="categories"]';
+    cy.visit("/admin/categories");
+    search(CATS, cat);
+    archivedButton(CATS).click();
+    rowOf(CATS, cat).find(".dt-arch").should("have.text", "Archived");
+    rowMenu(CATS, cat, "Delete");
     cy.deleteDialog().should("contain", "2 questions").find(".dlg-foot").should("not.contain", "Archive instead");
     cy.answerDelete("Delete");
     cy.toast("Deleted question category");
-    panel("Categories").should("not.contain", cat);
     cy.sql("SELECT COUNT(*)::int AS n FROM questions WHERE category_id = $1", [cat]).its("0.n").should("eq", 0);
   });
 });

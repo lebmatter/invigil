@@ -45,7 +45,7 @@
                 <button @click.stop="menuOpen = false; setStatus(current.status === 'Published' ? 'Draft' : 'Published')"
                         x-text="current && current.status === 'Published' ? 'Unpublish' : 'Publish'"></button>
                 <hr>
-                <button @click.stop="menuOpen = false; archive(!current.archived)" x-text="current && current.archived ? 'Unarchive' : 'Archive'"></button>
+                <button @click.stop="menuOpen = false; archive()">Archive</button>
                 <button class="danger" @click.stop="menuOpen = false; remove()">Delete</button>
               </div>
             </div>

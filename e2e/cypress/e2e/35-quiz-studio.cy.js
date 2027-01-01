@@ -681,7 +681,7 @@ describe("quiz studio", () => {
       });
     });
 
-    it("archives a quiz, which takes it off the list and out of reach, brings it back and deletes it", () => {
+    it("archives a quiz, which takes it off the list and out of reach; the admin's table brings it back; it is deleted", () => {
       seedQuiz().then((quiz) => {
         openQuiz(quiz.title);
         menu(quiz.title, "Archive");
@@ -699,19 +699,25 @@ describe("quiz studio", () => {
           .its("status")
           .should("eq", 404);
 
-        // The Archived view lists it, marked so; Unarchive brings it back as a draft.
-        panel("Quizzes").find(".archived-toggle").click();
-        quizItem(quiz.title).find(".badge").should("have.text", "Archived");
-        pickQuiz(quiz.title);
-        menu(quiz.title, "Unarchive");
+        // The studio has no Archived view: the admin's Quick quizzes table
+        // lists it there, and Unarchive brings it back as a draft.
+        panel("Quizzes").find(".archived-toggle").should("not.exist");
+        cy.loginAdmin();
+        cy.visit("/admin/quizzes");
+        const QZ = '[data-table="quizzes"]';
+        cy.get(QZ).find("input[type=search]").type(quiz.title);
+        cy.get(QZ).find("tbody").should("not.contain", quiz.title);
+        cy.get(QZ).find(".dt-archived").click();
+        cy.get(QZ).contains("tbody tr", quiz.title).find(".dt-arch").should("have.text", "Archived");
+        cy.get(QZ).contains("tbody tr", quiz.title).find('[data-a="rowmenu"]').click();
+        cy.get(QZ).contains('.dt-pop [role="menuitem"]', "Unarchive").click();
         cy.answerArchive("Unarchive");
         cy.toast("Unarchived quiz");
         quizRow(quiz.title).its("status").should("eq", "Draft");
-        panel("Quizzes").should("not.contain", quiz.title);
-        panel("Quizzes").find(".archived-toggle").click();
-        panel("Quizzes").find(".archived-toggle").should("have.attr", "aria-pressed", "false");
 
-        // Delete asks first, and can archive instead.
+        // Back in the studio; delete asks first, and can archive instead.
+        cy.login(manager);
+        openQuizzes();
         cy.get('input[aria-label="Search quizzes"]').type(quiz.title);
         pickQuiz(quiz.title);
         menu(quiz.title, "Delete");

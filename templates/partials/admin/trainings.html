@@ -1,0 +1,11 @@
+<!-- Trainings: every one of the site, archived ones too (the Studio lists
+     only the live ones). Each row's menu archives, brings back or deletes. -->
+<section class="view" x-show="tab === 'trainings' && !record" x-cloak>
+  <div class="page-head">
+    <div>
+      <h1>Trainings <span class="count" x-text="tables.trainings.total" x-show="tables.trainings.total > 0"></span></h1>
+      <p>Every training of the site, archived ones too. Trainings are made and assigned in the Studio; one archived there comes back, or is deleted, here.</p>
+    </div>
+  </div>
+  {{ template "datatable" "trainings" }}
+</section>

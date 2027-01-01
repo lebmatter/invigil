@@ -49,31 +49,23 @@
       </div>
       <div class="panel-tools hstack gap-2">
         <input type="search" x-model="categorySearchQuery" @input.debounce.300ms="searchCategories()" placeholder="Search categories" aria-label="Search categories">
-        <button type="button" class="outline small archived-toggle" :class="{ on: showArchivedCats }" :aria-pressed="showArchivedCats ? 'true' : 'false'"
-                :disabled="!showArchivedCats && archivedCats.length === 0" @click="toggleArchivedCats()"
-                :title="showArchivedCats ? 'Back to the categories in use' : 'Show the archived categories'">
-          {{ template "icon" "archive" }} Archived <span class="count" x-text="archivedCats.length"></span>
-        </button>
       </div>
       <div class="panel-body">
-        <div class="empty" x-show="showArchivedCats && categories.length === 0 && !categorySearchQuery"><strong>Nothing is archived</strong>Archived categories show here.</div>
-        <div class="empty" x-show="!showArchivedCats && categories.length === 0 && !categorySearchQuery"><strong>No categories yet</strong>Create a category to get started.</div>
+        <div class="empty" x-show="categories.length === 0 && !categorySearchQuery"><strong>No categories yet</strong>Create a category to get started.</div>
         <div class="empty" x-show="categories.length === 0 && categorySearchQuery"><strong>No categories found</strong>Try a different search term.</div>
         <template x-for="cat in categories" :key="cat.name">
           <div class="item" :class="{ active: category === cat.name }" @click="selectCategory(cat)">
             <button type="button" class="item-main" :aria-pressed="!!(category === cat.name)">
               <span class="item-title" x-text="cat.title"></span>
               <span class="item-sub" x-text="(cat.question_count || 0) + ' questions'"></span>
-              <span class="item-meta" x-show="cat.team || cat.archived">
+              <span class="item-meta" x-show="cat.team || cat.access === 'view'">
                 <span class="badge outline" x-text="cat.team" x-show="cat.team" title="Exam team"></span>
                 <span class="badge" data-variant="secondary" x-show="cat.access === 'view'" title="Shared by another team: you can use these questions, not change them">Shared, read only</span>
-                <span class="badge outline" data-variant="warning" x-show="cat.archived">Archived</span>
               </span>
             </button>
             <template x-if="cat.access !== 'view'">
               {{ template "item-menu" }}
-                <button type="button" role="menuitem" x-show="!cat.archived" @click="archiveCategory(cat, true)">Archive</button>
-                <button type="button" role="menuitem" x-show="cat.archived" @click="archiveCategory(cat, false)">Unarchive</button>
+                <button type="button" role="menuitem" @click="archiveCategory(cat)">Archive</button>
                 <hr>
                 <button type="button" role="menuitem" class="danger" @click="deleteCategory(cat)">Delete</button>
               {{ template "end-item-menu" }}
@@ -138,14 +130,11 @@
                 <span class="badge" :data-variant="statusVariant(q.difficulty)" x-text="q.difficulty" x-show="q.difficulty"></span>
                 <span x-text="q.type"></span>
                 <span class="badge" :data-variant="q._existing ? 'secondary' : 'warning'" x-text="q._existing ? 'Saved' : 'Not saved'"></span>
-                <span class="badge outline" data-variant="warning" x-show="q.archived" x-text="q.archived_via ? 'Archived with category' : 'Archived'"
-                      title="Archived questions are not drawn into new papers"></span>
               </span>
             </button>
             <template x-if="q._existing && q.name && !categoryReadOnly()">
               {{ template "item-menu" }}
-                <button type="button" role="menuitem" x-show="!q.archived" @click="archiveQuestion(q, true)">Archive</button>
-                <button type="button" role="menuitem" x-show="q.archived && !q.archived_via" @click="archiveQuestion(q, false)">Unarchive</button>
+                <button type="button" role="menuitem" @click="archiveQuestion(q)">Archive</button>
                 <hr>
                 <button type="button" role="menuitem" class="danger" @click="deleteQuestion(q)">Delete</button>
               {{ template "end-item-menu" }}

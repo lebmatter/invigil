@@ -52,6 +52,8 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/get_question", a.adQuestion)
 	o.POST("/move_question", a.adMoveQuestion)
 	o.POST("/create_question", a.adCreateQuestion)
+	o.POST("/get_trainings", a.adTrainings)
+	o.POST("/get_quizzes", a.adQuizzes)
 	// A download, so a GET; under /api so that a refusal is a message.
 	o.GET("/export_questions", a.adExportQuestions)
 	o.POST("/get_users", a.adUsers)
@@ -79,7 +81,7 @@ func (a *App) adminRoutes(g *echo.Group) {
 // adminSections are the page's sections, as listed in the header's Admin menu
 // (templates/console.html).
 var adminSections = map[string]bool{
-	"exams": true, "categories": true, "questions": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
+	"exams": true, "categories": true, "questions": true, "trainings": true, "quizzes": true, "schedules": true, "submissions": true, "certificates": true, "payments": true,
 	"partners": true, "teams": true, "users": true, "settings": true, "email": true,
 	"certificate-templates": true, "outbox": true,
 }
@@ -238,6 +240,29 @@ func (a *App) adExams(c echo.Context) error {
 		return err
 	}
 	return p.replyArchived(c, "exams", list, total, archived)
+}
+
+// --- trainings and quick quizzes ---------------------------------------------
+
+// adTrainings lists every training of the site, the archived ones with the
+// others: the studio shows only the live ones, so a training is brought
+// back, or deleted once archived, here.
+func (a *App) adTrainings(c echo.Context) error {
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	return reply(c)(a.co(c).Trainings(sc, core.WithArchived))
+}
+
+// adQuizzes lists every quick quiz of the site, archived or not, as
+// adTrainings does trainings.
+func (a *App) adQuizzes(c echo.Context) error {
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	return reply(c)(a.co(c).Quizzes(sc, core.WithArchived))
 }
 
 // --- question categories and questions --------------------------------------

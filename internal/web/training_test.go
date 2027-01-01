@@ -90,6 +90,19 @@ func TestTrainingStudio(t *testing.T) {
 	if len(list) != 1 || obj(t, list[0])["name"] == name {
 		t.Fatalf("after archive: %v", list)
 	}
+	// The admin's table lists it, archived; it is the admin's alone.
+	if r := s.mgr.ad("get_trainings", nil); r.code != 403 {
+		t.Fatalf("a manager reads the admin's trainings: %d", r.code)
+	}
+	found := false
+	for _, row := range must(t, s.adm().ad("get_trainings", nil)).([]any) {
+		if m := obj(t, row); m["name"] == name {
+			found = m["archived"] == true
+		}
+	}
+	if !found {
+		t.Fatal("the admin's trainings do not list the archived training")
+	}
 	if r := s.acme.st("delete", map[string]any{"kind": "training", "name": name}); r.code != 403 {
 		t.Fatalf("partner deletes: %d", r.code)
 	}

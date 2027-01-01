@@ -64,7 +64,6 @@ func (a *App) studioRoutes(g *echo.Group) {
 
 	post("create_category", a.stCreateCategory)
 	post("search_categories", a.stSearchCategories)
-	post("get_archived_categories", a.stArchivedCategories)
 	post("delete_category", a.stDeleteCategory)
 	post("set_category_team", a.stSetCategoryTeam)
 	post("get_category_questions", a.stCategoryQuestions)
@@ -342,16 +341,6 @@ func (a *App) stSearchCategories(c echo.Context, sc core.Scope, in args) error {
 	return ok(c, categoryViews(cats))
 }
 
-// stArchivedCategories lists the caller's archived categories, for the
-// Questions section's Archived view.
-func (a *App) stArchivedCategories(c echo.Context, sc core.Scope, _ args) error {
-	cats, err := a.co(c).QueryCategories(sc, "", 0, core.OnlyArchived)
-	if err != nil {
-		return err
-	}
-	return ok(c, categoryViews(cats))
-}
-
 func (a *App) stDeleteCategory(c echo.Context, sc core.Scope, in args) error {
 	if err := a.co(c).DeleteCategory(sc, in.str("name")); err != nil {
 		return err
@@ -359,14 +348,18 @@ func (a *App) stDeleteCategory(c echo.Context, sc core.Scope, in args) error {
 	return ok(c, map[string]bool{"ok": true})
 }
 
+// stCategoryQuestions lists a category's live questions: the studio shows
+// no archived records (the admin's Questions table has them).
 func (a *App) stCategoryQuestions(c echo.Context, sc core.Scope, in args) error {
 	qs, err := a.co(c).CategoryQuestions(sc, in.str("category"))
 	if err != nil {
 		return err
 	}
-	out := make([]map[string]any, len(qs))
+	out := make([]map[string]any, 0, len(qs))
 	for i := range qs {
-		out[i] = questionView(&qs[i])
+		if !qs[i].Archived {
+			out = append(out, questionView(&qs[i]))
+		}
 	}
 	return ok(c, map[string]any{"questions": out})
 }

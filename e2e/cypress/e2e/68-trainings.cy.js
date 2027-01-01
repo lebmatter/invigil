@@ -9,8 +9,11 @@ function openTrainings() {
   cy.contains("section.view:visible .page-head h2", "Trainings");
 }
 
+// trainingItem is the list's item of exactly that title (not one that
+// starts with it, such as its copy).
 function trainingItem(title) {
-  return panel("Trainings").contains(".item .item-title", title).closest(".item");
+  const exact = new RegExp("^" + title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$");
+  return panel("Trainings").contains(".item .item-title", exact).closest(".item");
 }
 
 function settings() {
@@ -370,6 +373,24 @@ describe("Training records in the studio", () => {
       cy.reload();
       panel("Trainings").contains(".item .item-title", `${title}`).should("exist");
       panel("Trainings").contains(".item .item-title", `${title} (Copy)`).should("not.exist");
+
+      // The admin's Trainings table has it, in its Archived view, and brings it back.
+      cy.loginAdmin();
+      cy.visit("/admin/trainings");
+      const TR = '[data-table="trainings"]';
+      cy.get(TR).find("input[type=search]").type(`${title} (Copy)`);
+      cy.get(TR).find("tbody").should("not.contain", `${title} (Copy)`);
+      cy.get(TR).find(".dt-archived").click();
+      cy.get(TR).contains("tbody tr", `${title} (Copy)`).find(".dt-arch").should("have.text", "Archived");
+      cy.get(TR).contains("tbody tr", `${title} (Copy)`).find('[data-a="rowmenu"]').click();
+      cy.get(TR).contains('.dt-pop [role="menuitem"]', "Unarchive").click();
+      cy.answerArchive("Unarchive");
+      cy.toast("Unarchived training");
+      cy.get(TR).find(".dt-archived").click();
+      cy.get(TR).contains("tbody tr", `${title} (Copy)`).should("exist");
+      cy.login(mgr);
+      openTrainings();
+      trainingItem(`${title} (Copy)`).should("exist");
 
       // Delete the original: it says whose records go, and wants the name typed.
       trainingItem(title).find(".item-main").click();

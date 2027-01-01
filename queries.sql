@@ -374,9 +374,9 @@ FROM question_categories c WHERE c.id = $1;
 -- name: query-categories
 -- $1 partner scope ('' = all), $2 search text ('' = all), $3 limit,
 -- $4 limit to teams $5 and to categories of no team (managers), $6 'live',
--- 'archived' or 'all'
+-- 'archived' or 'all'. question_count counts the live questions.
 SELECT c.*, c.archived_at IS NOT NULL AS archived, c.archived_at AS archived_on,
-       (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id) AS question_count
+       (SELECT COUNT(*) FROM questions q WHERE q.category_id = c.id AND q.archived_at IS NULL) AS question_count
 FROM question_categories c
 WHERE ($1 = '' OR c.partner_id = $1)
   AND (NOT $4::BOOLEAN OR COALESCE(c.team_id, '') = ANY($5::TEXT[]))
@@ -1597,11 +1597,14 @@ SELECT * FROM quizzes WHERE id = $1;
 SELECT * FROM quizzes WHERE short_uuid = $1;
 
 -- name: query-quizzes
--- $1 partner ('' = all). Recently changed first.
+-- $1 partner ('' = all), $2 'live', 'archived' or 'all'. Recently changed
+-- first.
 SELECT q.id, q.title, q.quiz_mode, q.status, q.access_type, q.total_questions, q.short_uuid, q.theme, q.updated_at,
+       q.status = 'Archived' AS archived, q.partner_id,
        (SELECT COUNT(*) FROM quiz_submissions s WHERE s.quiz_id = q.id AND NOT s.archived) AS submission_count
 FROM quizzes q
 WHERE ($1 = '' OR q.partner_id = $1)
+  AND CASE $2 WHEN 'all' THEN TRUE WHEN 'archived' THEN q.status = 'Archived' ELSE q.status <> 'Archived' END
 ORDER BY q.updated_at DESC, q.id;
 
 -- name: delete-quiz

@@ -127,12 +127,12 @@ func TestSaveQuiz(t *testing.T) {
 	wantCode(t, err, 404)
 	_, err = c.GetQuiz(staff, "nope")
 	wantCode(t, err, 404)
-	list, err := c.Quizzes(acme)
+	list, err := c.Quizzes(acme, core.WithArchived)
 	noErr(t, err)
 	if len(list) != 1 || list[0].ID != "friday-fun-2" {
 		t.Fatalf("partner list: %+v", list)
 	}
-	list, err = c.Quizzes(staff)
+	list, err = c.Quizzes(staff, core.WithArchived)
 	noErr(t, err)
 	if len(list) != 2 {
 		t.Fatalf("staff list: %+v", list)

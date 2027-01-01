@@ -45,3 +45,9 @@ under **Admin > Email templates**.
 **Progress…** in a training's menu lists every learner: their status, slides
 done, due and completed dates, and when each statement was acknowledged. It
 downloads as CSV.
+
+## Archiving
+
+**Archive** in a training's menu takes it out of the Studio, which lists live
+trainings only; its learners' records are kept. An admin finds archived
+trainings under **Admin > Trainings**, to bring one back or delete it.

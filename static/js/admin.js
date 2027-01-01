@@ -816,6 +816,41 @@ function adminApp() {
         ],
       }),
 
+      // Trainings and quick quizzes, archived ones too: the studio lists
+      // only the live ones, so here is where one comes back or is deleted.
+      trainings: dataTable({
+        name: "trainings", hint: "Search by title", empty: "No trainings match.", nothing: "No trainings yet.", kind: "training",
+        list: function () { return call("get_trainings"); },
+        columns: [
+          { key: "title", label: "Training", type: "text", sub: function (r) { return r.name; } },
+          { key: "status", label: "Status", type: "enum", quick: true, options: badges(["Published", "Draft"]) },
+          { key: "slides", label: "Slides", type: "number", value: function (r) { return r.total_slides; } },
+          { key: "minutes", label: "Length", type: "number", hidden: true, value: function (r) { return r.estimated_minutes; },
+            text: function (r) { return r.estimated_minutes ? r.estimated_minutes + " min" : ""; } },
+          { key: "team", label: "Team", type: "enum", value: function (r) { return r.team || "-"; },
+            text: function (r) { return r.team || "No team"; },
+            options: function () { return [{ value: "-", label: "No team" }].concat(seen(app.tables.trainings.all, function (r) { return r.team; })); } },
+          { key: "updated", label: "Updated", type: "date", time: true, value: function (r) { return r.modified; } },
+        ],
+      }),
+
+      quizzes: dataTable({
+        name: "quizzes", hint: "Search by title", empty: "No quizzes match.", nothing: "No quizzes yet.", kind: "quiz",
+        list: function () { return call("get_quizzes"); },
+        columns: [
+          { key: "title", label: "Quiz", type: "text", sub: function (r) { return r.name; } },
+          { key: "status", label: "Status", type: "enum", quick: true, options: badges(["Published", "Draft", "Archived"]) },
+          { key: "mode", label: "Mode", type: "enum", value: function (r) { return r.quiz_mode; },
+            options: [{ value: "Simple", label: "Simple", variant: "secondary" }, { value: "Kahoot", label: "Kahoot", variant: "secondary" }] },
+          { key: "questions", label: "Questions", type: "number", value: function (r) { return r.total_questions; } },
+          { key: "responses", label: "Responses", type: "number", value: function (r) { return r.submission_count; } },
+          { key: "partner", label: "Partner", type: "enum", hidden: true, value: function (r) { return r.partner || "-"; },
+            text: function (r) { return r.partner || ""; },
+            options: function () { return [{ value: "-", label: "No partner" }].concat(seen(app.tables.quizzes.all, function (r) { return r.partner; })); } },
+          { key: "updated", label: "Updated", type: "date", time: true, value: function (r) { return r.modified; } },
+        ],
+      }),
+
       teams: dataTable({
         name: "teams", hint: "Search teams", empty: "No teams match.", kind: "team",
         list: function () { return call("get_teams"); },
@@ -1208,6 +1243,8 @@ function adminApp() {
         this.loadExamOptions();
         t.questions.load(1);
       }
+      if (tab === "trainings") t.trainings.load(1);
+      if (tab === "quizzes") t.quizzes.load(1);
       if (tab === "schedules") t.schedules.load(1);
       if (tab === "submissions") {
         // The schedules are what the list can be narrowed to.

@@ -148,6 +148,24 @@ func TestQuizStudio(t *testing.T) {
 	if r := s.guest.get("/quiz/" + uuid); r.code != 404 {
 		t.Fatalf("an archived quiz still opens: %d", r.code)
 	}
+	// The studio lists live quizzes only; the admin's table lists it, archived.
+	for _, row := range obj(t, must(t, s.mgr.qs("get_quiz_list", nil)))["quizzes"].([]any) {
+		if obj(t, row)["name"] == name {
+			t.Fatalf("the studio lists an archived quiz: %v", row)
+		}
+	}
+	if r := s.mgr.ad("get_quizzes", nil); r.code != 403 {
+		t.Fatalf("a manager reads the admin's quizzes: %d", r.code)
+	}
+	found := false
+	for _, row := range must(t, s.adm().ad("get_quizzes", nil)).([]any) {
+		if m := obj(t, row); m["name"] == name {
+			found = m["archived"] == true && m["status"] == "Archived"
+		}
+	}
+	if !found {
+		t.Fatal("the admin's quizzes do not list the archived quiz as archived")
+	}
 
 	js := s.guest.get("/static/js/quiz-studio.js").body
 	if strings.Contains(js, "exampro.") || !strings.Contains(js, `"quizstudio.save_quiz"`) {

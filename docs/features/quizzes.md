@@ -62,8 +62,12 @@ Select a quiz to see its submissions:
 - **Analytics**: how many got each question right.
 - **Responses**: each participant's answers and score.
 
-**Archive** takes a finished quiz out of the list; **Duplicate** copies it as a
-new draft.
+**Archive** takes a finished quiz out of the Studio; **Duplicate** copies it as
+a new draft. The Studio shows no archived records: an admin finds archived
+quizzes under **Admin > Quick quizzes**, to bring one back or delete it.
+Archived trainings are under **Admin > Trainings**, and archived question
+categories and questions under **Admin > Question categories** and
+**Admin > Questions**.
 
 ::: tip Try one
 **Admin > Settings > Demo quick quizzes** imports one quiz of each mode as a

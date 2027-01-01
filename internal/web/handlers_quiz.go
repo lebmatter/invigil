@@ -257,8 +257,9 @@ func (a *App) qzParticipants(c echo.Context) error {
 
 // --- authoring -------------------------------------------------------------
 
+// qsList lists the live quizzes: the studio shows no archived records.
 func (a *App) qsList(c echo.Context, sc core.Scope, in args) error {
-	list, err := a.co(c).Quizzes(sc)
+	list, err := a.co(c).Quizzes(sc, core.Live)
 	if err != nil {
 		return err
 	}

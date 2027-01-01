@@ -5,8 +5,6 @@ function quizStudioApp() {
     selectedQuiz: null,
     editData: null,
     searchQuery: "",
-    // The Archived view: the archived quizzes alone.
-    showArchived: false,
     editingQuestionIdx: -1,
     saving: false,
     aiConfigured: false,
@@ -43,25 +41,12 @@ function quizStudioApp() {
     analyticsLoading: false,
 
     get filteredQuizzes() {
-      var want = this.showArchived;
-      var list = this.quizzes.filter(function (quiz) {
-        return (quiz.status === "Archived") === want;
-      });
-      if (!this.searchQuery) return want ? list : list.slice(0, 10);
+      var list = this.quizzes;
+      if (!this.searchQuery) return list.slice(0, 10);
       var q = this.searchQuery.toLowerCase();
       return list.filter(function (quiz) {
         return quiz.title.toLowerCase().includes(q);
       });
-    },
-
-    get archivedCount() {
-      return this.quizzes.filter(function (quiz) { return quiz.status === "Archived"; }).length;
-    },
-
-    toggleArchived() {
-      this.showArchived = !this.showArchived;
-      this.searchQuery = "";
-      this.leaveQuiz();
     },
 
     leaveQuiz() {
@@ -225,11 +210,12 @@ function quizStudioApp() {
       });
     },
 
-    // archiveQuiz archives the selected quiz (or, with false, brings it
-    // back as a draft).
-    archiveQuiz(archived) {
+    // archiveQuiz archives the selected quiz, which then leaves the studio
+    // (the studio lists live quizzes only; the admin's Quick quizzes table
+    // brings one back).
+    archiveQuiz() {
       var self = this;
-      invigil.records.archive("studio", "quiz", self.editData.name, archived !== false).then(function (done) {
+      invigil.records.archive("studio", "quiz", self.editData.name, true).then(function (done) {
         if (!done) return;
         self.leaveQuiz();
         self.loadQuizzes();
