@@ -128,9 +128,9 @@ describe("roles", () => {
         cy.get(".site-nav a[href='/analyse']").should(runs ? "exist" : "not.exist");
         cy.get(".site-nav a[href='/proctor']").should(role === "proctor" ? "exist" : "not.exist");
         cy.get(".site-nav a[href='/evaluate']").should(role === "evaluator" ? "exist" : "not.exist");
-        // Certificates (the site's templates) is a tab for staff only.
+        // Trainings and Certificates (the site's templates) are tabs for staff only.
         const staff = ["manager", "admin"].includes(role);
-        cy.get(".studio-tabs a").should("have.length", staff ? 6 : runs ? 5 : 1);
+        cy.get(".studio-tabs a").should("have.length", staff ? 7 : runs ? 5 : 1);
         cy.get('.site-nav a[data-nav="studio"]').should("not.exist");
         // The menu of the rest: Admin for an admin, More for a manager or partner.
         const menu = { admin: "Admin", manager: "More", partner: "More" }[role];

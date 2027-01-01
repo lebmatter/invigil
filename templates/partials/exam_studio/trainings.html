@@ -1,0 +1,298 @@
+<!-- Trainings -->
+<section class="view" x-show="section === 'trainings'" x-cloak x-data="trainingStudioApp()">
+  <div class="page-head">
+    <div>
+      <h2>Trainings</h2>
+      <p>Unscored slide decks with mini quizzes, assigned to batches or people.</p>
+    </div>
+    <button @click="openSettings(true)">+ New training</button>
+  </div>
+
+  <div class="cols tr-cols">
+
+    <!-- Trainings -->
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Trainings <span class="count" x-text="shownTrainings.length" x-show="shownTrainings.length > 0"></span></h2>
+      </div>
+      <div class="panel-tools hstack gap-2">
+        <input type="search" placeholder="Search trainings" aria-label="Search trainings" x-model="search">
+        <button type="button" class="outline small archived-toggle" :class="{ on: showArchived }" :aria-pressed="showArchived ? 'true' : 'false'"
+                :disabled="!showArchived && archivedCount === 0" @click="toggleArchived()"
+                :title="showArchived ? 'Back to the trainings in use' : 'Show the archived trainings'">
+          {{ template "icon" "archive" }} Archived <span class="count" x-text="archivedCount"></span>
+        </button>
+      </div>
+      <div class="panel-body">
+        <div class="empty" x-show="loading" aria-busy="true">Loading…</div>
+        <div class="empty" x-show="!loading && shownTrainings.length === 0 && !search && !showArchived"><strong>No trainings yet</strong>Create one to get started.</div>
+        <div class="empty" x-show="!loading && shownTrainings.length === 0 && !search && showArchived"><strong>Nothing is archived</strong>Archived trainings show here.</div>
+        <div class="empty" x-show="shownTrainings.length === 0 && search"><strong>No matches</strong>Try a different search term.</div>
+        <template x-for="tr in shownTrainings" :key="tr.name">
+          <div class="item" :class="{ active: current && current.name === tr.name }" data-training>
+            <button type="button" class="item-main" @click="open(tr.name)" :aria-pressed="!!(current && current.name === tr.name)">
+              <span class="item-title" x-text="tr.title"></span>
+              <span class="item-meta">
+                <span class="badge" :data-variant="tr.status === 'Published' ? 'success' : 'secondary'" x-text="tr.status"></span>
+                <span class="badge" data-variant="secondary" x-show="tr.archived">Archived</span>
+                <span x-text="tr.total_slides + (tr.total_slides === 1 ? ' slide' : ' slides')"></span>
+                <span x-show="tr.team" x-text="tr.team"></span>
+              </span>
+            </button>
+            <div class="menu-wrap" x-show="current && current.name === tr.name" @keydown.escape.stop="menuOpen = false">
+              <button class="ghost small icon" @click.stop="toggleMenu($event)" aria-label="Training actions" :aria-expanded="menuOpen">⋮</button>
+              <div class="menu" :style="menuStyle" x-show="menuOpen" @click.outside="menuOpen = false" x-cloak>
+                <button @click.stop="menuOpen = false; openSettings(false)">Settings</button>
+                <button @click.stop="menuOpen = false; duplicate()">Duplicate</button>
+                <button @click.stop="menuOpen = false; copyLink()" x-show="current && current.status === 'Published'">Copy link</button>
+                <hr>
+                <button @click.stop="menuOpen = false; setStatus(current.status === 'Published' ? 'Draft' : 'Published')"
+                        x-text="current && current.status === 'Published' ? 'Unpublish' : 'Publish'"></button>
+                <hr>
+                <button @click.stop="menuOpen = false; archive(!current.archived)" x-text="current && current.archived ? 'Unarchive' : 'Archive'"></button>
+                <button class="danger" @click.stop="menuOpen = false; remove()">Delete</button>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </article>
+
+    <!-- Slides of the open training -->
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Slides <span class="count" x-text="current ? current.slides.length : 0" x-show="current && current.slides.length > 0"></span></h2>
+        <div class="menu-wrap" x-show="current" @keydown.escape.stop="addOpen = false">
+          <button class="small" @click.stop="addOpen = !addOpen" :aria-expanded="addOpen">+ Add</button>
+          <div class="menu tr-add" x-show="addOpen" @click.outside="addOpen = false" x-cloak>
+            <template x-for="k in kinds" :key="k.kind">
+              <button @click.stop="addOpen = false; addSlide(k.kind)" :data-kind="k.kind">
+                <span x-text="k.label"></span> <span class="muted" x-text="k.hint"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="empty" x-show="!current"><strong>Select or create a training</strong>Its slides show here.</div>
+        <div class="empty" x-show="current && current.slides.length === 0"><strong>No slides yet</strong>Add text, a video, a PDF or a statement to acknowledge.</div>
+        <template x-if="current">
+          <div>
+            <template x-for="(s, i) in current.slides" :key="s._key">
+              <div class="item" :class="{ active: slideIdx === i }" data-slide>
+                <span class="muted num" x-text="i + 1"></span>
+                <button type="button" class="item-main" @click="pickSlide(i)" :aria-pressed="slideIdx === i">
+                  <span class="item-title" x-text="s.title || kindLabel(s.kind)"></span>
+                  <span class="item-meta">
+                    <span class="badge" data-variant="secondary" x-text="kindLabel(s.kind)"></span>
+                    <span x-show="s.quiz.length" x-text="s.quiz.length + (s.quiz.length === 1 ? ' question' : ' questions')"></span>
+                    <span class="badge" data-variant="warning" x-show="missing(s)" x-text="missing(s)"></span>
+                  </span>
+                </button>
+                <div class="hstack">
+                  <button class="ghost small icon" @click.stop="moveSlide(i, -1)" :disabled="i === 0" aria-label="Move up" title="Move up">{{ template "icon" "chevron-up" }}</button>
+                  <button class="ghost small icon" @click.stop="moveSlide(i, 1)" :disabled="i === current.slides.length - 1" aria-label="Move down" title="Move down">{{ template "icon" "chevron-down" }}</button>
+                  <button class="ghost small icon" @click.stop="removeSlide(i)" aria-label="Delete slide" title="Delete slide">&times;</button>
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+      <div class="panel-foot" x-show="current">
+        <span x-show="dirty" class="muted">Unsaved changes</span>
+        <button class="push" @click="save()" :aria-busy="saving" data-spinner="small" :disabled="saving || !dirty">Save</button>
+      </div>
+    </article>
+
+    <!-- The picked slide -->
+    <article class="panel">
+      <div class="panel-head">
+        <h2 x-text="slide ? 'Slide ' + (slideIdx + 1) : 'Slide'"></h2>
+        <div class="seg" role="group" aria-label="View" x-show="slide">
+          <button type="button" :aria-pressed="view === 'edit'" @click="view = 'edit'">Edit</button>
+          <button type="button" :aria-pressed="view === 'preview'" @click="view = 'preview'">Preview</button>
+        </div>
+      </div>
+      <div class="panel-body panel-pad">
+        <div class="empty" x-show="!slide"><strong>Pick a slide</strong>Edit it and its quiz here.</div>
+
+        <!-- Edit -->
+        <div x-show="slide && view === 'edit'">
+          <template x-if="slide">
+            <div>
+              <div class="row">
+                <div class="col-8" data-field>
+                  <label for="tr-slide-title">Title</label>
+                  <input id="tr-slide-title" type="text" x-model="slide.title" @input="touch()" maxlength="140" placeholder="Optional">
+                </div>
+                <div class="col-4" data-field>
+                  <label for="tr-slide-secs">Least time (s)</label>
+                  <input id="tr-slide-secs" type="number" min="0" max="3600" x-model.number="slide.min_seconds" @input="touch()">
+                </div>
+              </div>
+
+              <div data-field x-show="slide.kind === 'YouTube'">
+                <label for="tr-slide-yt">YouTube link</label>
+                <input id="tr-slide-yt" type="url" x-model="slide.youtube_url" @input="touch()" placeholder="https://www.youtube.com/watch?v=…">
+                <small class="muted">Learners must play it to the end before they move on. Use an unlisted video for internal content.</small>
+              </div>
+
+              <div data-field x-show="slide.kind === 'PDF'">
+                <label>PDF</label>
+                <div class="line">
+                  <span class="muted" x-show="slide.pdf_pages.length" x-text="slide.pdf_pages.length + (slide.pdf_pages.length === 1 ? ' page' : ' pages')"></span>
+                  <span class="muted" x-show="!slide.pdf_pages.length">No PDF yet</span>
+                  <button type="button" class="outline small" @click="$refs.pdfInput.click()" :aria-busy="uploading" data-spinner="small" :disabled="uploading"
+                          x-text="uploading ? 'Drawing pages…' : (slide.pdf_pages.length ? 'Replace PDF' : 'Upload PDF')"></button>
+                  <input type="file" accept="application/pdf" x-ref="pdfInput" hidden @change="uploadPDF($event)">
+                </div>
+                <small class="muted">Each page is shown as an image. Learners see every page before they move on.</small>
+              </div>
+
+              <div data-field>
+                <label x-text="bodyLabel(slide.kind)"></label>
+                <div class="rich">
+                  {{ template "richbar" }}
+                  <div class="rich-editor lg" contenteditable="true" x-ref="slideBody" @input="slide.body = $event.target.innerHTML; touch()"
+                       :data-placeholder="bodyPlaceholder(slide.kind)"></div>
+                </div>
+                <small class="muted" x-show="slide.kind === 'Acknowledge'">Learners tick "I have read and understood this", and the time is recorded.</small>
+              </div>
+
+              <div data-field>
+                <div class="line">
+                  <label class="grow">Mini quiz <span class="muted" x-text="'(' + slide.quiz.length + ' of 5)'"></span></label>
+                  <button type="button" class="outline small" @click="addQuestion()" x-show="slide.quiz.length < 5">+ Question</button>
+                </div>
+                <p class="muted" x-show="slide.quiz.length === 0">No quiz. Add up to five questions; learners must answer them
+                  <span x-text="current && current.quiz_gate === 'Answer' ? '' : 'correctly '"></span>before the next slide.</p>
+                <template x-for="(q, qi) in slide.quiz" :key="q._key">
+                  <fieldset class="tr-q" data-quiz-question>
+                    <div class="line">
+                      <strong class="grow" x-text="'Question ' + (qi + 1)"></strong>
+                      <label class="muted"><input type="checkbox" :checked="!!q.multiple" @change="setMultiple(q, $event.target.checked)"> Several answers</label>
+                      <button type="button" class="ghost small icon" @click="removeQuestion(qi)" aria-label="Delete question" title="Delete question">&times;</button>
+                    </div>
+                    <textarea rows="2" x-model="q.question" @input="touch()" placeholder="Question" :aria-label="'Question ' + (qi + 1)"></textarea>
+                    <div class="q-options">
+                      <template x-for="n in [1, 2, 3, 4]" :key="n">
+                        <div>
+                          <input type="text" x-model="q['option_' + n]" @input="touch()" :placeholder="'Option ' + n + (n > 2 ? ' (optional)' : '')" :aria-label="'Option ' + n">
+                          <label>
+                            <input :type="q.multiple ? 'checkbox' : 'radio'" :name="'tr-correct-' + q._key" :checked="!!q['is_correct_' + n]"
+                                   @change="setCorrect(q, n, $event.target.checked)"> Correct
+                          </label>
+                        </div>
+                      </template>
+                    </div>
+                    <input type="text" x-model="q.explanation" @input="touch()" placeholder="Explanation shown after answering (optional)" aria-label="Explanation">
+                  </fieldset>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- Preview: as the learner sees it -->
+        <div x-show="slide && view === 'preview'">
+          <template x-if="slide">
+            <div class="tr-preview">
+              <h3 x-show="slide.title" x-text="slide.title"></h3>
+              <template x-if="slide.kind === 'YouTube' && ytId(slide)">
+                <div class="tr-video"><iframe :src="'https://www.youtube-nocookie.com/embed/' + ytId(slide)" title="Video" allowfullscreen
+                  allow="accelerometer; encrypted-media; picture-in-picture"></iframe></div>
+              </template>
+              <template x-if="slide.kind === 'PDF'">
+                <div class="tr-pages">
+                  <template x-for="(p, pi) in slide.pdf_pages" :key="p">
+                    <img :src="fileURL(p)" :alt="'Page ' + (pi + 1)" loading="lazy">
+                  </template>
+                </div>
+              </template>
+              <div class="tr-body" x-html="slide.body"></div>
+              <label x-show="slide.kind === 'Acknowledge'" class="tr-ack"><input type="checkbox" disabled> I have read and understood this</label>
+              <template x-for="(q, qi) in slide.quiz" :key="q._key">
+                <div class="tr-pq">
+                  <strong x-text="(qi + 1) + '. ' + q.question"></strong>
+                  <template x-for="n in [1, 2, 3, 4]" :key="n">
+                    <div x-show="q['option_' + n]" :class="{ right: q['is_correct_' + n] }">
+                      <span x-text="q['option_' + n]"></span>
+                      <span class="badge" data-variant="success" x-show="q['is_correct_' + n]">Correct</span>
+                    </div>
+                  </template>
+                  <p class="muted" x-show="q.explanation" x-text="q.explanation"></p>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <!-- Training settings (new or open) -->
+  <dialog aria-labelledby="trSettings-title" id="trSettings" x-ref="settings">
+    <template x-if="form">
+      <div>
+        <div class="dlg-head">
+          <h3 id="trSettings-title" x-text="form.name ? 'Training settings' : 'New training'"></h3>
+          <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
+        </div>
+        <div class="dlg-body">
+          <div data-field>
+            <label for="tr-title">Title</label>
+            <input id="tr-title" type="text" x-model="form.title" maxlength="140" placeholder="e.g. Information security basics">
+          </div>
+          <div data-field>
+            <label for="tr-desc">Description</label>
+            <textarea id="tr-desc" rows="3" x-model="form.description" placeholder="What learners will get from it"></textarea>
+          </div>
+          <div class="row">
+            <div class="col-6" data-field x-show="teams.length">
+              <label for="tr-team">Team</label>
+              <select id="tr-team" x-model="form.team">
+                <option value="" x-show="isAdmin">No team</option>
+                <template x-for="t in teams" :key="t"><option :value="t" x-text="t" :selected="form.team === t"></option></template>
+              </select>
+            </div>
+            <div class="col-6" data-field>
+              <label for="tr-minutes">Estimated minutes</label>
+              <input id="tr-minutes" type="number" min="0" max="10000" x-model.number="form.estimated_minutes">
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-6" data-field>
+              <label for="tr-gate">Mini quizzes</label>
+              <select id="tr-gate" x-model="form.quiz_gate">
+                <option value="Correct" :selected="form.quiz_gate === 'Correct'">Must be answered correctly</option>
+                <option value="Answer" :selected="form.quiz_gate === 'Answer'">Must be answered</option>
+              </select>
+            </div>
+            <div class="col-6" data-field>
+              <label for="tr-valid">Completion counts for (days)</label>
+              <input id="tr-valid" type="number" min="0" max="3650" x-model.number="form.valid_for_days">
+              <small class="muted">0 is for good. Otherwise learners take it again when it runs out.</small>
+            </div>
+          </div>
+          <div class="checks col">
+            <label><input type="checkbox" x-model="form.sequential"> Slides in order (a slide opens once the one before it is done)</label>
+            <label><input type="checkbox" x-model="form.enable_certificate"> Certificate of completion</label>
+          </div>
+          <div data-field x-show="form.enable_certificate">
+            <label for="tr-cert">Certificate template</label>
+            <select id="tr-cert" x-model="form.certificate_template">
+              <option value="">Default</option>
+              <template x-for="t in certificateTemplates" :key="t.name"><option :value="t.name" x-text="t.title" :selected="form.certificate_template === t.name"></option></template>
+            </select>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
+          <button @click="saveSettings()" :disabled="!form.title.trim() || saving" :aria-busy="saving" data-spinner="small"
+                  x-text="form.name ? 'Save settings' : 'Create training'"></button>
+        </div>
+      </div>
+    </template>
+  </dialog>
+</section>

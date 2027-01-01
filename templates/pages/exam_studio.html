@@ -14,6 +14,7 @@
   {{ template "/templates/partials/exam_studio/questions.html" . }}
   {{ template "/templates/partials/exam_studio/quick_quiz.html" . }}
   {{ template "/templates/partials/exam_studio/users.html" . }}
+  {{ if .IsManager }}{{ template "/templates/partials/exam_studio/trainings.html" . }}{{ end }}
   {{ if .IsManager }}{{ template "/templates/partials/exam_studio/certificates.html" . }}{{ end }}
 </div>
 {{ end }}
@@ -30,6 +31,7 @@
 <script src="{{ asset "/static/js/api-utils.js" }}"></script>
 <script src="{{ asset "/static/js/archive.js" }}"></script>
 {{ if .IsManager }}
+<script src="{{ asset "/static/js/training-studio.js" }}"></script>
 <script src="{{ asset "/static/js/cert-editor.js" }}"></script>
 <script src="{{ asset "/static/js/cert-studio.js" }}"></script>
 {{ end }}

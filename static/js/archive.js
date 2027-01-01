@@ -35,6 +35,7 @@
   var NOUNS = {
     exam: "exam", schedule: "schedule", submission: "submission", partner: "partner", team: "team",
     certificate_template: "certificate template", category: "question category", question: "question", quiz: "quiz",
+    training: "training",
   };
   var PLURALS = { category: "question categories", quiz: "quizzes" };
 

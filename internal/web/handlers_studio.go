@@ -126,7 +126,7 @@ func (a *App) studioRoutes(g *echo.Group) {
 
 // studioSections are the studio's sections, its tabs
 // (templates/pages/exam_studio.html).
-var studioSections = map[string]bool{"exams": true, "questions": true, "quiz": true, "batches": true, "certificates": true}
+var studioSections = map[string]bool{"exams": true, "questions": true, "quiz": true, "trainings": true, "batches": true, "certificates": true}
 
 // pageCalendar shows every schedule the caller can see by date. It is for
 // the studio's users; the schedules are loaded by studio.get_all_schedules.
@@ -145,8 +145,9 @@ func (a *App) pageStudio(c echo.Context) error {
 		return err
 	}
 	section := c.Param("section")
-	// Certificate templates are the site's, so partners do not see them.
-	if !studioSections[section] || (section == "certificates" && !sc.Staff()) {
+	// Certificate templates are the site's and trainings are for staff, so
+	// partners see neither.
+	if !studioSections[section] || ((section == "certificates" || section == "trainings") && !sc.Staff()) {
 		return c.Redirect(http.StatusFound, "/studio")
 	}
 	limit := 10
