@@ -97,32 +97,50 @@
       <button type="button" class="ghost small" popovertarget="site-more" :aria-current="['admin', 'audit', 'imports'].includes($store.nav.app) && 'page'">
         {{- if .IsAdmin }}Admin{{ else }}More{{ end }}{{ template "icon" "chevron-down" -}}
       </button>
-      <div popover id="site-more">
+      <div popover id="site-more"{{ if .IsAdmin }} class="menu-cols"{{ end }}>
       {{ if .IsAdmin }}
       {{ $n := .AdminCounts }}
-        <a role="menuitem" href="/admin/exams" data-nav="admin" data-section="exams" x-bind="navLink">{{ template "icon" "file-text" }} Exams{{ with $n.Exams }}<span class="nav-count" title="Exams">{{ . }}</span>{{ end }}</a>
-        <a role="menuitem" href="/admin/categories" data-nav="admin" data-section="categories" x-bind="navLink">{{ template "icon" "list" }} Question categories</a>
-        <a role="menuitem" href="/admin/questions" data-nav="admin" data-section="questions" x-bind="navLink">{{ template "icon" "help-circle" }} Questions</a>
-        <a role="menuitem" href="/admin/trainings" data-nav="admin" data-section="trainings" x-bind="navLink">{{ template "icon" "route" }} Trainings</a>
-        <a role="menuitem" href="/admin/quizzes" data-nav="admin" data-section="quizzes" x-bind="navLink">{{ template "icon" "bolt" }} Quick quizzes</a>
-        <a role="menuitem" href="/admin/schedules" data-nav="admin" data-section="schedules" x-bind="navLink">{{ template "icon" "calendar-clock" }} Schedules{{ with $n.Upcoming }}<span class="nav-count" title="Upcoming schedules">{{ . }}</span>{{ end }}</a>
-        <a role="menuitem" href="/admin/submissions" data-nav="admin" data-section="submissions" x-bind="navLink">{{ template "icon" "inbox" }} Submissions{{ with $n.Pending }}<span class="nav-count due" title="Awaiting evaluation">{{ . }}</span>{{ end }}</a>
-        <a role="menuitem" href="/admin/certificates" data-nav="admin" data-section="certificates" x-bind="navLink">{{ template "icon" "certificate" }} Certificates</a>
-        <a role="menuitem" href="/admin/payments" data-nav="admin" data-section="payments" x-bind="navLink">{{ template "icon" "credit-card" }} Payments</a>
-        <hr>
-        <a role="menuitem" href="/admin/partners" data-nav="admin" data-section="partners" x-bind="navLink">{{ template "icon" "building" }} Partners{{ with $n.Partners }}<span class="nav-count" title="Partners">{{ . }}</span>{{ end }}</a>
-        <a role="menuitem" href="/admin/teams" data-nav="admin" data-section="teams" x-bind="navLink">{{ template "icon" "users-group" }} Teams{{ with $n.Teams }}<span class="nav-count" title="Teams">{{ . }}</span>{{ end }}</a>
-        <a role="menuitem" href="/admin/users" data-nav="admin" data-section="users" x-bind="navLink">{{ template "icon" "users" }} Users{{ with $n.Users }}<span class="nav-count" title="Active users">{{ . }}</span>{{ end }}</a>
-        <hr>
-      {{ end }}
+      {{- /* An admin's menu, in columns: what is written, what runs and
+             who, then the site's own pages. */}}
+      <div class="menu-col">
+        <div class="menu-group" role="group" aria-label="Content">
+          <small class="menu-head" aria-hidden="true">Content</small>
+          <a role="menuitem" href="/admin/exams" data-nav="admin" data-section="exams" x-bind="navLink">{{ template "icon" "file-text" }} Exams{{ with $n.Exams }}<span class="nav-count" title="Exams">{{ . }}</span>{{ end }}</a>
+          <a role="menuitem" href="/admin/categories" data-nav="admin" data-section="categories" x-bind="navLink">{{ template "icon" "list" }} Question categories</a>
+          <a role="menuitem" href="/admin/questions" data-nav="admin" data-section="questions" x-bind="navLink">{{ template "icon" "help-circle" }} Questions</a>
+          <a role="menuitem" href="/admin/trainings" data-nav="admin" data-section="trainings" x-bind="navLink">{{ template "icon" "route" }} Trainings</a>
+          <a role="menuitem" href="/admin/quizzes" data-nav="admin" data-section="quizzes" x-bind="navLink">{{ template "icon" "bolt" }} Quick quizzes</a>
+        </div>
+      </div>
+      <div class="menu-col">
+        <div class="menu-group" role="group" aria-label="Delivery">
+          <small class="menu-head" aria-hidden="true">Delivery</small>
+          <a role="menuitem" href="/admin/schedules" data-nav="admin" data-section="schedules" x-bind="navLink">{{ template "icon" "calendar-clock" }} Schedules{{ with $n.Upcoming }}<span class="nav-count" title="Upcoming schedules">{{ . }}</span>{{ end }}</a>
+          <a role="menuitem" href="/admin/submissions" data-nav="admin" data-section="submissions" x-bind="navLink">{{ template "icon" "inbox" }} Submissions{{ with $n.Pending }}<span class="nav-count due" title="Awaiting evaluation">{{ . }}</span>{{ end }}</a>
+          <a role="menuitem" href="/admin/certificates" data-nav="admin" data-section="certificates" x-bind="navLink">{{ template "icon" "certificate" }} Certificates</a>
+          <a role="menuitem" href="/admin/payments" data-nav="admin" data-section="payments" x-bind="navLink">{{ template "icon" "credit-card" }} Payments</a>
+        </div>
+        <div class="menu-group" role="group" aria-label="People">
+          <small class="menu-head" aria-hidden="true">People</small>
+          <a role="menuitem" href="/admin/partners" data-nav="admin" data-section="partners" x-bind="navLink">{{ template "icon" "building" }} Partners{{ with $n.Partners }}<span class="nav-count" title="Partners">{{ . }}</span>{{ end }}</a>
+          <a role="menuitem" href="/admin/teams" data-nav="admin" data-section="teams" x-bind="navLink">{{ template "icon" "users-group" }} Teams{{ with $n.Teams }}<span class="nav-count" title="Teams">{{ . }}</span>{{ end }}</a>
+          <a role="menuitem" href="/admin/users" data-nav="admin" data-section="users" x-bind="navLink">{{ template "icon" "users" }} Users{{ with $n.Users }}<span class="nav-count" title="Active users">{{ . }}</span>{{ end }}</a>
+        </div>
+      </div>
+      <div class="menu-col">
+        <div class="menu-group" role="group" aria-label="Site">
+          <small class="menu-head" aria-hidden="true">Site</small>
+          <a role="menuitem" href="/admin/settings" data-nav="admin" data-section="settings" x-bind="navLink">{{ template "icon" "settings" }} Settings</a>
+          <a role="menuitem" href="/admin/email" data-nav="admin" data-section="email" x-bind="navLink">{{ template "icon" "mail" }} Email templates</a>
+          <a role="menuitem" href="/admin/outbox" data-nav="admin" data-section="outbox" x-bind="navLink">{{ template "icon" "send" }} Outbox{{ with .AdminCounts }}{{ with .FailedOutbox }}<span class="nav-count due" title="Messages that could not be sent">{{ . }}</span>{{ end }}{{ end }}</a>
+          <a role="menuitem" href="/admin/certificate-templates" data-nav="admin" data-section="certificate-templates" x-bind="navLink">{{ template "icon" "certificate" }} Certificate templates</a>
+          <a role="menuitem" href="/audit" :aria-current="$store.nav.app === 'audit' && 'page'">{{ template "icon" "history" }} Audit log</a>
+          <a role="menuitem" href="/imports" :aria-current="$store.nav.app === 'imports' && 'page'">{{ template "icon" "file-upload" }} Bulk imports</a>
+        </div>
+      </div>
+      {{ else }}
         <a role="menuitem" href="/audit" :aria-current="$store.nav.app === 'audit' && 'page'">{{ template "icon" "history" }} Audit log</a>
         <a role="menuitem" href="/imports" :aria-current="$store.nav.app === 'imports' && 'page'">{{ template "icon" "file-upload" }} Bulk imports</a>
-      {{ if .IsAdmin }}
-        <hr>
-        <a role="menuitem" href="/admin/settings" data-nav="admin" data-section="settings" x-bind="navLink">{{ template "icon" "settings" }} Settings</a>
-        <a role="menuitem" href="/admin/email" data-nav="admin" data-section="email" x-bind="navLink">{{ template "icon" "mail" }} Email templates</a>
-        <a role="menuitem" href="/admin/outbox" data-nav="admin" data-section="outbox" x-bind="navLink">{{ template "icon" "send" }} Outbox{{ with .AdminCounts }}{{ with .FailedOutbox }}<span class="nav-count due" title="Messages that could not be sent">{{ . }}</span>{{ end }}{{ end }}</a>
-        <a role="menuitem" href="/admin/certificate-templates" data-nav="admin" data-section="certificate-templates" x-bind="navLink">{{ template "icon" "certificate" }} Certificate templates</a>
       {{ end }}
       </div>
     </ot-dropdown>

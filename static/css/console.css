@@ -69,6 +69,15 @@ figure[data-variant=avatar] { color: color-mix(in srgb, var(--primary) 85%, var(
 #site-more [role=menuitem][aria-current=page] { color: color-mix(in srgb, var(--primary) 85%, var(--foreground)); font-weight: var(--font-medium); }
 #site-more [role=menuitem][aria-current=page] .icon { color: inherit; }
 #site-more hr { margin: var(--space-1) 0; }
+/* An admin's menu: three columns of headed groups (templates/console.html),
+   two on a middling screen and one on a phone, where it scrolls. */
+#site-more.menu-cols { display: grid; grid-template-columns: repeat(3, minmax(13rem, auto)); gap: 0 var(--space-2); padding: var(--space-2); }
+#site-more.menu-cols:not(:popover-open) { display: none; }
+#site-more .menu-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+#site-more .menu-group { display: flex; flex-direction: column; }
+#site-more .menu-head { padding: var(--space-1) var(--space-3); color: var(--muted-foreground); font-size: var(--text-8); font-weight: var(--font-semibold); letter-spacing: 0.04em; text-transform: uppercase; }
+@media (max-width: 900px) { #site-more.menu-cols { grid-template-columns: repeat(2, minmax(12rem, auto)); } }
+@media (max-width: 560px) { #site-more.menu-cols { grid-template-columns: minmax(0, 1fr); max-height: 80vh; overflow-y: auto; } }
 /* The drawing only: Oat has a button.icon too, with a size of its own. */
 svg.icon { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
 :is(button, .button).icon.small { flex-shrink: 0; width: 1.75rem; height: 1.75rem; font-size: 1rem; }
