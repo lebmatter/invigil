@@ -269,6 +269,7 @@ type DeleteImpact struct {
 	Questions    int  `db:"questions" json:"questions"`
 	Exams        int  `db:"exams" json:"exams"`
 	Participants int  `db:"participants" json:"participants"`
+	Trainings    int  `db:"trainings" json:"trainings"`
 	// Blocked says why the record cannot be deleted, when it cannot; the
 	// page then offers only to archive it.
 	Blocked string `db:"-" json:"blocked,omitempty"`
@@ -311,7 +312,8 @@ var impactSQL = map[string]string{
 		(SELECT COUNT(*) FROM question_categories WHERE team_id = x.id) AS questions
 		FROM exam_teams x WHERE x.id = $1`,
 	KindCertificateTemplate: `SELECT x.archived_at IS NOT NULL AS archived, x.id AS label,
-		(SELECT COUNT(*) FROM exams WHERE certificate_template_id = x.id) AS exams
+		(SELECT COUNT(*) FROM exams WHERE certificate_template_id = x.id) AS exams,
+		(SELECT COUNT(*) FROM trainings WHERE certificate_template_id = x.id) AS trainings
 		FROM certificate_templates x WHERE x.id = $1`,
 	KindCategory: `SELECT x.archived_at IS NOT NULL AS archived, x.id AS label,
 		(SELECT COUNT(*) FROM questions WHERE category_id = x.id) AS questions,
@@ -323,7 +325,9 @@ var impactSQL = map[string]string{
 	KindQuiz: `SELECT x.status = 'Archived' AS archived, x.title AS label,
 		(SELECT COUNT(*) FROM quiz_submissions WHERE quiz_id = x.id) AS participants
 		FROM quizzes x WHERE x.id = $1`,
-	KindTraining: `SELECT x.archived_at IS NOT NULL AS archived, x.title AS label
+	KindTraining: `SELECT x.archived_at IS NOT NULL AS archived, x.title AS label,
+		(SELECT COUNT(DISTINCT user_id) FROM training_enrolments WHERE training_id = x.id) AS participants,
+		(SELECT COUNT(*) FROM certificates WHERE training_id = x.id) AS certificates
 		FROM trainings x WHERE x.id = $1`,
 }
 
@@ -363,11 +367,15 @@ func (c *Core) impact(kind, id string) (*DeleteImpact, error) {
 			out.Payments, either(out.Payments, "candidate has paid", "candidates have paid"), lower(kindNames[kind]))
 	case kind == KindTeam && out.Exams+out.Questions > 0:
 		out.Blocked = "This team still owns exams or question categories. Move or delete them first, or archive the team."
+	case kind == KindCertificateTemplate && stockCertificateIndex(id) >= 0:
+		// Whatever uses it, a stock template never goes.
+		out.Blocked = "The templates that come with Invigil cannot be deleted. Archive it to hide it."
 	case kind == KindCertificateTemplate && out.Exams > 0:
 		out.Blocked = fmt.Sprintf("%d %s this template. Pick another template for them first, or archive it.",
 			out.Exams, either(out.Exams, "exam uses", "exams use"))
-	case kind == KindCertificateTemplate && stockCertificateIndex(id) >= 0:
-		out.Blocked = "The templates that come with Invigil cannot be deleted. Archive it to hide it."
+	case kind == KindCertificateTemplate && out.Trainings > 0:
+		out.Blocked = fmt.Sprintf("%d %s this template. Pick another template for them first, or archive it.",
+			out.Trainings, either(out.Trainings, "training uses", "trainings use"))
 	}
 	return &out, nil
 }
@@ -416,7 +424,7 @@ func (c *Core) Delete(ctx context.Context, sc Scope, kind, id string) error {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return Conflict("An exam still uses this template")
+			return Conflict("An exam or a training still uses this template")
 		}
 		t.done(nil)
 		return nil

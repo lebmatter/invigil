@@ -457,9 +457,11 @@ CREATE INDEX IF NOT EXISTS idx_gaze_submission ON gaze_samples (submission_id, i
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS certificates (
     id                      TEXT PRIMARY KEY,
-    exam_id                 TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    schedule_id             TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    submission_id           TEXT NOT NULL UNIQUE REFERENCES submissions(id) ON DELETE CASCADE,
+    -- An exam's certificate has these three; a training's has the training
+    -- columns added after the trainings tables below.
+    exam_id                 TEXT REFERENCES exams(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    schedule_id             TEXT REFERENCES schedules(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    submission_id           TEXT UNIQUE REFERENCES submissions(id) ON DELETE CASCADE,
     candidate_id            BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     candidate_name          TEXT NOT NULL DEFAULT '',
     issue_date              DATE NOT NULL,
@@ -1066,14 +1068,22 @@ CREATE TABLE IF NOT EXISTS training_quiz_answers (
 );
 
 -- The emails sent about a training to a learner: when it was assigned to
--- them, a reminder before it is due and once it is overdue. A reminder or
--- an overdue notice is kept with the due date it was about, so a new date
--- brings new ones; the assigned notice has the epoch.
+-- them, a reminder before it is due, once it is overdue, and when their
+-- completion runs out (Due again). A reminder or an overdue notice is kept
+-- with the due date it was about, so a new date brings new ones, and Due
+-- again with the date the completion ran out; the assigned notice has the
+-- epoch.
 CREATE TABLE IF NOT EXISTS training_notices (
     training_id TEXT NOT NULL REFERENCES trainings(id) ON DELETE CASCADE ON UPDATE CASCADE,
     user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    kind        TEXT NOT NULL CHECK (kind IN ('Assigned', 'Reminder', 'Overdue')),
+    kind        TEXT NOT NULL CHECK (kind IN ('Assigned', 'Reminder', 'Overdue', 'Due again')),
     due_at      TIMESTAMPTZ NOT NULL DEFAULT 'epoch',
     sent_at     TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (training_id, user_id, kind, due_at)
 );
+
+-- A training's certificate: the attempt it was earned in. A certificate is
+-- an exam's (submission_id) or a training's, never both.
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS training_id TEXT REFERENCES trainings(id) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS training_enrolment_id BIGINT UNIQUE REFERENCES training_enrolments(id) ON DELETE CASCADE
+    CHECK ((submission_id IS NULL) <> (training_enrolment_id IS NULL));

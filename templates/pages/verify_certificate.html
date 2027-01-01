@@ -57,7 +57,7 @@
         <div class="result-meta">
           <div class="meta-row"><span class="meta-label">Certificate ID</span><span class="meta-value mono" x-text="cert.id"></span></div>
           <div class="meta-row"><span class="meta-label">Candidate</span><span class="meta-value" x-text="cert.candidate_name || '—'"></span></div>
-          <div class="meta-row"><span class="meta-label">Exam</span><span class="meta-value" x-text="cert.exam_title || '—'"></span></div>
+          <div class="meta-row"><span class="meta-label" x-text="cert.training ? 'Training' : 'Exam'">Exam</span><span class="meta-value" x-text="cert.exam_title || '—'"></span></div>
           <template x-if="cert.partner_name">
             <div class="meta-row"><span class="meta-label">Issued by</span><span class="meta-value" x-text="cert.partner_name"></span></div>
           </template>

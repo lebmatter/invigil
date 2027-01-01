@@ -8,7 +8,8 @@ import (
 // Training emails: one when a training is assigned to a learner (directly
 // or by a batch, a newcomer to the batch included), a reminder when it is
 // due within TrainingReminderLead and one when it is overdue, none once the
-// learner has completed it. A background job sends them.
+// learner has completed it; and one when their completion runs out, to
+// take it again. A background job sends them.
 
 // TrainingReminderLead is how long before a training is due its learners
 // who have not completed it are reminded.
@@ -23,9 +24,10 @@ type trainingNotice struct {
 }
 
 var noticeTemplates = map[string]string{
-	"Assigned": TplTrainingAssigned,
-	"Reminder": TplTrainingReminder,
-	"Overdue":  TplTrainingOverdue,
+	"Assigned":  TplTrainingAssigned,
+	"Reminder":  TplTrainingReminder,
+	"Overdue":   TplTrainingOverdue,
+	"Due again": TplTrainingDueAgain,
 }
 
 // SendTrainingNotices queues up to limit training emails that are due and
@@ -87,8 +89,9 @@ func (c *Core) sendTrainingNotice(trainings map[string]*Training, n trainingNoti
 		"Link":         c.opt.RootURL + "/training/" + t.ShortUUID,
 		"DueDate":      "",
 		"Done":         "",
+		"ExpiredOn":    n.DueAt.In(c.Location()).Format("Mon, 2 Jan 2006"),
 	}
-	if dueAt != nil {
+	if dueAt != nil && n.Kind != "Due again" {
 		data["DueDate"] = dueAt.In(c.Location()).Format("Mon, 2 Jan 2006")
 	}
 	if e, err := c.latestEnrolment(t.ID, u.ID); err != nil {

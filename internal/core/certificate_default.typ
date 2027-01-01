@@ -6,6 +6,8 @@
 // every value is text. Logos are image files there too, or "" when there
 // is none.
 #let d = json("data.json")
+// A training's certificate has no score, marks or duration.
+#let training = d.at("kind", default: "exam") == "training"
 
 #let navy = rgb("#1a3a5c")
 #let gold = rgb("#b8913a")
@@ -73,12 +75,16 @@
   v(4mm, weak: true)
   line(length: 120mm, stroke: 0.6pt + gold)
   v(8mm, weak: true)
-  text(11.5pt, fill: muted)[for successfully completing the examination]
+  text(11.5pt, fill: muted)[for successfully completing the #if training [training] else [examination]]
   v(4mm, weak: true)
   fit(220mm, 18pt, 13pt, s => text(s, weight: "bold", fill: navy, d.exam_title))
   v(5mm, weak: true)
-  text(11pt, fill: muted)[with a score of #text(fill: navy, weight: "bold")[#d.score%]
-    · #d.marks_obtained of #d.total_marks marks · #d.exam_duration]
+  if training {
+    text(11pt, fill: muted)[on #text(fill: navy, weight: "bold", d.completion_date)]
+  } else {
+    text(11pt, fill: muted)[with a score of #text(fill: navy, weight: "bold")[#d.score%]
+      · #d.marks_obtained of #d.total_marks marks · #d.exam_duration]
+  }
 })))
 
 // Signatures, with the seal between them.

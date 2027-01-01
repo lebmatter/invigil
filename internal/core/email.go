@@ -23,6 +23,7 @@ const (
 	TplTrainingAssigned = "training-assigned"
 	TplTrainingReminder = "training-reminder"
 	TplTrainingOverdue  = "training-overdue"
+	TplTrainingDueAgain = "training-due-again"
 )
 
 const maxMailAttempts = 5
@@ -91,10 +92,18 @@ var DefaultEmailTemplates = []models.EmailTemplate{
 <p><a class="button" href="{{ .Link }}">{{ if .Done }}Continue{{ else }}Start{{ end }} the training</a></p>`,
 	},
 	{
+		ID:      TplTrainingDueAgain,
+		Subject: "Time to take {{ .TrainingName }} again",
+		Body: `<p>Hello {{ .Name }},</p>
+<p>Your completion of a training ran out on {{ .ExpiredOn }}. Please take it again to keep it current.</p>
+<div class="details"><strong>{{ .TrainingName }}</strong><br>{{ .Slides }}{{ if .Minutes }}, about {{ .Minutes }} minutes{{ end }}</div>
+<p><a class="button" href="{{ .Link }}">Take the training</a></p>`,
+	},
+	{
 		ID:      TplCertificate,
 		Subject: "Your certificate for {{ .ExamName }}",
 		Body: `<p>Hello {{ .Name }},</p>
-<p>Congratulations on passing <strong>{{ .ExamName }}</strong>.</p>
+<p>Congratulations on {{ if .Training }}completing{{ else }}passing{{ end }} <strong>{{ .ExamName }}</strong>.</p>
 <p><a class="button" href="{{ .Link }}">View your certificate</a></p>`,
 	},
 }
@@ -121,7 +130,9 @@ var earlierDefaultBodies = map[string][]string{
 <p><a class="button" href="{{ .LoginLink }}">Sign in to see your exams</a></p>`},
 	TplCertificate: {`<p>Hello {{ .Name }},</p>
 <p>Congratulations on passing <strong>{{ .ExamName }}</strong>.</p>
-<p><a href="{{ .Link }}">View your certificate</a>.</p>`},
+<p><a href="{{ .Link }}">View your certificate</a>.</p>`, `<p>Hello {{ .Name }},</p>
+<p>Congratulations on passing <strong>{{ .ExamName }}</strong>.</p>
+<p><a class="button" href="{{ .Link }}">View your certificate</a></p>`},
 }
 
 // InstallDefaultEmailTemplates inserts the default templates that are
@@ -218,6 +229,7 @@ var templatePriority = map[string]int{
 	TplTrainingAssigned: PriorityBulk,
 	TplTrainingReminder: PriorityBulk,
 	TplTrainingOverdue:  PriorityBulk,
+	TplTrainingDueAgain: PriorityBulk,
 }
 
 // TemplatePriority is the priority a template's mail is queued with.

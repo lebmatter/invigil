@@ -289,6 +289,9 @@ func (c *Core) OpenTraining(u *models.User, uuid string) (*LearnerTraining, erro
 		if err != nil {
 			return nil, err
 		}
+		if e.Attempt > 1 {
+			out.DueAt = nil // met by the first completion
+		}
 		if out.Certificate, err = c.trainingCertificate(e.ID); err != nil {
 			return nil, err
 		}
@@ -640,7 +643,7 @@ type MyTraining struct {
 	ExpiresAt        *time.Time `db:"expires_at" json:"expires_at"`
 	SlidesDone       int        `db:"slides_done" json:"slides_done"`
 	Certificate      *string    `db:"certificate" json:"certificate,omitempty"`
-	// Overdue: due and not completed (or its completion ran out).
+	// Overdue: due and never completed.
 	Overdue bool `db:"-" json:"overdue"`
 	// Expired: completed once, and the completion has run out.
 	Expired bool `db:"-" json:"expired"`
@@ -673,7 +676,9 @@ func (c *Core) MyTrainings(u *models.User) ([]MyTraining, error) {
 		if m.TotalSlides > 0 {
 			m.Percent = min(100, m.SlidesDone*100/m.TotalSlides)
 		}
-		m.Overdue = m.DueAt != nil && m.DueAt.Before(now) && m.Status != TrainingCompleted
+		// A due date is met once the training is completed: after that
+		// runs out, it is due again, not overdue.
+		m.Overdue = m.DueAt != nil && m.DueAt.Before(now) && m.Status != TrainingCompleted && !m.Expired && m.Attempt <= 1
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]

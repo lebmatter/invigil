@@ -108,7 +108,7 @@ func (c *Core) GetTrainingProgress(sc Scope, name string) (out *TrainingProgress
 		if l.Status == TrainingCompleted && l.ExpiresAt != nil && !l.ExpiresAt.After(now) {
 			l.Status, l.Expired = TrainingNotStarted, true
 		}
-		l.Overdue = l.DueAt != nil && l.DueAt.Before(now) && l.Status != TrainingCompleted
+		l.Overdue = l.DueAt != nil && l.DueAt.Before(now) && l.Status != TrainingCompleted && !l.Expired && l.Attempt <= 1
 		out.Counts["learners"]++
 		out.Counts[l.Status]++
 		if l.Overdue {

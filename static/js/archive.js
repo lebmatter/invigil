@@ -68,6 +68,7 @@
     if (kind === "category" && im.exams) out.push(its + " place in " + count(im.exams, "exam", "exams") + " that draw questions from " + (im.many ? "them" : "it"));
     if (kind === "question" && im.exams) out.push(its + " place in " + count(im.exams, "exam", "exams"));
     if (kind === "quiz" && im.participants) out.push("the results of " + count(im.participants, "participant", "participants"));
+    if (kind === "training" && im.participants) out.push("the progress and acknowledgements of " + count(im.participants, "learner", "learners"));
     return out;
   }
 
@@ -89,15 +90,18 @@
     if (kind === "team" && im.exams) out.push(count(im.exams, "exam", "exams") + " the team owns, not archived");
     if (kind === "team" && im.questions) out.push(count(im.questions, "question category", "question categories") + " the team owns, not archived");
     if (kind === "certificate_template" && im.exams) out.push(count(im.exams, "exam", "exams") + " that use " + them);
+    if (kind === "certificate_template" && im.trainings) out.push(count(im.trainings, "training", "trainings") + " that use " + them);
     if (kind === "category" && im.exams) out.push(count(im.exams, "exam", "exams") + " that draw questions from " + them);
     if (kind === "question" && im.exams) out.push(count(im.exams, "exam", "exams") + " that have " + them + " in their question set");
     if (kind === "quiz" && im.participants) out.push("the results of " + count(im.participants, "participant", "participants"));
+    if (kind === "training" && im.participants) out.push("the progress of " + count(im.participants, "learner", "learners") + ", kept as it was");
     return out;
   }
 
-  // needsTyping: a delete that takes candidates' attempts is typed out.
+  // needsTyping: a delete that takes candidates' attempts, or learners'
+  // training records, is typed out.
   function needsTyping(kind, im) {
-    return (kind === "exam" || kind === "schedule") && im.submissions > 0;
+    return ((kind === "exam" || kind === "schedule") && im.submissions > 0) || (kind === "training" && im.participants > 0);
   }
 
   // ask shows a dialog and resolves with the data-r of the button that

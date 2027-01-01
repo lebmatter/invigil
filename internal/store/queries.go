@@ -273,6 +273,8 @@ type Queries struct {
 	ClaimTrainingNotices        *sqlx.Stmt      `query:"claim-training-notices"`
 	QueryTrainingProgress       *sqlx.Stmt      `query:"query-training-progress"`
 	TrainingAcknowledgements    *sqlx.Stmt      `query:"training-acknowledgements"`
+	InsertTrainingCertificate   *sqlx.Stmt      `query:"insert-training-certificate"`
+	GetEnrolmentCertificateID   *sqlx.Stmt      `query:"get-enrolment-certificate-id"`
 	CountDoneSlides             *sqlx.Stmt      `query:"count-done-slides"`
 
 	// Uploads and studio drafts.

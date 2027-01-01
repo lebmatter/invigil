@@ -575,3 +575,52 @@ func TestOutboxPriority(t *testing.T) {
 		t.Fatalf("the new index is missing: %v", err)
 	}
 }
+
+func TestTrainingCertificatesMigration(t *testing.T) {
+	db := emptyDB(t)
+	if _, err := store.Install(db.DB, db.FS, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	// Back to the shape of the release before: every certificate an exam's.
+	for _, q := range []string{
+		`DELETE FROM schema_migrations WHERE id >= 9`,
+		`ALTER TABLE certificates DROP COLUMN training_enrolment_id, DROP COLUMN training_id`,
+		`ALTER TABLE certificates ALTER COLUMN exam_id SET NOT NULL, ALTER COLUMN schedule_id SET NOT NULL,
+			ALTER COLUMN submission_id SET NOT NULL`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	done, err := store.Upgrade(context.Background(), db.DB, db.FS, store.Migrations, func(string, ...any) {})
+	if err != nil || len(done) != len(store.Migrations)-8 {
+		t.Fatalf("upgrade: %v %v", done, err)
+	}
+	var cols []struct {
+		Name     string `db:"column_name"`
+		Nullable string `db:"is_nullable"`
+	}
+	if err := db.Select(&cols, `SELECT column_name, is_nullable FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = 'certificates'
+		  AND column_name IN ('exam_id', 'schedule_id', 'submission_id', 'training_id', 'training_enrolment_id')
+		ORDER BY column_name`); err != nil {
+		t.Fatal(err)
+	}
+	if len(cols) != 5 {
+		t.Fatalf("columns: %+v", cols)
+	}
+	for _, c := range cols {
+		if c.Nullable != "YES" {
+			t.Fatalf("%s is not optional", c.Name)
+		}
+	}
+	// A certificate is an exam's or a training's: one with neither is refused.
+	if _, err := db.Exec(`INSERT INTO users (email, full_name) VALUES ('a@example.com', 'A')`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO certificates (id, candidate_id, issue_date)
+		VALUES ('CERT-X', (SELECT id FROM users WHERE email = 'a@example.com'), CURRENT_DATE)`)
+	if err == nil || !strings.Contains(err.Error(), "check") {
+		t.Fatalf("a certificate of nothing: %v", err)
+	}
+}

@@ -1462,9 +1462,10 @@ ON CONFLICT (id) DO UPDATE SET source = EXCLUDED.source, updated_at = NOW()
 WHERE encode(sha256(convert_to(certificate_templates.source, 'UTF8')), 'hex') = ANY($3::TEXT[]);
 
 -- name: delete-certificate-template
--- A template an exam still uses stays.
+-- A template an exam or a training still uses stays.
 DELETE FROM certificate_templates t
-WHERE t.id = $1 AND NOT EXISTS (SELECT 1 FROM exams e WHERE e.certificate_template_id = t.id);
+WHERE t.id = $1 AND NOT EXISTS (SELECT 1 FROM exams e WHERE e.certificate_template_id = t.id)
+  AND NOT EXISTS (SELECT 1 FROM trainings tr WHERE tr.certificate_template_id = t.id);
 
 -- ---------------------------------------------------------------------------
 -- certificates
@@ -1486,28 +1487,37 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (submission_id) DO NOTHING;
 
 -- name: get-certificate
-SELECT c.id, c.exam_id, c.schedule_id, c.submission_id, c.candidate_id, c.candidate_name, c.issue_date,
+-- exam_title is the training's title for a training's certificate.
+SELECT c.id, COALESCE(c.exam_id, '') AS exam_id, COALESCE(c.schedule_id, '') AS schedule_id,
+       COALESCE(c.submission_id, '') AS submission_id, COALESCE(c.training_id, '') AS training_id,
+       c.candidate_id, c.candidate_name, c.issue_date,
        c.expiry_date, c.certificate_template_id, c.saved_params, c.email_sent_at, c.created_at,
-       e.title AS exam_title, e.partner_id, e.team_id, u.email AS candidate, 0 AS total
+       COALESCE(e.title, t.title, '') AS exam_title, e.partner_id, COALESCE(e.team_id, t.team_id) AS team_id,
+       u.email AS candidate, 0 AS total
 FROM certificates c
-JOIN exams e ON e.id = c.exam_id
+LEFT JOIN exams e ON e.id = c.exam_id
+LEFT JOIN trainings t ON t.id = c.training_id
 JOIN users u ON u.id = c.candidate_id
 WHERE c.id = $1;
 
 -- name: query-certificates
 -- $1 search (certificate id, candidate name or email, exam title), $2 offset, $3 limit,
 -- $4 sort column ('' = newest first), $5 'asc' or 'desc'.
-SELECT c.id, c.exam_id, c.schedule_id, c.submission_id, c.candidate_id, c.candidate_name, c.issue_date,
+SELECT c.id, COALESCE(c.exam_id, '') AS exam_id, COALESCE(c.schedule_id, '') AS schedule_id,
+       COALESCE(c.submission_id, '') AS submission_id, COALESCE(c.training_id, '') AS training_id,
+       c.candidate_id, c.candidate_name, c.issue_date,
        c.expiry_date, c.certificate_template_id, c.saved_params, c.email_sent_at, c.created_at,
-       e.title AS exam_title, e.partner_id, e.team_id, u.email AS candidate, COUNT(*) OVER () AS total
+       COALESCE(e.title, t.title, '') AS exam_title, e.partner_id, COALESCE(e.team_id, t.team_id) AS team_id,
+       u.email AS candidate, COUNT(*) OVER () AS total
 FROM certificates c
-JOIN exams e ON e.id = c.exam_id
+LEFT JOIN exams e ON e.id = c.exam_id
+LEFT JOIN trainings t ON t.id = c.training_id
 JOIN users u ON u.id = c.candidate_id
 WHERE ($1 = '' OR c.id ILIKE '%' || $1 || '%' OR c.candidate_name ILIKE '%' || $1 || '%'
-       OR u.email ILIKE '%' || $1 || '%' OR e.title ILIKE '%' || $1 || '%')
+       OR u.email ILIKE '%' || $1 || '%' OR COALESCE(e.title, t.title) ILIKE '%' || $1 || '%')
 ORDER BY
-  CASE WHEN $5 = 'asc' THEN CASE $4 WHEN 'name' THEN c.id WHEN 'candidate' THEN LOWER(c.candidate_name) WHEN 'exam' THEN LOWER(e.title) END END ASC,
-  CASE WHEN $5 = 'desc' THEN CASE $4 WHEN 'name' THEN c.id WHEN 'candidate' THEN LOWER(c.candidate_name) WHEN 'exam' THEN LOWER(e.title) END END DESC,
+  CASE WHEN $5 = 'asc' THEN CASE $4 WHEN 'name' THEN c.id WHEN 'candidate' THEN LOWER(c.candidate_name) WHEN 'exam' THEN LOWER(COALESCE(e.title, t.title)) END END ASC,
+  CASE WHEN $5 = 'desc' THEN CASE $4 WHEN 'name' THEN c.id WHEN 'candidate' THEN LOWER(c.candidate_name) WHEN 'exam' THEN LOWER(COALESCE(e.title, t.title)) END END DESC,
   CASE WHEN $5 = 'asc' THEN CASE $4 WHEN 'issued' THEN c.issue_date - DATE '2000-01-01' WHEN 'expires' THEN c.expiry_date - DATE '2000-01-01' WHEN 'emailed' THEN EXTRACT(EPOCH FROM c.email_sent_at) END END ASC NULLS FIRST,
   CASE WHEN $5 = 'desc' THEN CASE $4 WHEN 'issued' THEN c.issue_date - DATE '2000-01-01' WHEN 'expires' THEN c.expiry_date - DATE '2000-01-01' WHEN 'emailed' THEN EXTRACT(EPOCH FROM c.email_sent_at) END END DESC NULLS LAST,
   c.created_at DESC, c.id
@@ -1517,7 +1527,7 @@ OFFSET $2 LIMIT $3;
 SELECT id FROM certificates WHERE submission_id = $1;
 
 -- name: query-candidate-certificates
-SELECT submission_id, id FROM certificates WHERE candidate_id = $1;
+SELECT submission_id, id FROM certificates WHERE candidate_id = $1 AND submission_id IS NOT NULL;
 
 -- name: set-certificate-emailed
 UPDATE certificates SET email_sent_at = $2 WHERE id = $1;
@@ -2174,7 +2184,7 @@ SELECT t.id, t.title, t.short_uuid, t.description, t.estimated_minutes, t.total_
        a.training_id IS NOT NULL AS assigned, a.due_at,
        COALESCE(e.status, '') AS status, COALESCE(e.attempt, 0) AS attempt, e.started_at, e.completed_at, e.expires_at,
        (SELECT COUNT(*) FROM training_slide_progress p WHERE p.enrolment_id = e.id AND p.completed_at IS NOT NULL) AS slides_done,
-       NULL::TEXT AS certificate
+       (SELECT x.id FROM certificates x WHERE x.training_enrolment_id = e.id) AS certificate
 FROM trainings t
 LEFT JOIN a ON a.training_id = t.id
 LEFT JOIN e ON e.training_id = t.id
@@ -2228,8 +2238,10 @@ ON CONFLICT (enrolment_id, quiz_id) DO UPDATE SET answer = EXCLUDED.answer, is_c
 -- reminder window) and returns them: Assigned for every learner a published
 -- training is assigned to (directly or by a batch, newcomers included),
 -- Reminder once the due date is within the window and Overdue once it has
--- passed, none to a learner whose completion stands or whose account is
--- off. Recorded first, so two servers never send the same one.
+-- passed (to those who never completed it: the date was met otherwise), Due
+-- again once a completion has run out; none to a learner whose completion
+-- stands or whose account is off. Recorded first, so two servers never send
+-- the same one.
 WITH a AS (
     SELECT ta.training_id, u.user_id, MIN(ta.due_at) AS due_at
     FROM training_assignments ta
@@ -2244,13 +2256,15 @@ WITH a AS (
     JOIN trainings t ON t.id = a.training_id AND t.status = 'Published' AND t.archived_at IS NULL
     JOIN users us ON us.id = a.user_id AND us.enabled
     LEFT JOIN LATERAL (
-        SELECT e.status, e.expires_at FROM training_enrolments e
+        SELECT e.status, e.expires_at, e.attempt FROM training_enrolments e
         WHERE e.training_id = a.training_id AND e.user_id = a.user_id ORDER BY e.attempt DESC LIMIT 1
     ) e ON TRUE
+    CROSS JOIN LATERAL (SELECT COALESCE(e.attempt, 0) > 1 OR COALESCE(e.status, '') = 'Completed' AS ever) done
     CROSS JOIN LATERAL (VALUES
         ('Assigned', 'epoch'::TIMESTAMPTZ, TRUE),
-        ('Reminder', COALESCE(a.due_at, 'epoch'), a.due_at > $1 AND a.due_at <= $2),
-        ('Overdue', COALESCE(a.due_at, 'epoch'), a.due_at <= $1)
+        ('Reminder', COALESCE(a.due_at, 'epoch'), NOT done.ever AND a.due_at > $1 AND a.due_at <= $2),
+        ('Overdue', COALESCE(a.due_at, 'epoch'), NOT done.ever AND a.due_at <= $1),
+        ('Due again', COALESCE(e.expires_at, 'epoch'), COALESCE(e.status, '') = 'Completed' AND e.expires_at <= $1)
     ) k(kind, key, on_time)
     WHERE k.on_time
       AND NOT (COALESCE(e.status, '') = 'Completed' AND (e.expires_at IS NULL OR e.expires_at > $1))
@@ -2306,3 +2320,14 @@ WHERE e.training_id = $1 AND p.acknowledged_at IS NOT NULL
 
 -- name: count-done-slides
 SELECT COUNT(*) FROM training_slide_progress WHERE enrolment_id = $1 AND completed_at IS NOT NULL;
+
+-- name: insert-training-certificate
+-- $1 id, $2 training, $3 attempt, $4 learner, $5 name, $6 issued, $7 expires,
+-- $8 template, $9 values, $10 now. An attempt has one certificate.
+INSERT INTO certificates (id, training_id, training_enrolment_id, candidate_id, candidate_name, issue_date, expiry_date,
+    certificate_template_id, saved_params, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (training_enrolment_id) DO NOTHING;
+
+-- name: get-enrolment-certificate-id
+SELECT id FROM certificates WHERE training_enrolment_id = $1;

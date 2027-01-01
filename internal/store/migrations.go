@@ -47,11 +47,21 @@ var Migrations = []Migration{
 	{ID: 6, Name: "email_outbox becomes outbox, with a type for each channel", Up: outboxTypes},
 	{ID: 7, Name: "outbox messages have a priority", Up: outboxPriority},
 	{ID: 8, Name: "a paper never holds a question twice", Up: uniqueAnswerQuestions},
+	{ID: 9, Name: "certificates may be a training's: exam, schedule and submission are optional", Up: trainingCertificates},
 }
 
 // uniqueAnswerQuestions makes a question appear at most once in a paper.
 // A paper that already holds one twice is not changed: the upgrade stops
 // and names it, for someone to look at.
+// trainingCertificates lets a certificate have no exam, schedule or
+// submission: a training's has none. schema.sql then adds its training
+// columns, after the trainings tables it refers to.
+func trainingCertificates(tx *sqlx.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE certificates ALTER COLUMN exam_id DROP NOT NULL,
+		ALTER COLUMN schedule_id DROP NOT NULL, ALTER COLUMN submission_id DROP NOT NULL`)
+	return err
+}
+
 func uniqueAnswerQuestions(tx *sqlx.Tx) error {
 	var subs []string
 	if err := tx.Select(&subs, `SELECT DISTINCT submission_id FROM answers

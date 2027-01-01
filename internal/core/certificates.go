@@ -31,15 +31,26 @@ var portraitCertificateSource string
 // site, and the one a certificate is drawn from when its own fails.
 const DefaultCertificateTemplate = "Default Certificate"
 
-// stockCertificate is a template that comes with Invigil.
-type stockCertificate struct{ ID, Source string }
+// stockCertificate is a template that comes with Invigil. Old are the
+// SHA-256 digests of its earlier versions: a stored copy still equal to
+// one was never edited, and is brought up to date.
+type stockCertificate struct {
+	ID, Source string
+	Old        []string
+}
 
 // stockCertificates are installed with the site and on every upgrade, in
 // the order the template lists show them. They can be edited, not deleted.
 var stockCertificates = []stockCertificate{
+	// The default's are oldDefaultCertificates.
 	{ID: DefaultCertificateTemplate, Source: defaultCertificateSource},
-	{ID: "Modern Landscape", Source: modernCertificateSource},
-	{ID: "Elegant Portrait", Source: portraitCertificateSource},
+	{ID: "Modern Landscape", Source: modernCertificateSource, Old: []string{
+		// Before trainings: the score, marks and duration always shown.
+		"31f4510e1641733dac1873a535c7f2e30f33924c5c7ddb67d32f450ace4c9105",
+	}},
+	{ID: "Elegant Portrait", Source: portraitCertificateSource, Old: []string{
+		"80e7c58450d76355317ac0f099cd1c69e0be02b395b620446489675fe03e39b9",
+	}},
 }
 
 // stockCertificateIndex is where a template stands among the stock ones,
@@ -75,6 +86,10 @@ type CertificateData struct {
 	ExpiryDate     string `json:"expiry_date"`
 	PartnerName    string `json:"partner_name"`
 	PartnerLogo    string `json:"partner_logo"`
+	// Kind is what was completed: "exam" or "training". A training's
+	// certificate has no score, marks, pass mark or duration. Certificates
+	// issued before trainings have none, and are exams.
+	Kind string `json:"kind"`
 }
 
 // sampleCertificate fills a template for previews and for checking that a
@@ -85,7 +100,7 @@ func (c *Core) sampleCertificate() CertificateData {
 		SiteName: c.siteName(), StudentName: "Asha Example", ExamTitle: "Sample Examination", Score: "85",
 		MarksObtained: "85", TotalMarks: "100", PassPercentage: "60", CompletionDate: now.Format(certDateLayout),
 		ExamDuration: "60 minutes", CertificateID: "CERT-SAMPLE0000", IssueDate: now.Format(certDateLayout),
-		ExpiryDate: now.AddDate(1, 0, 0).Format(certDateLayout), PartnerName: "", PartnerLogo: "",
+		ExpiryDate: now.AddDate(1, 0, 0).Format(certDateLayout), PartnerName: "", PartnerLogo: "", Kind: "exam",
 	}
 }
 
@@ -113,6 +128,8 @@ var oldDefaultCertificates = []string{
 	"381a605021e937f2970739b6f4e8f9258c5cad4e9ead4aaa10a7b02556248efe",
 	// The first Typst template.
 	"2301af76373bd91c0faa04c1dc40579749360729270ee5ba41f05f075c143fd3",
+	// Before trainings: the score, marks and duration always shown.
+	"de7a12927d37e64288d1aba1c2835b16ce3cca28cfac1b2b1317728d571d220c",
 }
 
 // htmlTemplateNote heads a template that was HTML, from before certificates
@@ -127,10 +144,12 @@ const htmlTemplateNote = "// This template was HTML, which certificates no longe
 // the HTML kept below it as a comment.
 func (c *Core) InstallDefaultCertificateTemplate() error {
 	for _, st := range stockCertificates {
-		// Only the default has had earlier versions.
-		old := []string{}
+		old := st.Old
 		if st.ID == DefaultCertificateTemplate {
 			old = oldDefaultCertificates
+		}
+		if old == nil {
+			old = []string{}
 		}
 		if _, err := c.q.InsertCertTemplateIfMissing.Exec(st.ID, st.Source, pq.Array(old)); err != nil {
 			return err
@@ -239,7 +258,7 @@ func (c *Core) DeleteCertificateTemplate(u *models.User, id string) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return Conflict("An exam still uses this template")
+		return Conflict("An exam or a training still uses this template")
 	}
 	tr.done(nil)
 	return nil
@@ -249,10 +268,13 @@ func (c *Core) DeleteCertificateTemplate(u *models.User, id string) error {
 
 // Certificate is an issued certificate.
 type Certificate struct {
-	ID            string          `db:"id" json:"name"`
-	ExamID        string          `db:"exam_id" json:"exam"`
-	ScheduleID    string          `db:"schedule_id" json:"exam_schedule"`
-	SubmissionID  string          `db:"submission_id" json:"exam_submission"`
+	ID           string `db:"id" json:"name"`
+	ExamID       string `db:"exam_id" json:"exam"`
+	ScheduleID   string `db:"schedule_id" json:"exam_schedule"`
+	SubmissionID string `db:"submission_id" json:"exam_submission"`
+	// TrainingID is set on a training's certificate, which has no exam,
+	// schedule or submission.
+	TrainingID    string          `db:"training_id" json:"training,omitempty"`
 	CandidateID   int64           `db:"candidate_id" json:"candidate_id"`
 	CandidateName string          `db:"candidate_name" json:"candidate_name"`
 	IssueDate     time.Time       `db:"issue_date" json:"issue_date"`
@@ -371,6 +393,7 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (r0 IssueResult, err
 			MarksObtained: num(p.TotalMarks), TotalMarks: strconv.Itoa(exam.TotalMarks), PassPercentage: num(exam.PassPercentage),
 			CompletionDate: done.In(now.Location()).Format(certDateLayout), ExamDuration: strconv.Itoa(exam.Duration) + " minutes",
 			CertificateID: id, IssueDate: today.Format(certDateLayout), PartnerName: partnerName, PartnerLogo: partnerLogo,
+			Kind: "exam",
 		}
 		if expiry != nil {
 			data.ExpiryDate = expiry.Format(certDateLayout)
@@ -388,7 +411,7 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (r0 IssueResult, err
 			continue // someone else issued it meanwhile
 		}
 		res.Issued++
-		if err := c.mailCertificate(id, p.Candidate, p.CandidateName, exam.Title); err != nil {
+		if err := c.mailCertificate(id, p.Candidate, p.CandidateName, exam.Title, false); err != nil {
 			return res, err
 		}
 		res.Emailed++
@@ -397,9 +420,10 @@ func (c *Core) IssueCertificates(sc Scope, schedule string) (r0 IssueResult, err
 }
 
 // mailCertificate queues the email carrying the certificate's link.
-func (c *Core) mailCertificate(id, email, name, examTitle string) error {
+// training says it is a training's, completed rather than passed.
+func (c *Core) mailCertificate(id, email, name, examTitle string, training bool) error {
 	subject, body, err := c.RenderEmail(TplCertificate, map[string]any{
-		"SiteName": c.siteName(), "Name": name, "ExamName": examTitle,
+		"SiteName": c.siteName(), "Name": name, "ExamName": examTitle, "Training": training,
 		"Link": c.opt.RootURL + "/certificate/" + id,
 	})
 	if err != nil {
@@ -421,7 +445,7 @@ func (c *Core) ResendCertificate(u *models.User, id string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.mailCertificate(ct.ID, ct.Candidate, ct.CandidateName, ct.ExamTitle); err != nil {
+	if err := c.mailCertificate(ct.ID, ct.Candidate, ct.CandidateName, ct.ExamTitle, ct.TrainingID != ""); err != nil {
 		return err
 	}
 	c.event("certificate", "resend_certificate", ct.ID, nil)
@@ -505,8 +529,10 @@ type Verification struct {
 	IssueDate     string `json:"issue_date,omitempty"`
 	ExpiryDate    string `json:"expiry_date,omitempty"`
 	IsExpired     bool   `json:"is_expired"`
-	PartnerName   string `json:"partner_name,omitempty"`
-	PartnerLogo   string `json:"partner_logo,omitempty"`
+	// Training: the certificate is for completing a training, not an exam.
+	Training    bool   `json:"training"`
+	PartnerName string `json:"partner_name,omitempty"`
+	PartnerLogo string `json:"partner_logo,omitempty"`
 }
 
 // VerifyCertificate looks a certificate id up for a signed-in user and
@@ -540,7 +566,7 @@ func (c *Core) VerifyCertificate(u *models.User, id, ip string) (*Verification, 
 	}
 	v := &Verification{
 		Found: true, ID: ct.ID, CandidateName: ct.CandidateName, ExamTitle: ct.ExamTitle,
-		IssueDate: ct.IssueDate.Format(certDateLayout), IsExpired: ct.Expired(now),
+		IssueDate: ct.IssueDate.Format(certDateLayout), IsExpired: ct.Expired(now), Training: ct.TrainingID != "",
 	}
 	if ct.ExpiryDate != nil {
 		v.ExpiryDate = ct.ExpiryDate.Format(certDateLayout)

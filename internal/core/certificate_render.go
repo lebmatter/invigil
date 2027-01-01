@@ -21,7 +21,7 @@ import (
 var CertificateFields = []string{
 	"student_name", "exam_title", "score", "marks_obtained", "total_marks", "pass_percentage",
 	"completion_date", "exam_duration", "certificate_id", "issue_date", "expiry_date",
-	"site_name", "site_logo", "partner_name", "partner_logo", "verify_url",
+	"site_name", "site_logo", "partner_name", "partner_logo", "verify_url", "kind",
 }
 
 // certificateInputs returns the values and image files a certificate is

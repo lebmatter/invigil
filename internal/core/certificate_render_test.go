@@ -240,13 +240,20 @@ func TestTypstCompiles(t *testing.T) {
 		t.Fatalf("attachment: %+v", files)
 	}
 
-	// Every stock template compiles cleanly, with logos and a partner too.
+	// Every stock template compiles cleanly, with logos and a partner too,
+	// and for a training, which has no score: that is not printed.
 	stock, _ := core.StockCertificates()
 	for name, src := range stock {
 		p, err := c.PreviewCertificateTemplate(ctx, x.admin, src, nil, "")
 		noErr(t, err)
 		if p.Image == "" || len(p.Errors) != 0 || len(p.Warnings) != 0 {
 			t.Errorf("preview of %s: %+v", name, p)
+		}
+		tp, err := c.PreviewCertificateTemplate(ctx, x.admin, src, map[string]string{"kind": "training", "score": "",
+			"marks_obtained": "", "total_marks": "", "exam_duration": ""}, "")
+		noErr(t, err)
+		if tp.Image == "" || len(tp.Errors) != 0 || len(tp.Warnings) != 0 || tp.Image == p.Image {
+			t.Errorf("preview of %s for a training: %+v", name, tp.Errors)
 		}
 	}
 	var good bytes.Buffer

@@ -125,6 +125,8 @@ describe("Taking a training", () => {
         data: {
           title,
           status: "Published",
+          enable_certificate: true,
+          valid_for_days: 365,
           slides: [
             {
               kind: "Text", title: "Why", body: "<p>Lock your screen.</p>",
@@ -182,12 +184,14 @@ describe("Taking a training", () => {
     cy.get("[data-tp-next]").should("not.be.disabled").click();
     cy.contains(".tp-slide h2", "Policy");
     cy.get("[data-tp-ack]").check();
-    cy.contains(".tp-done", "You completed this training");
+    cy.contains(".tp-done", "You completed this training").and("contain", "It counts until");
     cy.contains(".tp-progress", "2 of 2");
+    cy.get('.tp-done a[href^="/certificate/CERT-"]').should("be.visible");
 
     // Back in the list, and reopened on the last slide.
     cy.visit("/my-trainings");
-    cy.get(`[data-training="${uuid}"]`).should("contain", "Completed").and("contain", "Review");
+    cy.get(`[data-training="${uuid}"]`).should("contain", "Completed").and("contain", "Review").and("contain", "Valid until");
+    cy.get(`[data-training="${uuid}"] a[href^="/certificate/CERT-"]`).should("contain", "Certificate");
     cy.visit(`/training/${uuid}`);
     cy.contains(".tp-slide h2", "Policy");
     cy.get("[data-tp-ack]").should("be.checked").and("be.disabled");

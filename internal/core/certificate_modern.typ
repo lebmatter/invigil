@@ -6,6 +6,8 @@
 // every value is text. Logos are image files there too, or "" when there
 // is none.
 #let d = json("data.json")
+// A training's certificate has no score, marks or duration.
+#let training = d.at("kind", default: "exam") == "training"
 
 #let ink = rgb("#0e3b43")
 #let ink-light = rgb("#1d5560")
@@ -83,15 +85,19 @@
     text(16pt, fill: ink, value)
   })
   let divider = box(height: 10mm, line(angle: 90deg, length: 10mm, stroke: 0.5pt + rgb("#c5cfd1")))
-  grid(columns: 7, column-gutter: 7mm, align: left + bottom,
-    stat[Score][#d.score%],
-    divider,
-    stat[Marks][#d.marks_obtained / #d.total_marks],
-    divider,
-    stat[Duration][#d.exam_duration],
-    divider,
-    stat[Completed][#d.completion_date],
-  )
+  if training {
+    stat[Completed][#d.completion_date]
+  } else {
+    grid(columns: 7, column-gutter: 7mm, align: left + bottom,
+      stat[Score][#d.score%],
+      divider,
+      stat[Marks][#d.marks_obtained / #d.total_marks],
+      divider,
+      stat[Duration][#d.exam_duration],
+      divider,
+      stat[Completed][#d.completion_date],
+    )
+  }
 }))
 
 // Signatures and validity along the bottom.

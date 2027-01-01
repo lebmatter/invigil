@@ -340,7 +340,7 @@
                     <td><span x-text="l.full_name || l.email"></span><br><small class="muted" x-text="l.email"></small>
                       <small class="muted" x-show="!l.assigned"> · self enrolled</small></td>
                     <td><span class="badge" :data-variant="l.status === 'Completed' ? 'success' : l.overdue ? 'danger' : l.status === 'In progress' ? 'warning' : 'secondary'"
-                              x-text="l.overdue ? 'Overdue' : l.status"></span></td>
+                              x-text="l.overdue ? 'Overdue' : l.expired ? 'Due again' : l.status"></span></td>
                     <td x-text="l.slides_done + '/' + progress.total"></td>
                     <td x-text="fmtDay(l.due_at)"></td>
                     <td x-text="fmtDay(l.completed_at)"></td>
