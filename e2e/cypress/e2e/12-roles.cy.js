@@ -136,7 +136,11 @@ describe("roles", () => {
         const menu = { admin: "Admin", manager: "More", partner: "More" }[role];
         if (menu) cy.get("button[popovertarget=site-more]").should("contain.text", menu);
         else cy.get("button[popovertarget=site-more]").should("not.exist");
-        cy.get('#site-more a[data-nav="admin"]').should("have.length", role === "admin" ? 13 : 0);
+        // Exams, Question categories, Questions, Schedules, Submissions,
+        // Certificates, Payments, Partners, Teams, Users, Settings, Email
+        // templates, Outbox and Certificate templates.
+        cy.get('#site-more a[data-nav="admin"]').should("have.length", role === "admin" ? 14 : 0);
+        if (role === "admin") cy.get('#site-more a[href="/admin/outbox"]').should("exist");
 
         const subheading = {
           proctor: "Your assigned candidates",

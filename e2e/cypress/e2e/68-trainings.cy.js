@@ -172,19 +172,21 @@ describe("Taking a training", () => {
       cy.contains("button", "Check answer").click();
     });
     cy.wait("@record");
-    cy.get("[data-tp-question]").should("contain", "Try again").and("not.contain", "Always lock.");
+    cy.get("[data-tp-question] .tp-verdict:visible").should("have.length", 1).and("contain", "Try again");
+    cy.get("[data-tp-question] .tp-expl").should("not.be.visible");
     cy.get("[data-tp-question]").within(() => {
       cy.contains("label", "Whenever I leave").click();
       cy.contains("button", "Check answer").click();
     });
-    cy.get("[data-tp-question]").should("contain", "Correct").and("contain", "Always lock.");
+    cy.get("[data-tp-question] .tp-verdict:visible").should("have.length", 1).and("contain", "Correct");
+    cy.get("[data-tp-question] .tp-expl").should("be.visible").and("contain", "Always lock.");
     cy.get("[data-tp-slide]").eq(0).should("have.class", "done");
 
     // The statement: acknowledged, and the training is done.
     cy.get("[data-tp-next]").should("not.be.disabled").click();
     cy.contains(".tp-slide h2", "Policy");
     cy.get("[data-tp-ack]").check();
-    cy.contains(".tp-done", "You completed this training").and("contain", "It counts until");
+    cy.get(".tp-done").should("be.visible").and("contain", "You completed this training").and("contain", "It counts until");
     cy.contains(".tp-progress", "2 of 2");
     cy.get('.tp-done a[href^="/certificate/CERT-"]').should("be.visible");
 
@@ -223,5 +225,161 @@ describe("Taking a training", () => {
     const other = newCandidate("Nia", "Nobody");
     cy.login(other);
     cy.request({ url: `/training/${uuid}`, failOnStatusCode: false }).its("status").should("eq", 403);
+  });
+});
+
+// saveTraining saves a training through the API as the signed-in staff
+// member and yields it.
+function saveTraining(data) {
+  return cy.api("trainingstudio.save_training", { data });
+}
+
+describe("More of the player", () => {
+  let mgr, cand;
+  before(() => {
+    newStaff("trplay").then((e) => (mgr = e));
+    cy.then(() => {
+      cand = newCandidate("Pat", "Player");
+    });
+  });
+
+  it("lets anyone signed in take a self-enrolment training, with a PDF slide and a least time", () => {
+    const title = uid("Handbook tour");
+    cy.login(mgr);
+    saveTraining({ title }).then((t) => {
+      openTrainings();
+      trainingItem(title).find(".item-main").click();
+      panel("Slides").contains("button", "+ Add").click();
+      panel("Slides").find('.tr-add button[data-kind="PDF"]').click();
+      cy.intercept("POST", "/api/trainingstudio/upload_pdf").as("upload");
+      cy.get('input[type="file"][accept="application/pdf"]').selectFile("cypress/fixtures/training-deck.pdf", { force: true });
+      cy.wait("@upload").its("response.statusCode").should("eq", 200);
+      cy.get("#tr-slide-secs").clear().type("3");
+      cy.intercept("POST", "/api/trainingstudio/save_training").as("save");
+      panel("Slides").contains("button", "Save").click();
+      cy.wait("@save").its("response.statusCode").should("eq", 200);
+
+      // Self enrolment, in the settings; then publish.
+      trainingItem(title).find('button[aria-label="Training actions"]').click();
+      trainingItem(title).find(".menu").contains("button", "Settings").click();
+      settings().find("#tr-self").check();
+      settings().contains("button", "Save settings").click();
+      cy.wait("@save").its("response.statusCode").should("eq", 200);
+      trainingItem(title).find('button[aria-label="Training actions"]').click();
+      trainingItem(title).find(".menu").contains("button", "Publish").click();
+      cy.wait("@save").its("response.statusCode").should("eq", 200);
+
+      // Not assigned, the candidate takes it from its link.
+      cy.login(cand);
+      cy.visit(`/training/${t.short_uuid}`);
+      cy.get(".tp-page img").should("have.length", 3).first().should(($img) => {
+        expect($img[0].naturalWidth, "page drawn").to.be.greaterThan(0);
+      });
+      // One slide: no Next.
+      cy.get("[data-tp-next]").should("not.be.visible");
+      // The pages come into view one by one; the time runs meanwhile.
+      cy.contains(".tp-needs", /See every page \([0-2] of 3\)/, { timeout: 10000 });
+      cy.get(".tp-page").each(($p) => cy.wrap($p).scrollIntoView({ duration: 200 }));
+      cy.get(".tp-done", { timeout: 15000 }).should("be.visible").and("contain", "You completed this training");
+      cy.visit("/my-trainings");
+      cy.contains(".tile", title).should("contain", "Self enrolled").and("contain", "Completed");
+    });
+  });
+
+  it("asks the learner's word when the video player says nothing", () => {
+    const title = uid("Welcome video");
+    // No request leaves for YouTube: the embed is an empty page here.
+    cy.intercept("https://www.youtube-nocookie.com/**", { statusCode: 200, body: "<html><body></body></html>", headers: { "content-type": "text/html" } });
+    cy.login(mgr);
+    saveTraining({ title, status: "Published", self_enroll: true,
+      slides: [{ kind: "YouTube", title: "Hello", youtube_url: "https://youtu.be/dQw4w9WgXcQ" }] }).then((t) => {
+      cy.login(cand);
+      cy.visit(`/training/${t.short_uuid}`);
+      cy.contains(".tp-needs", "Play the video to the end");
+      cy.get(".tp-self", { timeout: 25000 }).should("be.visible").and("contain", "The player is not reporting back")
+        .contains("button", "I have watched the video").click();
+      cy.get(".tp-done").should("be.visible").and("contain", "You completed this training");
+      cy.sql(`SELECT p.video_done, p.video_self_said FROM training_slide_progress p
+        JOIN training_enrolments e ON e.id = p.enrolment_id WHERE e.training_id = $1`, [t.name]).then((rows) => {
+        expect(rows).to.deep.eq([{ video_done: true, video_self_said: true }]);
+      });
+    });
+  });
+
+  it("previews a draft for staff, every slide open and nothing kept", () => {
+    const title = uid("Draft preview");
+    cy.login(mgr);
+    saveTraining({ title, slides: [
+      { kind: "Text", title: "One", body: "<p>First</p>", quiz: [{ question: "Pick b", option_1: "a", option_2: "b", is_correct_2: true, explanation: "It is b." }] },
+      { kind: "Acknowledge", title: "Two", body: "<p>I agree</p>" },
+    ] }).then((t) => {
+      cy.visit(`/training/${t.short_uuid}`);
+      cy.contains(".tp-banner", "Preview");
+      cy.get("[data-tp-slide]").eq(1).should("not.be.disabled");
+      // The key is shown in a preview.
+      cy.get("[data-tp-question]").should("contain", "It is b.").find(".tp-opt.key").should("contain", "b");
+      cy.get("[data-tp-slide]").eq(1).click();
+      cy.get("[data-tp-ack]").check();
+      cy.sql("SELECT COUNT(*)::int AS n FROM training_enrolments WHERE training_id = $1", [t.name]).its("0.n").should("eq", 0);
+      // A learner cannot open a draft.
+      cy.login(cand);
+      cy.request({ url: `/training/${t.short_uuid}`, failOnStatusCode: false }).its("status").should("eq", 404);
+    });
+  });
+});
+
+describe("Training records in the studio", () => {
+  let mgr, cand;
+  before(() => {
+    newStaff("trrec").then((e) => (mgr = e));
+    cy.then(() => {
+      cand = newCandidate("Rae", "Record");
+    });
+  });
+
+  it("duplicates, archives and deletes a training, typing its name when learners have taken it", () => {
+    const title = uid("Records");
+    cy.login(mgr);
+    saveTraining({ title, status: "Published", self_enroll: true, enable_certificate: true,
+      slides: [{ kind: "Acknowledge", title: "Policy", body: "<p>I agree</p>" }] }).then((t) => {
+      // A learner completes it and earns a certificate.
+      cy.login(cand);
+      cy.visit(`/training/${t.short_uuid}`);
+      cy.get("[data-tp-ack]").check();
+      cy.get('.tp-done a[href^="/certificate/CERT-"]').invoke("attr", "href").then((href) => {
+        const cert = href.split("/").pop();
+        // Verification says it is a training's.
+        cy.visit(`/verify-certificate?id=${cert}`);
+        cy.contains(".meta-row", "Training").should("contain", title);
+      });
+
+      cy.login(mgr);
+      openTrainings();
+      trainingItem(title).find(".item-main").click();
+      trainingItem(title).find('button[aria-label="Training actions"]').click();
+      trainingItem(title).find(".menu").contains("button", "Duplicate").click();
+      cy.toast("Training duplicated");
+      trainingItem(`${title} (Copy)`).should("contain", "Draft");
+
+      // Archive the copy: it leaves the list for the Archived view.
+      trainingItem(`${title} (Copy)`).find('button[aria-label="Training actions"]').click();
+      trainingItem(`${title} (Copy)`).find(".menu").contains("button", "Archive").click();
+      cy.answerArchive("Archive");
+      panel("Trainings").contains(".item .item-title", `${title} (Copy)`).should("not.exist");
+      panel("Trainings").find(".archived-toggle").click();
+      trainingItem(`${title} (Copy)`).should("contain", "Archived");
+      panel("Trainings").find(".archived-toggle").click();
+
+      // Delete the original: it says whose records go, and wants the name typed.
+      trainingItem(title).find(".item-main").click();
+      trainingItem(title).find('button[aria-label="Training actions"]').click();
+      trainingItem(title).find(".menu").contains("button", "Delete").click();
+      cy.deleteDialog().should("contain", "1 learner").and("contain", "1 issued certificate");
+      cy.deleteDialog().contains(".dlg-foot button", "Delete").should("be.disabled");
+      cy.deleteDialog().find("#rec-del-confirm").type(t.name);
+      cy.answerDelete("Delete");
+      cy.sql("SELECT COUNT(*)::int AS n FROM trainings WHERE id = $1", [t.name]).its("0.n").should("eq", 0);
+      cy.sql("SELECT COUNT(*)::int AS n FROM certificates WHERE training_id = $1", [t.name]).its("0.n").should("eq", 0);
+    });
   });
 });

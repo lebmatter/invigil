@@ -289,10 +289,16 @@ describe("studio schedules, as an admin", () => {
       scheduleDialog().should("have.attr", "open");
       scheduleOf(exam.name, name).its("start_date_time").should("eq", stored.start_date_time);
 
+      // Another test's running schedule may overlap this one; then the
+      // page asks first.
+      cy.intercept("POST", "/api/studio/get_conflicting_schedules").as("conflicts");
       setScheduleStart(start);
-      cy.get("#schedule-badge").clear();
-      cy.get("#schedule-badge").type("LIVE 2");
-      saveButton().click();
+      cy.wait("@conflicts").then(({ response }) => {
+        cy.get("#schedule-badge").clear();
+        cy.get("#schedule-badge").type("LIVE 2");
+        saveButton().click();
+        if ((response.body.message || []).length) cy.confirmDialog("Yes");
+      });
       cy.toast("Schedule updated");
       scheduleRow(name).contains(".badge", "LIVE 2");
       scheduleOf(exam.name, name).then((s) => {

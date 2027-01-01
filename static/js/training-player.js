@@ -89,7 +89,9 @@ function trainingPlayer() {
       var self = this;
       this.zeroSent = false;
       this.playerHeard = false;
-      this.videoAt = 0;
+      // The fallback's clock starts with the slide, not the player's load:
+      // a blocked player may never load.
+      this.videoAt = this.slide && this.slide.kind === "YouTube" ? Date.now() : 0;
       if (this.observer) this.observer.disconnect();
       this.observer = null;
       this.pending = {};
@@ -180,10 +182,14 @@ function trainingPlayer() {
       return "/training/" + encodeURIComponent(this.t.short_uuid) + "/page/" + encodeURIComponent(s.id) + "/" + n;
     },
 
+    // watchPages records the pages of a PDF slide as they come into view.
+    // The pages are drawn a moment after the slide opens, and a page is
+    // watched only once its image has loaded: before, it has no height,
+    // and every page would seem in view at once.
     watchPages() {
-      var s = this.slide, self = this;
+      var s = this.slide, self = this, tries = 0;
       if (!s || s.kind !== "PDF" || this.t.preview || s.progress.completed || !("IntersectionObserver" in window)) return;
-      this.observer = new IntersectionObserver(function (entries) {
+      var obs = new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
           if (!en.isIntersecting) return;
           var n = parseInt(en.target.dataset.page, 10);
@@ -192,7 +198,21 @@ function trainingPlayer() {
         clearTimeout(self.flushTimer);
         self.flushTimer = setTimeout(function () { self.flushPages(); }, 600);
       }, { threshold: 0.5 });
-      document.querySelectorAll(".tp-page").forEach(function (el) { self.observer.observe(el); });
+      this.observer = obs;
+      var attach = function () {
+        if (self.observer !== obs) return; // the slide changed meanwhile
+        var pages = document.querySelectorAll(".tp-page");
+        if (pages.length < s.pages) {
+          if (tries++ < 50) setTimeout(attach, 100);
+          return;
+        }
+        pages.forEach(function (el) {
+          var img = el.querySelector("img");
+          if (img.complete && img.naturalWidth) obs.observe(el);
+          else img.addEventListener("load", function () { if (self.observer === obs) obs.observe(el); }, { once: true });
+        });
+      };
+      attach();
     },
 
     flushPages() {
@@ -212,7 +232,6 @@ function trainingPlayer() {
     // "listening" message with its events.
     listen(frame) {
       var self = this, tries = 0;
-      this.videoAt = Date.now();
       var ask = function () {
         if (self.playerHeard || tries++ > 10 || !frame.contentWindow) return;
         frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");

@@ -290,7 +290,7 @@ describe("admin: users", () => {
       `${tag}-c@e2e.test,Cy,Import,wizard`,
     ].join("\n");
 
-    cy.contains("button", "Import CSV").click();
+    cy.contains("button:visible", "Import CSV").click();
     cy.get("#adminImportModal").should("have.attr", "open");
     cy.get("#adminImportModal")
       .contains("a", "Download the template")
@@ -325,7 +325,7 @@ describe("admin: users", () => {
       `INSERT INTO bulk_imports (status, csv, total, processed, existing)
        VALUES ('Running', E'email\\ngone@e2e.test\\nlate@e2e.test\\n', 2, 1, 1) RETURNING id`
     );
-    cy.contains("button", "Import CSV").click();
+    cy.contains("button:visible", "Import CSV").click();
     cy.get("#adminImportModal").within(() => {
       cy.contains(".import-progress", "Importing").should(($p) => {
         expect($p.text().replace(/\s+/g, " ")).to.contain("1 of 2 users");
@@ -337,7 +337,7 @@ describe("admin: users", () => {
   });
 
   it("refuses a file that is not a user list", () => {
-    cy.contains("button", "Import CSV").click();
+    cy.contains("button:visible", "Import CSV").click();
     cy.get("#import-file").selectFile({ contents: Cypress.Buffer.from("name\nSomebody\n"), fileName: "bad.csv", mimeType: "text/csv" });
     cy.get("#adminImportModal [role=alert]").should("be.visible").and("contain", 'one must be "email"');
   });

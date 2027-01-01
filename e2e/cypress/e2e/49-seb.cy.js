@@ -91,6 +91,10 @@ describe("Safe Exam Browser", () => {
         cy.sql("SELECT config_key FROM seb_launches WHERE submission_id = $1 ORDER BY created_at DESC LIMIT 1", [sub]).then(
           (rows) => {
             const key = rows[0].config_key;
+            // A signed-in browser is refused the link: it is not SEB, which
+            // starts with no cookies, and the link is left unused.
+            cy.request({ url: start, failOnStatusCode: false }).its("status").should("eq", 403);
+            cy.clearCookies();
             // Opened without SEB's API, the page cannot prove itself.
             cy.visit(start);
             cy.location("pathname").should("eq", "/exam");
