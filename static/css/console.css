@@ -955,8 +955,9 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: var(--line-hover); 
 
 /* The overview's authoring cards: the website's feature cards. */
 .feature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5); }
-/* Staff have a fifth card, Certificates: five across where there is room,
-   else three and two rather than four and one. */
+/* Partners have three cards (no Trainings or Certificates): three across.
+   Staff have five: five across where there is room, else three and two. */
+@media (min-width: 1101px) { .feature-grid:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1101px) { .feature-grid:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1500px) { .feature-grid:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .feature-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 26px 24px 24px; border: 1px solid var(--line-soft); border-radius: var(--round); background: var(--lav); color: var(--muted-foreground); text-decoration: none; transition: transform .2s, border-color .2s; }

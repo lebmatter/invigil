@@ -9,7 +9,7 @@ and questions. Import one and skip to step 3.
 
 ## 1. Add questions
 
-Open **Studio > Exam Questions**.
+Open **Studio > Questions**.
 
 1. **+ New category**, for example `General Knowledge`.
 2. Select the category, then **+ New** to write a question, or **+ Generate**

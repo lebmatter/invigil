@@ -53,8 +53,9 @@ func staffOnly(h studioHandler) studioHandler {
 	}
 }
 
+// trList lists the live trainings: the studio shows no archived records.
 func (a *App) trList(c echo.Context, sc core.Scope, in args) error {
-	list, err := a.co(c).Trainings(sc, core.WithArchived)
+	list, err := a.co(c).Trainings(sc, core.Live)
 	if err != nil {
 		return err
 	}

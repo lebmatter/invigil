@@ -1,6 +1,6 @@
 # Questions
 
-Questions live in **Studio > Exam Questions**, grouped into categories. An exam
+Questions live in **Studio > Questions**, grouped into categories. An exam
 draws its paper from one or more categories.
 
 ## Categories

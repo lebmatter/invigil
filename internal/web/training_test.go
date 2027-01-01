@@ -85,14 +85,9 @@ func TestTrainingStudio(t *testing.T) {
 
 	// Archive and delete through the studio's calls.
 	must(t, s.mgr.st("archive", map[string]any{"kind": "training", "name": name, "archived": true}))
+	// The studio lists live trainings only: the archived one leaves it.
 	list = obj(t, must(t, s.mgr.ts("get_trainings", nil)))["trainings"].([]any)
-	archived := 0
-	for _, row := range list {
-		if obj(t, row)["archived"] == true {
-			archived++
-		}
-	}
-	if len(list) != 2 || archived != 1 {
+	if len(list) != 1 || obj(t, list[0])["name"] == name {
 		t.Fatalf("after archive: %v", list)
 	}
 	if r := s.acme.st("delete", map[string]any{"kind": "training", "name": name}); r.code != 403 {

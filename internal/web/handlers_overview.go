@@ -137,12 +137,16 @@ func (a *App) pageStudioOverview(c echo.Context) error {
 				Href: "/studio/exams", Count: h.Exams, Noun: "exam"},
 			{Title: "Quick quiz", Text: "Share a short quiz, or host a live game with a leaderboard.", Art: "quiz", Tint: "sun",
 				Href: "/studio/quiz"},
-			{Title: "Batches", Text: "Group candidates once and add them to any schedule.", Art: "batches", Tint: "coral",
-				Href: "/studio/batches"},
-			{Title: "Question bank", Text: "Categories and questions, written by hand or generated with AI.", Art: "bank", Tint: "mint",
-				Href: "/studio/questions", Count: h.Questions, Noun: "question"},
 		}
-		// Certificate templates are the site's, for staff to design.
+		// Trainings are staff's, as are certificate templates (the site's).
+		if u.IsStaff() {
+			p.Author = append(p.Author, featureCard{Title: "Trainings",
+				Text: "Slide decks with mini quizzes, assigned to batches or people.", Art: "trainings", Tint: "coral",
+				Href: "/studio/trainings", Count: h.Trainings, Noun: "training"})
+		}
+		p.Author = append(p.Author, featureCard{Title: "Question bank",
+			Text: "Categories and questions, written by hand or generated with AI.", Art: "bank", Tint: "mint",
+			Href: "/studio/questions", Count: h.Questions, Noun: "question"})
 		if u.IsStaff() {
 			ids, err := a.core.CertificateTemplateIDs()
 			if err != nil {

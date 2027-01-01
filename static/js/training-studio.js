@@ -35,7 +35,6 @@ function trainingStudioApp() {
     trainings: [],
     loading: true,
     search: "",
-    showArchived: false,
     current: null,
     assign: null,
     assignments: [],
@@ -65,14 +64,10 @@ function trainingStudioApp() {
     },
 
     get shownTrainings() {
-      var want = this.showArchived, q = this.search.trim().toLowerCase();
+      var q = this.search.trim().toLowerCase();
       return this.trainings.filter(function (t) {
-        return !!t.archived === want && (!q || t.title.toLowerCase().indexOf(q) >= 0);
+        return !q || t.title.toLowerCase().indexOf(q) >= 0;
       });
-    },
-
-    get archivedCount() {
-      return this.trainings.filter(function (t) { return t.archived; }).length;
     },
 
     get slide() {
@@ -110,12 +105,6 @@ function trainingStudioApp() {
 
     fileURL(name) {
       return "/api/trainingstudio/file/" + encodeURIComponent(name);
-    },
-
-    toggleArchived() {
-      if (!this.leave()) return;
-      this.showArchived = !this.showArchived;
-      this.search = "";
     },
 
     toggleMenu(ev) {
@@ -308,7 +297,6 @@ function trainingStudioApp() {
       apiCall({ method: "trainingstudio.save_training", args: { data: data } }).then(function (r) {
         self.saving = false;
         self.$refs.settings.close();
-        self.showArchived = false;
         self.refreshRow(r.message);
         self.show(r.message, 0);
       }, function (e) {
@@ -418,8 +406,8 @@ function trainingStudioApp() {
       var self = this, name = this.current.name;
       invigil.records.archive("studio", "training", name, archived).then(function (done) {
         if (!done) return;
-        var row = self.trainings.find(function (t) { return t.name === name; });
-        if (row) row.archived = archived;
+        // Archived trainings leave the studio, which shows live records only.
+        if (archived) self.trainings = self.trainings.filter(function (t) { return t.name !== name; });
         self.dirty = false;
         self.leave();
       }, function (e) {

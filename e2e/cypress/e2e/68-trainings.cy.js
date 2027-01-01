@@ -361,14 +361,15 @@ describe("Training records in the studio", () => {
       cy.toast("Training duplicated");
       trainingItem(`${title} (Copy)`).should("contain", "Draft");
 
-      // Archive the copy: it leaves the list for the Archived view.
+      // Archive the copy: it leaves the studio, which has no Archived view.
       trainingItem(`${title} (Copy)`).find('button[aria-label="Training actions"]').click();
       trainingItem(`${title} (Copy)`).find(".menu").contains("button", "Archive").click();
       cy.answerArchive("Archive");
       panel("Trainings").contains(".item .item-title", `${title} (Copy)`).should("not.exist");
-      panel("Trainings").find(".archived-toggle").click();
-      trainingItem(`${title} (Copy)`).should("contain", "Archived");
-      panel("Trainings").find(".archived-toggle").click();
+      panel("Trainings").find(".archived-toggle").should("not.exist");
+      cy.reload();
+      panel("Trainings").contains(".item .item-title", `${title}`).should("exist");
+      panel("Trainings").contains(".item .item-title", `${title} (Copy)`).should("not.exist");
 
       // Delete the original: it says whose records go, and wants the name typed.
       trainingItem(title).find(".item-main").click();

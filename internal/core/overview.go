@@ -42,13 +42,15 @@ type StudioHome struct {
 	// charts are on the analysis page, /analyse.)
 	EvalStats *analysis.Evaluating
 
-	// Counts for the section cards: Exams, Questions and Upcoming for
-	// those who author exams. (Admins' site-wide counts are in the
+	// Counts for the section cards: Exams, Questions, Trainings and
+	// Upcoming for those who author exams. (Admins' site-wide counts are in the
 	// header's Admin menu: AdminCounts.)
 	Pending   int
 	Exams     int
 	Questions int
 	Upcoming  int
+	// Trainings counts the live trainings, for staff (partners have none).
+	Trainings int
 
 	// The proctor's sessions (live, then the next seven days), as cards,
 	// and how many papers wait for the evaluator.
@@ -141,6 +143,13 @@ func (c *Core) StudioOverview(u *models.User) (*StudioHome, error) {
 			return nil, err
 		}
 		o.Pending, o.Upcoming, o.Exams, o.Questions = counts.Pending, counts.Upcoming, counts.Exams, counts.Questions
+		if content.Staff() {
+			tr, err := c.Trainings(content, Live)
+			if err != nil {
+				return nil, err
+			}
+			o.Trainings = len(tr)
+		}
 		if o.Live, err = c.liveSchedules(content, 0); err != nil {
 			return nil, err
 		}

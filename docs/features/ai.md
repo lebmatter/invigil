@@ -36,7 +36,7 @@ Set the key with `INVIGIL_AI__API_KEY`.
 
 ## Generating exam questions
 
-In **Studio > Exam Questions**, select a category and press **+ Generate**.
+In **Studio > Questions**, select a category and press **+ Generate**.
 
 | Field | Notes |
 |---|---|

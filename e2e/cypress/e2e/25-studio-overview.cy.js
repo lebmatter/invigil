@@ -88,8 +88,9 @@ describe("studio overview", () => {
       cy.get("#authoring").should("exist");
       cy.get("#admin, #proctoring, #evaluation").should("not.exist");
       cy.get("#authoring").should("not.contain", "New exam");
-      // A partner has no Certificates card: templates are the site's.
-      cy.get("#authoring .feature-card").should("have.length", 4);
+      // A partner has no Trainings or Certificates card: both are staff's.
+      cy.get("#authoring .feature-card").should("have.length", 3);
+      cy.contains("#authoring .feature-card", "Trainings").should("not.exist");
       cy.contains("#authoring .feature-card", "Exams").find(".feature-count").should("have.text", "1 exam");
 
       // Activity: the week (the default), then 24 hours, then all time.
@@ -158,6 +159,12 @@ describe("studio overview", () => {
     cy.get("#authoring").should("exist");
 
     cy.contains("#authoring .feature-card", "Question bank").should("have.attr", "href", "/studio/questions");
+    cy.contains("#authoring .feature-card", "Batches").should("not.exist");
+    cy.contains("#authoring .feature-card", "Trainings")
+      .should("have.attr", "href", "/studio/trainings")
+      .find(".feature-count")
+      .invoke("text")
+      .should("match", /^(No trainings yet|1 training|\d+ trainings)$/);
     // Staff design the certificates: a fifth card, with the templates' count.
     cy.get("#authoring .feature-card").should("have.length", 5);
     cy.contains("#authoring .feature-card", "Certificates")

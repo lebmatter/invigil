@@ -17,16 +17,10 @@
       </div>
       <div class="panel-tools hstack gap-2">
         <input type="search" placeholder="Search trainings" aria-label="Search trainings" x-model="search">
-        <button type="button" class="outline small archived-toggle" :class="{ on: showArchived }" :aria-pressed="showArchived ? 'true' : 'false'"
-                :disabled="!showArchived && archivedCount === 0" @click="toggleArchived()"
-                :title="showArchived ? 'Back to the trainings in use' : 'Show the archived trainings'">
-          {{ template "icon" "archive" }} Archived <span class="count" x-text="archivedCount"></span>
-        </button>
       </div>
       <div class="panel-body">
         <div class="empty" x-show="loading" aria-busy="true">Loading…</div>
-        <div class="empty" x-show="!loading && shownTrainings.length === 0 && !search && !showArchived"><strong>No trainings yet</strong>Create one to get started.</div>
-        <div class="empty" x-show="!loading && shownTrainings.length === 0 && !search && showArchived"><strong>Nothing is archived</strong>Archived trainings show here.</div>
+        <div class="empty" x-show="!loading && shownTrainings.length === 0 && !search"><strong>No trainings yet</strong>Create one to get started.</div>
         <div class="empty" x-show="shownTrainings.length === 0 && search"><strong>No matches</strong>Try a different search term.</div>
         <template x-for="tr in shownTrainings" :key="tr.name">
           <div class="item" :class="{ active: current && current.name === tr.name }" data-training>
@@ -34,7 +28,6 @@
               <span class="item-title" x-text="tr.title"></span>
               <span class="item-meta">
                 <span class="badge" :data-variant="tr.status === 'Published' ? 'success' : 'secondary'" x-text="tr.status"></span>
-                <span class="badge" data-variant="secondary" x-show="tr.archived">Archived</span>
                 <span x-text="tr.total_slides + (tr.total_slides === 1 ? ' slide' : ' slides')"></span>
                 <span x-show="tr.team" x-text="tr.team"></span>
               </span>

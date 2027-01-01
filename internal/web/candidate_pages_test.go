@@ -385,7 +385,7 @@ func TestStudioOverviewByRole(t *testing.T) {
 
 	// The authoring cards, each with its own address; the counts are scoped.
 	wantPage(t, "authoring", s.adm().get("/studio"), `class="feature-card tint-lav" href="/studio/exams"`, `href="/studio/quiz"`,
-		`href="/studio/batches"`, `href="/studio/questions"`)
+		`class="feature-card tint-coral" href="/studio/trainings"`, `href="/studio/questions"`)
 	exams := func(b *browser) string {
 		m := regexp.MustCompile(`<span class="feature-count">([^<]*exams?[^<]*)</span>`).FindStringSubmatch(b.get("/studio").body)
 		if m == nil {
