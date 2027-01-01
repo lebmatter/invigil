@@ -77,6 +77,11 @@ func TestResetAndSeed(t *testing.T) {
 		count(t, db, `SELECT COUNT(*) FROM certificates`, 7)
 		count(t, db, `SELECT COUNT(*) FROM submissions WHERE evaluation_status = 'Pending'`, 5)
 		count(t, db, `SELECT COUNT(*) FROM quizzes WHERE status = 'Published'`, 2)
+		// The demo training, published with a certificate and open to all,
+		// assigned to the batch.
+		count(t, db, `SELECT COUNT(*) FROM trainings WHERE demo_key = 'training_infosec' AND status = 'Published'
+			AND self_enroll AND enable_certificate`, 1)
+		count(t, db, `SELECT COUNT(*) FROM training_assignments WHERE batch_id IS NOT NULL AND due_at IS NOT NULL`, 1)
 		count(t, db, `SELECT COUNT(*) FROM users WHERE password_hash <> ''`, 0)
 		count(t, db, `SELECT COUNT(*) FROM exams WHERE partner_id = 'Horizon Learning'`, 1)
 
@@ -134,6 +139,11 @@ func TestResetAndSeed(t *testing.T) {
 		}
 		if partnered != 1 {
 			t.Errorf("guest's certificates of a partner's exam: %d", partnered)
+		}
+		// and has the demo training in My trainings.
+		mine, err := co.MyTrainings(g)
+		if err != nil || len(mine) != 1 || mine[0].Title != "Information security essentials" {
+			t.Fatalf("guest's trainings: %+v %v", mine, err)
 		}
 		live, err := co.LiveExam(g)
 		if err != nil || live == nil || !live.IsLive || live.ExamSchedule != demo.OpenSchedule {

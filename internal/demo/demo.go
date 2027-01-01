@@ -118,7 +118,32 @@ func newGuest(co *core.Core) (*models.User, error) {
 			return nil, err
 		}
 	}
+	// The demo training, in My trainings; one another visitor unpublished,
+	// archived or deleted is left out.
+	if err := assignTraining(co, u); err != nil && core.ErrCode(err) >= 500 {
+		return nil, err
+	}
 	return u, nil
+}
+
+// assignTraining assigns the demo training to u, due in two weeks.
+func assignTraining(co *core.Core, u *models.User) error {
+	list, err := co.DemoTrainings(all)
+	if err != nil {
+		return err
+	}
+	for _, d := range list {
+		if d.Key == demoTraining && d.Imported {
+			_, err := co.AssignTraining(all, core.AssignInput{Training: d.Training, Emails: []string{u.Email}, Due: trainingDue(co)})
+			return err
+		}
+	}
+	return nil
+}
+
+// trainingDue is two weeks from today, as the date an assignment takes.
+func trainingDue(co *core.Core) string {
+	return co.Now().In(co.Location()).AddDate(0, 0, 14).Format("2006-01-02")
 }
 
 // GuestHistory are the past sittings every guest has passed: the partner's

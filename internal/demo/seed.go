@@ -20,6 +20,8 @@ const (
 
 	team    = "Geography"
 	batch   = "Spring intake"
+	// demoTraining is the demo training's key: the seed imports it.
+	demoTraining = "training_infosec"
 	partner = "Horizon Learning"
 )
 
@@ -111,7 +113,27 @@ func Seed(co *core.Core, clock *Clock, now time.Time) error {
 	if _, err := co.AddCandidates(all, upcomingSchedule, nil, batch); err != nil {
 		return wrap(upcomingSchedule, err)
 	}
+	if err := s.training(); err != nil {
+		return wrap("training", err)
+	}
 	return nil
+}
+
+// training imports the demo training, publishes it with a certificate and
+// open to anyone signed in, and assigns it to the batch, due in two weeks.
+// Each guest is assigned it too (newGuest).
+func (s *seeder) training() error {
+	id, _, _, err := s.co.ImportDemoTraining(all, demoTraining)
+	if err != nil {
+		return err
+	}
+	if _, err := s.co.SaveTraining(all, core.TrainingInput{Name: id, Status: ptr(core.TrainingPublished),
+		SelfEnroll: ptr(core.FlexBool(true)), EnableCertificate: ptr(core.FlexBool(true)),
+		CertificateTemplate: ptr(core.DefaultCertificateTemplate)}); err != nil {
+		return err
+	}
+	_, err = s.co.AssignTraining(all, core.AssignInput{Training: id, Batches: []string{batch}, Due: trainingDue(s.co)})
+	return err
 }
 
 func (s *seeder) accounts() error {
