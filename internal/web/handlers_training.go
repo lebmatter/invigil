@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/csv"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -27,6 +28,8 @@ func (a *App) trainingRoutes(g *echo.Group) {
 	post("get_assignments", a.trAssignments)
 	post("assign", a.trAssign)
 	post("unassign", a.trUnassign)
+	post("get_progress", a.trProgress)
+	s.GET("/export_progress", a.studio(staffOnly(a.trExportProgress)))
 
 	// The learner's side.
 	login := auth.RequireLogin
@@ -194,4 +197,28 @@ func (a *App) lrRecord(c echo.Context) error {
 	}
 	ev.IP = c.RealIP()
 	return reply(c)(a.co(c).RecordTraining(auth.User(c), in.str("uuid"), ev))
+}
+
+func (a *App) trProgress(c echo.Context, sc core.Scope, in args) error {
+	return reply(c)(a.co(c).GetTrainingProgress(sc, in.str("name")))
+}
+
+// trExportProgress downloads where a training's learners stand as CSV.
+func (a *App) trExportProgress(c echo.Context, sc core.Scope, in args) error {
+	name := in.str("name")
+	rows, err := a.co(c).TrainingProgressRows(sc, name)
+	if err != nil {
+		return err
+	}
+	h := c.Response().Header()
+	h.Set("Content-Type", "text/csv; charset=utf-8")
+	h.Set("Content-Disposition", `attachment; filename="training-`+unsafeFilename.ReplaceAllString(name, "_")+`.csv"`)
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	c.Response().WriteHeader(http.StatusOK)
+	w := csv.NewWriter(c.Response())
+	if err := w.WriteAll(rows); err != nil {
+		return err
+	}
+	return w.Error()
 }

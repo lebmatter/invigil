@@ -272,3 +272,27 @@ func TestTrainingLearnerPages(t *testing.T) {
 		t.Fatalf("studio file to a candidate: %d", r.code)
 	}
 }
+
+func TestTrainingProgressExport(t *testing.T) {
+	s := newStudioEnv(t)
+	tr := obj(t, must(t, s.mgr.ts("save_training", map[string]any{"data": trainingData("Security basics")})))
+	name := tr["name"].(string)
+	must(t, s.mgr.ts("assign", map[string]any{"name": name, "emails": []string{"cand@example.com"}}))
+
+	if r := s.cand.ts("get_progress", map[string]any{"name": name}); r.code != 403 {
+		t.Fatalf("candidate progress: %d", r.code)
+	}
+	if r := s.cand.get("/api/trainingstudio/export_progress?name=" + name); r.code != 403 {
+		t.Fatalf("candidate export: %d", r.code)
+	}
+	p := obj(t, must(t, s.mgr.ts("get_progress", map[string]any{"name": name})))
+	if obj(t, p["counts"])["learners"] != 1.0 || len(p["learners"].([]any)) != 1 {
+		t.Fatalf("progress: %v", p)
+	}
+	r := s.mgr.get("/api/trainingstudio/export_progress?name=" + name)
+	if r.code != 200 || !strings.HasPrefix(r.hdr.Get("Content-Type"), "text/csv") ||
+		!strings.Contains(r.hdr.Get("Content-Disposition"), `filename="training-security-basics.csv"`) ||
+		!strings.HasPrefix(r.body, "Name,Email,Assigned") || !strings.Contains(r.body, "cand@example.com") {
+		t.Fatalf("export: %d %v %q", r.code, r.hdr, r.body)
+	}
+}

@@ -242,26 +242,38 @@ type Queries struct {
 	QueryGazeSamples          *sqlx.Stmt `query:"query-gaze-samples"`
 
 	// Trainings.
-	TrainingIDExists           *sqlx.Stmt      `query:"training-id-exists"`
-	InsertTraining             *sqlx.NamedStmt `query:"insert-training"`
-	UpdateTraining             *sqlx.NamedStmt `query:"update-training"`
-	GetTraining                *sqlx.Stmt      `query:"get-training"`
-	GetTrainingByUUID          *sqlx.Stmt      `query:"get-training-by-uuid"`
-	QueryTrainings             *sqlx.Stmt      `query:"query-trainings"`
-	DeleteTraining             *sqlx.Stmt      `query:"delete-training"`
-	GetTrainingSlides          *sqlx.Stmt      `query:"get-training-slides"`
-	UpsertTrainingSlide        *sqlx.NamedStmt `query:"upsert-training-slide"`
-	DeleteTrainingSlidesExcept *sqlx.Stmt      `query:"delete-training-slides-except"`
-	GetTrainingQuiz            *sqlx.Stmt      `query:"get-training-quiz"`
-	UpsertTrainingQuiz         *sqlx.NamedStmt `query:"upsert-training-quiz"`
-	DeleteTrainingQuizExcept   *sqlx.Stmt      `query:"delete-training-quiz-except"`
-	QueryTrainingAssignments   *sqlx.Stmt      `query:"query-training-assignments"`
-	AssignTrainingBatch        *sqlx.Stmt      `query:"assign-training-batch"`
-	AssignTrainingUser         *sqlx.Stmt      `query:"assign-training-user"`
-	DeleteTrainingAssignment   *sqlx.Stmt      `query:"delete-training-assignment"`
-	TrainingAssignedTo         *sqlx.Stmt      `query:"training-assigned-to"`
-	TrainingEnrolled           *sqlx.Stmt      `query:"training-enrolled"`
-	QueryMyTrainings           *sqlx.Stmt      `query:"query-my-trainings"`
+	TrainingIDExists            *sqlx.Stmt      `query:"training-id-exists"`
+	InsertTraining              *sqlx.NamedStmt `query:"insert-training"`
+	UpdateTraining              *sqlx.NamedStmt `query:"update-training"`
+	GetTraining                 *sqlx.Stmt      `query:"get-training"`
+	GetTrainingByUUID           *sqlx.Stmt      `query:"get-training-by-uuid"`
+	QueryTrainings              *sqlx.Stmt      `query:"query-trainings"`
+	DeleteTraining              *sqlx.Stmt      `query:"delete-training"`
+	GetTrainingSlides           *sqlx.Stmt      `query:"get-training-slides"`
+	UpsertTrainingSlide         *sqlx.NamedStmt `query:"upsert-training-slide"`
+	DeleteTrainingSlidesExcept  *sqlx.Stmt      `query:"delete-training-slides-except"`
+	GetTrainingQuiz             *sqlx.Stmt      `query:"get-training-quiz"`
+	UpsertTrainingQuiz          *sqlx.NamedStmt `query:"upsert-training-quiz"`
+	DeleteTrainingQuizExcept    *sqlx.Stmt      `query:"delete-training-quiz-except"`
+	QueryTrainingAssignments    *sqlx.Stmt      `query:"query-training-assignments"`
+	AssignTrainingBatch         *sqlx.Stmt      `query:"assign-training-batch"`
+	AssignTrainingUser          *sqlx.Stmt      `query:"assign-training-user"`
+	DeleteTrainingAssignment    *sqlx.Stmt      `query:"delete-training-assignment"`
+	TrainingAssignedTo          *sqlx.Stmt      `query:"training-assigned-to"`
+	TrainingEnrolled            *sqlx.Stmt      `query:"training-enrolled"`
+	QueryMyTrainings            *sqlx.Stmt      `query:"query-my-trainings"`
+	LatestTrainingEnrolment     *sqlx.Stmt      `query:"latest-training-enrolment"`
+	InsertTrainingEnrolment     *sqlx.Stmt      `query:"insert-training-enrolment"`
+	LockTrainingEnrolment       *sqlx.Stmt      `query:"lock-training-enrolment"`
+	UpdateTrainingEnrolment     *sqlx.Stmt      `query:"update-training-enrolment"`
+	GetTrainingSlideProgress    *sqlx.Stmt      `query:"get-training-slide-progress"`
+	GetTrainingQuizAnswers      *sqlx.Stmt      `query:"get-training-quiz-answers"`
+	UpsertTrainingSlideProgress *sqlx.NamedStmt `query:"upsert-training-slide-progress"`
+	UpsertTrainingQuizAnswer    *sqlx.NamedStmt `query:"upsert-training-quiz-answer"`
+	ClaimTrainingNotices        *sqlx.Stmt      `query:"claim-training-notices"`
+	QueryTrainingProgress       *sqlx.Stmt      `query:"query-training-progress"`
+	TrainingAcknowledgements    *sqlx.Stmt      `query:"training-acknowledgements"`
+	CountDoneSlides             *sqlx.Stmt      `query:"count-done-slides"`
 
 	// Uploads and studio drafts.
 	InsertUpload *sqlx.Stmt `query:"insert-upload"`

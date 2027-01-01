@@ -365,3 +365,20 @@ func TestRemindOnce(t *testing.T) {
 		t.Fatalf("cancelled: %d in %d calls", n, f.calls)
 	}
 }
+
+type fakeNotifier struct{ fakeReminder }
+
+func (f *fakeNotifier) SendTrainingNotices(limit int) (int, error) { return f.SendExamReminders(limit) }
+
+func TestNotifyOnce(t *testing.T) {
+	var buf bytes.Buffer
+	lo := log.New(&buf, "", 0)
+	f := &fakeNotifier{fakeReminder{due: noticeBatch + 1}}
+	if n := NotifyOnce(context.Background(), f, lo); n != noticeBatch+1 || f.calls != 2 {
+		t.Fatalf("queued %d in %d calls", n, f.calls)
+	}
+	f = &fakeNotifier{fakeReminder{fail: true}}
+	if n := NotifyOnce(context.Background(), f, lo); n != 0 || !strings.Contains(buf.String(), "training emails: database down") {
+		t.Fatalf("failure: %d, log %q", n, buf.String())
+	}
+}

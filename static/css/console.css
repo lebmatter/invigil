@@ -1075,3 +1075,15 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: var(--line-hover); 
 .tr-assigned li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; border-bottom: 1px solid var(--border); }
 .tr-assigned-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-assigned .icon { width: 1rem; height: 1rem; vertical-align: -0.15em; }
+.tr-counts { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-4); }
+.tr-counts > div { flex: 1 1 7rem; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-medium); }
+.tr-counts dt { font-size: var(--text-8); color: var(--muted-foreground); }
+.tr-counts dd { margin: 0; font-size: var(--text-4); font-weight: var(--font-semibold); }
+.tr-counts .ok dd { color: var(--success); }
+.tr-counts .bad dd { color: var(--danger); }
+.tr-progress-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); }
+.tr-progress-tools input { flex: 1 1 12rem; margin: 0; }
+.tr-progress-tools select { flex: 0 1 10rem; margin: 0; }
+.tr-progress-table { max-height: 55vh; overflow: auto; }
+.tr-progress-table table { width: 100%; font-size: var(--text-7); }
+.tr-progress-table td { vertical-align: top; }

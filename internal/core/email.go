@@ -19,6 +19,10 @@ const (
 	TplExamAssignment = "exam-assignment"
 	TplCertificate    = "certificate"
 	TplExamReminder   = "exam-reminder"
+
+	TplTrainingAssigned = "training-assigned"
+	TplTrainingReminder = "training-reminder"
+	TplTrainingOverdue  = "training-overdue"
 )
 
 const maxMailAttempts = 5
@@ -60,6 +64,31 @@ var DefaultEmailTemplates = []models.EmailTemplate{
 <div class="details"><strong>{{ .ExamName }}</strong><br>{{ if .Flexible }}Opens: {{ .ExamDate }}, {{ .ExamTime }}<br>Start it by: {{ .ClosesAt }}{{ else }}Date: {{ .ExamDate }}<br>Time: {{ .ExamTime }}{{ end }}<br>Duration: {{ .Duration }}</div>
 <p>Sign in a few minutes early so you are ready on time.</p>
 <p><a class="button" href="{{ .LoginLink }}">Go to your exams</a></p>`,
+	},
+	{
+		ID:      TplTrainingAssigned,
+		Subject: "New training: {{ .TrainingName }}",
+		Body: `<p>Hello {{ .Name }},</p>
+<p>A training has been assigned to you.</p>
+<div class="details"><strong>{{ .TrainingName }}</strong><br>{{ .Slides }}{{ if .Minutes }}, about {{ .Minutes }} minutes{{ end }}{{ if .DueDate }}<br>Due by: {{ .DueDate }}{{ end }}</div>
+<p><a class="button" href="{{ .Link }}">Start the training</a></p>
+<p class="muted">You can stop at any time and pick up where you left off.</p>`,
+	},
+	{
+		ID:      TplTrainingReminder,
+		Subject: "Reminder: {{ .TrainingName }} is due {{ .DueDate }}",
+		Body: `<p>Hello {{ .Name }},</p>
+<p>A training assigned to you is due soon and is not complete yet.</p>
+<div class="details"><strong>{{ .TrainingName }}</strong><br>Due by: {{ .DueDate }}{{ if .Done }}<br>Done: {{ .Done }}{{ end }}</div>
+<p><a class="button" href="{{ .Link }}">{{ if .Done }}Continue{{ else }}Start{{ end }} the training</a></p>`,
+	},
+	{
+		ID:      TplTrainingOverdue,
+		Subject: "Overdue: {{ .TrainingName }}",
+		Body: `<p>Hello {{ .Name }},</p>
+<p>A training assigned to you was due on {{ .DueDate }} and is not complete yet. Please complete it as soon as you can.</p>
+<div class="details"><strong>{{ .TrainingName }}</strong>{{ if .Done }}<br>Done: {{ .Done }}{{ end }}</div>
+<p><a class="button" href="{{ .Link }}">{{ if .Done }}Continue{{ else }}Start{{ end }} the training</a></p>`,
 	},
 	{
 		ID:      TplCertificate,
@@ -185,6 +214,10 @@ var templatePriority = map[string]int{
 	TplExamReminder:   PriorityUrgent,
 	TplCertificate:    PriorityNormal,
 	TplExamAssignment: PriorityBulk,
+
+	TplTrainingAssigned: PriorityBulk,
+	TplTrainingReminder: PriorityBulk,
+	TplTrainingOverdue:  PriorityBulk,
 }
 
 // TemplatePriority is the priority a template's mail is queued with.

@@ -201,3 +201,46 @@ func RunReminders(ctx context.Context, r Reminder, interval time.Duration, lo *l
 		}
 	}
 }
+
+// Notifier queues the emails about trainings: assigned, due soon and
+// overdue. core.Core implements it.
+type Notifier interface {
+	SendTrainingNotices(limit int) (int, error)
+}
+
+// noticeBatch is how many training emails one call claims at most.
+const noticeBatch = 500
+
+// NotifyOnce queues every training email that is due and returns how many.
+func NotifyOnce(ctx context.Context, n Notifier, lo *log.Logger) int {
+	total := 0
+	for ctx.Err() == nil {
+		k, err := n.SendTrainingNotices(noticeBatch)
+		total += k
+		if err != nil {
+			lo.Printf("jobs: sending training emails: %v", err)
+			return total
+		}
+		if k < noticeBatch {
+			break
+		}
+	}
+	return total
+}
+
+// RunTrainingNotices queues due training emails every interval until ctx
+// is cancelled.
+func RunTrainingNotices(ctx context.Context, n Notifier, interval time.Duration, lo *log.Logger) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		if k := NotifyOnce(ctx, n, lo); k > 0 {
+			lo.Printf("jobs: queued %d training email(s)", k)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}

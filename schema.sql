@@ -1064,3 +1064,16 @@ CREATE TABLE IF NOT EXISTS training_quiz_answers (
     answered_at  TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (enrolment_id, quiz_id)
 );
+
+-- The emails sent about a training to a learner: when it was assigned to
+-- them, a reminder before it is due and once it is overdue. A reminder or
+-- an overdue notice is kept with the due date it was about, so a new date
+-- brings new ones; the assigned notice has the epoch.
+CREATE TABLE IF NOT EXISTS training_notices (
+    training_id TEXT NOT NULL REFERENCES trainings(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL CHECK (kind IN ('Assigned', 'Reminder', 'Overdue')),
+    due_at      TIMESTAMPTZ NOT NULL DEFAULT 'epoch',
+    sent_at     TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (training_id, user_id, kind, due_at)
+);

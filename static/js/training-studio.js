@@ -39,6 +39,9 @@ function trainingStudioApp() {
     current: null,
     assign: null,
     assignments: [],
+    progress: null,
+    progressQuery: "",
+    progressStatus: "",
     batches: [],
     slideIdx: -1,
     view: "edit",
@@ -325,6 +328,34 @@ function trainingStudioApp() {
       }, function (e) {
         invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
       });
+    },
+
+    // --- progress ---
+
+    openProgress() {
+      var self = this;
+      this.progress = null;
+      this.progressQuery = "";
+      this.progressStatus = "";
+      apiCall({ method: "trainingstudio.get_progress", args: { name: this.current.name } }).then(function (r) {
+        self.progress = r.message;
+        self.$refs.progress.showModal();
+      }, function (e) {
+        invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
+      });
+    },
+
+    progressRows() {
+      var q = this.progressQuery.trim().toLowerCase(), st = this.progressStatus;
+      return this.progress.learners.filter(function (l) {
+        if (q && (l.full_name + " " + l.email).toLowerCase().indexOf(q) < 0) return false;
+        if (st === "overdue") return l.overdue;
+        return !st || l.status === st;
+      });
+    },
+
+    fmtDay(iso) {
+      return iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
     },
 
     // --- assignment ---

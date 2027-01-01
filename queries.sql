@@ -2181,3 +2181,128 @@ LEFT JOIN e ON e.training_id = t.id
 WHERE (a.training_id IS NOT NULL OR e.id IS NOT NULL)
   AND t.status = 'Published' AND t.archived_at IS NULL
 ORDER BY t.title, t.id;
+
+-- name: latest-training-enrolment
+-- User $2's latest attempt at training $1.
+SELECT * FROM training_enrolments WHERE training_id = $1 AND user_id = $2 ORDER BY attempt DESC LIMIT 1;
+
+-- name: insert-training-enrolment
+-- Starts attempt $3 of user $2 at training $1; a second start of the same
+-- attempt returns the one there is.
+INSERT INTO training_enrolments (training_id, user_id, attempt, status, started_at, updated_at)
+VALUES ($1, $2, $3, 'In progress', $4, $4)
+ON CONFLICT (training_id, user_id, attempt) DO UPDATE SET updated_at = training_enrolments.updated_at
+RETURNING *;
+
+-- name: lock-training-enrolment
+SELECT * FROM training_enrolments WHERE id = $1 FOR UPDATE;
+
+-- name: update-training-enrolment
+UPDATE training_enrolments SET last_slide_id = $2, status = $3, completed_at = $4, expires_at = $5, updated_at = $6
+WHERE id = $1;
+
+-- name: get-training-slide-progress
+SELECT * FROM training_slide_progress WHERE enrolment_id = $1;
+
+-- name: get-training-quiz-answers
+SELECT * FROM training_quiz_answers WHERE enrolment_id = $1;
+
+-- name: upsert-training-slide-progress
+INSERT INTO training_slide_progress (enrolment_id, slide_id, first_seen_at, last_beat_at, seconds_spent, pages_seen,
+    video_done, video_self_said, acknowledged_at, acknowledged_ip, completed_at)
+VALUES (:enrolment_id, :slide_id, :first_seen_at, :last_beat_at, :seconds_spent, :pages_seen, :video_done,
+    :video_self_said, :acknowledged_at, :acknowledged_ip, :completed_at)
+ON CONFLICT (enrolment_id, slide_id) DO UPDATE SET last_beat_at = EXCLUDED.last_beat_at,
+    seconds_spent = EXCLUDED.seconds_spent, pages_seen = EXCLUDED.pages_seen, video_done = EXCLUDED.video_done,
+    video_self_said = EXCLUDED.video_self_said, acknowledged_at = EXCLUDED.acknowledged_at,
+    acknowledged_ip = EXCLUDED.acknowledged_ip, completed_at = EXCLUDED.completed_at;
+
+-- name: upsert-training-quiz-answer
+INSERT INTO training_quiz_answers (enrolment_id, quiz_id, answer, is_correct, ever_correct, tries, answered_at)
+VALUES (:enrolment_id, :quiz_id, :answer, :is_correct, :ever_correct, :tries, :answered_at)
+ON CONFLICT (enrolment_id, quiz_id) DO UPDATE SET answer = EXCLUDED.answer, is_correct = EXCLUDED.is_correct,
+    ever_correct = EXCLUDED.ever_correct, tries = EXCLUDED.tries, answered_at = EXCLUDED.answered_at;
+
+-- name: claim-training-notices
+-- Records up to $3 emails due about trainings ($1 now, $2 the end of the
+-- reminder window) and returns them: Assigned for every learner a published
+-- training is assigned to (directly or by a batch, newcomers included),
+-- Reminder once the due date is within the window and Overdue once it has
+-- passed, none to a learner whose completion stands or whose account is
+-- off. Recorded first, so two servers never send the same one.
+WITH a AS (
+    SELECT ta.training_id, u.user_id, MIN(ta.due_at) AS due_at
+    FROM training_assignments ta
+    CROSS JOIN LATERAL (
+        SELECT ta.user_id WHERE ta.user_id IS NOT NULL
+        UNION SELECT bu.user_id FROM batch_users bu WHERE bu.batch_id = ta.batch_id
+    ) u
+    GROUP BY ta.training_id, u.user_id
+), due AS (
+    SELECT a.training_id, a.user_id, k.kind, k.key
+    FROM a
+    JOIN trainings t ON t.id = a.training_id AND t.status = 'Published' AND t.archived_at IS NULL
+    JOIN users us ON us.id = a.user_id AND us.enabled
+    LEFT JOIN LATERAL (
+        SELECT e.status, e.expires_at FROM training_enrolments e
+        WHERE e.training_id = a.training_id AND e.user_id = a.user_id ORDER BY e.attempt DESC LIMIT 1
+    ) e ON TRUE
+    CROSS JOIN LATERAL (VALUES
+        ('Assigned', 'epoch'::TIMESTAMPTZ, TRUE),
+        ('Reminder', COALESCE(a.due_at, 'epoch'), a.due_at > $1 AND a.due_at <= $2),
+        ('Overdue', COALESCE(a.due_at, 'epoch'), a.due_at <= $1)
+    ) k(kind, key, on_time)
+    WHERE k.on_time
+      AND NOT (COALESCE(e.status, '') = 'Completed' AND (e.expires_at IS NULL OR e.expires_at > $1))
+      AND NOT EXISTS (SELECT 1 FROM training_notices n WHERE n.training_id = a.training_id
+          AND n.user_id = a.user_id AND n.kind = k.kind AND n.due_at = k.key)
+    ORDER BY a.training_id, a.user_id
+    LIMIT $3
+)
+INSERT INTO training_notices (training_id, user_id, kind, due_at, sent_at)
+SELECT training_id, user_id, kind, key, $1 FROM due
+ON CONFLICT DO NOTHING
+RETURNING training_id, user_id, kind, due_at;
+
+-- name: query-training-progress
+-- Every learner of training $1: those it is assigned to and those who have
+-- started it, with their latest attempt.
+WITH a AS (
+    SELECT u.user_id, MIN(ta.due_at) AS due_at, bool_or(ta.user_id IS NOT NULL) AS direct,
+           COALESCE(array_agg(DISTINCT ta.batch_id ORDER BY ta.batch_id) FILTER (WHERE ta.batch_id IS NOT NULL), '{}') AS batches
+    FROM training_assignments ta
+    CROSS JOIN LATERAL (
+        SELECT ta.user_id WHERE ta.user_id IS NOT NULL
+        UNION SELECT bu.user_id FROM batch_users bu WHERE bu.batch_id = ta.batch_id
+    ) u
+    WHERE ta.training_id = $1
+    GROUP BY u.user_id
+), e AS (
+    SELECT DISTINCT ON (user_id) * FROM training_enrolments WHERE training_id = $1 ORDER BY user_id, attempt DESC
+)
+SELECT us.id AS user_id, us.full_name, us.email, a.user_id IS NOT NULL AS assigned, COALESCE(a.direct, FALSE) AS direct,
+       COALESCE(a.batches, '{}') AS batches, a.due_at,
+       COALESCE(e.status, '') AS status, COALESCE(e.attempt, 0) AS attempt, e.started_at, e.completed_at, e.expires_at,
+       e.updated_at AS last_active,
+       COALESCE(p.done, 0) AS slides_done, COALESCE(p.seconds, 0) AS seconds
+FROM users us
+LEFT JOIN a ON a.user_id = us.id
+LEFT JOIN e ON e.user_id = us.id
+LEFT JOIN LATERAL (
+    SELECT COUNT(*) FILTER (WHERE completed_at IS NOT NULL) AS done, SUM(seconds_spent) AS seconds
+    FROM training_slide_progress WHERE enrolment_id = e.id
+) p ON TRUE
+WHERE a.user_id IS NOT NULL OR e.id IS NOT NULL
+ORDER BY us.full_name, us.email;
+
+-- name: training-acknowledgements
+-- The statements of training $1 learners acknowledged in their latest
+-- attempt: when, and from where.
+SELECT e.user_id, p.slide_id, p.acknowledged_at, COALESCE(p.acknowledged_ip, '') AS acknowledged_ip
+FROM training_slide_progress p
+JOIN training_enrolments e ON e.id = p.enrolment_id
+WHERE e.training_id = $1 AND p.acknowledged_at IS NOT NULL
+  AND e.attempt = (SELECT MAX(x.attempt) FROM training_enrolments x WHERE x.training_id = e.training_id AND x.user_id = e.user_id);
+
+-- name: count-done-slides
+SELECT COUNT(*) FROM training_slide_progress WHERE enrolment_id = $1 AND completed_at IS NOT NULL;

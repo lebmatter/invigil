@@ -193,6 +193,27 @@ describe("Taking a training", () => {
     cy.get("[data-tp-ack]").should("be.checked").and("be.disabled");
   });
 
+  it("shows the learners' progress to staff, with a CSV", () => {
+    cy.login(mgr);
+    openTrainings();
+    trainingItem(title).find(".item-main").click();
+    trainingItem(title).find('button[aria-label="Training actions"]').click();
+    trainingItem(title).find(".menu").contains("button", "Progress…").click();
+    cy.get("#trProgress[open]").within(() => {
+      cy.contains(".tr-counts div", "Completed").find("dd").should("have.text", "1");
+      cy.contains("th", "Policy");
+      cy.get("[data-learner]").should("have.length", 1).and("contain", cand).and("contain", "2/2");
+      cy.get('select[aria-label="Status"]').select("Not started");
+      cy.get("[data-learner]").should("have.length", 0);
+      cy.contains("a", "CSV").should("have.attr", "href").then((href) => {
+        cy.request(href).then((r) => {
+          expect(r.headers["content-type"]).to.match(/^text\/csv/);
+          expect(r.body).to.contain(cand).and.to.contain("Policy acknowledged");
+        });
+      });
+    });
+  });
+
   it("refuses someone it is not assigned to", () => {
     cy.loginAdmin();
     const other = newCandidate("Nia", "Nobody");

@@ -46,6 +46,7 @@
                 <button @click.stop="menuOpen = false; duplicate()">Duplicate</button>
                 <button @click.stop="menuOpen = false; copyLink()" x-show="current && current.status === 'Published'">Copy link</button>
                 <button @click.stop="menuOpen = false; openAssign()" x-show="current && current.status === 'Published' && !current.archived">Assign…</button>
+                <button @click.stop="menuOpen = false; openProgress()">Progress…</button>
                 <a :href="'/training/' + (current ? current.short_uuid : '')" target="_blank" rel="noopener" role="button">Preview as learner</a>
                 <hr>
                 <button @click.stop="menuOpen = false; setStatus(current.status === 'Published' ? 'Draft' : 'Published')"
@@ -294,6 +295,64 @@
           <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
           <button @click="saveSettings()" :disabled="!form.title.trim() || saving" :aria-busy="saving" data-spinner="small"
                   x-text="form.name ? 'Save settings' : 'Create training'"></button>
+        </div>
+      </div>
+    </template>
+  </dialog>
+
+  <!-- Where the open training's learners stand -->
+  <dialog aria-labelledby="trProgress-title" id="trProgress" class="wide" x-ref="progress">
+    <template x-if="progress">
+      <div>
+        <div class="dlg-head">
+          <h3 id="trProgress-title" x-text="'Progress: ' + progress.title"></h3>
+          <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
+        </div>
+        <div class="dlg-body">
+          <dl class="tr-counts">
+            <div><dt>Learners</dt><dd x-text="progress.counts.learners"></dd></div>
+            <div class="ok"><dt>Completed</dt><dd x-text="progress.counts['Completed']"></dd></div>
+            <div><dt>In progress</dt><dd x-text="progress.counts['In progress']"></dd></div>
+            <div><dt>Not started</dt><dd x-text="progress.counts['Not started']"></dd></div>
+            <div class="bad"><dt>Overdue</dt><dd x-text="progress.counts.overdue"></dd></div>
+          </dl>
+          <div class="tr-progress-tools">
+            <input type="search" x-model="progressQuery" placeholder="Search by name or email" aria-label="Search learners">
+            <select x-model="progressStatus" aria-label="Status">
+              <option value="">Everyone</option>
+              <option>Completed</option>
+              <option>In progress</option>
+              <option>Not started</option>
+              <option value="overdue">Overdue</option>
+            </select>
+            <a class="button outline small" :href="'/api/trainingstudio/export_progress?name=' + encodeURIComponent(progress.name)" download>{{ template "icon" "download" }} CSV</a>
+          </div>
+          <p class="muted" x-show="!progress.learners.length">No learners yet: assign it, or share its link if anyone may take it.</p>
+          <div class="tr-progress-table" x-show="progress.learners.length">
+            <table>
+              <thead>
+                <tr><th>Learner</th><th>Status</th><th>Slides</th><th>Due</th><th>Completed</th>
+                  <template x-for="st in progress.statements" :key="st.id"><th x-text="st.title"></th></template></tr>
+              </thead>
+              <tbody>
+                <template x-for="l in progressRows()" :key="l.user_id">
+                  <tr data-learner>
+                    <td><span x-text="l.full_name || l.email"></span><br><small class="muted" x-text="l.email"></small>
+                      <small class="muted" x-show="!l.assigned"> · self enrolled</small></td>
+                    <td><span class="badge" :data-variant="l.status === 'Completed' ? 'success' : l.overdue ? 'danger' : l.status === 'In progress' ? 'warning' : 'secondary'"
+                              x-text="l.overdue ? 'Overdue' : l.status"></span></td>
+                    <td x-text="l.slides_done + '/' + progress.total"></td>
+                    <td x-text="fmtDay(l.due_at)"></td>
+                    <td x-text="fmtDay(l.completed_at)"></td>
+                    <template x-for="st in progress.statements" :key="st.id">
+                      <td><span x-show="l.acknowledged[st.id]" :title="l.acknowledged[st.id] ? 'From ' + l.acknowledged[st.id].ip : ''"
+                                x-text="l.acknowledged[st.id] ? fmtDay(l.acknowledged[st.id].at) : ''"></span></td>
+                    </template>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </template>

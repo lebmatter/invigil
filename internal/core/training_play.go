@@ -206,10 +206,9 @@ func (c *Core) openTraining(u *models.User, uuid string) (*Training, trainingMod
 }
 
 // latestEnrolment is the learner's latest attempt, or nil.
-func (c *Core) latestEnrolment(q sqlx.Queryer, training string, user int64) (*enrolment, error) {
+func (c *Core) latestEnrolment(training string, user int64) (*enrolment, error) {
 	var e enrolment
-	if err := sqlx.Get(q, &e, `SELECT * FROM training_enrolments WHERE training_id = $1 AND user_id = $2
-		ORDER BY attempt DESC LIMIT 1`, training, user); err != nil {
+	if err := c.q.LatestTrainingEnrolment.Get(&e, training, user); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -221,7 +220,7 @@ func (c *Core) latestEnrolment(q sqlx.Queryer, training string, user int64) (*en
 // enrol returns the learner's current attempt, starting one when there is
 // none, or when their completion has run out.
 func (c *Core) enrol(t *Training, user int64) (*enrolment, error) {
-	e, err := c.latestEnrolment(c.db, t.ID, user)
+	e, err := c.latestEnrolment(t.ID, user)
 	if err != nil {
 		return nil, err
 	}
@@ -234,24 +233,25 @@ func (c *Core) enrol(t *Training, user int64) (*enrolment, error) {
 		attempt = e.Attempt + 1
 	}
 	var out enrolment
-	err = c.db.Get(&out, `INSERT INTO training_enrolments (training_id, user_id, attempt, status, started_at, updated_at)
-		VALUES ($1, $2, $3, 'In progress', $4, $4)
-		ON CONFLICT (training_id, user_id, attempt) DO UPDATE SET updated_at = training_enrolments.updated_at
-		RETURNING *`, t.ID, user, attempt, now)
-	if err != nil {
+	if err := c.q.InsertTrainingEnrolment.Get(&out, t.ID, user, attempt, now); err != nil {
 		return nil, err
 	}
 	c.As(Actor{UserID: user}).event(KindTraining, "start_training", t.ID, map[string]any{"attempt": attempt})
 	return &out, nil
 }
 
-func (c *Core) progressOf(q sqlx.Queryer, enrolmentID int64) (map[string]*slideProgress, map[string]*quizAnswer, error) {
-	var ps []slideProgress
-	if err := sqlx.Select(q, &ps, `SELECT * FROM training_slide_progress WHERE enrolment_id = $1`, enrolmentID); err != nil {
+// progressOf is what a learner has done in an attempt, by slide and by
+// quiz question. tx is nil outside a transaction.
+func (c *Core) progressOf(tx *sqlx.Tx, enrolmentID int64) (map[string]*slideProgress, map[string]*quizAnswer, error) {
+	ps, as := []slideProgress{}, []quizAnswer{}
+	progress, answers := c.q.GetTrainingSlideProgress, c.q.GetTrainingQuizAnswers
+	if tx != nil {
+		progress, answers = tx.Stmtx(progress), tx.Stmtx(answers)
+	}
+	if err := progress.Select(&ps, enrolmentID); err != nil {
 		return nil, nil, err
 	}
-	var as []quizAnswer
-	if err := sqlx.Select(q, &as, `SELECT * FROM training_quiz_answers WHERE enrolment_id = $1`, enrolmentID); err != nil {
+	if err := answers.Select(&as, enrolmentID); err != nil {
 		return nil, nil, err
 	}
 	pm := map[string]*slideProgress{}
@@ -281,7 +281,7 @@ func (c *Core) OpenTraining(u *models.User, uuid string) (*LearnerTraining, erro
 		if err != nil {
 			return nil, err
 		}
-		if progress, answers, err = c.progressOf(c.db, e.ID); err != nil {
+		if progress, answers, err = c.progressOf(nil, e.ID); err != nil {
 			return nil, err
 		}
 		out.Status, out.Attempt, out.StartedAt, out.CompletedAt, out.ExpiresAt = e.Status, e.Attempt, &e.StartedAt, e.CompletedAt, e.ExpiresAt
@@ -489,7 +489,7 @@ func (c *Core) RecordTraining(u *models.User, uuid string, ev TrainingEvent) (*T
 	completed := false
 	err = c.inTx(func(tx *sqlx.Tx) error {
 		var locked enrolment
-		if err := tx.Get(&locked, `SELECT * FROM training_enrolments WHERE id = $1 FOR UPDATE`, e.ID); err != nil {
+		if err := tx.Stmtx(c.q.LockTrainingEnrolment).Get(&locked, e.ID); err != nil {
 			return err
 		}
 		progress, answers, err := c.progressOf(tx, e.ID)
@@ -549,24 +549,14 @@ func (c *Core) RecordTraining(u *models.User, uuid string, ev TrainingEvent) (*T
 				answers[quiz.ID] = a
 			}
 			a.Answer, a.IsCorrect, a.EverCorrect, a.Tries, a.AnsweredAt = int64s(picked), right, a.EverCorrect || right, a.Tries+1, now
-			if _, err := tx.NamedExec(`INSERT INTO training_quiz_answers (enrolment_id, quiz_id, answer, is_correct, ever_correct, tries, answered_at)
-				VALUES (:enrolment_id, :quiz_id, :answer, :is_correct, :ever_correct, :tries, :answered_at)
-				ON CONFLICT (enrolment_id, quiz_id) DO UPDATE SET answer = EXCLUDED.answer, is_correct = EXCLUDED.is_correct,
-					ever_correct = EXCLUDED.ever_correct, tries = EXCLUDED.tries, answered_at = EXCLUDED.answered_at`, a); err != nil {
+			if _, err := tx.NamedStmt(c.q.UpsertTrainingQuizAnswer).Exec(a); err != nil {
 				return err
 			}
 		}
 		if p.CompletedAt == nil && slideDone(s, p, answers, t.QuizGate) {
 			p.CompletedAt = &now
 		}
-		if _, err := tx.NamedExec(`INSERT INTO training_slide_progress (enrolment_id, slide_id, first_seen_at, last_beat_at,
-				seconds_spent, pages_seen, video_done, video_self_said, acknowledged_at, acknowledged_ip, completed_at)
-			VALUES (:enrolment_id, :slide_id, :first_seen_at, :last_beat_at, :seconds_spent, :pages_seen, :video_done,
-				:video_self_said, :acknowledged_at, :acknowledged_ip, :completed_at)
-			ON CONFLICT (enrolment_id, slide_id) DO UPDATE SET last_beat_at = EXCLUDED.last_beat_at,
-				seconds_spent = EXCLUDED.seconds_spent, pages_seen = EXCLUDED.pages_seen, video_done = EXCLUDED.video_done,
-				video_self_said = EXCLUDED.video_self_said, acknowledged_at = EXCLUDED.acknowledged_at,
-				acknowledged_ip = EXCLUDED.acknowledged_ip, completed_at = EXCLUDED.completed_at`, p); err != nil {
+		if _, err := tx.NamedStmt(c.q.UpsertTrainingSlideProgress).Exec(p); err != nil {
 			return err
 		}
 
@@ -584,8 +574,7 @@ func (c *Core) RecordTraining(u *models.User, uuid string, ev TrainingEvent) (*T
 				expires = &x
 			}
 		}
-		if _, err := tx.Exec(`UPDATE training_enrolments SET last_slide_id = $2, status = $3, completed_at = $4,
-			expires_at = $5, updated_at = $6 WHERE id = $1`, e.ID, s.ID, status, at, expires, now); err != nil {
+		if _, err := tx.Stmtx(c.q.UpdateTrainingEnrolment).Exec(e.ID, s.ID, status, at, expires, now); err != nil {
 			return err
 		}
 		out = &TrainingEventResult{Slide: learnerSlide(s, p, answers, t.QuizGate, false), Status: status, Done: done,
