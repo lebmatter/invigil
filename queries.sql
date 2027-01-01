@@ -2039,3 +2039,88 @@ SELECT a.seq_no, a.answer, a.is_correct, a.mark AS got_mark, a.evaluation_status
 FROM answers a JOIN questions q ON q.id = a.question_id
 WHERE a.submission_id = $1
 ORDER BY a.seq_no;
+
+-- ---------------------------------------------------------------------------
+-- Trainings
+-- ---------------------------------------------------------------------------
+
+-- name: training-id-exists
+SELECT EXISTS (SELECT 1 FROM trainings WHERE id = $1);
+
+-- name: insert-training
+INSERT INTO trainings (id, title, short_uuid, status, description, image, sequential, quiz_gate,
+    estimated_minutes, valid_for_days, enable_certificate, certificate_template_id, total_slides,
+    team_id, created_by, created_at, updated_at)
+VALUES (:id, :title, :short_uuid, :status, :description, :image, :sequential, :quiz_gate,
+    :estimated_minutes, :valid_for_days, :enable_certificate, :certificate_template_id, :total_slides,
+    :team_id, :created_by, :updated_at, :updated_at);
+
+-- name: update-training
+UPDATE trainings SET title = :title, status = :status, description = :description, image = :image,
+    sequential = :sequential, quiz_gate = :quiz_gate, estimated_minutes = :estimated_minutes,
+    valid_for_days = :valid_for_days, enable_certificate = :enable_certificate,
+    certificate_template_id = :certificate_template_id, total_slides = :total_slides,
+    team_id = :team_id, updated_at = :updated_at
+WHERE id = :id;
+
+-- name: get-training
+SELECT t.*, t.archived_at IS NOT NULL AS archived, t.archived_at AS archived_on
+FROM trainings t WHERE t.id = $1;
+
+-- name: get-training-by-uuid
+SELECT t.*, t.archived_at IS NOT NULL AS archived, t.archived_at AS archived_on
+FROM trainings t WHERE t.short_uuid = $1;
+
+-- name: query-trainings
+-- $1 limit to teams $2 and to trainings of no team (managers), $3 'live',
+-- 'archived' or 'all'. Recently changed first.
+SELECT t.id, t.title, t.short_uuid, t.status, t.total_slides, t.estimated_minutes, t.team_id,
+       t.updated_at, t.archived_at IS NOT NULL AS archived, t.archived_at AS archived_on
+FROM trainings t
+WHERE (NOT $1::BOOLEAN OR COALESCE(t.team_id, '') = ANY($2::TEXT[]))
+  AND CASE $3 WHEN 'all' THEN TRUE WHEN 'archived' THEN t.archived_at IS NOT NULL ELSE t.archived_at IS NULL END
+ORDER BY t.updated_at DESC, t.id;
+
+-- name: delete-training
+DELETE FROM trainings WHERE id = $1;
+
+-- name: get-training-slides
+SELECT id, training_id, idx, title, kind, body, youtube_id, pdf_file, pdf_pages, min_seconds
+FROM training_slides WHERE training_id = $1 ORDER BY idx;
+
+-- name: upsert-training-slide
+INSERT INTO training_slides (id, training_id, idx, title, kind, body, youtube_id, pdf_file, pdf_pages,
+    min_seconds, created_at, updated_at)
+VALUES (:id, :training_id, :idx, :title, :kind, :body, :youtube_id, :pdf_file, :pdf_pages,
+    :min_seconds, :updated_at, :updated_at)
+ON CONFLICT (id) DO UPDATE SET idx = EXCLUDED.idx, title = EXCLUDED.title, kind = EXCLUDED.kind,
+    body = EXCLUDED.body, youtube_id = EXCLUDED.youtube_id, pdf_file = EXCLUDED.pdf_file,
+    pdf_pages = EXCLUDED.pdf_pages, min_seconds = EXCLUDED.min_seconds, updated_at = EXCLUDED.updated_at
+WHERE training_slides.training_id = EXCLUDED.training_id;
+
+-- name: delete-training-slides-except
+-- The slides of training $1 other than $2.
+DELETE FROM training_slides WHERE training_id = $1 AND NOT (id = ANY($2::TEXT[]));
+
+-- name: get-training-quiz
+-- The quiz questions of every slide of training $1.
+SELECT q.id, q.slide_id, q.idx, q.question, q.option_1, q.option_2, q.option_3, q.option_4,
+       q.is_correct_1, q.is_correct_2, q.is_correct_3, q.is_correct_4, q.multiple, q.explanation
+FROM training_slide_quiz q JOIN training_slides s ON s.id = q.slide_id
+WHERE s.training_id = $1 ORDER BY s.idx, q.idx;
+
+-- name: upsert-training-quiz
+INSERT INTO training_slide_quiz (id, slide_id, idx, question, option_1, option_2, option_3, option_4,
+    is_correct_1, is_correct_2, is_correct_3, is_correct_4, multiple, explanation)
+VALUES (:id, :slide_id, :idx, :question, :option_1, :option_2, :option_3, :option_4,
+    :is_correct_1, :is_correct_2, :is_correct_3, :is_correct_4, :multiple, :explanation)
+ON CONFLICT (id) DO UPDATE SET idx = EXCLUDED.idx, question = EXCLUDED.question,
+    option_1 = EXCLUDED.option_1, option_2 = EXCLUDED.option_2, option_3 = EXCLUDED.option_3, option_4 = EXCLUDED.option_4,
+    is_correct_1 = EXCLUDED.is_correct_1, is_correct_2 = EXCLUDED.is_correct_2,
+    is_correct_3 = EXCLUDED.is_correct_3, is_correct_4 = EXCLUDED.is_correct_4,
+    multiple = EXCLUDED.multiple, explanation = EXCLUDED.explanation
+WHERE training_slide_quiz.slide_id = EXCLUDED.slide_id;
+
+-- name: delete-training-quiz-except
+-- The quiz questions of slide $1 other than $2.
+DELETE FROM training_slide_quiz WHERE slide_id = $1 AND NOT (id = ANY($2::TEXT[]));

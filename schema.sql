@@ -914,3 +914,81 @@ CREATE TABLE IF NOT EXISTS recording_deletions (
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_submissions_reminder_due ON submissions (schedule_id)
     WHERE status = 'Registered' AND reminder_sent_at IS NULL;
+
+-- ---------------------------------------------------------------------------
+-- Trainings
+-- ---------------------------------------------------------------------------
+-- A training is unscored: a deck of slides (rich text, a YouTube video, the
+-- pages of a PDF, or a statement to acknowledge), each of which may carry a
+-- short quiz that must be answered before the learner moves on.
+CREATE TABLE IF NOT EXISTS trainings (
+    id                      TEXT PRIMARY KEY,
+    title                   TEXT NOT NULL,
+    short_uuid              TEXT NOT NULL UNIQUE,
+    status                  TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Published')),
+    description             TEXT NOT NULL DEFAULT '',
+    image                   TEXT NOT NULL DEFAULT '',
+    -- Slides must be completed in order.
+    sequential              BOOLEAN NOT NULL DEFAULT TRUE,
+    -- What a slide's quiz asks before the learner moves on: an answer, or
+    -- the right answer.
+    quiz_gate               TEXT NOT NULL DEFAULT 'Correct' CHECK (quiz_gate IN ('Answer', 'Correct')),
+    estimated_minutes       INT NOT NULL DEFAULT 0 CHECK (estimated_minutes BETWEEN 0 AND 10000),
+    -- How long a completion counts; 0 is for good. When it runs out the
+    -- learner is asked to take the training again.
+    valid_for_days          INT NOT NULL DEFAULT 0 CHECK (valid_for_days BETWEEN 0 AND 3650),
+    enable_certificate      BOOLEAN NOT NULL DEFAULT FALSE,
+    certificate_template_id TEXT REFERENCES certificate_templates(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    total_slides            INT NOT NULL DEFAULT 0,
+    team_id                 TEXT REFERENCES exam_teams(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    created_by              BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    archived_at             TIMESTAMPTZ,
+    archived_by             BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_trainings_team ON trainings (team_id);
+
+-- A slide keeps its id across edits, so a learner's progress stays with it.
+CREATE TABLE IF NOT EXISTS training_slides (
+    id          TEXT PRIMARY KEY,
+    training_id TEXT NOT NULL REFERENCES trainings(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    idx         INT NOT NULL,
+    title       TEXT NOT NULL DEFAULT '',
+    kind        TEXT NOT NULL CHECK (kind IN ('Text', 'YouTube', 'PDF', 'Acknowledge')),
+    -- Rich text (sanitised): the slide for Text, the statement for
+    -- Acknowledge, a caption for the others.
+    body        TEXT NOT NULL DEFAULT '',
+    youtube_id  TEXT NOT NULL DEFAULT '',
+    -- The uploaded PDF and the images of its pages, in order. Neither is
+    -- served from /uploads: the pages go only to those who may see the
+    -- training.
+    pdf_file    TEXT NOT NULL DEFAULT '',
+    pdf_pages   TEXT[] NOT NULL DEFAULT '{}',
+    -- Least time on the slide before the learner may move on.
+    min_seconds INT NOT NULL DEFAULT 0 CHECK (min_seconds BETWEEN 0 AND 3600),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (training_id, idx) DEFERRABLE INITIALLY DEFERRED
+);
+
+-- A slide's quiz. Questions keep their ids across edits, as slides do.
+CREATE TABLE IF NOT EXISTS training_slide_quiz (
+    id           TEXT PRIMARY KEY,
+    slide_id     TEXT NOT NULL REFERENCES training_slides(id) ON DELETE CASCADE,
+    idx          INT NOT NULL,
+    question     TEXT NOT NULL,
+    option_1     TEXT NOT NULL DEFAULT '',
+    option_2     TEXT NOT NULL DEFAULT '',
+    option_3     TEXT NOT NULL DEFAULT '',
+    option_4     TEXT NOT NULL DEFAULT '',
+    is_correct_1 BOOLEAN NOT NULL DEFAULT FALSE,
+    is_correct_2 BOOLEAN NOT NULL DEFAULT FALSE,
+    is_correct_3 BOOLEAN NOT NULL DEFAULT FALSE,
+    is_correct_4 BOOLEAN NOT NULL DEFAULT FALSE,
+    -- More than one option is right, and every right one must be picked.
+    multiple     BOOLEAN NOT NULL DEFAULT FALSE,
+    -- Shown once the question is answered.
+    explanation  TEXT NOT NULL DEFAULT '',
+    UNIQUE (slide_id, idx) DEFERRABLE INITIALLY DEFERRED
+);

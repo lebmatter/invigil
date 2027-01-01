@@ -241,6 +241,21 @@ type Queries struct {
 	InsertGazeSamples         *sqlx.Stmt `query:"insert-gaze-samples"`
 	QueryGazeSamples          *sqlx.Stmt `query:"query-gaze-samples"`
 
+	// Trainings.
+	TrainingIDExists           *sqlx.Stmt      `query:"training-id-exists"`
+	InsertTraining             *sqlx.NamedStmt `query:"insert-training"`
+	UpdateTraining             *sqlx.NamedStmt `query:"update-training"`
+	GetTraining                *sqlx.Stmt      `query:"get-training"`
+	GetTrainingByUUID          *sqlx.Stmt      `query:"get-training-by-uuid"`
+	QueryTrainings             *sqlx.Stmt      `query:"query-trainings"`
+	DeleteTraining             *sqlx.Stmt      `query:"delete-training"`
+	GetTrainingSlides          *sqlx.Stmt      `query:"get-training-slides"`
+	UpsertTrainingSlide        *sqlx.NamedStmt `query:"upsert-training-slide"`
+	DeleteTrainingSlidesExcept *sqlx.Stmt      `query:"delete-training-slides-except"`
+	GetTrainingQuiz            *sqlx.Stmt      `query:"get-training-quiz"`
+	UpsertTrainingQuiz         *sqlx.NamedStmt `query:"upsert-training-quiz"`
+	DeleteTrainingQuizExcept   *sqlx.Stmt      `query:"delete-training-quiz-except"`
+
 	// Uploads and studio drafts.
 	InsertUpload *sqlx.Stmt `query:"insert-upload"`
 	GetUpload    *sqlx.Stmt `query:"get-upload"`

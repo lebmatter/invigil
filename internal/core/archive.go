@@ -9,7 +9,6 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
-
 )
 
 // Archive and delete.
@@ -63,6 +62,7 @@ const (
 	KindCategory            = "category"
 	KindQuestion            = "question"
 	KindQuiz                = "quiz"
+	KindTraining            = "training"
 )
 
 // archiveTables are the tables of the kinds archived by their own flag.
@@ -76,6 +76,7 @@ var archiveTables = map[string]string{
 	KindCertificateTemplate: "certificate_templates",
 	KindCategory:            "question_categories",
 	KindQuestion:            "questions",
+	KindTraining:            "trainings",
 }
 
 // kindNames are how a kind is named in a message.
@@ -89,6 +90,7 @@ var kindNames = map[string]string{
 	KindCategory:            "Category",
 	KindQuestion:            "Question",
 	KindQuiz:                "Quiz",
+	KindTraining:            "Training",
 }
 
 // ValidKind reports whether kind archives and deletes.
@@ -145,6 +147,9 @@ func (c *Core) reach(sc Scope, kind, id string) error {
 		return err
 	case KindQuiz:
 		_, err := c.GetQuiz(sc, id)
+		return err
+	case KindTraining:
+		_, err := c.GetTraining(sc, id)
 		return err
 	}
 	return Invalid("Unknown kind %q", kind)
@@ -318,6 +323,8 @@ var impactSQL = map[string]string{
 	KindQuiz: `SELECT x.status = 'Archived' AS archived, x.title AS label,
 		(SELECT COUNT(*) FROM quiz_submissions WHERE quiz_id = x.id) AS participants
 		FROM quizzes x WHERE x.id = $1`,
+	KindTraining: `SELECT x.archived_at IS NOT NULL AS archived, x.title AS label
+		FROM trainings x WHERE x.id = $1`,
 }
 
 // impactRow is DeleteImpact as read, with its label.
@@ -422,6 +429,8 @@ func (c *Core) Delete(ctx context.Context, sc Scope, kind, id string) error {
 		err := execOne(c.q.DeleteQuiz, "Quiz", id)
 		t.done(err)
 		return err
+	case KindTraining:
+		return c.deleteTraining(id)
 	}
 	return nil
 }
@@ -542,4 +551,3 @@ func (c *Core) scheduleArchived(id string) (bool, error) {
 
 // errArchived is the answer to new activity on an archived exam.
 func errArchived() *Error { return Forbidden("This exam is no longer available") }
-

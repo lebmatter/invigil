@@ -427,3 +427,15 @@ Decided 2026-12-31: an exam can let candidates review their answers once their s
 - [x] Page `/exam/:submission/review` (`templates/pages/exam_review.html`, `static/css/exam-review.css`, `static/js/exam-review.js`), sending a candidate back to the result page while it is not open to them; "Review answers" on the result page
 - [x] Exam forms (`templates/partials/answer_review_setting.html`, Results section of the studio and admin forms) and the studio's schedule dialog; docs (exams, schedules, taking an exam). e2e: `67-answer-review.cy.js`; 20, 21 and 58 updated
 
+
+## Trainings
+
+Decided 2027-01-01: trainings are their own module, not an exam mode. A training is unscored: a deck of slides (rich text, a YouTube video, the pages of a PDF, or a statement to acknowledge), each of which may carry a mini quiz of up to five questions that must be answered correctly (or only answered, per training) before the learner moves on. Staff only (admins, and managers within their teams). PDFs are shown as page images drawn by Typst when uploaded, served only to those who may see the training. Learners are assigned by batch or by person with a due date, get reminder and overdue emails, resume where they left off, and may get a certificate; a completion can expire so the training is taken again. Existing Training exams are to be converted into trainings (step 7, after this release).
+
+- [x] Step 1. Schema (`trainings`, `training_slides`, `training_slide_quiz`; slides and questions keep their ids across edits so progress stays with them), `core.SaveTraining`, `GetTraining`, `Trainings`, `DuplicateTraining`; archive and delete kind `training`; audit entity. Drafts may hold incomplete slides, publishing checks them. Go tests
+- [ ] Step 2. Studio tab Trainings: list, slide editor (Text, YouTube, Acknowledge), mini quiz editor, preview
+- [ ] Step 3. PDF slides: upload, page count and page images by Typst, served to those who may see the training
+- [ ] Step 4. Assignment (batches, people, due date), learner player with resume, progress and completion rules (least time, every PDF page, video played, quizzes)
+- [ ] Step 5. Reminder and overdue emails, progress view with CSV export, acknowledgement records
+- [ ] Step 6. Certificates of completion (certificates no longer need an exam) and recurrence (`valid_for_days`)
+- [ ] Step 7. Convert Training exams into trainings and retire the exam Training mode

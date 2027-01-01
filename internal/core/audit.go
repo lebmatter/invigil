@@ -147,6 +147,12 @@ var entities = map[string]entity{
 	"quiz": {personal: []string{"pin_code"}, snap: `SELECT to_jsonb(q) - '{short_uuid,created_by,demo_key,live_question_idx,live_question_at}'::TEXT[]
 		|| jsonb_build_object('_partner', q.partner_id, '_label', q.title)
 		FROM quizzes q WHERE q.id = p.id`},
+	"training": {snap: `SELECT to_jsonb(t) - '{short_uuid,created_by}'::TEXT[] || jsonb_build_object(
+		'slides', (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', s.id, 'kind', s.kind, 'title', s.title,
+			'quiz', (SELECT COUNT(*) FROM training_slide_quiz q WHERE q.slide_id = s.id)) ORDER BY s.idx), '[]')
+			FROM training_slides s WHERE s.training_id = t.id),
+		'_team', t.team_id, '_label', t.title)
+		FROM trainings t WHERE t.id = p.id`},
 	"user": {adminOnly: true, personal: []string{"email", "first_name", "last_name", "full_name", "oidc_subject"},
 		snap: `SELECT to_jsonb(u) - '{password_hash,last_login}'::TEXT[] || jsonb_build_object(
 		'roles', (SELECT COALESCE(jsonb_agg(r.role ORDER BY r.role), '[]') FROM user_roles r WHERE r.user_id = u.id),
