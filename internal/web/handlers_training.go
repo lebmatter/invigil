@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -23,6 +24,19 @@ func (a *App) trainingRoutes(g *echo.Group) {
 	post("duplicate_training", a.trDuplicate)
 	post("upload_pdf", a.trUploadPDF)
 	s.GET("/file/:name", a.studio(staffOnly(a.trFile)))
+	post("get_assignments", a.trAssignments)
+	post("assign", a.trAssign)
+	post("unassign", a.trUnassign)
+
+	// The learner's side.
+	login := auth.RequireLogin
+	g.GET("/my-trainings", a.pageMyTrainings, login)
+	g.GET("/training/:uuid", a.pageTraining, login)
+	g.GET("/training/:uuid/page/:slide/:n", a.trainingPage, login)
+	l := g.Group("/api/training", login)
+	l.POST("/my_trainings", a.lrMine)
+	l.POST("/open", a.lrOpen)
+	l.POST("/record", a.lrRecord)
 }
 
 // staffOnly refuses partner members before the call's arguments are read:
@@ -100,4 +114,84 @@ func servePrivateImage(c echo.Context, ctype string, data []byte) error {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set(echo.HeaderContentDisposition, "inline")
 	return c.Blob(http.StatusOK, ctype, data)
+}
+
+func (a *App) trAssignments(c echo.Context, sc core.Scope, in args) error {
+	return reply(c)(a.co(c).TrainingAssignments(sc, in.str("name")))
+}
+
+func (a *App) trAssign(c echo.Context, sc core.Scope, in args) error {
+	return reply(c)(a.co(c).AssignTraining(sc, core.AssignInput{Training: in.str("name"), Batches: in.list("batches"),
+		Emails: in.list("emails"), Due: in.str("due")}))
+}
+
+func (a *App) trUnassign(c echo.Context, sc core.Scope, in args) error {
+	id, err := in.int("id", 0)
+	if err != nil {
+		return err
+	}
+	if err := a.co(c).UnassignTraining(sc, in.str("name"), int64(id)); err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"removed": id})
+}
+
+// pageMyTrainings lists the trainings the user is assigned or has taken.
+func (a *App) pageMyTrainings(c echo.Context) error {
+	list, err := a.co(c).MyTrainings(auth.User(c))
+	if err != nil {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return a.render(c, http.StatusOK, "my_trainings", map[string]any{"Trainings": list})
+}
+
+// pageTraining is the player. The training is loaded by training.open, so
+// a learner who may not take it gets the page's message, not a bare error.
+func (a *App) pageTraining(c echo.Context) error {
+	t, err := a.co(c).OpenTraining(auth.User(c), c.Param("uuid"))
+	if err != nil {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return a.render(c, http.StatusOK, "training", t)
+}
+
+// trainingPage serves a page of a PDF slide to someone who may open the
+// training.
+func (a *App) trainingPage(c echo.Context) error {
+	n, err := strconv.Atoi(c.Param("n"))
+	if err != nil {
+		return core.NotFound("Page")
+	}
+	data, ctype, err := a.co(c).TrainingPage(auth.User(c), c.Param("uuid"), c.Param("slide"), n)
+	if err != nil {
+		return err
+	}
+	return servePrivateImage(c, ctype, data)
+}
+
+func (a *App) lrMine(c echo.Context) error {
+	return reply(c)(a.co(c).MyTrainings(auth.User(c)))
+}
+
+func (a *App) lrOpen(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	return reply(c)(a.co(c).OpenTraining(auth.User(c), in.str("uuid")))
+}
+
+func (a *App) lrRecord(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	var ev core.TrainingEvent
+	if err := in.decode("event", &ev); err != nil {
+		return err
+	}
+	ev.IP = c.RealIP()
+	return reply(c)(a.co(c).RecordTraining(auth.User(c), in.str("uuid"), ev))
 }

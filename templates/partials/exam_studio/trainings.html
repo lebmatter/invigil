@@ -45,6 +45,8 @@
                 <button @click.stop="menuOpen = false; openSettings(false)">Settings</button>
                 <button @click.stop="menuOpen = false; duplicate()">Duplicate</button>
                 <button @click.stop="menuOpen = false; copyLink()" x-show="current && current.status === 'Published'">Copy link</button>
+                <button @click.stop="menuOpen = false; openAssign()" x-show="current && current.status === 'Published' && !current.archived">Assign…</button>
+                <a :href="'/training/' + (current ? current.short_uuid : '')" target="_blank" rel="noopener" role="button">Preview as learner</a>
                 <hr>
                 <button @click.stop="menuOpen = false; setStatus(current.status === 'Published' ? 'Draft' : 'Published')"
                         x-text="current && current.status === 'Published' ? 'Unpublish' : 'Publish'"></button>
@@ -277,6 +279,7 @@
           </div>
           <div class="checks col">
             <label><input type="checkbox" x-model="form.sequential"> Slides in order (a slide opens once the one before it is done)</label>
+            <label><input type="checkbox" x-model="form.self_enroll" id="tr-self"> Anyone signed in may take it from its link</label>
             <label><input type="checkbox" x-model="form.enable_certificate"> Certificate of completion</label>
           </div>
           <div data-field x-show="form.enable_certificate">
@@ -291,6 +294,56 @@
           <button type="button" class="outline push" @click="$el.closest('dialog').close()">Cancel</button>
           <button @click="saveSettings()" :disabled="!form.title.trim() || saving" :aria-busy="saving" data-spinner="small"
                   x-text="form.name ? 'Save settings' : 'Create training'"></button>
+        </div>
+      </div>
+    </template>
+  </dialog>
+
+  <!-- Assign the open training to batches and people -->
+  <dialog aria-labelledby="trAssign-title" id="trAssign" x-ref="assign">
+    <template x-if="assign">
+      <div>
+        <div class="dlg-head">
+          <h3 id="trAssign-title" x-text="'Assign ' + (current ? current.title : '')"></h3>
+          <button type="button" class="ghost small icon" @click="$el.closest('dialog').close()" aria-label="Close">&times;</button>
+        </div>
+        <div class="dlg-body">
+          <div data-field x-show="batches.length">
+            <label>Batches</label>
+            <div class="checks col tr-batches">
+              <template x-for="b in batches" :key="b.name">
+                <label><input type="checkbox" :value="b.name" x-model="assign.batches"> <span x-text="b.name"></span>
+                  <small class="muted" x-text="'(' + b.user_count + ')'"></small></label>
+              </template>
+            </div>
+          </div>
+          <div data-field>
+            <label for="tr-assign-emails">People, by email</label>
+            <textarea id="tr-assign-emails" rows="3" x-model="assign.emails" placeholder="One per line, or separated by commas"></textarea>
+            <small class="muted">Only people who already have an account. Batches take in those who join them later.</small>
+          </div>
+          <div data-field>
+            <label for="tr-assign-due">Due by (optional)</label>
+            <input id="tr-assign-due" type="date" x-model="assign.due">
+          </div>
+          <div class="dlg-foot tr-assign-foot">
+            <button type="button" class="outline push" @click="$el.closest('dialog').close()">Close</button>
+            <button @click="doAssign()" :disabled="saving || (!assign.batches.length && !assign.emails.trim())" :aria-busy="saving" data-spinner="small">Assign</button>
+          </div>
+          <h4 class="tr-assigned-head">Assigned <span class="count" x-text="assignments.length"></span></h4>
+          <p class="muted" x-show="!assignments.length">Not assigned to anyone yet.</p>
+          <ul class="tr-assigned">
+            <template x-for="a in assignments" :key="a.id">
+              <li data-assignment>
+                <span class="tr-assigned-who">
+                  <template x-if="a.batch"><span>{{ template "icon" "users" }} <span x-text="a.batch"></span> <small class="muted" x-text="'(' + a.members + ')'"></small></span></template>
+                  <template x-if="!a.batch"><span>{{ template "icon" "user-plus" }} <span x-text="a.user_name || a.user_email"></span> <small class="muted" x-text="a.user_email"></small></span></template>
+                </span>
+                <small class="muted" x-text="a.due_at ? 'Due ' + new Date(a.due_at).toLocaleDateString() : 'No due date'"></small>
+                <button type="button" class="ghost small icon" @click="unassign(a)" aria-label="Remove">{{ template "icon" "trash" }}</button>
+              </li>
+            </template>
+          </ul>
         </div>
       </div>
     </template>

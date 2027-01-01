@@ -1,0 +1,67 @@
+{{ define "layout" }}public{{ end }}
+{{ define "title" }}My trainings - {{ .SiteName }}{{ end }}
+{{ define "app" }}my-trainings{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="{{ asset "/static/css/training.css" }}" />
+{{ end }}
+
+{{- /* The trainings assigned to the user or that they have taken: what is
+       to do first, by due date, then what is done. */ -}}
+{{ define "content" }}
+{{ $list := .Data.Trainings }}
+<div class="view" x-data>
+  <div class="open-head open-head-row">
+    <div>
+      <h1>My trainings</h1>
+      <p>Trainings assigned to you, and the ones you have taken.</p>
+    </div>
+  </div>
+
+  {{ if $list }}
+  <section class="open-month" id="trainings">
+    <div class="tiles">
+      {{ range $list }}
+      <article class="tile" data-training="{{ .ShortUUID }}">
+        <div class="tile-tags">
+          {{ if eq .Status "Completed" }}<span class="badge" data-variant="success">Completed</span>
+          {{ else if .Overdue }}<span class="badge" data-variant="danger">Overdue</span>
+          {{ else if eq .Status "In progress" }}<span class="badge" data-variant="warning">In progress</span>
+          {{ else }}<span class="badge" data-variant="secondary">Not started</span>{{ end }}
+          {{ if .Expired }}<span class="badge outline">Due again</span>{{ end }}
+          {{ if not .Assigned }}<span class="badge outline">Self enrolled</span>{{ end }}
+        </div>
+        <div class="tile-body">
+          <h3>{{ .Title }}</h3>
+          {{ if .Description }}<p class="tile-desc">{{ .Description }}</p>{{ end }}
+          <p class="tile-meta">
+            <span>{{ .TotalSlides }} slide{{ if ne .TotalSlides 1 }}s{{ end }}</span>
+            {{ if .EstimatedMinutes }}<span>about {{ .EstimatedMinutes }} min</span>{{ end }}
+            {{ if and .DueAt (ne .Status "Completed") }}<span class="tile-when">Due {{ fmtDate "02 Jan 2006" .DueAt }}</span>{{ end }}
+            {{ if and .CompletedAt (eq .Status "Completed") }}<span>Completed {{ fmtDate "02 Jan 2006" .CompletedAt }}</span>{{ end }}
+            {{ if and .ExpiresAt (eq .Status "Completed") }}<span>Valid until {{ fmtDate "02 Jan 2006" .ExpiresAt }}</span>{{ end }}
+          </p>
+          {{ if and (eq .Status "In progress") .TotalSlides }}
+          <div class="mt-progress"><div class="tp-bar"><div style="width: {{ .Percent }}%"></div></div>{{ .SlidesDone }}/{{ .TotalSlides }}</div>
+          {{ end }}
+        </div>
+        <div class="tile-foot">
+          <a class="button small{{ if eq .Status "Completed" }} outline{{ end }}" href="/training/{{ .ShortUUID }}">
+            {{ if eq .Status "Completed" }}Review{{ else if eq .Status "In progress" }}Continue{{ else }}Start{{ end }} →</a>
+          {{ with .Certificate }}<a class="button small outline" href="/certificate/{{ . }}">{{ template "icon" "certificate" }} Certificate</a>{{ end }}
+        </div>
+      </article>
+      {{ end }}
+    </div>
+  </section>
+  {{ else }}
+  <div class="open-none">
+    <div class="open-none-text">
+      <span class="open-none-icon">{{ template "icon" "route" }}</span>
+      <h2>No trainings yet</h2>
+      <p>Trainings assigned to you will appear here, with their due dates.</p>
+    </div>
+  </div>
+  {{ end }}
+</div>
+{{ end }}

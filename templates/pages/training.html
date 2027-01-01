@@ -1,0 +1,143 @@
+{{ define "layout" }}public{{ end }}
+{{ define "title" }}{{ .Data.Title }} - {{ .SiteName }}{{ end }}
+{{ define "app" }}training{{ end }}
+
+{{ define "head" }}
+<link rel="stylesheet" href="{{ asset "/static/css/training.css" }}" />
+{{ end }}
+
+{{- /* The training player: the slides at the left, the one open at the
+       right with what it asks before the next. The training comes from
+       training.open as JSON; slide text is HTML the server sanitised when
+       it was saved, everything else is set as text. */ -}}
+{{ define "content" }}
+<div class="view training-player" x-data="trainingPlayer()" @keydown.window="key($event)" x-cloak>
+  <script type="application/json" id="trainingData">{{ .Data }}</script>
+
+  <div role="alert" data-variant="info" class="tp-banner" x-show="t.preview">
+    {{ template "icon" "eye" }} Preview: every slide is open, answers are shown, and nothing is recorded.
+  </div>
+
+  <div class="page-head">
+    <div>
+      <a class="back-link" href="/my-trainings" x-show="!t.preview">{{ template "icon" "arrow-left" }} My trainings</a>
+      <a class="back-link" href="/studio/trainings" x-show="t.preview">{{ template "icon" "arrow-left" }} Studio</a>
+      <h1 x-text="t.title"></h1>
+      <p class="muted">
+        <span x-text="t.total + (t.total === 1 ? ' slide' : ' slides')"></span>
+        <span x-show="t.estimated_minutes" x-text="' · about ' + t.estimated_minutes + ' min'"></span>
+        <span x-show="t.due_at && t.status !== 'Completed'" :class="{ 'tp-overdue': overdue }" x-text="' · due ' + fmtDate(t.due_at)"></span>
+      </p>
+    </div>
+    <div class="tp-progress" x-show="!t.preview" aria-label="Progress">
+      <div class="tp-progress-label">
+        <strong x-text="t.done + ' of ' + t.total"></strong> done
+        <span class="badge" :data-variant="t.status === 'Completed' ? 'success' : 'secondary'" x-text="t.status"></span>
+      </div>
+      <div class="tp-bar"><div :style="'width:' + pct + '%'"></div></div>
+    </div>
+  </div>
+
+  <div role="alert" data-variant="success" class="tp-done" x-show="t.status === 'Completed' && !t.preview">
+    <span>{{ template "icon" "circle-check" }} You completed this training<span x-show="t.completed_at" x-text="' on ' + fmtDate(t.completed_at)"></span>.
+      <span x-show="t.expires_at" x-text="'It counts until ' + fmtDate(t.expires_at) + '.'"></span></span>
+    <a class="button small" x-show="t.certificate" :href="'/certificate/' + t.certificate">{{ template "icon" "certificate" }} Certificate</a>
+  </div>
+
+  <div class="tp-layout" x-show="t.total > 0">
+    <nav class="panel tp-list" aria-label="Slides">
+      <div class="panel-head"><h2>Slides</h2></div>
+      <ol class="panel-body">
+        <template x-for="(s, i) in t.slides" :key="s.id">
+          <li>
+            <button type="button" class="tp-item" :class="{ active: i === idx, done: s.progress.completed }" :disabled="locked(i)"
+                    @click="go(i)" :aria-current="i === idx ? 'step' : null" data-tp-slide>
+              <span class="tp-num" aria-hidden="true">
+                <span x-show="s.progress.completed">{{ template "icon" "check" }}</span>
+                <span x-show="!s.progress.completed && locked(i)">{{ template "icon" "lock" }}</span>
+                <span x-show="!s.progress.completed && !locked(i)" x-text="i + 1"></span>
+              </span>
+              <span class="tp-item-title" x-text="s.title || kindLabel(s.kind)"></span>
+              <span class="visually-hidden" x-text="s.progress.completed ? '(done)' : locked(i) ? '(locked)' : ''"></span>
+            </button>
+          </li>
+        </template>
+      </ol>
+    </nav>
+
+    <article class="panel tp-slide" x-show="slide">
+      <template x-if="slide">
+        <div>
+          <div class="panel-head">
+            <h2 x-text="(idx + 1) + '. ' + (slide.title || kindLabel(slide.kind))"></h2>
+            <span class="muted" x-text="'Slide ' + (idx + 1) + ' of ' + t.total"></span>
+          </div>
+          <div class="panel-pad tp-content">
+            <template x-if="slide.kind === 'YouTube'">
+              <div>
+                <div class="tr-video"><iframe :src="videoSrc(slide)" title="Video" allowfullscreen x-ref="video" @load="listen($el)"
+                  allow="accelerometer; encrypted-media; picture-in-picture"></iframe></div>
+                <p class="muted tp-self" x-show="needsSelfSay()">
+                  The player is not reporting back.
+                  <button type="button" class="outline small" @click="videoEnded(true)">I have watched the video</button>
+                </p>
+              </div>
+            </template>
+
+            <template x-if="slide.kind === 'PDF'">
+              <div class="tr-pages">
+                <template x-for="n in slide.pages" :key="slide.id + '-' + n">
+                  <figure class="tp-page" :data-page="n - 1">
+                    <img :src="pageURL(slide, n - 1)" :alt="'Page ' + n + ' of ' + slide.pages" loading="lazy">
+                    <figcaption class="muted" x-text="'Page ' + n + ' of ' + slide.pages"></figcaption>
+                  </figure>
+                </template>
+              </div>
+            </template>
+
+            <div class="tr-body" x-html="slide.body"></div>
+
+            <label class="tr-ack" x-show="slide.kind === 'Acknowledge'">
+              <input type="checkbox" :checked="slide.progress.acknowledged || t.preview && ackPreview" :disabled="slide.progress.acknowledged"
+                     @change="acknowledge($event)" data-tp-ack>
+              I have read and understood this
+            </label>
+
+            <template x-for="(q, qi) in slide.quiz" :key="q.id">
+              <fieldset class="tp-q" :class="{ right: q.answered && q.correct, wrong: q.answered && !q.correct }" data-tp-question>
+                <legend x-text="(qi + 1) + '. ' + q.question"></legend>
+                <p class="muted" x-show="q.multiple">Pick every right answer.</p>
+                <template x-for="(o, oi) in q.options" :key="oi">
+                  <label class="tp-opt" :class="{ key: (q.right || []).includes(oi + 1) }">
+                    <input :type="q.multiple ? 'checkbox' : 'radio'" :name="'q-' + q.id" :value="oi + 1"
+                           :checked="picked(q).includes(oi + 1)" :disabled="closed(q)" @change="pick(q, oi + 1, $event.target.checked)">
+                    <span x-text="o"></span>
+                  </label>
+                </template>
+                <div class="line">
+                  <button type="button" class="small" x-show="!closed(q)" :disabled="!picked(q).length || busy" @click="answer(q)">Check answer</button>
+                  <span class="tp-verdict ok" x-show="q.answered && q.correct">{{ template "icon" "circle-check" }} Correct</span>
+                  <span class="tp-verdict bad" x-show="q.answered && !q.correct && t.quiz_gate === 'Correct'">{{ template "icon" "circle-x" }} Not quite. Try again.</span>
+                  <span class="tp-verdict bad" x-show="q.answered && !q.correct && t.quiz_gate !== 'Correct'">{{ template "icon" "circle-x" }} Not right</span>
+                </div>
+                <p class="tp-expl" x-show="q.explanation" x-text="q.explanation"></p>
+              </fieldset>
+            </template>
+          </div>
+          <div class="panel-foot tp-foot">
+            <button type="button" class="outline" @click="go(idx - 1)" :disabled="idx === 0">{{ template "icon" "arrow-left" }} Back</button>
+            <span class="tp-needs" x-text="needs()" aria-live="polite"></span>
+            <button type="button" class="push" @click="go(idx + 1)" x-show="idx < t.total - 1" :disabled="!canNext()" data-tp-next>Next {{ template "icon" "arrow-right" }}</button>
+            <a class="button push" href="/my-trainings" x-show="idx === t.total - 1 && t.status === 'Completed' && !t.preview">Finish</a>
+          </div>
+        </div>
+      </template>
+    </article>
+  </div>
+  <p class="empty" x-show="t.total === 0">This training has no slides yet.</p>
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script src="{{ asset "/static/js/training-player.js" }}"></script>
+{{ end }}

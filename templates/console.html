@@ -151,6 +151,7 @@
       <a role="menuitem" href="/profile">Profile</a>
       {{ if or .IsManager .IsPartner }}<a role="menuitem" href="/calendar">Calendar</a>{{ end }}
       <a role="menuitem" href="/my-exams">My exams</a>
+      <a role="menuitem" href="/my-trainings">My trainings</a>
       <a role="menuitem" href="/open-exams">Open exams</a>
       <button role="menuitem" type="button" @click="$store.theme.toggle()" x-text="$store.theme.dark ? 'Light mode' : 'Dark mode'">Dark mode</button>
       <hr>

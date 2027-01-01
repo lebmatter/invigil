@@ -1,0 +1,53 @@
+/* The training player and My trainings. */
+.tp-banner, .tp-done { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); justify-content: space-between; margin-bottom: var(--space-4); }
+.tp-banner .icon, .tp-done .icon { width: 1rem; height: 1rem; vertical-align: -0.15em; }
+.training-player .page-head { margin-bottom: var(--space-4); }
+.tp-overdue { color: var(--danger); font-weight: var(--font-medium); }
+.tp-progress { min-width: 14rem; }
+.tp-progress-label { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); font-size: var(--text-7); }
+.tp-bar { height: 0.5rem; border-radius: 999px; background: var(--muted); overflow: hidden; }
+.tp-bar > div { height: 100%; background: var(--success, var(--primary)); transition: width 0.3s; }
+
+.tp-layout { display: grid; grid-template-columns: minmax(0, 18rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.tp-list { position: sticky; top: calc(4rem + var(--space-4)); }
+.tp-list ol { list-style: none; margin: 0; padding: var(--space-2); }
+.tp-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-medium); background: none; color: var(--foreground); text-align: start; font-weight: var(--font-normal); cursor: pointer; }
+.tp-item:hover:not(:disabled) { background: var(--muted); }
+.tp-item.active { background: var(--brand-tint, var(--muted)); font-weight: var(--font-semibold); }
+.tp-item:disabled { color: var(--muted-foreground); cursor: not-allowed; opacity: 1; }
+.tp-num { display: inline-grid; place-items: center; flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 1px solid var(--border); font-size: var(--text-8); }
+.tp-item.done .tp-num { background: var(--success, var(--primary)); border-color: transparent; color: #fff; }
+.tp-num .icon { width: 0.9rem; height: 0.9rem; }
+.tp-item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tp-slide .panel-head span { font-size: var(--text-8); }
+.tp-content { display: grid; gap: var(--space-3); }
+.tp-page { margin: 0; }
+.tp-page figcaption { font-size: var(--text-8); text-align: center; margin-top: var(--space-1); }
+.tp-self { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-7); }
+.tp-q { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-medium); }
+.tp-q.right { border-color: var(--success, var(--border)); }
+.tp-q.wrong { border-color: var(--danger, var(--border)); }
+.tp-q legend { padding: 0 var(--space-1); font-weight: var(--font-semibold); }
+.tp-q > p { margin: 0 0 var(--space-2); font-size: var(--text-8); }
+.tp-opt { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-small); font-weight: var(--font-normal); }
+.tp-opt.key { background: rgb(from var(--success, green) r g b / 0.12); }
+.tp-q .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
+.tp-verdict { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-7); font-weight: var(--font-medium); }
+.tp-verdict.ok { color: var(--success); }
+.tp-verdict.bad { color: var(--danger); }
+.tp-verdict .icon { width: 1rem; height: 1rem; }
+.tp-expl { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: var(--muted); font-size: var(--text-7); }
+.tp-foot { font-size: var(--text-7); }
+.tp-foot .push { margin-inline-start: auto; }
+.tp-needs { color: var(--muted-foreground); }
+
+.mt-progress { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); font-size: var(--text-8); color: var(--muted-foreground); }
+.mt-progress .tp-bar { flex: 1; }
+
+@media (max-width: 52rem) {
+  .tp-layout { grid-template-columns: minmax(0, 1fr); }
+  .tp-list { position: static; }
+  .tp-list ol { display: flex; gap: var(--space-1); overflow-x: auto; }
+  .tp-item-title { display: none; }
+}

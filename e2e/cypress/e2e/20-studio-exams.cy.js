@@ -814,8 +814,8 @@ describe("studio exams, as a manager", () => {
     openStudio("exams");
     cy.get(".site-nav").contains("a", "Studio");
     cy.get("#user-menu").contains("a", "Calendar");
-    // Overview, the four sections, and Certificates (for staff).
-    cy.get(".studio-tabs a").should("have.length", 6);
+    // Overview, the four sections, Certificates and Trainings (for staff).
+    cy.get(".studio-tabs a").should("have.length", 7);
     cy.get('#site-more a[data-nav="admin"]').should("not.exist");
 
     startExam(title);

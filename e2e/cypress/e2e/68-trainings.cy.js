@@ -2,6 +2,7 @@
 // mini quizzes, preview, publishing), and the learner's side.
 import { uid } from "../support/commands";
 import { newStaff, panel } from "../support/questions";
+import { newCandidate } from "../support/exam";
 
 function openTrainings() {
   cy.visit("/studio/trainings");
@@ -109,5 +110,93 @@ describe("Trainings in the studio", () => {
     trainingItem(title).find('button[aria-label="Training actions"]').click();
     trainingItem(title).find(".menu").contains("button", "Publish").click();
     cy.contains("dialog", "Slide 1 has no video");
+  });
+});
+
+describe("Taking a training", () => {
+  let mgr, cand, title, uuid;
+  before(() => {
+    newStaff("trlead").then((e) => (mgr = e));
+    cy.then(() => {
+      cand = newCandidate("Lee", "Learner");
+      title = uid("Clean desk");
+      cy.login(mgr);
+      cy.api("trainingstudio.save_training", {
+        data: {
+          title,
+          status: "Published",
+          slides: [
+            {
+              kind: "Text", title: "Why", body: "<p>Lock your screen.</p>",
+              quiz: [{ question: "When do you lock it?", option_1: "Never", option_2: "Whenever I leave", is_correct_2: true, explanation: "Always lock." }],
+            },
+            { kind: "Acknowledge", title: "Policy", body: "<p>I will keep a clean desk.</p>" },
+          ],
+        },
+      }).then((m) => (uuid = m.short_uuid));
+    });
+  });
+
+  it("is assigned from the studio, taken by the learner and completed", () => {
+    // Assign from the studio's menu.
+    cy.login(mgr);
+    openTrainings();
+    trainingItem(title).find(".item-main").click();
+    trainingItem(title).find('button[aria-label="Training actions"]').click();
+    trainingItem(title).find(".menu").contains("button", "Assign…").click();
+    cy.get("#trAssign[open] #tr-assign-emails").type(`${cand}, nobody-${Date.now()}@example.com`);
+    cy.intercept("POST", "/api/trainingstudio/assign").as("assign");
+    cy.get("#trAssign[open]").contains("button", /^Assign$/).click();
+    cy.wait("@assign").its("response.statusCode").should("eq", 200);
+    cy.contains("dialog[open]", "No account has these emails").find('button[aria-label="Close"]').click();
+    cy.get("#trAssign[open] [data-assignment]").should("have.length", 1).and("contain", cand);
+
+    // The learner finds it in My trainings.
+    cy.login(cand);
+    cy.visit("/my-trainings");
+    cy.get(`[data-training="${uuid}"]`).should("contain", "Not started").contains("a", "Start").click();
+    cy.location("pathname").should("eq", `/training/${uuid}`);
+    cy.contains("h1", title);
+
+    // In order: the statement waits for the quiz.
+    cy.get("[data-tp-slide]").eq(1).should("be.disabled");
+    cy.get("[data-tp-next]").should("be.disabled");
+    cy.contains(".tp-needs", "Answer correctly: 1 question");
+
+    // A wrong answer says try again, without the right one.
+    cy.intercept("POST", "/api/training/record").as("record");
+    cy.get("[data-tp-question]").within(() => {
+      cy.contains("label", "Never").click();
+      cy.contains("button", "Check answer").click();
+    });
+    cy.wait("@record");
+    cy.get("[data-tp-question]").should("contain", "Try again").and("not.contain", "Always lock.");
+    cy.get("[data-tp-question]").within(() => {
+      cy.contains("label", "Whenever I leave").click();
+      cy.contains("button", "Check answer").click();
+    });
+    cy.get("[data-tp-question]").should("contain", "Correct").and("contain", "Always lock.");
+    cy.get("[data-tp-slide]").eq(0).should("have.class", "done");
+
+    // The statement: acknowledged, and the training is done.
+    cy.get("[data-tp-next]").should("not.be.disabled").click();
+    cy.contains(".tp-slide h2", "Policy");
+    cy.get("[data-tp-ack]").check();
+    cy.contains(".tp-done", "You completed this training");
+    cy.contains(".tp-progress", "2 of 2");
+
+    // Back in the list, and reopened on the last slide.
+    cy.visit("/my-trainings");
+    cy.get(`[data-training="${uuid}"]`).should("contain", "Completed").and("contain", "Review");
+    cy.visit(`/training/${uuid}`);
+    cy.contains(".tp-slide h2", "Policy");
+    cy.get("[data-tp-ack]").should("be.checked").and("be.disabled");
+  });
+
+  it("refuses someone it is not assigned to", () => {
+    cy.loginAdmin();
+    const other = newCandidate("Nia", "Nobody");
+    cy.login(other);
+    cy.request({ url: `/training/${uuid}`, failOnStatusCode: false }).its("status").should("eq", 403);
   });
 });

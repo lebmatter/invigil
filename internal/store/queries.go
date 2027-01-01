@@ -255,6 +255,13 @@ type Queries struct {
 	GetTrainingQuiz            *sqlx.Stmt      `query:"get-training-quiz"`
 	UpsertTrainingQuiz         *sqlx.NamedStmt `query:"upsert-training-quiz"`
 	DeleteTrainingQuizExcept   *sqlx.Stmt      `query:"delete-training-quiz-except"`
+	QueryTrainingAssignments   *sqlx.Stmt      `query:"query-training-assignments"`
+	AssignTrainingBatch        *sqlx.Stmt      `query:"assign-training-batch"`
+	AssignTrainingUser         *sqlx.Stmt      `query:"assign-training-user"`
+	DeleteTrainingAssignment   *sqlx.Stmt      `query:"delete-training-assignment"`
+	TrainingAssignedTo         *sqlx.Stmt      `query:"training-assigned-to"`
+	TrainingEnrolled           *sqlx.Stmt      `query:"training-enrolled"`
+	QueryMyTrainings           *sqlx.Stmt      `query:"query-my-trainings"`
 
 	// Uploads and studio drafts.
 	InsertUpload *sqlx.Stmt `query:"insert-upload"`

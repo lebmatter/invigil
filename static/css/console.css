@@ -1068,3 +1068,10 @@ a.ov-stat:hover { transform: translateY(-3px); border-color: var(--line-hover); 
 .exam-paper [data-hint] { display: block; }
 .answer-review-setting [data-hint] { display: block; margin-block-start: var(--space-1); }
 .answer-review-setting [role=alert] { margin: var(--space-2) 0 0; }
+.tr-batches { max-height: 10rem; overflow-y: auto; }
+.tr-assign-foot { padding: 0; border: 0; margin-bottom: var(--space-4); }
+.tr-assigned-head { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-7); }
+.tr-assigned { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; }
+.tr-assigned li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; border-bottom: 1px solid var(--border); }
+.tr-assigned-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-assigned .icon { width: 1rem; height: 1rem; vertical-align: -0.15em; }

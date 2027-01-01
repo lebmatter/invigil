@@ -116,6 +116,7 @@ type Training struct {
 	ValidForDays          int       `db:"valid_for_days" json:"valid_for_days"`
 	EnableCertificate     bool      `db:"enable_certificate" json:"enable_certificate"`
 	CertificateTemplateID *string   `db:"certificate_template_id" json:"certificate_template"`
+	SelfEnroll            bool      `db:"self_enroll" json:"self_enroll"`
 	TotalSlides           int       `db:"total_slides" json:"total_slides"`
 	TeamID                *string   `db:"team_id" json:"team"`
 	CreatedBy             *int64    `db:"created_by" json:"-"`
@@ -158,6 +159,7 @@ type TrainingInput struct {
 	ValidForDays        *FlexInt         `json:"valid_for_days"`
 	EnableCertificate   *FlexBool        `json:"enable_certificate"`
 	CertificateTemplate *string          `json:"certificate_template"`
+	SelfEnroll          *FlexBool        `json:"self_enroll"`
 	Team                *string          `json:"team"`
 	Slides              *[]TrainingSlide `json:"slides"`
 }
@@ -373,6 +375,7 @@ func (in *TrainingInput) apply(t *Training) error {
 	}
 	setBool(&t.Sequential, in.Sequential)
 	setBool(&t.EnableCertificate, in.EnableCertificate)
+	setBool(&t.SelfEnroll, in.SelfEnroll)
 	setInt(&t.EstimatedMinutes, in.EstimatedMinutes)
 	setInt(&t.ValidForDays, in.ValidForDays)
 	if in.CertificateTemplate != nil {
@@ -658,7 +661,7 @@ func (c *Core) DuplicateTraining(sc Scope, id string) (*Training, error) {
 	title := cleanLine(src.Title, maxTrainingTitle-7) + " (Copy)"
 	draft := TrainingDraft
 	minutes, days := FlexInt(src.EstimatedMinutes), FlexInt(src.ValidForDays)
-	seq, cert := FlexBool(src.Sequential), FlexBool(src.EnableCertificate)
+	seq, cert, self := FlexBool(src.Sequential), FlexBool(src.EnableCertificate), FlexBool(src.SelfEnroll)
 	tmpl := ""
 	if src.CertificateTemplateID != nil {
 		tmpl = *src.CertificateTemplateID
@@ -669,7 +672,7 @@ func (c *Core) DuplicateTraining(sc Scope, id string) (*Training, error) {
 	}
 	dup, err := c.SaveTraining(sc, TrainingInput{Title: &title, Status: &draft, Description: &src.Description,
 		Image: &src.Image, Sequential: &seq, QuizGate: &src.QuizGate, EstimatedMinutes: &minutes,
-		ValidForDays: &days, EnableCertificate: &cert, CertificateTemplate: &tmpl, Team: &team, Slides: &slides})
+		ValidForDays: &days, EnableCertificate: &cert, CertificateTemplate: &tmpl, SelfEnroll: &self, Team: &team, Slides: &slides})
 	if err != nil {
 		return nil, err
 	}

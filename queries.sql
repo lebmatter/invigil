@@ -2049,17 +2049,17 @@ SELECT EXISTS (SELECT 1 FROM trainings WHERE id = $1);
 
 -- name: insert-training
 INSERT INTO trainings (id, title, short_uuid, status, description, image, sequential, quiz_gate,
-    estimated_minutes, valid_for_days, enable_certificate, certificate_template_id, total_slides,
+    estimated_minutes, valid_for_days, enable_certificate, certificate_template_id, self_enroll, total_slides,
     team_id, created_by, created_at, updated_at)
 VALUES (:id, :title, :short_uuid, :status, :description, :image, :sequential, :quiz_gate,
-    :estimated_minutes, :valid_for_days, :enable_certificate, :certificate_template_id, :total_slides,
+    :estimated_minutes, :valid_for_days, :enable_certificate, :certificate_template_id, :self_enroll, :total_slides,
     :team_id, :created_by, :updated_at, :updated_at);
 
 -- name: update-training
 UPDATE trainings SET title = :title, status = :status, description = :description, image = :image,
     sequential = :sequential, quiz_gate = :quiz_gate, estimated_minutes = :estimated_minutes,
     valid_for_days = :valid_for_days, enable_certificate = :enable_certificate,
-    certificate_template_id = :certificate_template_id, total_slides = :total_slides,
+    certificate_template_id = :certificate_template_id, self_enroll = :self_enroll, total_slides = :total_slides,
     team_id = :team_id, updated_at = :updated_at
 WHERE id = :id;
 
@@ -2124,3 +2124,60 @@ WHERE training_slide_quiz.slide_id = EXCLUDED.slide_id;
 -- name: delete-training-quiz-except
 -- The quiz questions of slide $1 other than $2.
 DELETE FROM training_slide_quiz WHERE slide_id = $1 AND NOT (id = ANY($2::TEXT[]));
+
+-- name: query-training-assignments
+-- Who training $1 is assigned to: batches first, then people.
+SELECT a.id, a.batch_id, a.user_id, COALESCE(u.full_name, '') AS user_name, COALESCE(u.email, '') AS user_email,
+       CASE WHEN a.batch_id IS NULL THEN 1 ELSE (SELECT COUNT(*) FROM batch_users b WHERE b.batch_id = a.batch_id) END AS members,
+       a.due_at, a.created_at
+FROM training_assignments a LEFT JOIN users u ON u.id = a.user_id
+WHERE a.training_id = $1
+ORDER BY a.batch_id IS NULL, a.batch_id, u.full_name, a.id;
+
+-- name: assign-training-batch
+INSERT INTO training_assignments (training_id, batch_id, due_at, assigned_by, created_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (training_id, batch_id) WHERE batch_id IS NOT NULL DO UPDATE SET due_at = EXCLUDED.due_at;
+
+-- name: assign-training-user
+INSERT INTO training_assignments (training_id, user_id, due_at, assigned_by, created_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (training_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET due_at = EXCLUDED.due_at;
+
+-- name: delete-training-assignment
+DELETE FROM training_assignments WHERE id = $1 AND training_id = $2;
+
+-- name: training-assigned-to
+-- Whether training $1 is assigned to user $2, and the earliest due date.
+SELECT COUNT(*) AS n, MIN(a.due_at) AS due_at
+FROM training_assignments a
+WHERE a.training_id = $1
+  AND (a.user_id = $2 OR a.batch_id IN (SELECT batch_id FROM batch_users WHERE user_id = $2));
+
+-- name: training-enrolled
+-- Whether user $2 has ever started training $1.
+SELECT EXISTS (SELECT 1 FROM training_enrolments WHERE training_id = $1 AND user_id = $2);
+
+-- name: query-my-trainings
+-- The published trainings user $1 is assigned (directly or by a batch) or
+-- has started, with their latest attempt.
+WITH a AS (
+    SELECT ta.training_id, MIN(ta.due_at) AS due_at
+    FROM training_assignments ta
+    WHERE ta.user_id = $1 OR ta.batch_id IN (SELECT batch_id FROM batch_users WHERE user_id = $1)
+    GROUP BY ta.training_id
+), e AS (
+    SELECT DISTINCT ON (training_id) * FROM training_enrolments WHERE user_id = $1
+    ORDER BY training_id, attempt DESC
+)
+SELECT t.id, t.title, t.short_uuid, t.description, t.estimated_minutes, t.total_slides,
+       a.training_id IS NOT NULL AS assigned, a.due_at,
+       COALESCE(e.status, '') AS status, COALESCE(e.attempt, 0) AS attempt, e.started_at, e.completed_at, e.expires_at,
+       (SELECT COUNT(*) FROM training_slide_progress p WHERE p.enrolment_id = e.id AND p.completed_at IS NOT NULL) AS slides_done,
+       NULL::TEXT AS certificate
+FROM trainings t
+LEFT JOIN a ON a.training_id = t.id
+LEFT JOIN e ON e.training_id = t.id
+WHERE (a.training_id IS NOT NULL OR e.id IS NOT NULL)
+  AND t.status = 'Published' AND t.archived_at IS NULL
+ORDER BY t.title, t.id;

@@ -37,6 +37,9 @@ function trainingStudioApp() {
     search: "",
     showArchived: false,
     current: null,
+    assign: null,
+    assignments: [],
+    batches: [],
     slideIdx: -1,
     view: "edit",
     dirty: false,
@@ -283,6 +286,7 @@ function trainingStudioApp() {
         sequential: t ? t.sequential : true,
         enable_certificate: t ? t.enable_certificate : false,
         certificate_template: t ? (t.certificate_template || "") : "",
+        self_enroll: t ? !!t.self_enroll : false,
       };
       this.$refs.settings.showModal();
     },
@@ -291,7 +295,7 @@ function trainingStudioApp() {
       var self = this, f = this.form;
       var data = { title: f.title, description: f.description, team: f.team, estimated_minutes: f.estimated_minutes || 0,
         quiz_gate: f.quiz_gate, valid_for_days: f.valid_for_days || 0, sequential: f.sequential,
-        enable_certificate: f.enable_certificate, certificate_template: f.certificate_template };
+        enable_certificate: f.enable_certificate, certificate_template: f.certificate_template, self_enroll: f.self_enroll };
       if (f.name) {
         // Unsaved slide edits go with the settings.
         this.save(data).then(function (ok) { if (ok) self.$refs.settings.close(); });
@@ -318,6 +322,55 @@ function trainingStudioApp() {
         self.refreshRow(r.message);
         self.show(r.message, 0);
         invigil.show_alert({ message: "Training duplicated", indicator: "green" });
+      }, function (e) {
+        invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
+      });
+    },
+
+    // --- assignment ---
+
+    openAssign() {
+      var self = this, name = this.current.name;
+      this.assign = { batches: [], emails: "", due: "" };
+      this.assignments = [];
+      this.$refs.assign.showModal();
+      apiCall({ method: "studio.get_batches" }).then(function (r) { self.batches = r.message || []; }, function () {});
+      this.loadAssignments(name);
+    },
+
+    loadAssignments(name) {
+      var self = this;
+      apiCall({ method: "trainingstudio.get_assignments", args: { name: name } }).then(function (r) {
+        self.assignments = r.message || [];
+      }, function (e) {
+        invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
+      });
+    },
+
+    doAssign() {
+      var self = this, a = this.assign, name = this.current.name;
+      var emails = a.emails.split(/[\s,;]+/).map(function (e) { return e.trim(); }).filter(Boolean);
+      this.saving = true;
+      apiCall({ method: "trainingstudio.assign", args: { name: name, batches: a.batches, emails: emails, due: a.due } }).then(function (r) {
+        self.saving = false;
+        var res = r.message;
+        self.assign = { batches: [], emails: (res.unknown || []).join("\n"), due: a.due };
+        self.loadAssignments(name);
+        invigil.show_alert({ message: "Assigned " + res.assigned, indicator: "green" });
+        if (res.unknown && res.unknown.length) {
+          invigil.msgprint({ title: "Not assigned", message: "No account has these emails: " +
+            invigil.utils.escape_html(res.unknown.join(", ")) + ". They are left in the box." });
+        }
+      }, function (e) {
+        self.saving = false;
+        invigil.msgprint({ title: "Not assigned", message: invigil.utils.escape_html(e.message) });
+      });
+    },
+
+    unassign(a) {
+      var self = this, name = this.current.name;
+      apiCall({ method: "trainingstudio.unassign", args: { name: name, id: a.id } }).then(function () {
+        self.assignments = self.assignments.filter(function (x) { return x.id !== a.id; });
       }, function (e) {
         invigil.msgprint({ title: "Error", message: invigil.utils.escape_html(e.message) });
       });

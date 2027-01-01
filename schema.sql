@@ -939,6 +939,8 @@ CREATE TABLE IF NOT EXISTS trainings (
     valid_for_days          INT NOT NULL DEFAULT 0 CHECK (valid_for_days BETWEEN 0 AND 3650),
     enable_certificate      BOOLEAN NOT NULL DEFAULT FALSE,
     certificate_template_id TEXT REFERENCES certificate_templates(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    -- Anyone signed in may take it from its link, not only those assigned.
+    self_enroll             BOOLEAN NOT NULL DEFAULT FALSE,
     total_slides            INT NOT NULL DEFAULT 0,
     team_id                 TEXT REFERENCES exam_teams(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     created_by              BIGINT REFERENCES users(id) ON DELETE SET NULL,
@@ -991,4 +993,74 @@ CREATE TABLE IF NOT EXISTS training_slide_quiz (
     -- Shown once the question is answered.
     explanation  TEXT NOT NULL DEFAULT '',
     UNIQUE (slide_id, idx) DEFERRABLE INITIALLY DEFERRED
+);
+
+-- Who is to take a training: a batch (its members now and later) or one
+-- person, by a date or not.
+CREATE TABLE IF NOT EXISTS training_assignments (
+    id          BIGSERIAL PRIMARY KEY,
+    training_id TEXT NOT NULL REFERENCES trainings(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    batch_id    TEXT REFERENCES batches(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    user_id     BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    due_at      TIMESTAMPTZ,
+    assigned_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK ((batch_id IS NULL) <> (user_id IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_training_assignments_batch ON training_assignments (training_id, batch_id) WHERE batch_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_training_assignments_user ON training_assignments (training_id, user_id) WHERE user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_training_assignments_user_id ON training_assignments (user_id) WHERE user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_training_assignments_batch_id ON training_assignments (batch_id) WHERE batch_id IS NOT NULL;
+
+-- A learner's attempt at a training. A completion that runs out
+-- (trainings.valid_for_days) is followed by a new attempt, so the earlier
+-- ones are the learner's history.
+CREATE TABLE IF NOT EXISTS training_enrolments (
+    id            BIGSERIAL PRIMARY KEY,
+    training_id   TEXT NOT NULL REFERENCES trainings(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    user_id       BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    attempt       INT NOT NULL DEFAULT 1,
+    status        TEXT NOT NULL DEFAULT 'In progress' CHECK (status IN ('In progress', 'Completed')),
+    started_at    TIMESTAMPTZ NOT NULL,
+    completed_at  TIMESTAMPTZ,
+    expires_at    TIMESTAMPTZ,
+    -- The slide the learner was last on, to take them back to it.
+    last_slide_id TEXT,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (training_id, user_id, attempt)
+);
+CREATE INDEX IF NOT EXISTS idx_training_enrolments_user ON training_enrolments (user_id);
+
+-- What a learner has done on a slide in an attempt. Time is measured by the
+-- server between the page's beats, a few seconds at most each.
+CREATE TABLE IF NOT EXISTS training_slide_progress (
+    enrolment_id    BIGINT NOT NULL REFERENCES training_enrolments(id) ON DELETE CASCADE,
+    slide_id        TEXT NOT NULL REFERENCES training_slides(id) ON DELETE CASCADE,
+    first_seen_at   TIMESTAMPTZ NOT NULL,
+    last_beat_at    TIMESTAMPTZ NOT NULL,
+    seconds_spent   INT NOT NULL DEFAULT 0,
+    -- The PDF pages seen, numbered from 0.
+    pages_seen      INT[] NOT NULL DEFAULT '{}',
+    video_done      BOOLEAN NOT NULL DEFAULT FALSE,
+    -- The video's end was said by the learner, the player having sent
+    -- nothing (a blocked player).
+    video_self_said BOOLEAN NOT NULL DEFAULT FALSE,
+    acknowledged_at TIMESTAMPTZ,
+    acknowledged_ip TEXT,
+    completed_at    TIMESTAMPTZ,
+    PRIMARY KEY (enrolment_id, slide_id)
+);
+
+-- A learner's answer to a slide's quiz question in an attempt: the options
+-- picked (1 to 4), whether they were right, and how many tries it took.
+CREATE TABLE IF NOT EXISTS training_quiz_answers (
+    enrolment_id BIGINT NOT NULL REFERENCES training_enrolments(id) ON DELETE CASCADE,
+    quiz_id      TEXT NOT NULL REFERENCES training_slide_quiz(id) ON DELETE CASCADE,
+    answer       INT[] NOT NULL,
+    is_correct   BOOLEAN NOT NULL,
+    -- Right at some try: later tries do not take it back.
+    ever_correct BOOLEAN NOT NULL,
+    tries        INT NOT NULL DEFAULT 1,
+    answered_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (enrolment_id, quiz_id)
 );
