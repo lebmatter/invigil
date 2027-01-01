@@ -78,6 +78,28 @@ describe("Trainings in the studio", () => {
     trainingItem(title).should("contain", "Published");
   });
 
+  it("makes a PDF slide of the pages of an uploaded PDF", () => {
+    const title = uid("Handbook");
+    cy.api("trainingstudio.save_training", { data: { title } });
+    openTrainings();
+    trainingItem(title).find(".item-main").click();
+    panel("Slides").contains("button", "+ Add").click();
+    panel("Slides").find('.tr-add button[data-kind="PDF"]').click();
+    panel("Slides").find("[data-slide]").first().should("contain", "No PDF");
+    cy.intercept("POST", "/api/trainingstudio/upload_pdf").as("upload");
+    cy.get('input[type="file"][accept="application/pdf"]').selectFile("cypress/fixtures/training-deck.pdf", { force: true });
+    cy.wait("@upload").its("response.statusCode").should("eq", 200);
+    cy.contains("3 pages");
+    cy.contains(".seg button", "Preview").click();
+    cy.get(".tr-pages img").should("have.length", 3).first().should(($img) => {
+      expect($img[0].naturalWidth, "page drawn").to.eq(1400);
+    });
+    cy.intercept("POST", "/api/trainingstudio/save_training").as("save");
+    panel("Slides").contains("button", "Save").click();
+    cy.wait("@save").its("response.statusCode").should("eq", 200);
+    panel("Slides").find("[data-slide]").first().should("not.contain", "No PDF");
+  });
+
   it("refuses to publish a training whose slide is incomplete", () => {
     const title = uid("Half done");
     cy.api("trainingstudio.save_training", { data: { title, slides: [{ kind: "YouTube" }] } });

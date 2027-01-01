@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 )
 
@@ -39,4 +40,26 @@ func NeedTypst(tb testing.TB) {
 func isExec(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
+}
+
+// PDF makes a PDF of the given number of pages with Typst, each page saying
+// its number. It skips the test when there is no typst (NeedTypst).
+func PDF(tb testing.TB, pages int) []byte {
+	tb.Helper()
+	NeedTypst(tb)
+	dir := tb.TempDir()
+	src := "#set page(width: 16cm, height: 9cm)\n#for i in range(1, " + strconv.Itoa(pages+1) +
+		") { if i > 1 { pagebreak() }; [= Page #i] }\n"
+	if err := os.WriteFile(filepath.Join(dir, "deck.typ"), []byte(src), 0o600); err != nil {
+		tb.Fatal(err)
+	}
+	out := filepath.Join(dir, "deck.pdf")
+	if b, err := exec.Command(Typst(), "compile", filepath.Join(dir, "deck.typ"), out).CombinedOutput(); err != nil {
+		tb.Fatalf("typst: %v: %s", err, b)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return b
 }

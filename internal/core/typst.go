@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -182,39 +183,51 @@ func (c *Core) runTypst(ctx context.Context, job typstJob) ([]byte, []Diagnostic
 	}
 	args = append(args, filepath.Join(dir, typstMain), "-")
 
-	ctx, cancel := context.WithTimeout(ctx, typstTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, c.opt.Typst, args...)
-	out, errOut := &capWriter{max: maxTypstOutput}, &capWriter{max: 64 << 10}
-	cmd.Dir = dir
-	cmd.Stdout = out
-	cmd.Stderr = errOut
-	cmd.Env = typstEnv(dir)
-	cmd.WaitDelay = 5 * time.Second
-	runErr := cmd.Run()
-	diags := parseDiagnostics(errOut.buf.String())
+	out := &capWriter{max: maxTypstOutput}
+	diags, err := c.execTypst(ctx, dir, args, out, typstTimeout)
 	var warnings []Diagnostic
 	for _, d := range diags {
 		if d.Severity == "warning" {
 			warnings = append(warnings, d)
 		}
 	}
-	if runErr != nil {
-		if ctx.Err() != nil {
-			return nil, warnings, &TemplateError{Diagnostics: append(diags, Diagnostic{Severity: "error",
-				Message: fmt.Sprintf("Typst gave no answer within %s", typstTimeout)})}
-		}
-		var exit *exec.ExitError
-		if errors.As(runErr, &exit) && len(diags) > 0 {
-			return nil, warnings, &TemplateError{Diagnostics: diags}
-		}
-		return nil, warnings, fmt.Errorf("typst: %w: %s", runErr, strings.TrimSpace(errOut.buf.String()))
+	if err != nil {
+		return nil, warnings, err
 	}
 	if out.over {
 		return nil, warnings, &TemplateError{Diagnostics: append(diags, Diagnostic{Severity: "error",
 			Message: fmt.Sprintf("The certificate is larger than %d MB", maxTypstOutput>>20)})}
 	}
 	return out.buf.Bytes(), warnings, nil
+}
+
+// execTypst runs Typst with args in dir, offline and bounded by timeout,
+// writing what it draws to stdout when it draws to "-". It returns Typst's
+// diagnostics, and a *TemplateError when the source does not compile.
+func (c *Core) execTypst(ctx context.Context, dir string, args []string, stdout io.Writer, timeout time.Duration) ([]Diagnostic, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, c.opt.Typst, args...)
+	errOut := &capWriter{max: 64 << 10}
+	cmd.Dir = dir
+	cmd.Stdout = stdout
+	cmd.Stderr = errOut
+	cmd.Env = typstEnv(dir)
+	cmd.WaitDelay = 5 * time.Second
+	runErr := cmd.Run()
+	diags := parseDiagnostics(errOut.buf.String())
+	if runErr != nil {
+		if ctx.Err() != nil {
+			return diags, &TemplateError{Diagnostics: append(diags, Diagnostic{Severity: "error",
+				Message: fmt.Sprintf("Typst gave no answer within %s", timeout)})}
+		}
+		var exit *exec.ExitError
+		if errors.As(runErr, &exit) && len(diags) > 0 {
+			return diags, &TemplateError{Diagnostics: diags}
+		}
+		return diags, fmt.Errorf("typst: %w: %s", runErr, strings.TrimSpace(errOut.buf.String()))
+	}
+	return diags, nil
 }
 
 // capWriter keeps the first max bytes written to it and notes whether more

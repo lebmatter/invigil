@@ -6,6 +6,7 @@ function trainingStudioApp() {
   var KINDS = [
     { kind: "Text", label: "Text", hint: "rich text" },
     { kind: "YouTube", label: "Video", hint: "a YouTube link" },
+    { kind: "PDF", label: "PDF", hint: "its pages, one after another" },
     { kind: "Acknowledge", label: "Acknowledge", hint: "a statement to agree to" },
   ];
   var seq = 0;
