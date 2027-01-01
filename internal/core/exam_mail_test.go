@@ -29,6 +29,8 @@ func outboxTo(t *testing.T, c *core.Core, to string) []core.OutboxMessage {
 func TestExamAssignmentEmail(t *testing.T) {
 	c := setup(t)
 	noErr(t, c.InstallDefaultEmailTemplates())
+	// Set, not left to the server's zone, which is UTC in CI.
+	noErr(t, c.SaveSettings(models.Settings{Site: models.SiteSettings{Timezone: "Asia/Kolkata"}}))
 	e := mkExam(t, c, "Networking", "")
 	s := mkSchedule(t, c, "sched", e.ID, 48)
 	mkUser(t, c, "a@example.com", models.RoleCandidate)
