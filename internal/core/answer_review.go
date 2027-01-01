@@ -120,7 +120,7 @@ func reviewQuestion(r *reviewRow) ReviewQuestion {
 	q := ReviewQuestion{
 		SeqNo: r.SeqNo, Question: template.HTML(r.Question.Question), Summary: shortText(r.Question.Question, 200),
 		Image: r.DescriptionImage,
-		Type: r.Type, Multiple: r.Multiple, MaxMark: r.MaxMark, Mark: r.GotMark,
+		Type:  r.Type, Multiple: r.Multiple, MaxMark: r.MaxMark, Mark: r.GotMark,
 	}
 	answer := strings.TrimSpace(r.Answer)
 	if r.Type != models.TypeUserInput {

@@ -598,7 +598,7 @@ func (an *analyser) spread(attempts []analysis.Attempt) spreadCard {
 // timeline is the warnings from from to to (of the attempt sub alone, if
 // not ""), in about n buckets of at least least.
 func (an *analyser) timeline(sub string, from, to time.Time, least time.Duration, n int) (timelineCard, error) {
-	step := max(least, (to.Sub(from)/time.Duration(n)+time.Minute-1).Truncate(time.Minute))
+	step := max(least, (to.Sub(from)/time.Duration(n) + time.Minute - 1).Truncate(time.Minute))
 	buckets, err := an.c.an.WarningTimes(an.x, sub, from, step)
 	if err != nil {
 		return timelineCard{}, err

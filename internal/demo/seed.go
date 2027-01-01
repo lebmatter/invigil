@@ -18,11 +18,11 @@ const (
 	markingSchedule  = "World Capitals, yesterday"
 	upcomingSchedule = "World Capitals, next round"
 
-	team    = "Geography"
-	batch   = "Spring intake"
+	team  = "Geography"
+	batch = "Spring intake"
 	// demoTraining is the demo training's key: the seed imports it.
 	demoTraining = "training_infosec"
-	partner = "Horizon Learning"
+	partner      = "Horizon Learning"
 )
 
 var all = core.Scope{All: true}

@@ -105,8 +105,8 @@ func TestImportHistoryPage(t *testing.T) {
 	// list, or the import's first tab.
 	wantPage(t, "an import's failures", s.mgr.get(fmt.Sprintf("/imports/%v/failures", id)), `"item":"`, `"view":"failures"`, `id="import-page"`)
 	for path, to := range map[string]string{
-		"/imports/x":                         "/imports",
-		"/imports/0":                         "/imports",
+		"/imports/x":                        "/imports",
+		"/imports/0":                        "/imports",
 		fmt.Sprintf("/imports/%v/nope", id): fmt.Sprintf("/imports/%v", id),
 	} {
 		if r := s.mgr.get(path); r.code != 302 || r.hdr.Get("Location") != to {
