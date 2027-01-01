@@ -248,6 +248,8 @@ type Queries struct {
 	GetTraining                 *sqlx.Stmt      `query:"get-training"`
 	GetTrainingByUUID           *sqlx.Stmt      `query:"get-training-by-uuid"`
 	QueryTrainings              *sqlx.Stmt      `query:"query-trainings"`
+	QueryDemoTrainings          *sqlx.Stmt      `query:"query-demo-trainings"`
+	SetTrainingDemoKey          *sqlx.Stmt      `query:"set-training-demo-key"`
 	DeleteTraining              *sqlx.Stmt      `query:"delete-training"`
 	GetTrainingSlides           *sqlx.Stmt      `query:"get-training-slides"`
 	UpsertTrainingSlide         *sqlx.NamedStmt `query:"upsert-training-slide"`

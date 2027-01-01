@@ -950,6 +950,10 @@ CREATE TABLE IF NOT EXISTS trainings (
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_trainings_team ON trainings (team_id);
+-- The built-in demo training a training was imported from (Admin >
+-- Settings > Demo), each imported once.
+ALTER TABLE trainings ADD COLUMN IF NOT EXISTS demo_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_trainings_demo_key ON trainings (demo_key) WHERE demo_key IS NOT NULL;
 
 -- A slide keeps its id across edits, so a learner's progress stays with it.
 CREATE TABLE IF NOT EXISTS training_slides (

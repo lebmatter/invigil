@@ -665,6 +665,33 @@
           </p>
         </div>
 
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'demo'">
+          <div class="setting-part-head">
+            <h3>Demo trainings</h3>
+          </div>
+          <p class="muted small-text mb-2">A ready-made training, with a short quiz after each part and a statement to acknowledge at the end. It is imported once, as a draft of no team; publish it in the studio, then assign it or let anyone take it from its link.</p>
+          <template x-for="d in demoTrainings" :key="d.key">
+            <div class="item static flush" :data-demo="d.key">
+              <div class="item-main">
+                <div class="item-title" x-text="d.title"></div>
+                <div class="item-sub" x-text="d.description"></div>
+                <div class="item-meta">
+                  <span x-text="demoTrainingFacts(d)"></span>
+                  <span x-show="d.imported && d.training_title !== d.title" x-text="'Imported as ' + d.training_title"></span>
+                </div>
+              </div>
+              <button type="button" class="small" x-show="!d.imported" @click="importDemoTraining(d)" :disabled="busy">Import</button>
+              <span class="setting-state is-set" x-show="d.imported">
+                {{ template "icon" "check" }}
+                <span>Imported</span>
+              </span>
+            </div>
+          </template>
+          <p class="muted small-text mt-4" x-show="demoTrainings.some(function (d) { return d.imported; })">
+            Imported trainings are under <a href="/studio/trainings">Trainings</a> in the studio.
+          </p>
+        </div>
+
         <div class="actions mt-4" x-show="settingsSection !== 'demo'">
           <button type="button" @click="saveSettings()" :disabled="busy">Save settings</button>
         </div>

@@ -266,3 +266,133 @@ func (c *Core) ImportDemoExam(sc Scope, key string) (e *models.Exam, created boo
 	}
 	return e, true, nil
 }
+
+// demoTrainingKeys lists the demo trainings.
+var demoTrainingKeys = []string{"training_infosec"}
+
+// DemoTraining describes a built-in demo training and whether it is
+// imported.
+type DemoTraining struct {
+	Key              string `json:"key"`
+	Title            string `json:"title"`
+	Description      string `json:"description"`
+	Slides           int    `json:"slides"`
+	Questions        int    `json:"questions"`
+	EstimatedMinutes int    `json:"estimated_minutes"`
+	// Training and TrainingTitle name the imported training ("" when not
+	// imported).
+	Training      string `json:"training"`
+	TrainingTitle string `json:"training_title"`
+	Imported      bool   `json:"imported"`
+}
+
+func demoTrainingDoc(key string) (*TrainingInput, error) {
+	for _, k := range demoTrainingKeys {
+		if k != key {
+			continue
+		}
+		raw, err := demoFS.ReadFile("demo/" + key + ".json")
+		if err != nil {
+			return nil, err
+		}
+		var in TrainingInput
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return nil, fmt.Errorf("demo training %s: %w", key, err)
+		}
+		return &in, nil
+	}
+	return nil, NotFound("Demo training")
+}
+
+// DemoTrainings lists the built-in demo trainings (staff only).
+func (c *Core) DemoTrainings(sc Scope) ([]DemoTraining, error) {
+	if err := sc.requireStaff(); err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		ID      string `db:"id"`
+		Title   string `db:"title"`
+		DemoKey string `db:"demo_key"`
+	}
+	if err := c.q.QueryDemoTrainings.Select(&rows); err != nil {
+		return nil, err
+	}
+	out := make([]DemoTraining, 0, len(demoTrainingKeys))
+	for _, key := range demoTrainingKeys {
+		in, err := demoTrainingDoc(key)
+		if err != nil {
+			return nil, err
+		}
+		d := DemoTraining{Key: key, Title: strOr(in.Title), Description: strOr(in.Description)}
+		if in.EstimatedMinutes != nil {
+			d.EstimatedMinutes = int(*in.EstimatedMinutes)
+		}
+		if in.Slides != nil {
+			d.Slides = len(*in.Slides)
+			for _, s := range *in.Slides {
+				d.Questions += len(s.Quiz)
+			}
+		}
+		for _, r := range rows {
+			if r.DemoKey == key {
+				d.Training, d.TrainingTitle, d.Imported = r.ID, r.Title, true
+			}
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// ImportDemoTraining imports a built-in demo training (staff only), as a
+// draft of no team, ready to be published and assigned. One that is
+// already imported is left as it is: its id is returned and created is
+// false.
+func (c *Core) ImportDemoTraining(sc Scope, key string) (id, title string, created bool, err error) {
+	loud := c
+	c = c.quiet()
+	defer func() {
+		if err == nil && created {
+			loud.created("training", "import_demo_training", id, map[string]any{"demo": key})
+		}
+	}()
+	if err := sc.requireStaff(); err != nil {
+		return "", "", false, err
+	}
+	in, err := demoTrainingDoc(key)
+	if err != nil {
+		return "", "", false, err
+	}
+	existing := func() (string, string, error) {
+		list, err := c.DemoTrainings(sc)
+		if err != nil {
+			return "", "", err
+		}
+		for _, d := range list {
+			if d.Key == key && d.Imported {
+				return d.Training, d.TrainingTitle, nil
+			}
+		}
+		return "", "", nil
+	}
+	if id, title, err = existing(); err != nil || id != "" {
+		return id, title, false, err
+	}
+
+	draft, none := TrainingDraft, ""
+	in.Status, in.Team = &draft, &none
+	t, err := c.SaveTraining(sc, *in)
+	if err != nil {
+		return "", "", false, err
+	}
+	if _, err := c.q.SetTrainingDemoKey.Exec(t.ID, key); err != nil {
+		// Someone imported it at the same moment: keep theirs.
+		if derr := c.deleteTraining(t.ID); derr != nil {
+			return "", "", false, derr
+		}
+		if id, title, lerr := existing(); lerr == nil && id != "" {
+			return id, title, false, nil
+		}
+		return "", "", false, err
+	}
+	return t.ID, t.Title, true, nil
+}

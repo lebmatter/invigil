@@ -84,3 +84,37 @@ describe("admin: demo quick quizzes", () => {
     cy.contains("World Capitals Live Quiz");
   });
 });
+
+describe("admin: demo trainings", () => {
+  it("imports the information security training, once, as a draft that publishes and plays", () => {
+    const title = "Information security essentials";
+    cy.loginAdmin();
+    cy.sql("DELETE FROM trainings WHERE demo_key IS NOT NULL");
+    cy.visit("/admin/settings");
+    cy.get('[data-setting="demo"]').click();
+    cy.contains("h3", "Demo trainings").should("be.visible");
+
+    cy.get('[data-demo="training_infosec"]').within(() => {
+      cy.contains(".item-title", title);
+      cy.contains(".item-meta", "7 slides · 7 questions · about 15 min");
+      cy.contains("button", "Import").click();
+    });
+    cy.toast(`Imported ${title} as a draft`);
+    cy.get('[data-demo="training_infosec"]').within(() => {
+      cy.contains(".setting-state", "Imported").should("be.visible");
+      cy.contains("button", "Import").should("not.be.visible");
+    });
+    cy.api("admin.import_demo_training", { key: "training_infosec" }).its("created").should("eq", false);
+
+    cy.sql("SELECT id, status, team_id, total_slides FROM trainings WHERE demo_key = 'training_infosec'").then((rows) => {
+      expect(rows).to.have.length(1);
+      expect(rows[0].status).to.eq("Draft");
+      expect(rows[0].team_id).to.eq(null);
+      expect(rows[0].total_slides).to.eq(7);
+      // Every slide is complete: it publishes as it is.
+      cy.api("trainingstudio.save_training", { data: { name: rows[0].id, status: "Published" } }).its("status").should("eq", "Published");
+    });
+    cy.visit("/studio/trainings");
+    cy.contains(".item-title", title);
+  });
+});

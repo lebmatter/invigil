@@ -73,6 +73,8 @@ func (a *App) adminRoutes(g *echo.Group) {
 	o.POST("/import_demo_exam", a.adImportDemoExam)
 	o.POST("/get_demo_quizzes", a.adDemoQuizzes)
 	o.POST("/import_demo_quiz", a.adImportDemoQuiz)
+	o.POST("/get_demo_trainings", a.adDemoTrainings)
+	o.POST("/import_demo_training", a.adImportDemoTraining)
 	o.POST("/get_email_templates", a.adEmailTemplates)
 	o.POST("/save_email_template", a.adSaveEmailTemplate)
 	a.adminOutboxRoutes(o)
@@ -566,6 +568,33 @@ func (a *App) adImportDemoQuiz(c echo.Context) error {
 		return err
 	}
 	id, title, created, err := a.co(c).ImportDemoQuiz(sc, in.str("key"))
+	if err != nil {
+		return err
+	}
+	return ok(c, map[string]any{"name": id, "title": title, "created": created})
+}
+
+// adDemoTrainings lists the built-in demo trainings, as adDemoExams does
+// the exams.
+func (a *App) adDemoTrainings(c echo.Context) error {
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	return reply(c)(a.co(c).DemoTrainings(sc))
+}
+
+// adImportDemoTraining imports one demo training, once.
+func (a *App) adImportDemoTraining(c echo.Context) error {
+	in, err := readArgs(c)
+	if err != nil {
+		return err
+	}
+	sc, err := core.ScopeFor(auth.User(c))
+	if err != nil {
+		return err
+	}
+	id, title, created, err := a.co(c).ImportDemoTraining(sc, in.str("key"))
 	if err != nil {
 		return err
 	}

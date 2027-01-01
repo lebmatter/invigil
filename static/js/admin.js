@@ -1043,6 +1043,7 @@ function adminApp() {
     // The built-in demo exams, each imported at most once.
     demoExams: [],
     demoQuizzes: [],
+    demoTrainings: [],
     // What decides whether each block of a section counts as set: a saved
     // field, or an integration the server reports as configured.
     settingsParts: {
@@ -2854,9 +2855,23 @@ function adminApp() {
 
     loadDemoExams: function () {
       var self = this;
-      return Promise.all([call("get_demo_exams"), call("get_demo_quizzes")]).then(function (lists) {
+      return Promise.all([call("get_demo_exams"), call("get_demo_quizzes"), call("get_demo_trainings")]).then(function (lists) {
         self.demoExams = lists[0] || [];
         self.demoQuizzes = lists[1] || [];
+        self.demoTrainings = lists[2] || [];
+      });
+    },
+
+    demoTrainingFacts: function (d) {
+      return d.slides + " slides · " + d.questions + " questions · about " + d.estimated_minutes + " min";
+    },
+
+    // Lands in the studio as a draft of no team, ready to publish and assign.
+    importDemoTraining: function (d) {
+      var self = this;
+      self.run(call("import_demo_training", { key: d.key })).then(function (r) {
+        alertOK(r.created ? "Imported " + r.title + " as a draft" : r.title + " is already imported");
+        return self.loadDemoExams();
       });
     },
 

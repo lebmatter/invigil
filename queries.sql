@@ -2094,6 +2094,15 @@ WHERE (NOT $1::BOOLEAN OR COALESCE(t.team_id, '') = ANY($2::TEXT[]))
   AND CASE $3 WHEN 'all' THEN TRUE WHEN 'archived' THEN t.archived_at IS NOT NULL ELSE t.archived_at IS NULL END
 ORDER BY t.updated_at DESC, t.id;
 
+-- name: query-demo-trainings
+-- The trainings imported from the built-in demo trainings.
+SELECT id, title, demo_key FROM trainings WHERE demo_key IS NOT NULL;
+
+-- name: set-training-demo-key
+-- Marks a training as imported from a demo training; the unique index
+-- refuses a second one.
+UPDATE trainings SET demo_key = $2 WHERE id = $1;
+
 -- name: delete-training
 DELETE FROM trainings WHERE id = $1;
 

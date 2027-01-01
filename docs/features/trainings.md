@@ -46,6 +46,14 @@ under **Admin > Email templates**.
 done, due and completed dates, and when each statement was acknowledged. It
 downloads as CSV.
 
+## Demo training
+
+**Admin > Settings > Demo > Demo trainings** imports *Information security
+essentials*: an introduction and five short parts (passwords and sign-in, phishing, handling
+information, working anywhere, reporting incidents), each with a question or
+two, and a statement to acknowledge at the end. It arrives once, as a draft of
+no team; publish it, then assign it or let anyone take it from its link.
+
 ## Archiving
 
 **Archive** in a training's menu takes it out of the Studio, which lists live

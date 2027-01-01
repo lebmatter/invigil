@@ -124,3 +124,47 @@ func TestDemoQuizzesImportOnce(t *testing.T) {
 		t.Fatalf("not marked imported: %+v", list)
 	}
 }
+
+func TestDemoTrainingImportOnce(t *testing.T) {
+	c := setup(t)
+
+	if _, err := c.DemoTrainings(core.Scope{Partner: "p"}); core.ErrCode(err) != 403 {
+		t.Fatalf("partner listing demo trainings: %v", err)
+	}
+	list, err := c.DemoTrainings(staff)
+	noErr(t, err)
+	if len(list) != 1 || list[0].Key != "training_infosec" || list[0].Slides != 7 || list[0].Questions != 7 || list[0].Imported {
+		t.Fatalf("demo trainings: %+v", list)
+	}
+	if _, _, _, err := c.ImportDemoTraining(staff, "quiz_simple"); core.ErrCode(err) != 404 {
+		t.Fatalf("a quiz's key as a training: %v", err)
+	}
+
+	id, title, created, err := c.ImportDemoTraining(staff, "training_infosec")
+	noErr(t, err)
+	if !created || title != "Information security essentials" {
+		t.Fatalf("created=%v %q", created, title)
+	}
+	tr, err := c.GetTraining(staff, id)
+	noErr(t, err)
+	// A draft of no team, every slide complete, the last one to acknowledge.
+	if tr.Status != core.TrainingDraft || tr.TeamID != nil || len(tr.Slides) != 7 || tr.Slides[6].Kind != core.SlideAcknowledge {
+		t.Fatalf("imported: %+v", tr)
+	}
+	again, _, created, err := c.ImportDemoTraining(staff, "training_infosec")
+	noErr(t, err)
+	if created || again != id {
+		t.Fatalf("imported twice: created=%v %s != %s", created, again, id)
+	}
+	// It can be published as it is; a copy does not stand in for the import.
+	pub := core.TrainingPublished
+	_, err = c.SaveTraining(staff, core.TrainingInput{Name: id, Status: &pub})
+	noErr(t, err)
+	_, err = c.DuplicateTraining(staff, id)
+	noErr(t, err)
+	list, err = c.DemoTrainings(staff)
+	noErr(t, err)
+	if !list[0].Imported || list[0].Training != id {
+		t.Fatalf("not marked imported: %+v", list)
+	}
+}

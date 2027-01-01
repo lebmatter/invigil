@@ -1,0 +1,130 @@
+{
+  "title": "Information security essentials",
+  "description": "The everyday habits that keep accounts, devices and data safe: passwords and sign-in, phishing, handling information, working away from the office, and reporting what looks wrong. Ends with the policy to acknowledge.",
+  "quiz_gate": "Correct",
+  "sequential": true,
+  "estimated_minutes": 15,
+  "valid_for_days": 365,
+  "self_enroll": false,
+  "slides": [
+    {
+      "kind": "Text",
+      "title": "Why information security matters",
+      "min_seconds": 20,
+      "body": "<p>Most security incidents do not start with a clever attack on our systems. They start with an ordinary moment: a reused password, a link clicked in a hurry, a laptop left unlocked, a file sent to the wrong person.</p><p>This training covers the habits that prevent those moments:</p><ul><li><strong>Passwords and sign-in</strong>: keeping accounts to their owners.</li><li><strong>Phishing</strong>: recognising messages that try to trick you.</li><li><strong>Handling information</strong>: knowing what is confidential and treating it that way.</li><li><strong>Working anywhere</strong>: devices, networks and screens outside the office.</li><li><strong>Reporting</strong>: what to do when something looks wrong.</li></ul><p>Each part ends with a question or two. Answer them correctly to go on.</p>",
+      "quiz": []
+    },
+    {
+      "kind": "Text",
+      "title": "Passwords and multi-factor authentication",
+      "min_seconds": 30,
+      "body": "<p>A password is only as strong as its weakest use. Attackers rarely guess passwords; they reuse ones leaked from other sites.</p><ul><li><strong>Use a password manager.</strong> It creates and remembers a long, unique password for every account.</li><li><strong>Never reuse</strong> a work password anywhere else, and never use a personal one at work.</li><li><strong>Prefer passphrases</strong>: several unrelated words are longer and easier to type than a short mix of symbols.</li><li><strong>Turn on multi-factor authentication (MFA)</strong> wherever it is offered. An authenticator app or security key is stronger than a code by SMS.</li><li><strong>Never share</strong> a password or an MFA code, not even with IT. No genuine support person will ask for one.</li><li><strong>Approve only sign-ins you started.</strong> An MFA prompt you did not expect means someone has your password: deny it and report it.</li></ul>",
+      "quiz": [
+        {
+          "question": "You get an MFA prompt on your phone, but you are not signing in to anything. What should you do?",
+          "option_1": "Approve it, it is probably a glitch",
+          "option_2": "Deny it, then change your password and report it",
+          "option_3": "Ignore it and carry on",
+          "option_4": "Approve it, then change your password later",
+          "is_correct_2": true,
+          "explanation": "An unexpected prompt means someone else has your password and is trying to sign in. Deny it, change the password, and tell your security team."
+        },
+        {
+          "question": "Which of these is the safest way to manage your work passwords?",
+          "option_1": "One strong password used for every work account",
+          "option_2": "Passwords written in a notebook kept in your desk",
+          "option_3": "A unique password for each account, kept in an approved password manager",
+          "option_4": "A base password with the site's name added to the end",
+          "is_correct_3": true,
+          "explanation": "A unique password per account means one leak cannot open the others, and a password manager makes that practical."
+        }
+      ]
+    },
+    {
+      "kind": "Text",
+      "title": "Spotting phishing",
+      "min_seconds": 30,
+      "body": "<p>Phishing messages try to get you to click a link, open an attachment, share details or make a payment. They arrive by email, chat, text message and phone call.</p><p><strong>Warning signs</strong></p><ul><li>Urgency or pressure: <em>\"your account will be closed today\"</em>, <em>\"the CEO needs this paid now\"</em>.</li><li>A sender address or link that is close to, but not quite, the real one.</li><li>A request that skips the usual process: new bank details for a supplier, gift cards, a password.</li><li>Unexpected attachments, especially ones that ask you to enable macros or sign in to view them.</li></ul><p><strong>What to do</strong></p><ul><li>Hover over links to see where they really go before clicking.</li><li>Check a surprising request through a channel you already trust: call the person on a number you know, not one in the message.</li><li>Report the message with your mail client's report button, or forward it to your security team. Then delete it.</li></ul>",
+      "quiz": [
+        {
+          "question": "An email that looks like it is from your finance head asks you to urgently change a supplier's bank details before the end of the day. What is the right first step?",
+          "option_1": "Make the change, as it comes from a senior person",
+          "option_2": "Reply to the email to ask if it is genuine",
+          "option_3": "Confirm the request with the finance head on a phone number you already know",
+          "option_4": "Forward it to the supplier",
+          "is_correct_3": true,
+          "explanation": "Replying goes back to whoever sent it. Check through a channel you already trust, and follow the normal process for changing payment details."
+        },
+        {
+          "question": "Which of these are common signs of phishing? Pick all that apply.",
+          "option_1": "Pressure to act immediately",
+          "option_2": "A sender address that is slightly misspelled",
+          "option_3": "A request to sign in to view a shared document you were not expecting",
+          "option_4": "A message from a colleague about a meeting you both attend",
+          "is_correct_1": true,
+          "is_correct_2": true,
+          "is_correct_3": true,
+          "multiple": true,
+          "explanation": "Urgency, look-alike addresses and unexpected sign-in pages are classic signs. An ordinary message about a shared meeting is not, on its own."
+        }
+      ]
+    },
+    {
+      "kind": "Text",
+      "title": "Handling information",
+      "min_seconds": 30,
+      "body": "<p>Treat information according to how sensitive it is. If you are unsure, treat it as confidential.</p><ul><li><strong>Public</strong>: meant for anyone, such as published material.</li><li><strong>Internal</strong>: for staff only, such as internal announcements and procedures.</li><li><strong>Confidential</strong>: for those who need it, such as customer records, personal data, financial results and source code.</li></ul><p><strong>Good habits</strong></p><ul><li>Share files through approved tools with access given to named people, not public links.</li><li>Check the recipients before sending, especially when the address fills in by itself.</li><li>Do not copy work data to personal email, personal cloud storage or unapproved tools, including AI tools that are not approved for that data.</li><li>Do not use unknown USB drives; do not plug in one you found.</li><li>Keep a clear desk and lock printed confidential papers away; shred them when they are no longer needed.</li></ul>",
+      "quiz": [
+        {
+          "question": "You need to send a spreadsheet of customer details to a colleague. What is the best way?",
+          "option_1": "Attach it to an email to their personal address so they can work from home",
+          "option_2": "Share it through an approved tool with access for that colleague only",
+          "option_3": "Upload it to a public link and send them the link",
+          "option_4": "Paste it into an unapproved online tool to tidy it first",
+          "is_correct_2": true,
+          "explanation": "Customer details are confidential: share them only through approved tools, and only with the people who need them."
+        }
+      ]
+    },
+    {
+      "kind": "Text",
+      "title": "Working anywhere",
+      "min_seconds": 20,
+      "body": "<ul><li><strong>Lock your screen</strong> whenever you step away, even for a minute.</li><li><strong>Keep devices updated.</strong> Install system and app updates when they are offered; they close holes attackers use.</li><li><strong>Install software only from approved sources.</strong></li><li><strong>Be careful on public Wi-Fi.</strong> Use the company VPN where required, and avoid sensitive work on networks you do not trust.</li><li><strong>Mind who can see or hear.</strong> Screens and calls in public places are easily overlooked and overheard.</li><li><strong>Never leave devices unattended</strong> in cars, cafés or hotel rooms. Report a lost or stolen device at once, so it can be locked and wiped.</li></ul>",
+      "quiz": [
+        {
+          "question": "You realise the work laptop you left in a taxi last night is gone. What should you do?",
+          "option_1": "Wait a few days in case the taxi company returns it",
+          "option_2": "Report it to IT and your security team straight away",
+          "option_3": "Buy a replacement and say nothing",
+          "option_4": "Change your personal email password only",
+          "is_correct_2": true,
+          "explanation": "Reporting at once lets the device be locked and wiped before anyone gets at the data on it."
+        }
+      ]
+    },
+    {
+      "kind": "Text",
+      "title": "Reporting incidents",
+      "min_seconds": 20,
+      "body": "<p>A security incident is anything that may put information or systems at risk: a suspicious message you clicked, a lost device, data sent to the wrong person, an account acting strangely, or a stranger without a badge in the office.</p><ul><li><strong>Report it straight away</strong> to your security team. Minutes matter.</li><li><strong>Do not try to fix or hide it yourself</strong>, and do not delete evidence such as the message or files involved.</li><li><strong>No blame for reporting.</strong> Reporting early is always the right thing to do, even if it turns out to be nothing, or if it was your mistake.</li></ul>",
+      "quiz": [
+        {
+          "question": "You clicked a link in an email and typed your password before realising the page looked wrong. What now?",
+          "option_1": "Nothing, as long as no one noticed",
+          "option_2": "Delete the email so it cannot cause more harm",
+          "option_3": "Change your password and report it to your security team straight away",
+          "option_4": "Wait to see if anything strange happens to your account",
+          "is_correct_3": true,
+          "explanation": "Change the password and report it at once, and keep the email: it helps the security team see what happened and protect others."
+        }
+      ]
+    },
+    {
+      "kind": "Acknowledge",
+      "title": "Acknowledgement",
+      "body": "<p>I have completed this training. I understand my responsibilities for keeping accounts, devices and information secure, I will follow the information security policy, and I will report any suspected incident straight away.</p>",
+      "quiz": []
+    }
+  ]
+}
