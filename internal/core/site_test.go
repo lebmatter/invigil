@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -82,5 +83,45 @@ func TestSaveSiteSettingsRefused(t *testing.T) {
 	}
 	if c.SiteName() != core.DefaultSiteName {
 		t.Fatal("a refused save changed the site")
+	}
+}
+
+func TestSiteFooter(t *testing.T) {
+	c := setup(t)
+	// No footer saved: the default, with the site's values.
+	f := string(c.Site().Footer(false))
+	if !strings.Contains(f, `<a href="/open-exams">Open exams</a>`) || strings.Contains(f, "/my-exams") || !strings.Contains(f, core.DefaultSiteName) {
+		t.Fatalf("default footer: %s", f)
+	}
+	if !strings.Contains(string(c.Site().Footer(true)), `href="/my-exams"`) {
+		t.Fatal("default footer misses My exams for a logged-in visitor")
+	}
+
+	noErr(t, c.SaveSettings(models.Settings{Site: models.SiteSettings{
+		Name: "Acme", ContactEmail: "help@example.com",
+		FooterHTML: `<span>{{ .SiteName }} {{ .Year }}</span>{{ if .LoggedIn }}<b>in</b>{{ end }} <a href="mailto:{{ .ContactEmail }}">{{ .ContactEmail }}</a>`,
+	}}))
+	f = string(c.Site().Footer(true))
+	want := "<span>Acme " + strconv.Itoa(time.Now().Year()) + `</span><b>in</b> <a href="mailto:help@example.com">help@example.com</a>`
+	if f != want {
+		t.Fatalf("saved footer:\n got %s\nwant %s", f, want)
+	}
+
+	// Values are escaped; a footer that does not parse or names an unknown
+	// field is refused.
+	noErr(t, c.SaveSettings(models.Settings{Site: models.SiteSettings{Name: "<b>A</b>", FooterHTML: "{{ .SiteName }}"}}))
+	if got := string(c.Site().Footer(false)); got != "&lt;b&gt;A&lt;/b&gt;" {
+		t.Fatalf("escaping: %s", got)
+	}
+	for _, bad := range []string{"{{ .SiteName ", "{{ .User.Email }}", "{{ template \"x\" }}"} {
+		if err := c.SaveSettings(models.Settings{Site: models.SiteSettings{FooterHTML: bad}}); err == nil || !strings.Contains(err.Error(), "footer") {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+
+	// Blank is the default again.
+	noErr(t, c.SaveSettings(models.Settings{Site: models.SiteSettings{FooterHTML: "  \n "}}))
+	if !strings.Contains(string(c.Site().Footer(false)), "Verify a certificate") {
+		t.Fatal("blank footer is not the default")
 	}
 }

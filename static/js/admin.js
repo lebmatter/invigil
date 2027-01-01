@@ -23,7 +23,7 @@ function adminApp() {
       x_share_text: "",
       default_text_model: "",
       default_image_model: "",
-      site: { name: "", logo: "", logo_dark: "", favicon: "", contact_email: "", timezone: "", accent_color: "", default_theme: "" },
+      site: { name: "", logo: "", logo_dark: "", favicon: "", contact_email: "", timezone: "", accent_color: "", default_theme: "", footer_html: "" },
       email: {
         adapter: "smtp",
         smtp: { host: "", port: 587, username: "", password: "", from: "", tls: "starttls" },
@@ -1019,6 +1019,7 @@ function adminApp() {
       contact: { site: "contact_email" },
       timezone: { site: "timezone" },
       theme: { site: "accent_color" },
+      footer: { site: "footer_html" },
       domains: { field: "allowed_email_domains" },
       signup: { flag: "allow_signup" },
       oidc: { config: "oidc" },
@@ -1035,7 +1036,7 @@ function adminApp() {
     settingsSaved: newSettingsForm(),
     configured: {},
     // What an empty App field falls back to (the config file, the server).
-    siteDefaults: { name: "Invigil", timezone: "", default_theme: "light" },
+    siteDefaults: { name: "Invigil", timezone: "", default_theme: "light", footer_html: "" },
     // IANA zone names the browser knows, for the time zone field.
     timezones: (typeof Intl !== "undefined" && Intl.supportedValuesOf) ? Intl.supportedValuesOf("timeZone") : [],
     // The indigo of the theme, shown while no accent colour is set.

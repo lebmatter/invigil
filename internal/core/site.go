@@ -1,6 +1,7 @@
 package core
 
 import (
+	"html/template"
 	"os"
 	"regexp"
 	"strings"
@@ -32,6 +33,8 @@ type Site struct {
 	models.SiteSettings
 	// Location is Timezone loaded; the server's own zone when none is set.
 	Location *time.Location `json:"-"`
+	// footer is FooterHTML parsed; nil draws the default footer.
+	footer *template.Template
 }
 
 // Site returns the branding in effect. It is read on every page, so it is
@@ -85,7 +88,13 @@ func (c *Core) siteFrom(s models.SiteSettings) Site {
 	if s.Timezone == "" {
 		s.Timezone = serverZoneName()
 	}
-	return Site{SiteSettings: s, Location: loc}
+	site := Site{SiteSettings: s, Location: loc}
+	if strings.TrimSpace(s.FooterHTML) != "" {
+		if t, err := parseFooter(s.FooterHTML); err == nil {
+			site.footer = t
+		}
+	}
+	return site
 }
 
 // serverZoneName names the server's own zone for the browser: the TZ
@@ -113,6 +122,9 @@ func cleanSite(s models.SiteSettings) (models.SiteSettings, error) {
 	s.Timezone = strings.TrimSpace(s.Timezone)
 	s.AccentColor = strings.ToLower(strings.TrimSpace(s.AccentColor))
 	s.DefaultTheme = strings.TrimSpace(s.DefaultTheme)
+	if strings.TrimSpace(s.FooterHTML) == "" {
+		s.FooterHTML = ""
+	}
 
 	if utf8.RuneCountInString(s.Name) > maxSiteNameLen {
 		return s, Invalid("The site name can be at most %d characters", maxSiteNameLen)
@@ -146,6 +158,11 @@ func cleanSite(s models.SiteSettings) (models.SiteSettings, error) {
 	case "", models.ThemeLight, models.ThemeDark, models.ThemeSystem:
 	default:
 		return s, Invalid("Unknown theme: %s", s.DefaultTheme)
+	}
+	if s.FooterHTML != "" {
+		if err := checkFooter(s.FooterHTML); err != nil {
+			return s, err
+		}
 	}
 	return s, nil
 }

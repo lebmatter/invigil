@@ -46,9 +46,7 @@ var funcs = template.FuncMap{
 	"lower": strings.ToLower,
 	"upper": strings.ToUpper,
 	"add":   func(a, b int) int { return a + b },
-	// year is the current year, for the footer.
-	"year": func() int { return time.Now().Year() },
-	"sub":  func(a, b int) int { return a - b },
+	"sub":   func(a, b int) int { return a - b },
 	// seq returns from..to inclusive, for pagination loops.
 	"seq": func(from, to int) []int {
 		out := []int{}

@@ -361,6 +361,9 @@ type pageData struct {
 	liveExam func() *core.LiveExam
 }
 
+// Footer is the site's footer for this visitor (Admin > Settings > App).
+func (p pageData) Footer() template.HTML { return p.Site.Footer(p.User != nil) }
+
 // LiveExam is the candidate's exam that is open now, or nil.
 func (p pageData) LiveExam() *core.LiveExam {
 	if p.liveExam == nil {

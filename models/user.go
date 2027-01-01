@@ -166,6 +166,9 @@ type SiteSettings struct {
 	// DefaultTheme is how pages open until a visitor picks light or dark:
 	// ThemeLight, ThemeDark or ThemeSystem.
 	DefaultTheme string `json:"default_theme"`
+	// FooterHTML is the footer of the public pages: HTML that may use the
+	// fields of core.FooterData. Empty is core.DefaultFooterHTML.
+	FooterHTML string `json:"footer_html"`
 }
 
 // EmailSettings chooses how outgoing mail is delivered.

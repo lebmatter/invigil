@@ -369,7 +369,7 @@ func (a *App) storagePath() string {
 // siteDefaults are what the App settings fall back to when left empty.
 func (a *App) siteDefaults() map[string]string {
 	def := a.core.SiteDefaults()
-	return map[string]string{"name": def.Name, "timezone": def.Timezone, "default_theme": def.DefaultTheme}
+	return map[string]string{"name": def.Name, "timezone": def.Timezone, "default_theme": def.DefaultTheme, "footer_html": core.DefaultFooterHTML}
 }
 
 func oidcSame(a, b *models.OIDCSettings) bool {

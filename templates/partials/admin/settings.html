@@ -148,6 +148,28 @@
           </div>
         </div>
 
+        <div class="setting-part setting-part-next" x-show="settingsSection === 'app'">
+          <div class="setting-part-head">
+            <h3>Footer</h3>
+            <span class="setting-state" :class="{ 'is-set': isPartSet('footer') }">
+              {{ template "icon" "check" }}
+              <span x-text="isPartSet('footer') ? 'Set' : 'Default'"></span>
+            </span>
+          </div>
+          <div data-field>
+            <label for="set-site-footer">Footer HTML</label>
+            <textarea id="set-site-footer" rows="12" spellcheck="false" class="mono" x-model="settingsForm.site.footer_html" :placeholder="siteDefaults.footer_html"></textarea>
+            <div class="line">
+              <button type="button" class="outline small" x-show="!settingsForm.site.footer_html" @click="settingsForm.site.footer_html = siteDefaults.footer_html">Edit the default</button>
+              <button type="button" class="outline small" x-show="settingsForm.site.footer_html" @click="settingsForm.site.footer_html = ''">Reset to default</button>
+            </div>
+            <small data-hint>
+              The footer of the public pages. It may use {{ "{{ .SiteName }}" }}, {{ "{{ .Year }}" }}, {{ "{{ .ContactEmail }}" }} and
+              {{ "{{ if .LoggedIn }}" }}&hellip;{{ "{{ end }}" }}. Leave empty for the default.
+            </small>
+          </div>
+        </div>
+
         <div class="setting-part" x-show="settingsSection === 'registration'">
           <div class="setting-part-head">
             <h3>Allowed email domains</h3>

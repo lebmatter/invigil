@@ -102,6 +102,29 @@ describe("admin: settings", () => {
     cy.visit("/open-exams");
     cy.get(".site-footer").should("contain", name).and("contain", "help@e2e.test");
 
+    // The footer is the default until one is written, and a written one is
+    // a template with the site's values.
+    cy.visit("/admin/settings");
+    cy.contains("button", "Edit the default").click();
+    cy.get("#set-site-footer").should("contain.value", "Verify a certificate")
+      .clear().type("<p class=\"own-footer\">{{}{{} .SiteName }} help: {{}{{} .ContactEmail }}</p>");
+    cy.contains("button", "Save settings").click();
+    cy.toast("Settings saved");
+    cy.visit("/open-exams");
+    cy.get(".site-footer .own-footer").should("have.text", `${name} help: help@e2e.test`);
+    cy.get(".site-footer").should("not.contain", "Verify a certificate");
+
+    cy.visit("/admin/settings");
+    cy.get("#set-site-footer").clear().type("{{}{{} .Nope }}");
+    cy.contains("button", "Save settings").click();
+    cy.uiDialog().should("contain", "The footer is not a valid template");
+    closeDialog();
+    cy.contains("button", "Reset to default").click();
+    cy.contains("button", "Save settings").click();
+    cy.toast("Settings saved");
+    cy.visit("/open-exams");
+    cy.get(".site-footer").should("contain", "Verify a certificate");
+
     cy.visit("/admin/settings");
     cy.get("#set-site-tz").clear().type("Mars/Olympus");
     cy.contains("button", "Save settings").click();
