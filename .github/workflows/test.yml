@@ -86,3 +86,47 @@ jobs:
             e2e/cypress/screenshots
             e2e/.tmp/*.log
           if-no-files-found: ignore
+
+  # The container image, pushed to GHCR once both test jobs pass: from main as
+  # :main and :sha-<commit>, from a release tag v* as :<tag> and :sha-<commit>.
+  # Production pins :<tag> or :sha-<commit>, never :main. Plain docker CLI, so
+  # no third-party actions hold the package token.
+  image:
+    needs: [test, e2e]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # git describe needs the tags for VERSION
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Build and push
+        run: |
+          set -eu
+          SHA=$(git rev-parse --short=7 HEAD)
+          VERSION=$(git describe --tags --always)
+          set -- -t "$IMAGE:sha-$SHA"
+          case "$GITHUB_REF" in
+            refs/heads/main) set -- "$@" -t "$IMAGE:main" ;;
+            refs/tags/v*)    set -- "$@" -t "$IMAGE:$GITHUB_REF_NAME" ;;
+          esac
+          docker buildx build --push "$@" \
+            --platform linux/amd64 \
+            --build-arg VERSION="$VERSION" \
+            --cache-from "$IMAGE:main" --cache-to type=inline \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.version="$VERSION" \
+            .
+      - name: Log out
+        if: always()
+        run: docker logout ghcr.io
