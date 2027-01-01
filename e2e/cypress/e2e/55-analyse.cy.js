@@ -88,11 +88,18 @@ describe("analysis: every exam", () => {
     card("At a glance").should("contain", "the last 24 hours");
   });
 
+  // The first row, not this spec's exam: in a full run, exams other specs
+  // made are busier and push it off the card.
   it("opens an exam from the busiest exams", () => {
-    rows("Busiest exams").contains(s.exam.title).click();
-    cy.location("search").should("eq", `?exam=${encodeURIComponent(s.exam.name)}`);
-    cy.get("#anExam").should("have.value", s.exam.name);
-    cy.contains(".an-trail", s.exam.title);
+    rows("Busiest exams").first().then(($tr) => {
+      const name = $tr.attr("data-exam");
+      const title = $tr.find("td").first().text().trim();
+      expect(name, "the row's exam").to.be.a("string").and.not.be.empty;
+      cy.wrap($tr).click();
+      cy.location("search").should("eq", `?exam=${encodeURIComponent(name)}`);
+      cy.get("#anExam").should("have.value", name);
+      cy.contains(".an-trail", title);
+    });
   });
 });
 
